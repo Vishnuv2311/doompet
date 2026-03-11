@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">RealityCheck</string>
+    <string name="select_app_title">Select App to Track</string>
+    <string name="search_apps_placeholder">Search apps...</string>
+    <string name="configure_tracking_title">Configure Tracking</string>
+    <string name="daily_limit_label">Daily Limit (minutes)</string>
+    <string name="motivational_text_label">Motivational Text</string>
+    <string name="motivational_image_title">Motivational Image</string>
+    <string name="pick_image_button">Pick Image</string>
+    <string name="change_image_button">Change Image</string>
+    <string name="save_config_button">Save Timer</string>
+    <string name="permissions_required_title">Permissions Required</string>
+    <string name="permissions_required_desc">RealityCheck needs Usage Access and Overlay permissions to track app usage and show interventions.</string>
+    <string name="grant_permissions_button">Grant Permissions</string>
+    <string name="later_button">Later</string>
+    <string name="reality_check_overlay_title">Reality Check!</string>
+    <string name="exceeded_limit_msg">You\'ve exceeded your limit for %1$s</string>
+    <string name="take_a_break_button">Take a Break</string>
+    <string name="service_notification_title">RealityCheck Active</string>
+    <string name="service_notification_desc">Monitoring app usage...</string>
+</resources>
