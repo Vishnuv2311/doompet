@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "426563426478",
+    "project_id": "reality-check-36679",
+    "storage_bucket": "reality-check-36679.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:426563426478:android:e18d216839d39eaf61353f",
+        "android_client_info": {
+          "package_name": "dev.vishnuv.realitycheck"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCC0pjcVXTgh4OXL5Ij4XfT2CdhOVz7RNs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
