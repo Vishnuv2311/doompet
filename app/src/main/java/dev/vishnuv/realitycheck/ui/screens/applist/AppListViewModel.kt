@@ -91,8 +91,10 @@ class AppListViewModel @Inject constructor(
 
                 val packages = pm.getInstalledApplications(PackageManager.GET_META_DATA)
                 packages.filter { app ->
-                    (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0 || 
-                    (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                    // Exclude our own app and ensure it's not a system app (unless updated)
+                    app.packageName != context.packageName &&
+                    ((app.flags and ApplicationInfo.FLAG_SYSTEM) == 0 || 
+                    (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0)
                 }.map { app ->
                     AppInfo(
                         name = app.loadLabel(pm).toString(),
