@@ -32,7 +32,7 @@ class OverlayEditorViewModel : ViewModel() {
 
     fun undo() {
         if (history.size > 1) {
-            val currentState = history.removeLast()
+            val currentState = history.removeAt(history.lastIndex)
             redoStack.add(currentState)
             _state.value = history.last()
         }
@@ -40,7 +40,7 @@ class OverlayEditorViewModel : ViewModel() {
 
     fun redo() {
         if (redoStack.isNotEmpty()) {
-            val nextState = redoStack.removeLast()
+            val nextState = redoStack.removeAt(redoStack.lastIndex)
             history.add(nextState)
             _state.value = nextState
         }
