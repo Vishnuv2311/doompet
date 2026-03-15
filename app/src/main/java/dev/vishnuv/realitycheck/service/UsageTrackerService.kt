@@ -278,13 +278,21 @@ fun OverlayContent(trackedApp: TrackedApp, onDismiss: () -> Unit) {
             shape = MaterialTheme.shapes.extraLarge,
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
                 if (trackedApp.imageUri != null) {
                     AsyncImage(
                         model = trackedApp.imageUri,
                         contentDescription = "Motivational Overlay",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        modifier = Modifier
+                            .fillMaxSize()
+                            // Keep the button area clean by padding the image at the bottom
+                            .padding(bottom = 100.dp),
+                        // Fit makes sure the entire image is visible, preventing clipping and distortion
+                        contentScale = ContentScale.Fit
                     )
                 } else {
                     Surface(
