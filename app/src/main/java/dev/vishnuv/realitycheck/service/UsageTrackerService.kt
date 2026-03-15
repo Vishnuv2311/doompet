@@ -265,66 +265,79 @@ class UsageTrackerService : Service() {
 
 @Composable
 fun OverlayContent(trackedApp: TrackedApp, onDismiss: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (trackedApp.imageUri != null) {
-            // Full screen customized overlay
-            AsyncImage(
-                model = trackedApp.imageUri,
-                contentDescription = "Motivational Overlay",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-        } else {
-            // Default fallback
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background.copy(alpha = 0.98f)
-            ) {
-                Column(
+    // Outer box dims the background and centers the overlay content
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.5f)), // Dim the underlying app slightly
+        contentAlignment = Alignment.Center
+    ) {
+        // Inner Card takes 90% of the screen
+        Card(
+            modifier = Modifier.fillMaxSize(0.9f),
+            shape = MaterialTheme.shapes.extraLarge,
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (trackedApp.imageUri != null) {
+                    AsyncImage(
+                        model = trackedApp.imageUri,
+                        contentDescription = "Motivational Overlay",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.reality_check_overlay_title),
+                                style = MaterialTheme.typography.displayMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Text(
+                                text = stringResource(R.string.exceeded_limit_msg, trackedApp.packageName),
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(modifier = Modifier.height(32.dp))
+
+                            Text(
+                                text = trackedApp.motivationalText.ifEmpty { "Time to take a break!" },
+                                style = MaterialTheme.typography.headlineSmall,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+                }
+                
+                // Always show the dismiss button at the bottom
+                Button(
+                    onClick = onDismiss,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(32.dp)
+                        .height(56.dp),
+                    shape = MaterialTheme.shapes.large
                 ) {
-                    Text(
-                        text = stringResource(R.string.reality_check_overlay_title),
-                        style = MaterialTheme.typography.displayMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = stringResource(R.string.exceeded_limit_msg, trackedApp.packageName),
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(32.dp))
-
-                    Text(
-                        text = trackedApp.motivationalText.ifEmpty { "Time to take a break!" },
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
+                    Text(stringResource(R.string.take_a_break_button))
                 }
             }
-        }
-        
-        // Always show the dismiss button at the bottom
-        Button(
-            onClick = onDismiss,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(32.dp)
-                .height(56.dp),
-            shape = MaterialTheme.shapes.large
-        ) {
-            Text(stringResource(R.string.take_a_break_button))
         }
     }
 }
