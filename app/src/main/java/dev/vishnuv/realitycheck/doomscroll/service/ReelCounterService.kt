@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface OverlayCommand {
-    data class Show(val animal: Animal, val state: AnimalState) : OverlayCommand
+    data class Show(val animal: Animal, val state: AnimalState, val todayCount: Int) : OverlayCommand
     data object Hide : OverlayCommand
     data class Hit(val state: AnimalState, val justDied: Boolean) : OverlayCommand
 }
@@ -85,7 +85,13 @@ class ReelCounterService : AccessibilityService() {
             context = this,
             scope = scope,
             savedPosition = { settings.animalX?.let { x -> settings.animalY?.let { y -> x to y } } },
-            onMoved = { x, y -> scope.launch { settingsRepository.setAnimalPosition(x, y) } },
+            savedSizeDp = { settings.animalSizeDp },
+            onChanged = { x, y, size ->
+                scope.launch {
+                    settingsRepository.setAnimalPosition(x, y)
+                    settingsRepository.setAnimalSize(size)
+                }
+            },
         )
         overlay = controller
         scope.launch {
@@ -140,7 +146,7 @@ class ReelCounterService : AccessibilityService() {
         }
         val state = AnimalHealth.state(todayTotal, s.dailyLimit, if (justDied) today else died, today)
 
-        commands.emit(OverlayCommand.Show(s.animal, state))
+        commands.emit(OverlayCommand.Show(s.animal, state, todayTotal))
         if (counted || justDied) commands.emit(OverlayCommand.Hit(state, justDied))
     }
 

@@ -21,6 +21,7 @@ class DoomScrollSettingsTest {
         assertEquals(Detectors.SUPPORTED, s.enabledApps)
         assertEquals(null, s.diedOnDay)
         assertEquals(true, s.enabled)
+        assertEquals(112, s.animalSizeDp)
     }
 
     @Test
@@ -32,6 +33,7 @@ class DoomScrollSettingsTest {
             longPreferencesKey("died_on_day") to 99L,
             intPreferencesKey("animal_x") to 10,
             intPreferencesKey("animal_y") to 20,
+            intPreferencesKey("animal_size_dp") to 180,
         )
         val s = DoomScrollSettingsRepository.map(prefs)
         assertEquals(12, s.dailyLimit)
@@ -39,6 +41,7 @@ class DoomScrollSettingsTest {
         assertEquals(Detectors.SUPPORTED - "com.snapchat.android", s.enabledApps)
         assertEquals(99L, s.diedOnDay)
         assertEquals(10 to 20, s.animalX to s.animalY)
+        assertEquals(180, s.animalSizeDp)
     }
 
     @Test

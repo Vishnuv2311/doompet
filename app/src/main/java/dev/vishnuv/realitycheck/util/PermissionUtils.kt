@@ -3,6 +3,7 @@ package dev.vishnuv.realitycheck.util
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -10,6 +11,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.annotation.RequiresApi
+import dev.vishnuv.realitycheck.doomscroll.service.ReelCounterService
 
 object PermissionUtils {
 
@@ -70,6 +72,18 @@ object PermissionUtils {
                 }
             )
         }
+    }
+
+    // Android can turn the service off after an app update, so this is checked on every resume
+    fun isReelServiceEnabled(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?: return false
+        val component = ComponentName(context, ReelCounterService::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == component }
+    }
+
+    fun launchAccessibilitySettings(context: Context) {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
     }
 
     fun launchUsageStatsSettings(context: Context) {

@@ -11,16 +11,23 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dagger.hilt.android.AndroidEntryPoint
+import dev.vishnuv.realitycheck.doomscroll.ui.DoomScrollScreen
 import dev.vishnuv.realitycheck.service.UsageTrackerService
 import dev.vishnuv.realitycheck.ui.navigation.Screen
 import dev.vishnuv.realitycheck.ui.screens.applist.AppListScreen
@@ -53,55 +60,89 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val navController = rememberNavController()
-                    NavHost(
-                        navController = navController,
-                        startDestination = Screen.AppList.route
-                    ) {
-                        composable(Screen.AppList.route) {
-                            AppListScreen(
-                                onAppClick = { packageName ->
-                                    navController.navigate(Screen.Config.createRoute(packageName))
+                    val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+                    // Only the two top-level screens show the bar; Config and the editor stay full screen
+                    val tabs = listOf(
+                        Triple(Screen.AppList, R.string.tab_app_limits, Icons.Outlined.Timer),
+                        Triple(Screen.DoomScroll, R.string.tab_doom_scroll, Icons.Outlined.Pets),
+                    )
+                    Scaffold(
+                        contentWindowInsets = WindowInsets(0),
+                        bottomBar = {
+                            if (tabs.any { it.first.route == currentRoute }) {
+                                NavigationBar {
+                                    tabs.forEach { (screen, label, icon) ->
+                                        NavigationBarItem(
+                                            selected = currentRoute == screen.route,
+                                            onClick = {
+                                                navController.navigate(screen.route) {
+                                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            },
+                                            icon = { Icon(icon, contentDescription = null) },
+                                            label = { Text(stringResource(label)) },
+                                        )
+                                    }
                                 }
-                            )
+                            }
                         }
-                        composable(
-                            route = Screen.Config.route,
-                            arguments = listOf(navArgument("packageName") { type = NavType.StringType })
-                        ) { backStackEntry ->
-                            val packageName = backStackEntry.arguments?.getString("packageName") ?: ""
-                            val savedStateHandle = backStackEntry.savedStateHandle
-                            // Use collectAsState to observe changes in savedStateHandle
-                            val overlayUri by savedStateHandle.getStateFlow<String?>("overlayUri", null).collectAsState()
+                    ) { innerPadding ->
+                        NavHost(
+                            navController = navController,
+                            startDestination = Screen.AppList.route,
+                            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
+                        ) {
+                            composable(Screen.AppList.route) {
+                                AppListScreen(
+                                    onAppClick = { packageName ->
+                                        navController.navigate(Screen.Config.createRoute(packageName))
+                                    }
+                                )
+                            }
+                            composable(Screen.DoomScroll.route) {
+                                DoomScrollScreen()
+                            }
+                            composable(
+                                route = Screen.Config.route,
+                                arguments = listOf(navArgument("packageName") { type = NavType.StringType })
+                            ) { backStackEntry ->
+                                val packageName = backStackEntry.arguments?.getString("packageName") ?: ""
+                                val savedStateHandle = backStackEntry.savedStateHandle
+                                // Use collectAsState to observe changes in savedStateHandle
+                                val overlayUri by savedStateHandle.getStateFlow<String?>("overlayUri", null).collectAsState()
 
-                            ConfigScreen(
-                                packageName = packageName,
-                                overlayUriResult = overlayUri,
-                                onClearOverlayResult = { savedStateHandle.remove<String>("overlayUri") },
-                                onEditOverlay = { currentUri ->
-                                    navController.navigate(Screen.OverlayEditor.createRoute(packageName, currentUri))
-                                },
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                        composable(
-                            route = Screen.OverlayEditor.route,
-                            arguments = listOf(
-                                navArgument("packageName") { type = NavType.StringType },
-                                navArgument("imageUri") { 
-                                    type = NavType.StringType
-                                    nullable = true 
-                                }
-                            )
-                        ) { backStackEntry ->
-                            val imageUri = backStackEntry.arguments?.getString("imageUri")
-                            dev.vishnuv.realitycheck.ui.screens.config.editor.OverlayEditorScreen(
-                                initialImageUri = imageUri?.let { android.net.Uri.decode(it) },
-                                onBack = { navController.popBackStack() },
-                                onSave = { newUri ->
-                                    navController.previousBackStackEntry?.savedStateHandle?.set("overlayUri", newUri)
-                                    navController.popBackStack()
-                                }
-                            )
+                                ConfigScreen(
+                                    packageName = packageName,
+                                    overlayUriResult = overlayUri,
+                                    onClearOverlayResult = { savedStateHandle.remove<String>("overlayUri") },
+                                    onEditOverlay = { currentUri ->
+                                        navController.navigate(Screen.OverlayEditor.createRoute(packageName, currentUri))
+                                    },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                            composable(
+                                route = Screen.OverlayEditor.route,
+                                arguments = listOf(
+                                    navArgument("packageName") { type = NavType.StringType },
+                                    navArgument("imageUri") { 
+                                        type = NavType.StringType
+                                        nullable = true 
+                                    }
+                                )
+                            ) { backStackEntry ->
+                                val imageUri = backStackEntry.arguments?.getString("imageUri")
+                                dev.vishnuv.realitycheck.ui.screens.config.editor.OverlayEditorScreen(
+                                    initialImageUri = imageUri?.let { android.net.Uri.decode(it) },
+                                    onBack = { navController.popBackStack() },
+                                    onSave = { newUri ->
+                                        navController.previousBackStackEntry?.savedStateHandle?.set("overlayUri", newUri)
+                                        navController.popBackStack()
+                                    }
+                                )
+                            }
                         }
                     }
 

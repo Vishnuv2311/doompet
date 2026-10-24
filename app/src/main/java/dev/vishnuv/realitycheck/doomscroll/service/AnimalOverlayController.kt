@@ -6,8 +6,11 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -28,15 +31,20 @@ class AnimalOverlayController(
     private val context: Context,
     private val scope: CoroutineScope,
     private val savedPosition: () -> Pair<Int, Int>?,
-    private val onMoved: (x: Int, y: Int) -> Unit,
+    private val savedSizeDp: () -> Int,
+    private val onChanged: (x: Int, y: Int, sizeDp: Int) -> Unit,
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val density = context.resources.displayMetrics.density
-    private val animalSizePx = (ANIMAL_SIZE_DP * density).roundToInt()
+    private var animalSizePx = (DEFAULT_ANIMAL_DP * density).roundToInt()
+    private var saveJob: Job? = null
 
     private val animal = mutableStateOf(Animal.CAT)
     private val shownState = mutableStateOf(AnimalState(0, false))
     private val reaction = mutableStateOf<ReactionEvent?>(null)
+    private val todayCount = mutableStateOf(0)
+    private var bubbleView: ComposeView? = null
+    private var bubbleJob: Job? = null
     private val flights = mutableStateListOf<ArrowFlight>()
     private var nextId = 0L
 
@@ -47,15 +55,21 @@ class AnimalOverlayController(
 
     companion object {
         private const val TAG = "AnimalOverlay"
-        private const val ANIMAL_SIZE_DP = 112
         private const val HIDE_DELAY_MS = 1000L
         private const val MAX_ARROWS_IN_FLIGHT = 2
         private const val ARROW_START_INSET_DP = 72
+        private const val SAVE_DELAY_MS = 500L
+        private const val BUBBLE_MS = 2500L
+        private const val BUBBLE_W_DP = 96
+        private const val BUBBLE_H_DP = 64
     }
 
     fun handle(command: OverlayCommand) {
         when (command) {
-            is OverlayCommand.Show -> show(command.animal, command.state)
+            is OverlayCommand.Show -> {
+                todayCount.value = command.todayCount
+                show(command.animal, command.state)
+            }
             OverlayCommand.Hide -> scheduleHide()
             is OverlayCommand.Hit -> hit(command.state, command.justDied)
         }
@@ -129,6 +143,7 @@ class AnimalOverlayController(
 
     private fun addAnimalWindow() {
         val metrics = context.resources.displayMetrics
+        animalSizePx = (savedSizeDp() * density).roundToInt()
         val params = overlayParams(animalSizePx, animalSizePx, touchable = true).apply {
             val saved = savedPosition()
             // Upper-left is clear of the reel apps' right-hand action buttons and bottom captions
@@ -141,16 +156,13 @@ class AnimalOverlayController(
                     animal = animal.value,
                     state = shownState.value,
                     reaction = reaction.value,
-                    modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragEnd = { onMoved(params.x, params.y) },
-                        ) { change, drag ->
-                            change.consume()
-                            params.x += drag.x.roundToInt()
-                            params.y += drag.y.roundToInt()
-                            animalView?.let { windowManager.updateViewLayout(it, params) }
-                        }
-                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) { detectTapGestures { showBubble(params) } }
+                        .pointerInput(Unit) {
+                            // One finger moves the animal, pinch resizes it around its centre
+                            detectTransformGestures { _, pan, zoom, _ -> moveAndResize(params, pan.x, pan.y, zoom) }
+                        },
                 )
             }
             attachServiceLifecycle()
@@ -159,6 +171,55 @@ class AnimalOverlayController(
             animalView = view
             animalParams = params
         }
+    }
+
+    private fun moveAndResize(params: WindowManager.LayoutParams, dx: Float, dy: Float, zoom: Float) {
+        val newSize = (scaledAnimalSize(animalSizePx / density, zoom) * density).roundToInt()
+        params.x += dx.roundToInt() - (newSize - animalSizePx) / 2
+        params.y += dy.roundToInt() - (newSize - animalSizePx) / 2
+        params.width = newSize
+        params.height = newSize
+        animalSizePx = newSize
+        animalView?.let { windowManager.updateViewLayout(it, params) }
+        // Gestures stream many small updates; persist once they settle
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(SAVE_DELAY_MS)
+            onChanged(params.x, params.y, (animalSizePx / density).roundToInt())
+        }
+    }
+
+    private fun showBubble(animal: WindowManager.LayoutParams) {
+        removeBubble()
+        val w = (BUBBLE_W_DP * density).roundToInt()
+        val h = (BUBBLE_H_DP * density).roundToInt()
+        val (x, y) = bubblePosition(animal.x, animal.y, animalSizePx, w, h, context.resources.displayMetrics.widthPixels)
+        val params = overlayParams(w, h, touchable = false).apply {
+            this.x = x
+            this.y = y
+        }
+        val view = ComposeView(context).apply {
+            setContent {
+                Box(Modifier.fillMaxSize(), contentAlignment = if (y < animal.y) Alignment.BottomCenter else Alignment.TopCenter) {
+                    CountBubble(todayCount.value, tailDown = y < animal.y)
+                }
+            }
+            attachServiceLifecycle()
+        }
+        if (addView(view, params)) {
+            bubbleView = view
+            bubbleJob = scope.launch {
+                delay(BUBBLE_MS)
+                removeBubble()
+            }
+        }
+    }
+
+    private fun removeBubble() {
+        bubbleJob?.cancel()
+        bubbleJob = null
+        bubbleView?.let { runCatching { windowManager.removeView(it) } }
+        bubbleView = null
     }
 
     private fun ensureArrowWindow() {
@@ -189,6 +250,7 @@ class AnimalOverlayController(
     }
 
     private fun removeWindows() {
+        removeBubble()
         flights.clear()
         removeArrowWindow()
         animalView?.let { runCatching { windowManager.removeView(it) } }

@@ -11,6 +11,9 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dev.vishnuv.realitycheck.doomscroll.Animal
 import dev.vishnuv.realitycheck.doomscroll.AnimalHealth
 import dev.vishnuv.realitycheck.doomscroll.detect.Detectors
+import dev.vishnuv.realitycheck.doomscroll.service.DEFAULT_ANIMAL_DP
+import dev.vishnuv.realitycheck.doomscroll.service.MAX_ANIMAL_DP
+import dev.vishnuv.realitycheck.doomscroll.service.MIN_ANIMAL_DP
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -23,6 +26,7 @@ data class DoomScrollSettings(
     val animal: Animal = Animal.CAT,
     val animalX: Int? = null,
     val animalY: Int? = null,
+    val animalSizeDp: Int = DEFAULT_ANIMAL_DP,
     val diedOnDay: Long? = null,
 )
 
@@ -48,6 +52,8 @@ class DoomScrollSettingsRepository @Inject constructor(
         it[ANIMAL_Y] = y
     }
 
+    suspend fun setAnimalSize(dp: Int) = dataStore.edit { it[ANIMAL_SIZE_DP] = dp.coerceIn(MIN_ANIMAL_DP, MAX_ANIMAL_DP) }
+
     suspend fun setDiedOnDay(day: Long?) = dataStore.edit {
         if (day == null) it.remove(DIED_ON_DAY) else it[DIED_ON_DAY] = day
     }
@@ -60,6 +66,7 @@ class DoomScrollSettingsRepository @Inject constructor(
         private val ANIMAL = stringPreferencesKey("animal")
         private val ANIMAL_X = intPreferencesKey("animal_x")
         private val ANIMAL_Y = intPreferencesKey("animal_y")
+        private val ANIMAL_SIZE_DP = intPreferencesKey("animal_size_dp")
         private val DIED_ON_DAY = longPreferencesKey("died_on_day")
 
         fun map(prefs: Preferences) = DoomScrollSettings(
@@ -69,6 +76,7 @@ class DoomScrollSettingsRepository @Inject constructor(
             animal = Animal.entries.firstOrNull { it.name == prefs[ANIMAL] } ?: Animal.CAT,
             animalX = prefs[ANIMAL_X],
             animalY = prefs[ANIMAL_Y],
+            animalSizeDp = prefs[ANIMAL_SIZE_DP] ?: DEFAULT_ANIMAL_DP,
             diedOnDay = prefs[DIED_ON_DAY],
         )
     }

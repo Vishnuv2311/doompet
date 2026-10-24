@@ -19,4 +19,17 @@
     <string name="service_notification_title">RealityCheck Active</string>
     <string name="service_notification_desc">Monitoring app usage...</string>
     <string name="reel_counter_service_description">Counts the reels you scroll in YouTube Shorts, Instagram Reels, TikTok and Snapchat Spotlight by reading what\'s on screen in those apps. Nothing leaves your phone.</string>
+    <string name="tab_app_limits">App Limits</string>
+    <string name="tab_doom_scroll">Doom Scroll</string>
+    <string name="doom_scroll_title">Doom Scroll</string>
+    <string name="doom_scroll_disclosure">Doom Scroll uses Android\'s Accessibility service to read what\'s on screen in YouTube, Instagram, TikTok and Snapchat, only to spot and count reels. Nothing leaves your phone.</string>
+    <string name="doom_scroll_turn_on">Turn on in Accessibility settings</string>
+    <string name="doom_scroll_enabled">Count reels</string>
+    <string name="doom_scroll_today">Reels today</string>
+    <string name="doom_scroll_reels_left">%1$d reels until it\'s too late</string>
+    <string name="doom_scroll_dead">Your %1$s didn\'t make it today</string>
+    <string name="doom_scroll_pick_animal">Your buddy</string>
+    <string name="doom_scroll_limit">Daily reel limit: %1$d</string>
+    <string name="doom_scroll_apps">Apps</string>
+    <string name="doom_scroll_experimental">Experimental</string>
 </resources>
