@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import dagger.hilt.android.AndroidEntryPoint
+import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.doomscroll.Animal
 import dev.vishnuv.realitycheck.doomscroll.AnimalHealth
 import dev.vishnuv.realitycheck.doomscroll.AnimalState
@@ -79,8 +80,10 @@ class ReelCounterService : AccessibilityService() {
                 delay(EVALUATE_INTERVAL_MS)
             }
         }
-        Log.d(TAG, "[${System.identityHashCode(this)}] connected")
-        scope.launch { commands.collect { Log.d(TAG, it.toString()) } }
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "[${System.identityHashCode(this)}] connected")
+            scope.launch { commands.collect { Log.d(TAG, it.toString()) } }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -95,13 +98,13 @@ class ReelCounterService : AccessibilityService() {
         if (detector == null || !s.enabled || packageName !in s.enabledApps ||
             BlockState.blockedPackage.value == packageName
         ) {
-            Log.v(TAG, "skip $packageName detector=${detector != null} enabled=${s.enabled} app=${packageName in s.enabledApps}")
             commands.emit(OverlayCommand.Hide)
             return
         }
 
         val detection = detect(packageName, detector::detect)
-        if (detection != lastDetection) {
+        // Fingerprints hold reel captions, i.e. viewing history; never log them in release
+        if (BuildConfig.DEBUG && detection != lastDetection) {
             lastDetection = detection
             Log.d(TAG, "[${System.identityHashCode(this)}] detect $packageName -> $detection")
         }
