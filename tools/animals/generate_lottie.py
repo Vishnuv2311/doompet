@@ -5,7 +5,7 @@
 
 Every animal shares one rig and one marker contract so the app can treat them alike:
 idle_0..idle_4 (looping, progressively hurt), hit, death, dead (looping).
-Hurt is cartoon-style only: bandages, droopy ears, tears, dizzy stars, X eyes, halo.
+Alive means visible motion (breathing, glances, twitches, tail); hurt drains that energy; death ends in\nstillness. Hurt is cartoon-style only: bandages, droopy ears, tears, dizzy stars, closed eyes, halo.
 """
 import json
 import math
@@ -17,19 +17,20 @@ OUT = Path(__file__).resolve().parents[2] / "app/src/main/res/raw"
 
 # Marker name -> (start frame, end frame exclusive)
 SEGMENTS = {
-    "idle_0": (0, 60),
-    "idle_1": (60, 120),
-    "idle_2": (120, 180),
-    "idle_3": (180, 240),
-    "idle_4": (240, 300),
-    "hit": (300, 316),
-    "death": (316, 361),
-    "dead": (361, 421),
+    "idle_0": (0, 90),
+    "idle_1": (90, 180),
+    "idle_2": (180, 270),
+    "idle_3": (270, 360),
+    "idle_4": (360, 450),
+    "hit": (450, 468),
+    "death": (468, 543),
+    "dead": (543, 603),
 }
 IDLES = ["idle_0", "idle_1", "idle_2", "idle_3", "idle_4"]
-OP = 421
+OP = 603
 
 EASE = ({"x": [0.42], "y": [0]}, {"x": [0.58], "y": [1]})
+FALL = ({"x": [0.55], "y": [0]}, {"x": [0.9], "y": [1]})
 SETTLE = ({"x": [0.0], "y": [0.65]}, {"x": [0.51], "y": [0.99]})
 
 
@@ -57,7 +58,7 @@ def track(keys):
         elif mode == "linear":
             kf["o"], kf["i"] = {"x": [0], "y": [0]}, {"x": [1], "y": [1]}
         else:
-            o, i = EASE if mode == "ease" else SETTLE
+            o, i = {"ease": EASE, "settle": SETTLE, "fall": FALL}[mode]
             kf["o"], kf["i"] = o, i
         out.append(kf)
     return {"a": 1, "k": out}
@@ -184,11 +185,39 @@ BANDAGE = rgb("#F6DFB5")
 BANDAGE_EDGE = rgb("#D6B27F")
 
 
+def seg(name, *frames):
+    s = SEGMENTS[name][0]
+    return [s + f for f in frames]
+
+
+def keys_from(points, default_mode="ease"):
+    """points: list of (frame, value) or (frame, value, mode); last key of each run should be hold."""
+    out = []
+    for p in points:
+        out.append(p if len(p) == 3 else (p[0], p[1], default_mode))
+    return out
+
+
+def vis_track(spans):
+    """Opacity that is 100 inside the given (start, end) absolute frame spans and 0 elsewhere."""
+    keys = {0: 0}
+    for _, e in spans:
+        if e < OP:
+            keys[e] = 0
+    for st, _ in spans:
+        keys[st] = 100
+    return track([(t, v, "hold") for t, v in sorted(keys.items())])
+
+
+def span(name, start=0, end=None):
+    s, e = SEGMENTS[name]
+    return (s + start, e if end is None else s + end)
+
+
 def ears(a):
     main, inner, outline = rgb(a["main"]), rgb(a["inner_ear"]), rgb(a["outline"])
     kind = a["ears"]
-    # Droop from idle_2 on: ears rotate outward/down around their base
-    droop = {"idle_2": 22, "idle_3": 30, "idle_4": 34, "hit": 30, "death": 40, "dead": 40}
+    droop = {"idle_0": 0, "idle_1": 4, "idle_2": 22, "idle_3": 30, "idle_4": 36}
     out = []
     for side in (-1, 1):
         x = lambda v: 256 + side * v  # mirror around the face centre
@@ -216,18 +245,42 @@ def ears(a):
             shapes = [ellipse(x(92), 126, 70, 66), stroke(outline, 6), fill(rgb(a["dark"]))]
             inner_shapes = []
             base = (x(92), 150)
-        rotation = per_segment({k: side * v for k, v in droop.items()}, 0)
+
+        keys = []
+        for name, d in droop.items():
+            s, e = SEGMENTS[name]
+            keys.append((s, side * d, "hold"))
+        # Alive: quick ear twitches, the clearest "this animal is listening" cue
+        twitch_at = {"idle_0": (28 if side > 0 else 70), "idle_1": (52 if side > 0 else None)}
+        for name, f in twitch_at.items():
+            if f is None:
+                continue
+            s, _ = SEGMENTS[name]
+            d = droop[name]
+            keys += [(s + f, side * d, "ease"), (s + f + 2, side * (d - 22), "ease"),
+                     (s + f + 5, side * (d + 6), "ease"), (s + f + 8, side * d, "hold")]
+        h0, d0, z0 = SEGMENTS["hit"][0], SEGMENTS["death"][0], SEGMENTS["dead"][0]
+        keys += [(h0, side * 50, "settle"), (h0 + 12, side * 38, "hold"),
+                 (d0, side * 38, "ease"), (d0 + 30, side * 55, "hold"), (z0, side * 55, "hold")]
         out.append(group(f"ear_{side}", [group("inner", inner_shapes), group("outer", shapes)][::-1],
-                         p=base, a=base, r=rotation))
+                         p=base, a=base, r=track(keys)))
     return out
 
 
 def tail(a):
     main, outline = rgb(a["main"]), rgb(a["outline"])
-    swish = track(
-        [(s + f, v, "ease") for name in IDLES for s, _ in [SEGMENTS[name]] for f, v in ((0, -10), (30, 10), (59, -10))]
-        + [(SEGMENTS["hit"][0], 25, "settle"), (SEGMENTS["death"][0], 0, "ease"), (SEGMENTS["dead"][0], -30, "hold")]
-    )
+    # Amplitude, swings per segment, droop: lively swish when healthy, limp and low when hurt
+    style = {"idle_0": (22, 4, 0), "idle_1": (16, 4, 0), "idle_2": (10, 2, 12), "idle_3": (5, 2, 26), "idle_4": (2, 2, 38)}
+    keys = []
+    for name, (amp, swings, droop) in style.items():
+        s, e = SEGMENTS[name]
+        step = (e - s) / (swings * 2)
+        for k in range(swings * 2):
+            keys.append((round(s + k * step), droop + (amp if k % 2 else -amp), "ease"))
+        keys.append((e - 1, droop - amp, "hold"))
+    h0, d0, z0 = SEGMENTS["hit"][0], SEGMENTS["death"][0], SEGMENTS["dead"][0]
+    keys += [(h0, -28, "settle"), (h0 + 12, 10, "hold"), (d0, 10, "ease"), (d0 + 28, 50, "hold"), (z0, 50, "hold")]
+    swish = track(keys)
     if a["tail"] == "plume":
         plume = group("plume", [fluffy_blob(396, 334, 40, 82, 10, 0.45), stroke(outline, 5), fill(main),
                                 fluffy_blob(398, 326, 22, 56, 8, 0.4), fill(rgb(a["light"]))],
@@ -244,12 +297,32 @@ def tail(a):
 
 
 def eyes(a):
-    open_in = ["idle_0", "idle_1", "idle_2", "idle_3", "idle_4"]
-    blink = track(
-        [(s + f, [100, v], "ease") for name in open_in for s, _ in [SEGMENTS[name]]
-         for f, v in ((0, 100), (40, 100), (43, 8), (46, 100))]
-        + [(SEGMENTS["hit"][0], [100, 100], "hold")]
-    )
+    h0, d0, z0 = SEGMENTS["hit"][0], SEGMENTS["death"][0], SEGMENTS["dead"][0]
+    # Eye openness per segment: quick blinks when healthy, heavy half-closed lids when hurt
+    lids = {"idle_0": (100, [40, 84], 3), "idle_1": (100, [44], 3), "idle_2": (92, [30, 72], 5),
+            "idle_3": (76, [24, 64], 9), "idle_4": (64, [20, 60], 11)}
+    keys = []
+    for name, (open_y, blinks, dur) in lids.items():
+        s, e = SEGMENTS[name]
+        keys.append((s, [100, open_y], "ease"))
+        for b in blinks:
+            keys += [(s + b, [100, open_y], "ease"), (s + b + dur // 2, [100, 6], "ease"), (s + b + dur, [100, open_y], "ease")]
+        keys.append((e - 1, [100, open_y], "hold"))
+    # Death: eyes struggle half open, then slowly close for good
+    keys += [(h0, [100, 100], "hold"), (d0, [100, 90], "ease"), (d0 + 14, [100, 55], "ease"),
+             (d0 + 20, [100, 55], "ease"), (d0 + 33, [100, 6], "hold")]
+    blink = track(keys)
+
+    # Glancing around reads as attention, a key "alive" cue; hurt eyes stay downcast
+    look = track([(t, v, m) for t, v, m in
+                  [(seg("idle_0", 0)[0], [0, 0], "ease"), (seg("idle_0", 12)[0], [9, -2], "hold"),
+                   (seg("idle_0", 28)[0], [9, -2], "ease"), (seg("idle_0", 36)[0], [-9, 1], "hold"),
+                   (seg("idle_0", 52)[0], [-9, 1], "ease"), (seg("idle_0", 60)[0], [0, 0], "hold"),
+                   (seg("idle_1", 0)[0], [0, 0], "ease"), (seg("idle_1", 20)[0], [6, 0], "hold"),
+                   (seg("idle_1", 50)[0], [6, 0], "ease"), (seg("idle_1", 60)[0], [0, 1], "hold"),
+                   (seg("idle_2", 0)[0], [0, 3], "hold"), (seg("idle_3", 0)[0], [0, 5], "hold"),
+                   (seg("idle_4", 0)[0], [-2, 6], "hold"), (h0, [0, 0], "hold")]])
+
     groups = []
     ew, eh = a.get("eye_size", (44, 52))
     iris = a.get("iris")
@@ -267,34 +340,42 @@ def eyes(a):
                             ellipse(cx - ew * 0.16, 228, ew * 0.15, ew * 0.15), fill(WHITE)] + ball,
                     p=(cx, 215), a=(cx, 215), s=blink)
         groups += patch + [eye]
-    open_eyes = group("eyes_open", groups[::-1], o=visible_in(open_in))
+    open_eyes = group("eyes_open", groups[::-1], p=look,
+                      o=vis_track([(0, h0), (d0, d0 + 34)]))
 
-    # Sad brows from idle_2: raised inner ends ("puppy-dog eyes") read as sadness and prompt caretaking
+    # Raised inner brows ("puppy-dog eyes") read as sadness and prompt caretaking
     brows = group("brows", [
         path([(184, 178), (228, 166)]), stroke(EYE_DARK, 6),
         path([(328, 178), (284, 166)]), stroke(EYE_DARK, 6),
-    ], o=visible_in(["idle_2", "idle_3", "idle_4"]))
+    ], o=vis_track([span("idle_2"), span("idle_3"), span("idle_4"), (d0, d0 + 34)]))
 
     squeeze = group("eyes_squeeze", [
         path([(190, 200), (222, 215), (190, 230)]), stroke(EYE_DARK, 7),
         path([(322, 200), (290, 215), (322, 230)]), stroke(EYE_DARK, 7),
-    ], o=track([(0, 0, "hold"), (SEGMENTS["hit"][0], 100, "hold"), (SEGMENTS["death"][0] + 8, 0, "hold")]))
+    ], o=vis_track([(h0, d0)]))
 
-    x_eyes = group("eyes_x", [
-        path([(190, 199), (222, 231)]), stroke(EYE_DARK, 7), path([(222, 199), (190, 231)]), stroke(EYE_DARK, 7),
-        path([(290, 199), (322, 231)]), stroke(EYE_DARK, 7), path([(322, 199), (290, 231)]), stroke(EYE_DARK, 7),
-    ], o=track([(0, 0, "hold"), (SEGMENTS["death"][0] + 8, 100, "hold")]))
-    return [open_eyes, brows, squeeze, x_eyes]
+    # Peacefully closed, not comic X eyes: the moment should feel like a loss
+    closed = []
+    for side in (-1, 1):
+        cx = 256 + side * a.get("eye_dx", 50)
+        closed += [path([(cx - 20, 214), (cx, 226), (cx + 20, 214)], smooth=0.3), stroke(EYE_DARK, 6)]
+    closed_eyes = group("eyes_closed", closed, o=vis_track([(d0 + 34, OP)]))
+    return [open_eyes, brows, squeeze, closed_eyes]
 
 
 def mouths(a):
     dark = rgb(a["outline"])
+    h0, d0 = SEGMENTS["hit"][0], SEGMENTS["death"][0]
+    meow = seg("idle_0", 44, 54)
     smile = group("mouth_smile", [path([(234, 262), (245, 272), (256, 264), (267, 272), (278, 262)], smooth=0.2),
-                                  stroke(dark, 5)], o=visible_in(["idle_0", "idle_1"]))
-    flat = group("mouth_flat", [path([(240, 270), (272, 270)]), stroke(dark, 5)], o=visible_in(["idle_2"]))
+                                  stroke(dark, 5)], o=vis_track([(0, meow[0]), (meow[1], SEGMENTS["idle_1"][1])]))
+    flat = group("mouth_flat", [path([(242, 270), (270, 270)]), stroke(dark, 5)],
+                 o=vis_track([span("idle_2"), (d0 + 30, OP)]))
     frown = group("mouth_frown", [path([(236, 278), (256, 266), (276, 278)], smooth=0.25), stroke(dark, 5)],
-                  o=visible_in(["idle_3", "idle_4", "dead"]))
-    gasp = group("mouth_gasp", [ellipse(256, 276, 18, 22), fill(dark)], o=visible_in(["hit", "death"]))
+                  o=vis_track([span("idle_3"), span("idle_4")]))
+    # Little "meow" when healthy; a gasp when hit and while collapsing
+    gasp = group("mouth_gasp", [ellipse(256, 276, 18, 22), fill(dark)],
+                 o=vis_track([(meow[0], meow[1]), (h0, d0 + 30)]))
     return [smile, flat, frown, gasp]
 
 
@@ -308,19 +389,18 @@ def tears():
     groups = []
     for side, delay in ((-1, 0), (1, 12)):
         cx = 256 + side * 58
-        keys_y, keys_o = [], []
+        keys_y, keys_o = [(0, [cx, 244], "hold")], [(0, 0, "hold")]
         for name in ("idle_3", "idle_4"):
             s, e = SEGMENTS[name]
-            for loop in (0, 30):
-                t0 = s + loop + delay % 30
+            for loop in (0, 30, 60):
+                t0 = s + loop + delay + 1
                 if t0 + 26 >= e:
-                    t0 = s + loop
+                    continue
                 keys_y += [(t0, [cx, 244], "ease"), (t0 + 26, [cx, 290], "hold")]
                 keys_o += [(t0, 100, "ease"), (t0 + 26, 0, "hold")]
-        drop = [path([(cx, -12 + 0), (cx + 7, 4), (cx, 10), (cx - 7, 4)], closed=True, smooth=0.25), fill(TEAR)]
-        groups.append(group(f"tear_{side}", drop, p=track(keys_y + [(0, [cx, 244], "hold")] if keys_y[0][0] else keys_y),
-                            a=(cx, 0), o=track(keys_o + ([(0, 0, "hold")] if keys_o[0][0] else []))))
-    return group("tears", groups, o=visible_in(["idle_3", "idle_4"]))
+        drop = [path([(cx, -12), (cx + 7, 4), (cx, 10), (cx - 7, 4)], closed=True, smooth=0.25), fill(TEAR)]
+        groups.append(group(f"tear_{side}", drop, p=track(keys_y), a=(cx, 0), o=track(keys_o)))
+    return group("tears", groups, o=vis_track([span("idle_3"), span("idle_4")]))
 
 
 def character_layer(a, ind):
@@ -380,32 +460,89 @@ def character_layer(a, ind):
               o=visible_in(["idle_2", "idle_3", "idle_4", "hit", "death", "dead"])),
         tears(),
     ]
-    tilt = per_segment({"idle_3": -4, "idle_4": 0, "dead": -6}, 0)
-    head = group("head_rig", head_parts[::-1], p=(256, 300), a=(256, 300), r=tilt)
-
+    head = group("head_rig", head_parts[::-1], p=head_motion(), a=(256, 300), r=head_tilt())
     groups = [tail(a)] + body + [head]
+    return shape_layer("character", groups, ind, ks=body_motion())
 
-    # Whole-body motion, anchored at the feet so squash grows from the ground
-    breathe, sway, pos, fade = [], [], [], []
+
+FEET = [256, 470]
+
+
+def body_motion():
+    """Whole-body motion anchored at the feet: breathing, hops, shivers, the hit and the fall."""
+    scale, rot, pos = [], [], []
     for name in IDLES:
-        s, _ = SEGMENTS[name]
-        breathe += [(s, [100, 100], "ease"), (s + 30, [101.5, 103], "ease"), (s + 59, [100, 100], "hold")]
-        amp = 5 if name == "idle_4" else 0
-        sway += [(s, -amp, "ease"), (s + 30, amp, "ease"), (s + 59, -amp, "hold")]
+        s, e = SEGMENTS[name]
+        hurt = IDLES.index(name)
+        # Calm deep breaths when healthy; fast shallow panting when badly hurt
+        period = 45 if hurt < 3 else 15
+        ax, ay = (2.5, 5.0) if hurt < 3 else (1.2, 2.6)
+        for k in range(0, e - s - 1, period):
+            scale += [(s + k, [100, 100], "ease"), (s + k + period // 2, [100 + ax, 100 + ay], "ease")]
+        scale.append((e - 1, [100, 100], "hold"))
+
+        sway = {0: 3, 1: 2, 2: 1, 3: 0, 4: 8}[hurt]
+        lean = {3: -3, 4: 0}.get(hurt, 0)
+        rot += [(s, lean - sway, "ease"), (s + 22, lean + sway, "ease"), (s + 45, lean - sway, "ease"),
+                (s + 67, lean + sway, "ease"), (e - 1, lean - sway, "hold")]
+
+        pos.append((s, FEET, "hold"))
+        if hurt == 0:  # a happy little hop
+            pos += [(s + 62, FEET, "ease"), (s + 67, [256, 452], "ease"), (s + 72, FEET, "settle"), (s + 78, FEET, "hold")]
+        if hurt >= 3:  # shivering
+            for burst in (18, 58):
+                for k in range(8):
+                    pos.append((s + burst + k * 2, [256 + (2.5 if k % 2 else -2.5), 470], "linear"))
+                pos.append((s + burst + 16, FEET, "hold"))
+
     h0, d0, z0 = SEGMENTS["hit"][0], SEGMENTS["death"][0], SEGMENTS["dead"][0]
-    breathe += [(h0, [114, 86], "settle"), (h0 + 5, [94, 106], "settle"), (h0 + 10, [100, 100], "hold"),
-                (d0, [100, 100], "ease"), (d0 + 24, [104, 90], "hold"), (z0, [104, 90], "hold")]
-    sway += [(h0, 0, "hold"), (d0, 0, "ease"), (d0 + 24, -5, "hold"), (z0, -5, "hold")]
-    pos = [(0, [256, 470], "hold"), (h0, [256, 470], "linear")]
-    for k, dx in enumerate((-14, 12, -9, 6, -3, 0)):
-        pos.append((h0 + 1 + k * 2, [256 + dx, 470], "linear"))
-    pos[-1] = (pos[-1][0], pos[-1][1], "hold")
-    pos += [(d0, [256, 470], "ease"), (d0 + 24, [256, 486], "hold")]
-    ks = {
-        "o": static(100), "r": track(sway), "p": track(pos), "a": static([256, 470]),
-        "s": track(breathe),
+    # Hit: knocked back, squashed, shaken
+    scale += [(h0, [114, 86], "settle"), (h0 + 5, [94, 106], "settle"), (h0 + 11, [100, 100], "hold")]
+    rot += [(h0, 0, "ease"), (h0 + 2, -14, "ease"), (h0 + 8, 7, "ease"), (h0 + 13, -2, "ease"), (h0 + 17, 0, "hold")]
+    pos.append((h0, FEET, "linear"))
+    for k, dx in enumerate((-12, 10, -7, 4, 0)):
+        pos.append((h0 + 1 + k * 2, [256 + dx, 470], "linear" if dx else "hold"))
+    # Death: stagger, knees buckle, topple onto its side, a last breath, then stillness
+    rot += [(d0, 0, "ease"), (d0 + 5, -6, "ease"), (d0 + 11, 7, "ease"), (d0 + 16, -3, "hold"),
+            (d0 + 30, -3, "fall"), (d0 + 50, -82, "ease"), (d0 + 54, -76, "ease"), (d0 + 58, -80, "hold")]
+    scale += [(d0, [100, 100], "hold"), (d0 + 14, [100, 100], "ease"), (d0 + 28, [106, 84], "ease"),
+              (d0 + 50, [92, 92], "hold"), (d0 + 60, [92, 92], "ease"), (d0 + 64, [93, 95], "ease"),
+              (d0 + 70, [92, 92], "hold")]
+    pos += [(d0, FEET, "hold"), (d0 + 30, FEET, "fall"), (d0 + 50, [372, 372], "hold")]
+    # Dead: no breathing, no movement at all
+    scale.append((z0, [92, 92], "hold"))
+    rot.append((z0, -80, "hold"))
+    pos.append((z0, [372, 372], "hold"))
+    return {"o": static(100), "r": track(rot), "p": track(pos), "a": static(FEET), "s": track(scale)}
+
+
+def head_motion():
+    keys = []
+    droop = {"idle_0": 0, "idle_1": 0, "idle_2": 4, "idle_3": 9, "idle_4": 14}
+    for name, dy in droop.items():
+        keys.append((SEGMENTS[name][0], [256, 300 + dy], "hold"))
+    d0 = SEGMENTS["death"][0]
+    keys += [(SEGMENTS["hit"][0], [256, 300], "hold"), (d0, [256, 300], "ease"), (d0 + 28, [256, 316], "hold")]
+    return track(keys)
+
+
+def head_tilt():
+    # Curious tilts when healthy; a slow downcast nod when hurt; a dizzy wobble at the worst stage
+    pattern = {
+        "idle_0": [(0, 0), (10, 9), (28, 9), (36, 0), (50, -7), (62, -7), (70, 0), (89, 0)],
+        "idle_1": [(0, 0), (14, 6), (34, 6), (44, 0), (89, 0)],
+        "idle_2": [(0, -2), (45, -5), (89, -2)],
+        "idle_3": [(0, -6), (45, -8), (89, -6)],
+        "idle_4": [(0, -8), (22, 5), (45, -8), (67, 5), (89, -8)],
     }
-    return shape_layer("character", groups, ind, ks=ks)
+    keys = []
+    for name, pts in pattern.items():
+        s, _ = SEGMENTS[name]
+        keys += [(s + f, v, "ease") for f, v in pts[:-1]] + [(s + pts[-1][0], pts[-1][1], "hold")]
+    h0, d0 = SEGMENTS["hit"][0], SEGMENTS["death"][0]
+    keys += [(h0, 0, "ease"), (h0 + 3, -10, "ease"), (h0 + 10, 0, "hold"), (d0, 0, "ease"), (d0 + 28, -10, "hold")]
+    return track(keys)
+
 
 
 def stars_layer(ind):
@@ -439,6 +576,7 @@ def ghost_layer(a, ind):
     d0, z0 = SEGMENTS["death"][0], SEGMENTS["dead"][0]
     ghost_white = rgb("#FFFFFF")
     edge = rgb("#B9C6E3")
+    face = rgb("#8090B0")
     shapes = [
         group("ghost_body", [path([(-46, 10), (-46, -30), (0, -66), (46, -30), (46, 10), (30, 34), (15, 18),
                                    (0, 36), (-15, 18), (-30, 34)], closed=True, smooth=0.14),
@@ -446,17 +584,17 @@ def ghost_layer(a, ind):
         group("ghost_ears", [path([(-38, -40), (-34, -76), (-12, -58)], closed=True, smooth=0.1),
                              path([(38, -40), (34, -76), (12, -58)], closed=True, smooth=0.1),
                              stroke(edge, 4), fill(ghost_white)]),
-        group("ghost_face", [path([(-24, -26), (-12, -14)]), path([(-12, -26), (-24, -14)]),
-                             path([(12, -26), (24, -14)]), path([(24, -26), (12, -14)]),
-                             stroke(rgb("#8090B0"), 4), path([(-8, 0), (8, 0)], smooth=0), stroke(rgb("#8090B0"), 3)]),
+        group("ghost_face", [path([(-26, -20), (-18, -14), (-10, -20)], smooth=0.3),
+                             path([(10, -20), (18, -14), (26, -20)], smooth=0.3), stroke(face, 4)]),
         group("halo", [ellipse(0, -98, 74, 20), stroke(rgb("#FFC93C"), 7)],
-              s=track([(0, [0, 0], "hold"), (d0 + 22, [0, 0], "settle"), (d0 + 34, [100, 100], "hold")]),
+              s=track([(0, [0, 0], "hold"), (d0 + 64, [0, 0], "settle"), (d0 + 74, [100, 100], "hold")]),
               p=(0, -98), a=(0, -98)),
     ]
-    bob = [(0, [256, 190], "hold"), (d0 + 8, [256, 190], "ease"), (d0 + 40, [256, 118], "hold"),
-           (z0, [256, 118], "ease"), (z0 + 30, [256, 108], "ease"), (z0 + 59, [256, 118], "hold")]
+    # The spirit leaves the body after the last breath and drifts up
+    bob = [(0, [290, 330], "hold"), (d0 + 56, [290, 330], "ease"), (d0 + 74, [256, 140], "hold"),
+           (z0, [256, 140], "ease"), (z0 + 30, [256, 128], "ease"), (z0 + 59, [256, 140], "hold")]
     return shape_layer("ghost", shapes, ind, ks={
-        "o": track([(0, 0, "hold"), (d0 + 8, 0, "ease"), (d0 + 26, 85, "hold")]),
+        "o": track([(0, 0, "hold"), (d0 + 56, 0, "ease"), (d0 + 70, 85, "hold")]),
         "r": track([(0, 0, "hold"), (z0, -4, "ease"), (z0 + 30, 4, "ease"), (z0 + 59, -4, "hold")]),
         "p": track(bob), "a": static([0, 0, 0]), "s": static([80, 80, 100]),
     })

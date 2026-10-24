@@ -24,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -39,7 +40,7 @@ import dev.vishnuv.realitycheck.doomscroll.AnimalMarkers
 import dev.vishnuv.realitycheck.doomscroll.AnimalState
 import kotlin.math.roundToInt
 
-const val ARROW_FLIGHT_MS = 350
+const val ARROW_FLIGHT_MS = 700
 private const val JOLT_MS = 200
 
 // One-shot reaction to play; id changes for every impact so the same reaction can replay
@@ -74,9 +75,9 @@ fun AnimalOverlayContent(animal: Animal, state: AnimalState, reaction: ReactionE
     )
 }
 
-data class ArrowFlight(val id: Long, val fromX: Float, val fromY: Float, val toX: Float, val toY: Float)
+data class ArrowFlight(val id: Long, val path: HomingPath)
 
-// Full-screen, untouchable layer: arrows fly from bottom-centre to the animal
+// Full-screen, untouchable layer: arrows home in on the animal along curved paths
 @Composable
 fun ArrowLayer(flights: List<ArrowFlight>) {
     Box(Modifier.fillMaxSize()) {
@@ -95,20 +96,16 @@ private fun Arrow(flight: ArrowFlight) {
     val height = 96.dp
     val halfW = with(density) { width.toPx() } / 2
     val halfH = with(density) { height.toPx() } / 2
-    val rotation = arrowRotationDegrees(flight.fromX, flight.fromY, flight.toX, flight.toY)
     LottieAnimation(
         composition = composition,
         iterations = LottieConstants.IterateForever,
         modifier = Modifier
             .size(width, height)
             .offset {
-                val t = progress.value
-                IntOffset(
-                    (flight.fromX + (flight.toX - flight.fromX) * t - halfW).roundToInt(),
-                    (flight.fromY + (flight.toY - flight.fromY) * t - halfH).roundToInt(),
-                )
+                val (x, y) = flight.path.point(progress.value)
+                IntOffset((x - halfW).roundToInt(), (y - halfH).roundToInt())
             }
-            .rotate(rotation),
+            .graphicsLayer { rotationZ = flight.path.rotation(progress.value) },
     )
 }
 

@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 // Owns the two accessibility overlay windows: the draggable animal and a full-screen,
 // untouchable arrow layer that only exists while arrows are flying.
@@ -57,7 +58,6 @@ class AnimalOverlayController(
         private const val TAG = "AnimalOverlay"
         private const val HIDE_DELAY_MS = 1000L
         private const val MAX_ARROWS_IN_FLIGHT = 2
-        private const val ARROW_START_INSET_DP = 72
         private const val SAVE_DELAY_MS = 500L
         private const val BUBBLE_MS = 2500L
         private const val BUBBLE_W_DP = 96
@@ -108,10 +108,10 @@ class AnimalOverlayController(
         val metrics = context.resources.displayMetrics
         val flight = ArrowFlight(
             id = nextId++,
-            fromX = metrics.widthPixels / 2f,
-            fromY = metrics.heightPixels - ARROW_START_INSET_DP * density,
-            toX = params.x + animalSizePx / 2f,
-            toY = params.y + animalSizePx * 0.6f,
+            path = HomingPath.random(
+                Random.Default, metrics.widthPixels, metrics.heightPixels,
+                toX = params.x + animalSizePx / 2f, toY = params.y + animalSizePx * 0.6f,
+            ),
         )
         ensureArrowWindow()
         flights.add(flight)

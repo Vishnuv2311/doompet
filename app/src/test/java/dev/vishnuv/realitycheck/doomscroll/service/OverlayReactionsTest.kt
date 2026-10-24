@@ -1,7 +1,10 @@
 package dev.vishnuv.realitycheck.doomscroll.service
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.hypot
+import kotlin.random.Random
 
 class OverlayReactionsTest {
 
@@ -49,5 +52,38 @@ class OverlayReactionsTest {
     fun `bubble stays on screen at the edges`() {
         assertEquals(0 to 520, bubblePosition(-100, 600, 150, 120, 80, 1080))
         assertEquals(960 to 520, bubblePosition(1000, 600, 150, 120, 80, 1080))
+    }
+
+    @Test
+    fun `homing path starts at launch and ends on target`() {
+        val path = HomingPath(fromX = 0f, fromY = 1000f, ctrlX = 600f, ctrlY = 900f, toX = 300f, toY = 200f)
+        assertEquals(0f to 1000f, path.point(0f))
+        assertEquals(300f to 200f, path.point(1f))
+    }
+
+    @Test
+    fun `arrow at impact faces along the final approach`() {
+        val path = HomingPath(fromX = 0f, fromY = 1000f, ctrlX = 300f, ctrlY = 1000f, toX = 300f, toY = 200f)
+        // last leg goes straight up from the control point to the target
+        assertEquals(0f, path.rotation(1f), 0.5f)
+        // first leg heads right towards the control point
+        assertEquals(90f, path.rotation(0f), 0.5f)
+    }
+
+    @Test
+    fun `random launches come from the bottom or the sides and always curve`() {
+        val random = Random(7)
+        repeat(200) {
+            val path = HomingPath.random(random, screenW = 1080, screenH = 2400, toX = 200f, toY = 900f)
+            val onSide = path.fromX <= 0f || path.fromX >= 1080f
+            val onBottom = path.fromY >= 2400f
+            assertTrue("launch ($path) must be off an edge", onSide || onBottom)
+            if (onSide) assertTrue(path.fromY >= 2400 * 0.45f)
+            // control point is pushed off the straight line, so the flight bends
+            val midX = (path.fromX + path.toX) / 2
+            val midY = (path.fromY + path.toY) / 2
+            val dist = hypot(path.toX - path.fromX, path.toY - path.fromY)
+            assertTrue(hypot(path.ctrlX - midX, path.ctrlY - midY) >= dist * 0.3f)
+        }
     }
 }
