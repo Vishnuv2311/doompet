@@ -1,0 +1,23 @@
+package dev.vishnuv.realitycheck.doomscroll.detect
+
+object Detectors {
+
+    private const val YOUTUBE = "com.google.android.youtube"
+    private const val INSTAGRAM = "com.instagram.android"
+    private const val TIKTOK = "com.zhiliaoapp.musically"
+    private const val TIKTOK_ASIA = "com.ss.android.ugc.trill"
+    private const val SNAPCHAT = "com.snapchat.android"
+
+    val SUPPORTED: Set<String> = setOf(YOUTUBE, INSTAGRAM, TIKTOK, TIKTOK_ASIA, SNAPCHAT)
+
+    // Not yet verified against a real device dump
+    val EXPERIMENTAL: Set<String> = SUPPORTED - YOUTUBE
+
+    fun forPackage(packageName: String): ReelDetector? = when (packageName) {
+        YOUTUBE -> YouTubeDetector
+        INSTAGRAM -> InstagramDetector
+        TIKTOK, TIKTOK_ASIA -> TikTokDetector(packageName)
+        SNAPCHAT -> SnapchatDetector
+        else -> null
+    }
+}
