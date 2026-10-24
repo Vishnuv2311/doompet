@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -106,26 +107,31 @@ class AnimalOverlayController(
             return
         }
         val metrics = context.resources.displayMetrics
-        val flight = ArrowFlight(
-            id = nextId++,
-            path = HomingPath.random(
-                Random.Default, metrics.widthPixels, metrics.heightPixels,
-                toX = params.x + animalSizePx / 2f, toY = params.y + animalSizePx * 0.6f,
-            ),
+        // Aim at the torso; the last stretch is a straight approach about one pet-height long
+        val path = HomingPath.random(
+            Random.Default, metrics.widthPixels, metrics.heightPixels,
+            toX = params.x + animalSizePx / 2f, toY = params.y + animalSizePx * 0.72f,
+            approach = animalSizePx * 0.8f,
         )
+        val distance = hypot(path.toX - path.fromX, path.toY - path.fromY)
+        val flight = ArrowFlight(nextId++, path, flightMillis(distance, metrics.heightPixels), animalSizePx * 0.55f)
         ensureArrowWindow()
         flights.add(flight)
         scope.launch {
-            delay(ARROW_FLIGHT_MS.toLong())
+            delay(flight.durationMs.toLong())
             flights.remove(flight)
-            impact(state, reactionFor(justDied, wasDead || shownState.value.dead))
+            // Knock the animal along the arrow's final direction
+            val angle = Math.toRadians(path.rotation(1f).toDouble())
+            val push = animalSizePx * 0.045f
+            impact(state, reactionFor(justDied, wasDead || shownState.value.dead),
+                (kotlin.math.sin(angle) * push).toFloat(), (-kotlin.math.cos(angle) * push).toFloat())
             if (flights.isEmpty()) removeArrowWindow()
         }
     }
 
-    private fun impact(state: AnimalState, r: Reaction) {
+    private fun impact(state: AnimalState, r: Reaction, pushX: Float = 0f, pushY: Float = 0f) {
         shownState.value = state
-        reaction.value = ReactionEvent(nextId++, r)
+        reaction.value = ReactionEvent(nextId++, r, pushX, pushY)
     }
 
     private fun overlayParams(width: Int, height: Int, touchable: Boolean) = WindowManager.LayoutParams(

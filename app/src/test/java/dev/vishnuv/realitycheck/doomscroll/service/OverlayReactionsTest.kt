@@ -3,6 +3,7 @@ package dev.vishnuv.realitycheck.doomscroll.service
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.random.Random
 
@@ -56,34 +57,37 @@ class OverlayReactionsTest {
 
     @Test
     fun `homing path starts at launch and ends on target`() {
-        val path = HomingPath(fromX = 0f, fromY = 1000f, ctrlX = 600f, ctrlY = 900f, toX = 300f, toY = 200f)
+        val path = HomingPath(0f, 1000f, 100f, 800f, 300f, 400f, 300f, 200f)
         assertEquals(0f to 1000f, path.point(0f))
         assertEquals(300f to 200f, path.point(1f))
     }
 
     @Test
-    fun `arrow at impact faces along the final approach`() {
-        val path = HomingPath(fromX = 0f, fromY = 1000f, ctrlX = 300f, ctrlY = 1000f, toX = 300f, toY = 200f)
-        // last leg goes straight up from the control point to the target
+    fun `arrow at impact faces along the straight final approach`() {
+        val path = HomingPath(0f, 1000f, 100f, 800f, 300f, 400f, 300f, 200f)
+        // last control point is straight below the target, so the arrow arrives pointing up
         assertEquals(0f, path.rotation(1f), 0.5f)
-        // first leg heads right towards the control point
-        assertEquals(90f, path.rotation(0f), 0.5f)
     }
 
     @Test
-    fun `random launches come from the bottom or the sides and always curve`() {
+    fun `random launches start off screen, roughly aimed, and end with a straight approach`() {
         val random = Random(7)
-        repeat(200) {
-            val path = HomingPath.random(random, screenW = 1080, screenH = 2400, toX = 200f, toY = 900f)
-            val onSide = path.fromX <= 0f || path.fromX >= 1080f
-            val onBottom = path.fromY >= 2400f
-            assertTrue("launch ($path) must be off an edge", onSide || onBottom)
-            if (onSide) assertTrue(path.fromY >= 2400 * 0.45f)
-            // control point is pushed off the straight line, so the flight bends
-            val midX = (path.fromX + path.toX) / 2
-            val midY = (path.fromY + path.toY) / 2
-            val dist = hypot(path.toX - path.fromX, path.toY - path.fromY)
-            assertTrue(hypot(path.ctrlX - midX, path.ctrlY - midY) >= dist * 0.3f)
+        repeat(300) {
+            val approach = 300f
+            val path = HomingPath.random(random, screenW = 1080, screenH = 2400, toX = 200f, toY = 900f, approach = approach)
+            assertTrue("starts off screen: $path", path.fromX < 0f || path.fromX > 1080f || path.fromY > 2400f)
+            val aim = Math.toDegrees(
+                (atan2(path.c1Y - path.fromY, path.c1X - path.fromX) - atan2(path.toY - path.fromY, path.toX - path.fromX)).toDouble()
+            ).let { ((it + 540) % 360) - 180 }
+            assertTrue("initial aim within 25 degrees, was $aim", kotlin.math.abs(aim) <= 25.01)
+            assertEquals(approach, hypot(path.toX - path.c2X, path.toY - path.c2Y), 0.5f)
         }
+    }
+
+    @Test
+    fun `flight time grows with distance within 450 to 650 ms`() {
+        assertEquals(450, flightMillis(0f, 2400))
+        assertEquals(650, flightMillis(5000f, 2400))
+        assertTrue(flightMillis(1200f, 2400) in 451..649)
     }
 }

@@ -3,6 +3,7 @@ package dev.vishnuv.realitycheck.doomscroll.service
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,9 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,17 +43,18 @@ import dev.vishnuv.realitycheck.doomscroll.AnimalMarkers
 import dev.vishnuv.realitycheck.doomscroll.AnimalState
 import kotlin.math.roundToInt
 
-const val ARROW_FLIGHT_MS = 700
 private const val JOLT_MS = 200
 
 // One-shot reaction to play; id changes for every impact so the same reaction can replay
-data class ReactionEvent(val id: Long, val reaction: Reaction)
+data class ReactionEvent(val id: Long, val reaction: Reaction, val pushX: Float = 0f, val pushY: Float = 0f)
 
 @Composable
 fun AnimalOverlayContent(animal: Animal, state: AnimalState, reaction: ReactionEvent?, modifier: Modifier = Modifier) {
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(animal.lottieRes))
     val animatable = rememberLottieAnimatable()
     val jolt = remember { Animatable(0f) }
+    // Knocked along the arrow's direction, then a slower partial recovery
+    val push = remember { Animatable(0f) }
     val idle = if (state.dead) AnimalMarkers.DEAD else AnimalMarkers.idle(state.stage)
 
     LaunchedEffect(composition, idle, reaction?.id) {
@@ -63,6 +67,12 @@ fun AnimalOverlayContent(animal: Animal, state: AnimalState, reaction: ReactionE
         animatable.animate(c, clipSpec = LottieClipSpec.Markers(idle, idle), iterations = LottieConstants.IterateForever)
     }
     LaunchedEffect(reaction?.id) {
+        if (reaction == null) return@LaunchedEffect
+        push.snapTo(0f)
+        push.animateTo(1f, tween(170))
+        push.animateTo(0f, tween(420))
+    }
+    LaunchedEffect(reaction?.id) {
         if (reaction?.reaction != Reaction.JOLT) return@LaunchedEffect
         for (target in listOf(6f, -6f, 3f, 0f)) jolt.animateTo(target, tween(JOLT_MS / 4))
     }
@@ -71,11 +81,16 @@ fun AnimalOverlayContent(animal: Animal, state: AnimalState, reaction: ReactionE
     LottieAnimation(
         composition = composition,
         progress = { animatable.progress },
-        modifier = modifier.offset { IntOffset(with(density) { jolt.value.dp.roundToPx() }, 0) },
+        modifier = modifier.offset {
+            IntOffset(
+                with(density) { jolt.value.dp.roundToPx() } + ((reaction?.pushX ?: 0f) * push.value).roundToInt(),
+                ((reaction?.pushY ?: 0f) * push.value).roundToInt(),
+            )
+        },
     )
 }
 
-data class ArrowFlight(val id: Long, val path: HomingPath)
+data class ArrowFlight(val id: Long, val path: HomingPath, val durationMs: Int, val lengthPx: Float)
 
 // Full-screen, untouchable layer: arrows home in on the animal along curved paths
 @Composable
@@ -89,21 +104,43 @@ fun ArrowLayer(flights: List<ArrowFlight>) {
 private fun Arrow(flight: ArrowFlight) {
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.arrow))
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(flight.id) { progress.animateTo(1f, tween(ARROW_FLIGHT_MS, easing = FastOutLinearInEasing)) }
+    // Constant-to-accelerating speed through contact; no ease-out at the target
+    LaunchedEffect(flight.id) { progress.animateTo(1f, tween(flight.durationMs, easing = FastOutLinearInEasing)) }
 
     val density = LocalDensity.current
-    val width = 36.dp
-    val height = 96.dp
-    val halfW = with(density) { width.toPx() } / 2
-    val halfH = with(density) { height.toPx() } / 2
+    val heightPx = flight.lengthPx
+    val widthPx = heightPx * 0.375f
+    // Short tapered trail behind the arrow, fading from 35% to nothing
+    Canvas(Modifier.fillMaxSize()) {
+        val t = progress.value
+        val samples = 6
+        for (i in 0 until samples) {
+            val a = (t - 0.12f * (i + 1) / samples).coerceAtLeast(0f)
+            val b = (t - 0.12f * i / samples).coerceAtLeast(0f)
+            if (b <= 0f) continue
+            val (ax, ay) = flight.path.point(a)
+            val (bx, by) = flight.path.point(b)
+            drawLine(
+                color = Color.White.copy(alpha = 0.35f * (1 - i / samples.toFloat())),
+                start = Offset(ax, ay),
+                end = Offset(bx, by),
+                strokeWidth = widthPx * 0.18f * (1 - i / samples.toFloat()),
+                cap = StrokeCap.Round,
+            )
+        }
+    }
     LottieAnimation(
         composition = composition,
         iterations = LottieConstants.IterateForever,
         modifier = Modifier
-            .size(width, height)
+            .size(with(density) { widthPx.toDp() }, with(density) { heightPx.toDp() })
             .offset {
+                // The tip rides the path (centre sits behind it along the heading), so contact lands on the target
                 val (x, y) = flight.path.point(progress.value)
-                IntOffset((x - halfW).roundToInt(), (y - halfH).roundToInt())
+                val heading = Math.toRadians(flight.path.rotation(progress.value).toDouble())
+                val cx = x - (kotlin.math.sin(heading) * heightPx * 0.45f).toFloat()
+                val cy = y + (kotlin.math.cos(heading) * heightPx * 0.45f).toFloat()
+                IntOffset((cx - widthPx / 2).roundToInt(), (cy - heightPx / 2).roundToInt())
             }
             .graphicsLayer { rotationZ = flight.path.rotation(progress.value) },
     )

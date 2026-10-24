@@ -1,6 +1,9 @@
 package dev.vishnuv.realitycheck.doomscroll.service
 
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.hypot
 import kotlin.random.Random
 
@@ -32,39 +35,55 @@ fun bubblePosition(animalX: Int, animalY: Int, animalSize: Int, bubbleW: Int, bu
     return x to if (above >= 0) above else animalY + animalSize
 }
 
-// A curved, homing flight: launches from a random screen edge and bends in onto the animal
+// A homing flight: launches just off screen roughly aimed at the animal, swings in on one broad
+// curve, and finishes with a straight final approach (cubic bezier)
 data class HomingPath(
     val fromX: Float, val fromY: Float,
-    val ctrlX: Float, val ctrlY: Float,
+    val c1X: Float, val c1Y: Float,
+    val c2X: Float, val c2Y: Float,
     val toX: Float, val toY: Float,
 ) {
     fun point(t: Float): Pair<Float, Float> {
         val u = 1 - t
-        return (u * u * fromX + 2 * u * t * ctrlX + t * t * toX) to (u * u * fromY + 2 * u * t * ctrlY + t * t * toY)
+        val a = u * u * u
+        val b = 3 * u * u * t
+        val c = 3 * u * t * t
+        val d = t * t * t
+        return (a * fromX + b * c1X + c * c2X + d * toX) to (a * fromY + b * c1Y + c * c2Y + d * toY)
     }
 
-    // Rotation of the up-pointing arrow so it faces along the curve
+    // Rotation of the up-pointing arrow so it faces along the path tangent
     fun rotation(t: Float): Float {
-        val dx = 2 * (1 - t) * (ctrlX - fromX) + 2 * t * (toX - ctrlX)
-        val dy = 2 * (1 - t) * (ctrlY - fromY) + 2 * t * (toY - ctrlY)
+        val u = 1 - t
+        val dx = 3 * u * u * (c1X - fromX) + 6 * u * t * (c2X - c1X) + 3 * t * t * (toX - c2X)
+        val dy = 3 * u * u * (c1Y - fromY) + 6 * u * t * (c2Y - c1Y) + 3 * t * t * (toY - c2Y)
         return arrowRotationDegrees(0f, 0f, dx, dy)
     }
 
     companion object {
-        fun random(random: Random, screenW: Int, screenH: Int, toX: Float, toY: Float): HomingPath {
+        private const val OFFSCREEN = 40f
+
+        fun random(random: Random, screenW: Int, screenH: Int, toX: Float, toY: Float, approach: Float): HomingPath {
             val (fromX, fromY) = when (random.nextInt(3)) {
-                0 -> random.nextFloat() * screenW to screenH.toFloat()
-                1 -> 0f to screenH * (0.45f + 0.55f * random.nextFloat())
-                else -> screenW.toFloat() to screenH * (0.45f + 0.55f * random.nextFloat())
+                0 -> random.nextFloat() * screenW to screenH + OFFSCREEN
+                1 -> -OFFSCREEN to screenH * (0.45f + 0.55f * random.nextFloat())
+                else -> screenW + OFFSCREEN to screenH * (0.45f + 0.55f * random.nextFloat())
             }
-            val dx = toX - fromX
-            val dy = toY - fromY
-            val dist = hypot(dx, dy).coerceAtLeast(1f)
-            // Push the control point sideways off the straight line so the arrow swerves in
-            val bend = dist * (0.35f + 0.35f * random.nextFloat()) * if (random.nextBoolean()) 1 else -1
-            val ctrlX = (fromX + toX) / 2 - dy / dist * bend
-            val ctrlY = (fromY + toY) / 2 + dx / dist * bend
-            return HomingPath(fromX, fromY, ctrlX, ctrlY, toX, toY)
+            val dist = hypot(toX - fromX, toY - fromY).coerceAtLeast(1f)
+            // Initial heading within 10-25 degrees of the target, to either side
+            val turn = Math.toRadians(((10 + 15 * random.nextFloat()) * if (random.nextBoolean()) 1 else -1).toDouble())
+            val base = atan2(toY - fromY, toX - fromX)
+            val c1X = fromX + (cos(base + turn) * dist * 0.45).toFloat()
+            val c1Y = fromY + (sin(base + turn) * dist * 0.45).toFloat()
+            // Final leg: straight in from the direction of the first control point
+            val back = hypot(c1X - toX, c1Y - toY).coerceAtLeast(1f)
+            val c2X = toX + (c1X - toX) / back * approach
+            val c2Y = toY + (c1Y - toY) / back * approach
+            return HomingPath(fromX, fromY, c1X, c1Y, c2X, c2Y, toX, toY)
         }
     }
 }
+
+// Longer flights take a little longer, but speed never eases out before contact
+fun flightMillis(distance: Float, screenH: Int): Int =
+    450 + (200 * (distance / screenH).coerceIn(0f, 1f)).roundToInt()

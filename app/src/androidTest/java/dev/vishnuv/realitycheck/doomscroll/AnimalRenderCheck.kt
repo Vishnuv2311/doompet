@@ -23,10 +23,11 @@ class AnimalRenderCheck {
     private val tile = 256
 
     private val frames = listOf(
-        "idle_0" to 5f, "tilt+glance" to 18f, "meow" to 48f, "hop" to 67f,
-        "idle_1" to 110f, "idle_2" to 215f, "idle_3" to 300f, "idle_4" to 395f,
-        "hit" to 452f, "hit+6" to 456f, "stagger" to 478f, "buckle" to 496f,
-        "falling" to 510f, "lying" to 522f, "spirit" to 540f, "dead" to 570f,
+        "idle_0" to 10f, "glance" to 40f, "meow" to 115f, "hop" to 160f,
+        "idle_1" to 230f, "idle_2" to 400f, "idle_3" to 540f, "idle_4" to 660f,
+        "hit shut" to 722f, "hit after" to 745f, "death look" to 765f, "reach" to 778f,
+        "buckle" to 790f, "falling" to 800f, "lying" to 830f, "last breath" to 842f,
+        "still" to 870f, "spirit" to 905f, "dead" to 950f,
     )
 
     @Test
@@ -45,7 +46,7 @@ class AnimalRenderCheck {
 
     private fun sheet(res: Int, frames: List<Pair<String, Float>>): Bitmap {
         val composition = LottieCompositionFactory.fromRawResSync(context, res).value!!
-        val cols = 4
+        val cols = 5
         val rows = (frames.size + cols - 1) / cols
         val bitmap = Bitmap.createBitmap(cols * tile, rows * (tile + 28), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap).apply { drawColor(Color.rgb(40, 40, 48)) }
