@@ -36,6 +36,7 @@ import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.data.model.TrackedApp
 import dev.vishnuv.realitycheck.data.repository.TrackedAppRepository
 import dev.vishnuv.realitycheck.ui.theme.RealityCheckTheme
+import dev.vishnuv.realitycheck.util.startOfDay
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.util.*
@@ -156,7 +157,7 @@ class UsageTrackerService : Service() {
 
     // Feeds only the events since the last tick, so the foreground app is known no matter how long it has been open
     private fun updateUsageTracker(usageStatsManager: UsageStatsManager, now: Long) {
-        val dayStart = getStartOfDay(now)
+        val dayStart = startOfDay(now)
         if (dayStart != usageTracker.dayStart) {
             if (lastEventQueryTime != 0L && dayStart > usageTracker.dayStart && lastEventQueryTime <= dayStart) {
                 readEvents(usageStatsManager, lastEventQueryTime, dayStart)
@@ -181,15 +182,6 @@ class UsageTrackerService : Service() {
         }
     }
 
-    private fun getStartOfDay(now: Long): Long {
-        val calendar = Calendar.getInstance()
-        calendar.timeInMillis = now
-        calendar.set(Calendar.HOUR_OF_DAY, 0)
-        calendar.set(Calendar.MINUTE, 0)
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-        return calendar.timeInMillis
-    }
 
     private fun showOverlay(trackedApp: TrackedApp) {
         if (currentOverlayPackage == trackedApp.packageName) return
