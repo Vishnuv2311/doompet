@@ -1,10 +1,13 @@
 package dev.vishnuv.realitycheck.util
 
+import android.annotation.SuppressLint
 import android.app.AppOpsManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.annotation.RequiresApi
 
@@ -39,6 +42,33 @@ object PermissionUtils {
                     android.content.pm.PackageManager.PERMISSION_GRANTED
         } else {
             true
+        }
+    }
+
+    fun hasTrackingPermissions(context: Context): Boolean {
+        return hasUsageStatsPermission(context) && hasOverlayPermission(context)
+    }
+
+    // Without this, OEM battery savers kill the service and Android 12+ refuses to restart it in the background
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return powerManager.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    @SuppressLint("BatteryLife")
+    fun launchBatteryOptimizationSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            context.startActivity(
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+            )
         }
     }
 

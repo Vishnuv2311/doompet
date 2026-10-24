@@ -1,6 +1,5 @@
 package dev.vishnuv.realitycheck
 
-import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -123,6 +122,9 @@ class MainActivity : ComponentActivity() {
                                             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                         }
                                     }
+                                    !PermissionUtils.isIgnoringBatteryOptimizations(this@MainActivity) -> {
+                                        PermissionUtils.launchBatteryOptimizationSettings(this@MainActivity)
+                                    }
                                 }
                             }
                         )
@@ -137,25 +139,15 @@ class MainActivity : ComponentActivity() {
         if (!PermissionUtils.hasUsageStatsPermission(this)) missing.add("Usage Access")
         if (!PermissionUtils.hasOverlayPermission(this)) missing.add("Overlay")
         if (!PermissionUtils.hasNotificationPermission(this)) missing.add("Notifications")
+        val coreMissing = missing.isNotEmpty()
+        if (!PermissionUtils.isIgnoringBatteryOptimizations(this)) missing.add("Unrestricted battery usage")
 
         Log.d("RealityCheck", "Missing permissions: $missing")
         onResult(missing)
-        
-        if (missing.isEmpty()) {
-            startTrackingService()
-        }
-    }
 
-    private fun startTrackingService() {
-        val intent = Intent(this, UsageTrackerService::class.java)
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
-        } catch (e: Exception) {
-            Log.e("RealityCheck", "Failed to start service", e)
+        // Battery exemption keeps the service alive but tracking works without it
+        if (!coreMissing) {
+            UsageTrackerService.start(this)
         }
     }
 }

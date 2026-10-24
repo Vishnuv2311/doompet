@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.service
 
 import android.app.*
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.foundation.background
@@ -52,26 +54,51 @@ class UsageTrackerService : Service() {
     private var overlayView: ComposeView? = null
     private var currentOverlayPackage: String? = null
 
+    private var usageTracker = ForegroundUsageTracker()
+    private var lastEventQueryTime = 0L
+
     companion object {
+        private const val TAG = "UsageTrackerService"
         private const val CHANNEL_ID = "UsageTrackerChannel"
         private const val NOTIFICATION_ID = 1
         private const val CHECK_INTERVAL_MS = 3000L
+
+        fun start(context: Context) {
+            val intent = Intent(context, UsageTrackerService::class.java)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (e: Exception) {
+                // Background start can be refused (Android 12+) unless battery optimization is off
+                Log.e(TAG, "Failed to start service", e)
+            }
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
-        
+
         val notification = createNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            // A sticky restart from the background may not be allowed to go foreground; stop instead of crashing
+            Log.e(TAG, "Failed to enter foreground", e)
+            stopSelf()
+            return
         }
 
         startTracking()
@@ -85,7 +112,14 @@ class UsageTrackerService : Service() {
         trackingJob?.cancel()
         trackingJob = serviceScope.launch {
             while (isActive) {
-                checkUsage()
+                try {
+                    checkUsage()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // One bad tick must not kill the whole service
+                    Log.e(TAG, "Usage check failed", e)
+                }
                 delay(CHECK_INTERVAL_MS)
             }
         }
@@ -93,18 +127,10 @@ class UsageTrackerService : Service() {
 
     private suspend fun checkUsage() {
         val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val endTime = System.currentTimeMillis()
-        val startTime = getStartOfDay()
+        val now = System.currentTimeMillis()
+        updateUsageTracker(usageStatsManager, now)
 
-        val stats = usageStatsManager.queryUsageStats(
-            UsageStatsManager.INTERVAL_DAILY,
-            startTime,
-            endTime
-        )
-
-        if (stats.isNullOrEmpty()) return
-
-        val currentAppPackage = getForegroundApp(usageStatsManager) ?: return
+        val currentAppPackage = usageTracker.foregroundPackage ?: return
         
         // Don't block our own app or system UI
         if (currentAppPackage == packageName || currentAppPackage == "com.android.systemui") {
@@ -116,10 +142,9 @@ class UsageTrackerService : Service() {
         val trackedApp = trackedApps.find { it.packageName == currentAppPackage && it.isTrackingEnabled }
 
         if (trackedApp != null) {
-            val appStats = stats.find { it.packageName == currentAppPackage }
-            val timeSpentMinutes = (appStats?.totalTimeInForeground ?: 0L) / 60000
+            val timeSpentMillis = usageTracker.usageMillis(currentAppPackage, now)
 
-            if (timeSpentMinutes >= trackedApp.limitMinutes) {
+            if (timeSpentMillis >= trackedApp.limitMinutes * 60_000L) {
                 showOverlay(trackedApp)
             } else {
                 hideOverlay()
@@ -129,25 +154,36 @@ class UsageTrackerService : Service() {
         }
     }
 
-    private fun getForegroundApp(usageStatsManager: UsageStatsManager): String? {
-        val time = System.currentTimeMillis()
-        // Query events from the last 10 minutes to reliably find the last resumed activity
-        val usageEvents = usageStatsManager.queryEvents(time - 1000 * 60 * 10, time)
-        val event = android.app.usage.UsageEvents.Event()
-        var currentForegroundApp: String? = null
-
-        while (usageEvents.hasNextEvent()) {
-            usageEvents.getNextEvent(event)
-            if (event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) {
-                currentForegroundApp = event.packageName
+    // Feeds only the events since the last tick, so the foreground app is known no matter how long it has been open
+    private fun updateUsageTracker(usageStatsManager: UsageStatsManager, now: Long) {
+        val dayStart = getStartOfDay(now)
+        if (dayStart != usageTracker.dayStart) {
+            if (lastEventQueryTime != 0L && dayStart > usageTracker.dayStart && lastEventQueryTime <= dayStart) {
+                readEvents(usageStatsManager, lastEventQueryTime, dayStart)
+            } else {
+                // First run or the clock moved backwards: rebuild from midnight
+                usageTracker = ForegroundUsageTracker()
             }
+            usageTracker.startDay(dayStart)
+            lastEventQueryTime = dayStart
         }
-        
-        return currentForegroundApp
+        readEvents(usageStatsManager, lastEventQueryTime, now)
+        lastEventQueryTime = now
     }
 
-    private fun getStartOfDay(): Long {
+    private fun readEvents(usageStatsManager: UsageStatsManager, startTime: Long, endTime: Long) {
+        if (endTime <= startTime) return
+        val usageEvents = usageStatsManager.queryEvents(startTime, endTime) ?: return
+        val event = UsageEvents.Event()
+        while (usageEvents.hasNextEvent()) {
+            usageEvents.getNextEvent(event)
+            usageTracker.onEvent(event.eventType, event.packageName, event.className, event.timeStamp)
+        }
+    }
+
+    private fun getStartOfDay(now: Long): Long {
         val calendar = Calendar.getInstance()
+        calendar.timeInMillis = now
         calendar.set(Calendar.HOUR_OF_DAY, 0)
         calendar.set(Calendar.MINUTE, 0)
         calendar.set(Calendar.SECOND, 0)
