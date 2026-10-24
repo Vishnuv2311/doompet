@@ -1,8 +1,10 @@
 package dev.vishnuv.realitycheck.ui.screens.config.editor
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,15 +21,50 @@ class OverlayEditorViewModel : ViewModel() {
     private val history = mutableListOf<OverlayState>()
     private val redoStack = mutableListOf<OverlayState>()
 
+    var canUndo by mutableStateOf(false)
+        private set
+    var canRedo by mutableStateOf(false)
+        private set
+
+    // Text currently open in the keyboard editor; null when the canvas is shown
+    var editingText by mutableStateOf<TextOverlay?>(null)
+        private set
+
+    private var started = false
+
     init {
-        // Initial state pushed to history
         history.add(_state.value)
+    }
+
+    /**
+     * Sets up the canvas once per ViewModel. Without an image it behaves like a
+     * WhatsApp text status: random color background with the keyboard already open.
+     */
+    fun start(imageUri: String?) {
+        if (started) return
+        started = true
+        val initial = OverlayState(
+            backgroundColor = statusBackgroundColors.random(),
+            backgroundImageUri = imageUri
+        )
+        _state.value = initial
+        history.clear()
+        history.add(initial)
+        redoStack.clear()
+        refreshHistoryFlags()
+        if (imageUri == null) startNewText()
+    }
+
+    private fun refreshHistoryFlags() {
+        canUndo = history.size > 1
+        canRedo = redoStack.isNotEmpty()
     }
 
     private fun pushHistory(newState: OverlayState) {
         history.add(newState)
         redoStack.clear()
         _state.value = newState
+        refreshHistoryFlags()
     }
 
     fun undo() {
@@ -35,6 +72,7 @@ class OverlayEditorViewModel : ViewModel() {
             val currentState = history.removeAt(history.lastIndex)
             redoStack.add(currentState)
             _state.value = history.last()
+            refreshHistoryFlags()
         }
     }
 
@@ -43,100 +81,93 @@ class OverlayEditorViewModel : ViewModel() {
             val nextState = redoStack.removeAt(redoStack.lastIndex)
             history.add(nextState)
             _state.value = nextState
+            refreshHistoryFlags()
         }
     }
 
-    val canUndo: Boolean get() = history.size > 1
-    val canRedo: Boolean get() = redoStack.isNotEmpty()
+    val hasChanges: Boolean get() = canUndo
 
     fun updateBackgroundColor(color: Color) {
-        pushHistory(_state.value.copy(backgroundColor = color))
+        pushHistory(_state.value.copy(backgroundColor = color, backgroundImageUri = null))
     }
 
     fun updateBackgroundImage(uri: String?) {
         pushHistory(_state.value.copy(backgroundImageUri = uri))
     }
 
-    fun addTextOverlay() {
-        val newText = TextOverlay(
-            text = "Tap to edit",
-            color = Color.White,
-            offset = Offset(0f, 0f)
-        )
-        pushHistory(
-            _state.value.copy(
-                textOverlays = _state.value.textOverlays + newText,
-                selectedTextId = newText.id
-            )
+    fun startNewText() {
+        // Reuse the style of the last text so consecutive texts look consistent
+        val last = _state.value.textOverlays.lastOrNull()
+        editingText = TextOverlay(
+            color = last?.color ?: TextOverlay().color,
+            font = last?.font ?: TextOverlay().font,
+            background = last?.background ?: TextOverlay().background
         )
     }
 
-    fun removeTextOverlay(id: String) {
-        pushHistory(
-            _state.value.copy(
-                textOverlays = _state.value.textOverlays.filter { it.id != id },
-                selectedTextId = if (_state.value.selectedTextId == id) null else _state.value.selectedTextId
-            )
-        )
+    fun editText(id: String) {
+        editingText = _state.value.textOverlays.find { it.id == id }
     }
 
-    fun updateTextOverlay(id: String, text: String) {
-        val overlays = _state.value.textOverlays.map {
-            if (it.id == id) it.copy(text = text) else it
-        }
-        pushHistory(_state.value.copy(textOverlays = overlays))
+    fun updateEditingText(transform: TextOverlay.() -> TextOverlay) {
+        editingText = editingText?.transform()
     }
 
-    fun updateTextColor(color: Color) {
-        val id = _state.value.selectedTextId ?: return
-        val overlays = _state.value.textOverlays.map {
-            if (it.id == id) it.copy(color = color) else it
+    fun commitEditingText() {
+        val edited = editingText ?: return
+        editingText = null
+        val overlays = _state.value.textOverlays
+        val exists = overlays.any { it.id == edited.id }
+        when {
+            edited.text.isBlank() && exists ->
+                pushHistory(_state.value.copy(textOverlays = overlays.filter { it.id != edited.id }))
+            edited.text.isBlank() -> Unit
+            exists -> {
+                val original = overlays.first { it.id == edited.id }
+                if (original != edited) {
+                    pushHistory(_state.value.copy(textOverlays = overlays.map { if (it.id == edited.id) edited else it }))
+                }
+            }
+            else -> pushHistory(_state.value.copy(textOverlays = overlays + edited))
         }
-        pushHistory(_state.value.copy(textOverlays = overlays))
-    }
-    
-    fun updateTextFont(fontFamily: FontFamily) {
-        val id = _state.value.selectedTextId ?: return
-        val overlays = _state.value.textOverlays.map {
-            if (it.id == id) it.copy(fontFamily = fontFamily) else it
-        }
-        pushHistory(_state.value.copy(textOverlays = overlays))
-    }
-
-    fun updateFontSize(delta: Float) {
-        val id = _state.value.selectedTextId ?: return
-        val overlays = _state.value.textOverlays.map {
-            if (it.id == id) {
-                it.copy(fontSizeSp = (it.fontSizeSp + delta).coerceIn(12f, 120f))
-            } else it
-        }
-        pushHistory(_state.value.copy(textOverlays = overlays))
     }
 
-    fun updateTextTransform(id: String, pan: Offset, zoom: Float, rotationDelta: Float) {
-        val overlays = _state.value.textOverlays.map {
-            if (it.id == id) {
-                // Remove the incorrect compensation that was causing high-speed movement.
-                // pan is already in the parent coordinate system relative to the layout position.
-                it.copy(
-                    offset = Offset(it.offset.x + pan.x, it.offset.y + pan.y),
-                    scale = (it.scale * zoom).coerceIn(0.5f, 5f),
-                    rotation = it.rotation + rotationDelta
-                )
-            } else it
+    /**
+     * [localPan] arrives in the text's own (scaled and rotated) coordinate space,
+     * so it is mapped back into canvas space before moving the text.
+     */
+    fun updateTextTransform(id: String, localPan: Offset, zoom: Float, rotationDelta: Float) {
+        _state.update { current ->
+            current.copy(textOverlays = current.textOverlays.map {
+                if (it.id == id) {
+                    val radians = Math.toRadians(it.rotation.toDouble())
+                    val scaledX = localPan.x * it.scale
+                    val scaledY = localPan.y * it.scale
+                    val pan = Offset(
+                        (scaledX * cos(radians) - scaledY * sin(radians)).toFloat(),
+                        (scaledX * sin(radians) + scaledY * cos(radians)).toFloat()
+                    )
+                    it.copy(
+                        offset = it.offset + pan,
+                        scale = (it.scale * zoom).coerceIn(0.3f, 6f),
+                        rotation = it.rotation + rotationDelta
+                    )
+                } else it
+            })
         }
-        // Update directly during gesture to avoid history spam
-        _state.update { it.copy(textOverlays = overlays) }
     }
-    
+
     fun finalizeTextTransform() {
         if (_state.value != history.lastOrNull()) {
             history.add(_state.value)
             redoStack.clear()
+            refreshHistoryFlags()
         }
     }
 
-    fun selectTextOverlay(id: String?) {
-        _state.update { it.copy(selectedTextId = id) }
+    // Deleting from the last committed state means undo puts the text back where the drag started
+    fun deleteTextOverlay(id: String) {
+        val committed = history.last()
+        pushHistory(committed.copy(textOverlays = committed.textOverlays.filter { it.id != id }))
     }
 }

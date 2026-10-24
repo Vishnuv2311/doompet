@@ -7,47 +7,80 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -56,17 +89,15 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import kotlin.math.abs
 
-val availableColors = listOf(
-    Color.Black, Color.White, Color.Red, Color.Blue, Color.Green, Color.Yellow, Color.Cyan, Color.Magenta,
-    Color(0xFF9C27B0), Color(0xFFFF9800), Color(0xFF607D8B), Color(0xFF795548)
-)
-
-val availableFonts = listOf(
-    FontFamily.Default, FontFamily.Serif, FontFamily.SansSerif, FontFamily.Monospace, FontFamily.Cursive
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Overlay creator modelled on WhatsApp's status editor so it needs no explanation:
+ * - Without an image it opens like a text status: colored background, keyboard up.
+ * - Top-right tools: undo/redo, gallery image, background palette, add text (Aa).
+ * - Tap a text to edit it, drag/pinch/rotate to place it, drag it onto the bin to delete.
+ * - The round check button saves.
+ */
 @Composable
 fun OverlayEditorScreen(
     initialImageUri: String? = null,
@@ -75,16 +106,21 @@ fun OverlayEditorScreen(
     viewModel: OverlayEditorViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val editingText = viewModel.editingText
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
-    
-    // In Compose 1.7+, we can use rememberGraphicsLayer to capture the compose content
+
+    // Records only the canvas (background + texts), not the editor controls
     val graphicsLayer = rememberGraphicsLayer()
-    
-    var isEditingText by remember { mutableStateOf(false) }
-    var editingTextContent by remember { mutableStateOf("") }
-    var isCapturing by remember { mutableStateOf(false) }
-    
+
+    var showPalette by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    var draggingTextId by remember { mutableStateOf<String?>(null) }
+    var isOverTrash by remember { mutableStateOf(false) }
+    var trashBounds by remember { mutableStateOf(Rect.Zero) }
+
     val pickMedia = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
         onResult = { uri ->
@@ -94,320 +130,319 @@ fun OverlayEditorScreen(
         }
     )
 
-    LaunchedEffect(Unit) {
-        if (initialImageUri != null) {
-            viewModel.updateBackgroundImage(initialImageUri)
-        } else if (state.textOverlays.isEmpty()) {
-            viewModel.addTextOverlay()
-        }
+    LaunchedEffect(Unit) { viewModel.start(initialImageUri) }
+
+    fun close() {
+        if (viewModel.hasChanges) showDiscardDialog = true else onBack()
     }
 
     BackHandler {
-        if (isEditingText) {
-            isEditingText = false
-            state.selectedTextId?.let { id ->
-                viewModel.updateTextOverlay(id, editingTextContent)
-            }
-        } else {
-            onBack()
+        when {
+            editingText != null -> viewModel.commitEditingText()
+            showPalette -> showPalette = false
+            else -> close()
         }
     }
 
-    if (isEditingText) {
-        // Full screen text editor mode
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // Canvas: exactly what gets saved as the overlay image
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.8f))
-                .imePadding(),
-            contentAlignment = Alignment.Center
+                .drawWithContent {
+                    graphicsLayer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(graphicsLayer)
+                }
+                .pointerInput(Unit) {
+                    // Like a WhatsApp text status, tapping empty space starts typing
+                    detectTapGestures {
+                        if (showPalette) showPalette = false else viewModel.startNewText()
+                    }
+                }
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                TopAppBar(
-                    title = { Text("Edit Text") },
-                    navigationIcon = {
-                        IconButton(onClick = { isEditingText = false }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close")
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = {
-                            state.selectedTextId?.let { id ->
-                                viewModel.updateTextOverlay(id, editingTextContent)
-                            }
-                            isEditingText = false
-                        }) {
-                            Icon(Icons.Rounded.Check, contentDescription = "Done")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = Color.White, actionIconContentColor = Color.White, navigationIconContentColor = Color.White)
+            if (state.backgroundImageUri != null) {
+                AsyncImage(
+                    model = state.backgroundImageUri,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
                 )
-                
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    TextField(
-                        value = editingTextContent,
-                        onValueChange = { editingTextContent = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 32.sp, textAlign = TextAlign.Center, color = Color.White),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        )
+            } else {
+                Box(modifier = Modifier.fillMaxSize().background(state.backgroundColor))
+            }
+
+            state.textOverlays.forEach { textOverlay ->
+                // The text being typed is shown by the edit layer instead
+                if (textOverlay.id == editingText?.id) return@forEach
+                key(textOverlay.id) {
+                    CanvasText(
+                        overlay = textOverlay,
+                        isOverTrash = isOverTrash && draggingTextId == textOverlay.id,
+                        modifier = Modifier.align(Alignment.Center),
+                        onTap = { viewModel.editText(textOverlay.id) },
+                        onDragStart = { draggingTextId = textOverlay.id },
+                        onTransform = { pan, zoom, rotation, pointerInRoot ->
+                            viewModel.updateTextTransform(textOverlay.id, pan, zoom, rotation)
+                            val over = trashBounds.inflate(24f).contains(pointerInRoot)
+                            if (over && !isOverTrash) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isOverTrash = over
+                        },
+                        onDragEnd = {
+                            if (isOverTrash) {
+                                viewModel.deleteTextOverlay(textOverlay.id)
+                            } else {
+                                viewModel.finalizeTextTransform()
+                            }
+                            draggingTextId = null
+                            isOverTrash = false
+                        }
                     )
                 }
             }
         }
-        return
-    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.undo() }, enabled = viewModel.canUndo) {
-                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
-                    }
-                    IconButton(onClick = { viewModel.redo() }, enabled = viewModel.canRedo) {
-                        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Redo")
-                    }
-                    if (state.backgroundImageUri != null) {
-                        IconButton(onClick = { viewModel.addTextOverlay() }) {
-                            Icon(Icons.Rounded.TextFields, contentDescription = "Add Text")
+        val chromeVisible = editingText == null && draggingTextId == null && !isSaving
+
+        if (chromeVisible && state.backgroundImageUri == null && state.textOverlays.isEmpty()) {
+            Text(
+                text = "Tap to type",
+                color = state.backgroundColor.contrasting().copy(alpha = 0.6f),
+                fontSize = 30.sp,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircleIconButton(onClick = ::close, contentDescription = "Close") {
+                    Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White)
+                }
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (viewModel.canUndo) {
+                        CircleIconButton(onClick = viewModel::undo, contentDescription = "Undo") {
+                            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, tint = Color.White)
                         }
                     }
-                    IconButton(onClick = {
+                    if (viewModel.canRedo) {
+                        CircleIconButton(onClick = viewModel::redo, contentDescription = "Redo") {
+                            Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = null, tint = Color.White)
+                        }
+                    }
+                    CircleIconButton(
+                        onClick = {
+                            showPalette = false
+                            pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        contentDescription = "Add image"
+                    ) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, tint = Color.White)
+                    }
+                    CircleIconButton(onClick = { showPalette = !showPalette }, contentDescription = "Background color") {
+                        Icon(Icons.Rounded.Palette, contentDescription = null, tint = Color.White)
+                    }
+                    CircleIconButton(
+                        onClick = {
+                            showPalette = false
+                            viewModel.startNewText()
+                        },
+                        contentDescription = "Add text"
+                    ) {
+                        Icon(Icons.Rounded.TextFields, contentDescription = null, tint = Color.White)
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                AnimatedVisibility(
+                    visible = showPalette,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut()
+                ) {
+                    BackgroundColorRow(
+                        selected = state.backgroundColor.takeIf { state.backgroundImageUri == null },
+                        onSelect = viewModel::updateBackgroundColor
+                    )
+                }
+                Spacer(Modifier.size(16.dp))
+                FloatingActionButton(
+                    onClick = {
+                        showPalette = false
                         coroutineScope.launch {
                             try {
-                                isCapturing = true
-                                // Small delay to let UI update and hide selection indicators
-                                kotlinx.coroutines.delay(50)
+                                isSaving = true
                                 val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
                                 val uri = saveBitmapToLocalFile(context, bitmap)
                                 onSave(uri.toString())
                             } catch (e: Exception) {
                                 e.printStackTrace()
                             } finally {
-                                isCapturing = false
+                                isSaving = false
                             }
                         }
-                    }) {
-                        Icon(Icons.Rounded.Check, contentDescription = "Save")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black.copy(alpha = 0.5f), actionIconContentColor = Color.White, navigationIconContentColor = Color.White)
-            )
-        },
-        bottomBar = {
-            BottomControls(
-                state = state,
-                viewModel = viewModel,
-                onPickImage = {
-                    pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
-            )
-        }
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .background(Color.Black)
-                .pointerInput(Unit) {
-                    detectTapGestures {
-                        viewModel.selectTextOverlay(null)
-                    }
-                }
-        ) {
-            // This is the area that gets drawn to bitmap
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        graphicsLayer.record {
-                            this@drawWithContent.drawContent()
-                        }
-                        drawLayer(graphicsLayer)
-                    }
-            ) {
-                // Background
-                if (state.backgroundImageUri != null) {
-                    AsyncImage(
-                        model = state.backgroundImageUri,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize().background(state.backgroundColor))
-                }
-                
-                // Dim overlay so text is visible if image is bright
-                if (state.backgroundImageUri != null) {
-                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
-                }
-
-                // Texts
-                state.textOverlays.forEach { textOverlay ->
-                    val isSelected = textOverlay.id == state.selectedTextId && !isCapturing
-                    
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .graphicsLayer {
-                                translationX = textOverlay.offset.x
-                                translationY = textOverlay.offset.y
-                                scaleX = textOverlay.scale
-                                scaleY = textOverlay.scale
-                                rotationZ = textOverlay.rotation
-                            }
-                            .pointerInput(textOverlay.id) {
-                                detectTapGestures(
-                                    onTap = {
-                                        viewModel.selectTextOverlay(textOverlay.id)
-                                    },
-                                    onDoubleTap = {
-                                        viewModel.selectTextOverlay(textOverlay.id)
-                                        editingTextContent = textOverlay.text
-                                        isEditingText = true
-                                    }
-                                )
-                            }
-                            .pointerInput(textOverlay.id) {
-                                detectTransformGestures { _, pan, zoom, rotation ->
-                                    if (state.selectedTextId != textOverlay.id) {
-                                        viewModel.selectTextOverlay(textOverlay.id)
-                                    }
-                                    viewModel.updateTextTransform(
-                                        textOverlay.id,
-                                        pan,
-                                        zoom,
-                                        rotation
-                                    )
-                                }
-                            }
-                            .then(
-                                if (isSelected) Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
-                                else Modifier
-                            )
-                            .padding(8.dp)
-                    ) {
-                        Text(
-                            text = textOverlay.text.ifEmpty { if (isCapturing) "" else "Double tap to edit" },
-                            color = textOverlay.color,
-                            fontFamily = textOverlay.fontFamily,
-                            fontSize = textOverlay.fontSizeSp.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        
-                        // Delete button for selected text
-                        if (isSelected) {
-                            IconButton(
-                                onClick = { viewModel.removeTextOverlay(textOverlay.id) },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 16.dp, y = (-16).dp)
-                                    .size(24.dp)
-                                    .background(Color.Red, CircleShape)
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Delete", tint = Color.White, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
+                    },
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 16.dp)
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = "Save")
                 }
             }
         }
+
+        // Bin appears where the close button was while a text is dragged, as in WhatsApp
+        if (draggingTextId != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .size(if (isOverTrash) 56.dp else 44.dp)
+                    .background(if (isOverTrash) Color.Red else Color.Black.copy(alpha = 0.4f), CircleShape)
+                    .onGloballyPositioned { trashBounds = it.boundsInRoot() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Drop here to delete", tint = Color.White)
+            }
+        }
+
+        if (editingText != null) {
+            TextEditLayer(
+                overlay = editingText,
+                onChange = viewModel::updateEditingText,
+                onDone = viewModel::commitEditingText
+            )
+        }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            text = { Text("Discard changes?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardDialog = false
+                    onBack()
+                }) { Text("Discard") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
 @Composable
-fun BottomControls(state: OverlayState, viewModel: OverlayEditorViewModel, onPickImage: () -> Unit) {
-    Surface(
-        color = Color.Black.copy(alpha = 0.8f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Colors
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(availableColors) { color ->
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                            .border(1.dp, Color.White, CircleShape)
-                            .clickable {
-                                if (state.selectedTextId != null) {
-                                    viewModel.updateTextColor(color)
-                                } else {
-                                    viewModel.updateBackgroundColor(color)
-                                }
+private fun CanvasText(
+    overlay: TextOverlay,
+    isOverTrash: Boolean,
+    onTap: () -> Unit,
+    onDragStart: () -> Unit,
+    onTransform: (pan: Offset, zoom: Float, rotation: Float, pointerInRoot: Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnTransform by rememberUpdatedState(onTransform)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+
+    OverlayText(
+        overlay = overlay,
+        modifier = modifier
+            .graphicsLayer {
+                translationX = overlay.offset.x
+                translationY = overlay.offset.y
+                // Shrink and fade over the bin to show it will be deleted
+                val trashFactor = if (isOverTrash) 0.4f else 1f
+                scaleX = overlay.scale * trashFactor
+                scaleY = overlay.scale * trashFactor
+                alpha = if (isOverTrash) 0.6f else 1f
+                rotationZ = overlay.rotation
+            }
+            .onGloballyPositioned { coordinates[0] = it }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    var transforming = false
+                    var slop = Offset.Zero
+                    do {
+                        val event = awaitPointerEvent()
+                        val pan = event.calculatePan()
+                        val zoom = event.calculateZoom()
+                        val rotation = event.calculateRotation()
+                        if (!transforming) {
+                            slop += pan
+                            if (abs(slop.x) + abs(slop.y) > viewConfiguration.touchSlop ||
+                                event.changes.size > 1
+                            ) {
+                                transforming = true
+                                currentOnDragStart()
                             }
-                    )
+                        }
+                        if (transforming) {
+                            val pointer = event.changes.first().position
+                            val pointerInRoot = coordinates[0]?.takeIf { it.isAttached }?.localToRoot(pointer) ?: Offset.Unspecified
+                            currentOnTransform(pan, zoom, rotation, pointerInRoot)
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (transforming) currentOnDragEnd() else currentOnTap()
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            // Fonts & Image & Size
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp), 
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(availableFonts) { font ->
-                        Text(
-                            text = "Aa",
-                            color = Color.White,
-                            fontFamily = font,
-                            fontSize = 24.sp,
-                            modifier = Modifier.clickable {
-                                if (state.selectedTextId != null) {
-                                    viewModel.updateTextFont(font)
-                                }
-                            }
-                        )
-                    }
-                    item {
-                        IconButton(onClick = onPickImage) {
-                            Icon(Icons.Rounded.Image, contentDescription = "Pick Image", tint = Color.White)
-                        }
-                    }
-                }
-                
-                if (state.selectedTextId != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IconButton(
-                            onClick = { viewModel.updateFontSize(-2f) },
-                            modifier = Modifier.size(32.dp).background(Color.White.copy(alpha = 0.2f), CircleShape)
-                        ) {
-                            Icon(Icons.Rounded.Remove, contentDescription = "Decrease", tint = Color.White)
-                        }
-                        state.textOverlays.find { it.id == state.selectedTextId }?.let {
-                            Text(it.fontSizeSp.toInt().toString(), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                        }
-                        IconButton(
-                            onClick = { viewModel.updateFontSize(2f) },
-                            modifier = Modifier.size(32.dp).background(Color.White.copy(alpha = 0.2f), CircleShape)
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Increase", tint = Color.White)
-                        }
-                    }
+    )
+}
+
+@Composable
+private fun BackgroundColorRow(selected: Color?, onSelect: (Color) -> Unit) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(statusBackgroundColors) { color ->
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(color, CircleShape)
+                    .border(2.dp, if (color == selected) Color.White else Color.White.copy(alpha = 0.3f), CircleShape)
+                    .clickable { onSelect(color) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (color == selected) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.width(20.dp))
                 }
             }
         }
