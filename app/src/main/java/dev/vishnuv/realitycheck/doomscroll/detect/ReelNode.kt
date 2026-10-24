@@ -9,7 +9,10 @@ interface ReelNode {
     val className: String?
     val isVisibleToUser: Boolean
     val boundsWidth: Int
+    val boundsHeight: Int
     val hasRangeInfo: Boolean
+    // Equal for the same on-screen view across reads; null when unknown
+    val stableId: Any?
     val childCount: Int
     fun child(index: Int): ReelNode?
     fun findByViewId(viewId: String): List<ReelNode>

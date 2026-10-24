@@ -10,11 +10,13 @@ object Detectors {
 
     val SUPPORTED: Set<String> = setOf(YOUTUBE, INSTAGRAM, TIKTOK, TIKTOK_ASIA, SNAPCHAT)
 
-    // Not yet verified against a real device dump
-    val EXPERIMENTAL: Set<String> = SUPPORTED - YOUTUBE
+    // Not yet verified on a real device
+    val EXPERIMENTAL: Set<String> = SUPPORTED - YOUTUBE - INSTAGRAM
+
+    private val youTube = YouTubeDetector()
 
     fun forPackage(packageName: String): ReelDetector? = when (packageName) {
-        YOUTUBE -> YouTubeDetector
+        YOUTUBE -> youTube
         INSTAGRAM -> InstagramDetector
         TIKTOK, TIKTOK_ASIA -> TikTokDetector(packageName)
         SNAPCHAT -> SnapchatDetector

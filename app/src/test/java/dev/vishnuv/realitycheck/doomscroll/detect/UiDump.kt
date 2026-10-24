@@ -23,7 +23,8 @@ object UiDump {
         contentDescription = e.attr("content-desc"),
         className = e.attr("class"),
         packageName = e.attr("package"),
-        boundsWidth = boundsWidth(e.getAttribute("bounds")),
+        boundsWidth = bounds(e.getAttribute("bounds")).let { it[2] - it[0] },
+        boundsHeight = bounds(e.getAttribute("bounds")).let { it[3] - it[1] },
         children = e.childElements().map(::toNode),
     )
 
@@ -32,8 +33,8 @@ object UiDump {
     private fun Element.childElements(): List<Element> =
         (0 until childNodes.length).map { childNodes.item(it) }.filterIsInstance<Element>().filter { it.tagName == "node" }
 
-    private fun boundsWidth(bounds: String): Int {
+    private fun bounds(bounds: String): List<Int> {
         val n = Regex("-?\\d+").findAll(bounds).map { it.value.toInt() }.toList()
-        return if (n.size == 4) n[2] - n[0] else 0
+        return if (n.size == 4) n else listOf(0, 0, 0, 0)
     }
 }

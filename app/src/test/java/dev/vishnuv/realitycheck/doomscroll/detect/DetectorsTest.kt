@@ -18,8 +18,13 @@ class DetectorsTest {
     }
 
     @Test
-    fun `EXPERIMENTAL size is 4`() {
-        assertEquals(4, Detectors.EXPERIMENTAL.size)
+    fun `instagram is not experimental`() {
+        assertFalse("com.instagram.android" in Detectors.EXPERIMENTAL)
+    }
+
+    @Test
+    fun `EXPERIMENTAL size is 3`() {
+        assertEquals(3, Detectors.EXPERIMENTAL.size)
     }
 
     @Test

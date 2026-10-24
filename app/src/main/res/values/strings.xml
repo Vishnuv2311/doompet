@@ -18,4 +18,5 @@
     <string name="take_a_break_button">Take a Break</string>
     <string name="service_notification_title">RealityCheck Active</string>
     <string name="service_notification_desc">Monitoring app usage...</string>
+    <string name="reel_counter_service_description">Counts the reels you scroll in YouTube Shorts, Instagram Reels, TikTok and Snapchat Spotlight by reading what\'s on screen in those apps. Nothing leaves your phone.</string>
 </resources>

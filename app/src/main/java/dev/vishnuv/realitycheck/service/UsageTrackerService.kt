@@ -235,6 +235,7 @@ class UsageTrackerService : Service() {
                 windowManager.addView(view, params)
                 overlayView = view
                 currentOverlayPackage = trackedApp.packageName
+                BlockState.blockedPackage.value = trackedApp.packageName
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -251,6 +252,7 @@ class UsageTrackerService : Service() {
         }
         overlayView = null
         currentOverlayPackage = null
+        BlockState.blockedPackage.value = null
     }
 
     private fun createNotificationChannel() {

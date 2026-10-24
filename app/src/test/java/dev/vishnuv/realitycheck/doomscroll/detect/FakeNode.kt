@@ -8,7 +8,9 @@ data class FakeNode(
     override val packageName: String? = null,
     override val isVisibleToUser: Boolean = true,
     override val boundsWidth: Int = 1080,
+    override val boundsHeight: Int = 2400,
     override val hasRangeInfo: Boolean = false,
+    override val stableId: Any? = null,
     val children: List<FakeNode> = emptyList(),
 ) : ReelNode {
     override val childCount: Int get() = children.size

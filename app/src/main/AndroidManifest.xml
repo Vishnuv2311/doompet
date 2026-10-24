@@ -46,6 +46,19 @@
                 android:value="App usage monitoring and blocking overlay for productivity." />
         </service>
 
+        <service
+            android:name=".doomscroll.service.ReelCounterService"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/reel_counter_service" />
+        </service>
+
         <receiver
             android:name=".service.BootReceiver"
             android:exported="true">

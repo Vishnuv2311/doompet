@@ -16,11 +16,17 @@ class InstagramDetectorTest {
     ) = FakeNode(
         packageName = "com.instagram.android",
         children = listOf(
-            FakeNode(viewId = "${ig}clips_viewer_view_pager", isVisibleToUser = pagerVisible),
-            FakeNode(viewId = "${ig}clips_video_container", contentDescription = "Reel by alice. Double tap to play or pause."),
+            // Real layout: media and caption live inside the pager's pages
             FakeNode(
-                viewId = "${ig}clips_caption_component",
-                children = listOfNotNull(caption?.let { FakeNode(contentDescription = it) }),
+                viewId = "${ig}clips_viewer_view_pager",
+                isVisibleToUser = pagerVisible,
+                children = listOf(
+                    FakeNode(viewId = "${ig}clips_video_container", contentDescription = "Reel by alice. Double tap to play or pause."),
+                    FakeNode(
+                        viewId = "${ig}clips_caption_component",
+                        children = listOfNotNull(caption?.let { FakeNode(contentDescription = it) }),
+                    ),
+                ),
             ),
         ) + extra,
     )
@@ -56,6 +62,27 @@ class InstagramDetectorTest {
     @Test
     fun `different captions differ`() {
         assertNotEquals(InstagramDetector.detect(reel(caption = "first caption")), InstagramDetector.detect(reel(caption = "second caption")))
+    }
+
+    @Test
+    fun `mid-swipe uses the page covering most of the screen`() {
+        fun page(name: String, height: Int) = FakeNode(
+            boundsHeight = height,
+            children = listOf(
+                FakeNode(viewId = "${ig}clips_video_container", contentDescription = "Reel by $name. Double tap to play or pause."),
+                FakeNode(viewId = "${ig}clips_caption_component", children = listOf(FakeNode(contentDescription = "caption of $name"))),
+            ),
+        )
+        val root = FakeNode(
+            children = listOf(
+                FakeNode(
+                    viewId = "${ig}clips_viewer_view_pager",
+                    children = listOf(FakeNode(className = "androidx.recyclerview.widget.RecyclerView", children = listOf(page("old", 300), page("new", 2000)))),
+                ),
+            ),
+        )
+        val expected = "ig_${"Reel by new. Double tap to play or pause.".hashCode()}_caption of new"
+        assertEquals(Detection.Reel(expected), InstagramDetector.detect(root))
     }
 
     @Test
