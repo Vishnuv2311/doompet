@@ -1,9 +1,11 @@
 package dev.vishnuv.realitycheck.doomscroll
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.airbnb.lottie.LottieCompositionFactory
@@ -46,6 +48,11 @@ class AnimalRenderCheck {
 
     private fun sheet(res: Int, frames: List<Pair<String, Float>>): Bitmap {
         val composition = LottieCompositionFactory.fromRawResSync(context, res).value!!
+        // A bare LottieDrawable has no view callback, so it never decodes embedded images; do what lottie-compose does
+        composition.images.values.filter { it.bitmap == null && it.fileName.startsWith("data:") }.forEach { asset ->
+            val bytes = Base64.decode(asset.fileName.substringAfter(','), Base64.DEFAULT)
+            asset.bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
         val cols = 5
         val rows = (frames.size + cols - 1) / cols
         val bitmap = Bitmap.createBitmap(cols * tile, rows * (tile + 28), Bitmap.Config.ARGB_8888)
