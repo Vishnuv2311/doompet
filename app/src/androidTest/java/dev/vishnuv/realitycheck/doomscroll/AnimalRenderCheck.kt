@@ -1,0 +1,75 @@
+package dev.vishnuv.realitycheck.doomscroll
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.airbnb.lottie.LottieCompositionFactory
+import com.airbnb.lottie.LottieDrawable
+import dev.vishnuv.realitycheck.R
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+// Renders key frames of every animal with the real Lottie renderer into contact sheets
+// (Android/data/<pkg>/files/render/) so the art can be reviewed without the app UI.
+@RunWith(AndroidJUnit4::class)
+class AnimalRenderCheck {
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val tile = 256
+
+    private val frames = listOf(
+        "idle_0" to 15f, "blink" to 43f, "idle_1" to 75f, "idle_2" to 150f,
+        "idle_3" to 195f, "idle_4" to 260f, "hit" to 302f, "hit+5" to 307f,
+        "death" to 335f, "death end" to 358f, "dead" to 375f, "dead" to 400f,
+    )
+
+    @Test
+    fun renderAnimals() {
+        for (animal in Animal.entries) {
+            val composition = LottieCompositionFactory.fromRawResSync(context, animal.lottieRes).value
+            assertNotNull("composition for $animal", composition)
+            listOf(AnimalMarkers.HIT, AnimalMarkers.DEATH, AnimalMarkers.DEAD, AnimalMarkers.idle(4)).forEach {
+                assertNotNull("$animal marker $it", composition!!.getMarker(it))
+            }
+            save(sheet(animal.lottieRes, frames), "${animal.name.lowercase()}.png")
+        }
+        val arrowFrames = listOf("0" to 0f, "3" to 3f, "5" to 5f, "8" to 8f)
+        save(sheet(R.raw.arrow, arrowFrames), "arrow.png")
+    }
+
+    private fun sheet(res: Int, frames: List<Pair<String, Float>>): Bitmap {
+        val composition = LottieCompositionFactory.fromRawResSync(context, res).value!!
+        val cols = 4
+        val rows = (frames.size + cols - 1) / cols
+        val bitmap = Bitmap.createBitmap(cols * tile, rows * (tile + 28), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap).apply { drawColor(Color.rgb(40, 40, 48)) }
+        val label = Paint().apply { color = Color.WHITE; textSize = 22f; isAntiAlias = true }
+        frames.forEachIndexed { i, (name, frame) ->
+            val x = (i % cols) * tile
+            val y = (i / cols) * (tile + 28)
+            val drawable = LottieDrawable().apply {
+                this.composition = composition
+                this.frame = frame.toInt()
+            }
+            val scale = minOf(tile.toFloat() / composition.bounds.width(), tile.toFloat() / composition.bounds.height())
+            canvas.save()
+            canvas.translate(x + (tile - composition.bounds.width() * scale) / 2, y + 28f)
+            canvas.scale(scale, scale)
+            drawable.setBounds(0, 0, composition.bounds.width(), composition.bounds.height())
+            drawable.draw(canvas)
+            canvas.restore()
+            canvas.drawText("$name ($frame)", x + 8f, y + 22f, label)
+        }
+        return bitmap
+    }
+
+    private fun save(bitmap: Bitmap, name: String) {
+        val dir = File(context.getExternalFilesDir(null), "render").apply { mkdirs() }
+        File(dir, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}
