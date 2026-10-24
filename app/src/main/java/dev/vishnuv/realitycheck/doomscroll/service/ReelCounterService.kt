@@ -53,6 +53,7 @@ class ReelCounterService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val events = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val commands = MutableSharedFlow<OverlayCommand>(extraBufferCapacity = 16)
+    private var overlay: AnimalOverlayController? = null
 
     private var settings = DoomScrollSettings()
     private var totalDay: Long? = null
@@ -80,10 +81,20 @@ class ReelCounterService : AccessibilityService() {
                 delay(EVALUATE_INTERVAL_MS)
             }
         }
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "[${System.identityHashCode(this)}] connected")
-            scope.launch { commands.collect { Log.d(TAG, it.toString()) } }
+        val controller = AnimalOverlayController(
+            context = this,
+            scope = scope,
+            savedPosition = { settings.animalX?.let { x -> settings.animalY?.let { y -> x to y } } },
+            onMoved = { x, y -> scope.launch { settingsRepository.setAnimalPosition(x, y) } },
+        )
+        overlay = controller
+        scope.launch {
+            commands.collect {
+                if (BuildConfig.DEBUG) Log.d(TAG, it.toString())
+                controller.handle(it)
+            }
         }
+        if (BuildConfig.DEBUG) Log.d(TAG, "[${System.identityHashCode(this)}] connected")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -148,6 +159,8 @@ class ReelCounterService : AccessibilityService() {
 
     override fun onDestroy() {
         running.value = false
+        overlay?.release()
+        overlay = null
         scope.cancel()
         super.onDestroy()
     }

@@ -25,10 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
-import androidx.lifecycle.*
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
 import coil.compose.AsyncImage
 import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.MainActivity
@@ -221,15 +217,7 @@ class UsageTrackerService : Service() {
             }
 
             // Needed for ComposeView in Service
-            val lifecycleOwner = MyLifecycleOwner()
-            lifecycleOwner.performRestore(null)
-            lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-            lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_START)
-            lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-            
-            view.setViewTreeLifecycleOwner(lifecycleOwner)
-            // Manual tag setting for SavedStateRegistryOwner using R.id directly
-            view.setTag(androidx.savedstate.R.id.view_tree_saved_state_registry_owner, lifecycleOwner)
+            view.attachServiceLifecycle()
             
             try {
                 windowManager.addView(view, params)
@@ -377,25 +365,5 @@ fun OverlayContent(trackedApp: TrackedApp, onDismiss: () -> Unit) {
                 }
             }
         }
-    }
-}
-
-// Custom LifecycleOwner for ComposeView in Service
-class MyLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
-    private val lifecycleRegistry: LifecycleRegistry = LifecycleRegistry(this)
-    private val savedStateRegistryController = SavedStateRegistryController.create(this)
-
-    override val lifecycle: Lifecycle
-        get() = lifecycleRegistry
-
-    override val savedStateRegistry: SavedStateRegistry
-        get() = savedStateRegistryController.savedStateRegistry
-
-    fun handleLifecycleEvent(event: Lifecycle.Event) {
-        lifecycleRegistry.handleLifecycleEvent(event)
-    }
-
-    fun performRestore(savedState: android.os.Bundle?) {
-        savedStateRegistryController.performRestore(savedState)
     }
 }

@@ -1,0 +1,203 @@
+package dev.vishnuv.realitycheck.doomscroll.service
+
+import android.content.Context
+import android.graphics.PixelFormat
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ComposeView
+import dev.vishnuv.realitycheck.doomscroll.Animal
+import dev.vishnuv.realitycheck.doomscroll.AnimalState
+import dev.vishnuv.realitycheck.service.attachServiceLifecycle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+// Owns the two accessibility overlay windows: the draggable animal and a full-screen,
+// untouchable arrow layer that only exists while arrows are flying.
+class AnimalOverlayController(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val savedPosition: () -> Pair<Int, Int>?,
+    private val onMoved: (x: Int, y: Int) -> Unit,
+) {
+    private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val density = context.resources.displayMetrics.density
+    private val animalSizePx = (ANIMAL_SIZE_DP * density).roundToInt()
+
+    private val animal = mutableStateOf(Animal.CAT)
+    private val shownState = mutableStateOf(AnimalState(0, false))
+    private val reaction = mutableStateOf<ReactionEvent?>(null)
+    private val flights = mutableStateListOf<ArrowFlight>()
+    private var nextId = 0L
+
+    private var animalView: ComposeView? = null
+    private var animalParams: WindowManager.LayoutParams? = null
+    private var arrowView: ComposeView? = null
+    private var hideJob: Job? = null
+
+    companion object {
+        private const val TAG = "AnimalOverlay"
+        private const val ANIMAL_SIZE_DP = 112
+        private const val HIDE_DELAY_MS = 1000L
+        private const val MAX_ARROWS_IN_FLIGHT = 2
+        private const val ARROW_START_INSET_DP = 72
+    }
+
+    fun handle(command: OverlayCommand) {
+        when (command) {
+            is OverlayCommand.Show -> show(command.animal, command.state)
+            OverlayCommand.Hide -> scheduleHide()
+            is OverlayCommand.Hit -> hit(command.state, command.justDied)
+        }
+    }
+
+    private fun show(newAnimal: Animal, state: AnimalState) {
+        hideJob?.cancel()
+        hideJob = null
+        animal.value = newAnimal
+        if (animalView == null) {
+            shownState.value = state
+            addAnimalWindow()
+        } else if (flights.isEmpty()) {
+            // e.g. limit edited in the app; while arrows fly, the impact applies the new state
+            shownState.value = state
+        }
+    }
+
+    private fun scheduleHide() {
+        if (animalView == null || hideJob != null) return
+        // Accessibility reports transient non-reel states mid-swipe; don't flicker on them
+        hideJob = scope.launch {
+            delay(HIDE_DELAY_MS)
+            removeWindows()
+            hideJob = null
+        }
+    }
+
+    private fun hit(state: AnimalState, justDied: Boolean) {
+        val params = animalParams ?: return
+        val wasDead = shownState.value.dead
+        if (flights.size >= MAX_ARROWS_IN_FLIGHT) {
+            impact(state, reactionFor(justDied, wasDead))
+            return
+        }
+        val metrics = context.resources.displayMetrics
+        val flight = ArrowFlight(
+            id = nextId++,
+            fromX = metrics.widthPixels / 2f,
+            fromY = metrics.heightPixels - ARROW_START_INSET_DP * density,
+            toX = params.x + animalSizePx / 2f,
+            toY = params.y + animalSizePx * 0.6f,
+        )
+        ensureArrowWindow()
+        flights.add(flight)
+        scope.launch {
+            delay(ARROW_FLIGHT_MS.toLong())
+            flights.remove(flight)
+            impact(state, reactionFor(justDied, wasDead || shownState.value.dead))
+            if (flights.isEmpty()) removeArrowWindow()
+        }
+    }
+
+    private fun impact(state: AnimalState, r: Reaction) {
+        shownState.value = state
+        reaction.value = ReactionEvent(nextId++, r)
+    }
+
+    private fun overlayParams(width: Int, height: Int, touchable: Boolean) = WindowManager.LayoutParams(
+        width,
+        height,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            // Touches outside the animal must reach the reel app underneath
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            (if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
+        PixelFormat.TRANSLUCENT,
+    ).apply { gravity = Gravity.TOP or Gravity.START }
+
+    private fun addAnimalWindow() {
+        val metrics = context.resources.displayMetrics
+        val params = overlayParams(animalSizePx, animalSizePx, touchable = true).apply {
+            val saved = savedPosition()
+            // Upper-left is clear of the reel apps' right-hand action buttons and bottom captions
+            x = saved?.first ?: (16 * density).roundToInt()
+            y = saved?.second ?: (metrics.heightPixels * 0.18f).roundToInt()
+        }
+        val view = ComposeView(context).apply {
+            setContent {
+                AnimalOverlayContent(
+                    animal = animal.value,
+                    state = shownState.value,
+                    reaction = reaction.value,
+                    modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragEnd = { onMoved(params.x, params.y) },
+                        ) { change, drag ->
+                            change.consume()
+                            params.x += drag.x.roundToInt()
+                            params.y += drag.y.roundToInt()
+                            animalView?.let { windowManager.updateViewLayout(it, params) }
+                        }
+                    },
+                )
+            }
+            attachServiceLifecycle()
+        }
+        if (addView(view, params)) {
+            animalView = view
+            animalParams = params
+        }
+    }
+
+    private fun ensureArrowWindow() {
+        if (arrowView != null) return
+        val params = overlayParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            touchable = false,
+        )
+        val view = ComposeView(context).apply {
+            setContent { ArrowLayer(flights) }
+            attachServiceLifecycle()
+        }
+        if (addView(view, params)) arrowView = view
+    }
+
+    private fun addView(view: View, params: WindowManager.LayoutParams): Boolean = try {
+        windowManager.addView(view, params)
+        true
+    } catch (e: Exception) {
+        Log.e(TAG, "Failed to add overlay window", e)
+        false
+    }
+
+    private fun removeArrowWindow() {
+        arrowView?.let { runCatching { windowManager.removeView(it) } }
+        arrowView = null
+    }
+
+    private fun removeWindows() {
+        flights.clear()
+        removeArrowWindow()
+        animalView?.let { runCatching { windowManager.removeView(it) } }
+        animalView = null
+        animalParams = null
+    }
+
+    fun release() {
+        hideJob?.cancel()
+        removeWindows()
+    }
+}
