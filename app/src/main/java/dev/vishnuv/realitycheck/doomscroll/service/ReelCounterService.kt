@@ -146,7 +146,8 @@ class ReelCounterService : AccessibilityService() {
         }
         val state = AnimalHealth.state(todayTotal, s.dailyLimit, if (justDied) today else died, today)
 
-        commands.emit(OverlayCommand.Show(s.animal, state, todayTotal))
+        // While death is about to play, keep showing the living animal until the hit lands
+        commands.emit(OverlayCommand.Show(s.animal, if (justDied) state.copy(dead = false) else state, todayTotal))
         if (counted || justDied) commands.emit(OverlayCommand.Hit(state, justDied))
     }
 

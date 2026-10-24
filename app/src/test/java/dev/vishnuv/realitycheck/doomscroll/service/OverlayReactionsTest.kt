@@ -90,4 +90,12 @@ class OverlayReactionsTest {
         assertEquals(650, flightMillis(5000f, 2400))
         assertTrue(flightMillis(1200f, 2400) in 451..649)
     }
+
+    @Test
+    fun `a jolt never cuts the death sequence short`() {
+        assertEquals(false, shouldPlayReaction(Reaction.JOLT, deathStartedAt = 1_000L, now = 1_000L + DEATH_SEQUENCE_MS - 1))
+        assertEquals(true, shouldPlayReaction(Reaction.JOLT, deathStartedAt = 1_000L, now = 1_000L + DEATH_SEQUENCE_MS))
+        assertEquals(true, shouldPlayReaction(Reaction.JOLT, deathStartedAt = null, now = 5_000L))
+        assertEquals(true, shouldPlayReaction(Reaction.DEATH, deathStartedAt = null, now = 5_000L))
+    }
 }

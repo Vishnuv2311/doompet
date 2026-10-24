@@ -54,6 +54,7 @@ class AnimalOverlayController(
     private var animalParams: WindowManager.LayoutParams? = null
     private var arrowView: ComposeView? = null
     private var hideJob: Job? = null
+    private var deathStartedAt: Long? = null
 
     companion object {
         private const val TAG = "AnimalOverlay"
@@ -131,6 +132,9 @@ class AnimalOverlayController(
 
     private fun impact(state: AnimalState, r: Reaction, pushX: Float = 0f, pushY: Float = 0f) {
         shownState.value = state
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!shouldPlayReaction(r, deathStartedAt, now)) return
+        if (r == Reaction.DEATH) deathStartedAt = now
         reaction.value = ReactionEvent(nextId++, r, pushX, pushY)
     }
 

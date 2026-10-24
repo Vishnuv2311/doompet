@@ -87,3 +87,10 @@ data class HomingPath(
 // Longer flights take a little longer, but speed never eases out before contact
 fun flightMillis(distance: Float, screenH: Int): Int =
     450 + (200 * (distance / screenH).coerceIn(0f, 1f)).roundToInt()
+
+// Length of the "death" marker (170 frames at 30 fps); nothing may interrupt it once it starts
+const val DEATH_SEQUENCE_MS = 5_700L
+
+// Further reels on an already-dead animal jolt it, but not while its death is still playing
+fun shouldPlayReaction(reaction: Reaction, deathStartedAt: Long?, now: Long): Boolean =
+    reaction != Reaction.JOLT || deathStartedAt == null || now - deathStartedAt >= DEATH_SEQUENCE_MS
