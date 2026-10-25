@@ -4,6 +4,8 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 enum class SortOption {
     USAGE, NAME
@@ -89,6 +92,9 @@ class AppListViewModel @Inject constructor(
 
                 val usageStats = usageStatsManager.queryAndAggregateUsageStats(startTime, endTime)
 
+                // Icons are rasterized here, off the main thread, so list rows don't draw adaptive icons while scrolling
+                val iconPx = (ICON_DP * context.resources.displayMetrics.density).roundToInt()
+
                 val packages = pm.getInstalledApplications(PackageManager.GET_META_DATA)
                 packages.filter { app ->
                     // Exclude our own app and ensure it's not a system app (unless updated)
@@ -99,7 +105,7 @@ class AppListViewModel @Inject constructor(
                     AppInfo(
                         name = app.loadLabel(pm).toString(),
                         packageName = app.packageName,
-                        icon = app.loadIcon(pm),
+                        icon = app.loadIcon(pm).toBitmap(iconPx, iconPx).toDrawable(context.resources),
                         usageTimeMillis = usageStats[app.packageName]?.totalTimeInForeground ?: 0L
                     )
                 }
@@ -109,3 +115,6 @@ class AppListViewModel @Inject constructor(
         }
     }
 }
+
+// Rows draw icons at 26dp; a little headroom keeps them sharp
+private const val ICON_DP = 32

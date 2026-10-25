@@ -6,11 +6,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,12 +19,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.doomscroll.Animal
@@ -78,16 +85,20 @@ fun AnimalBehaviour(animal: Animal, modifier: Modifier = Modifier) {
             Image(
                 painter = painterResource(res),
                 contentDescription = null,
+                // Moved in the draw phase, not with a graphicsLayer: a layer transform counts as a layout
+                // change, and with any accessibility service on (ours included) every frame would send events
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = if (i == frame) 1f else 0f
+                    .drawWithContent {
+                        if (i != frame) return@drawWithContent
                         val wave = sin(2 * PI * phase).toFloat()
                         val breath = b.breathAmount * (1f + wave) / 2f
-                        scaleY = 1f + breath
-                        scaleX = 1f - breath * 0.3f
-                        translationY = -b.bounce * size.height * ((1f + wave) / 2f)
-                        transformOrigin = TransformOrigin(0.5f, 0.9f)
+                        withTransform({
+                            translate(top = -b.bounce * size.height * ((1f + wave) / 2f))
+                            scale(scaleX = 1f - breath * 0.3f, scaleY = 1f + breath, pivot = Offset(size.width * 0.5f, size.height * 0.9f))
+                        }) {
+                            this@drawWithContent.drawContent()
+                        }
                     },
             )
         }
@@ -98,21 +109,24 @@ fun AnimalBehaviour(animal: Animal, modifier: Modifier = Modifier) {
 // Three soft z's drifting up and fading, staggered
 @Composable
 private fun Zzz(phase: () -> Float, sizePx: Float) {
-    Box(Modifier.fillMaxSize()) {
-        for (i in 0 until 3) {
-            Text(
-                "z",
-                color = Color(0xFF8A9BB8),
-                fontWeight = FontWeight.Bold,
-                fontSize = (9 + 3 * i).sp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .graphicsLayer {
-                        val t = (phase() + i / 3f) % 1f
-                        translationX = -sizePx * 0.22f + sizePx * 0.12f * t
-                        translationY = sizePx * 0.42f - sizePx * 0.32f * t
-                        alpha = if (t < 0.15f) t / 0.15f else 1f - t
-                    },
+    // One Canvas in the draw phase: animated Text nodes (moved or faded by layers) would count as
+    // layout changes and send accessibility events every frame
+    val measurer = rememberTextMeasurer()
+    val zs = remember(measurer) {
+        List(3) { i ->
+            measurer.measure("z", TextStyle(color = Color(0xFF8A9BB8), fontWeight = FontWeight.Bold, fontSize = (9 + 3 * i).sp))
+        }
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        zs.forEachIndexed { i, z ->
+            val t = (phase() + i / 3f) % 1f
+            drawText(
+                z,
+                topLeft = Offset(
+                    size.width - z.size.width - sizePx * 0.22f + sizePx * 0.12f * t,
+                    sizePx * 0.42f - sizePx * 0.32f * t,
+                ),
+                alpha = if (t < 0.15f) t / 0.15f else 1f - t,
             )
         }
     }

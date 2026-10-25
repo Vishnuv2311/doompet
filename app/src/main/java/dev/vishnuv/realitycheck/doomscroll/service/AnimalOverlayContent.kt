@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -67,6 +68,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.airbnb.lottie.LottieComposition
+import com.airbnb.lottie.compose.LottieAnimatable
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieClipSpec
 import com.airbnb.lottie.compose.LottieCompositionSpec
@@ -146,18 +149,18 @@ fun AnimalOverlayContent(
             playedId = reaction.id
             playingId = reaction.id
             try {
-                animatable.animate(c, clipSpec = LottieClipSpec.Marker(marker), iterations = 1)
+                animatable.animate(c, clipSpec = LottieClipSpec.Marker(marker), iterations = 1, useCompositionFrameRate = true)
             } finally {
                 if (playingId == reaction.id) playingId = null
             }
         }
-        animatable.animate(c, clipSpec = LottieClipSpec.Marker(currentIdle), iterations = LottieConstants.IterateForever)
+        animatable.playIdle(c, currentIdle)
     }
     // A new health stage changes the idle loop, but never cuts a hit or the death sequence short
     LaunchedEffect(composition, idle) {
         val c = composition ?: return@LaunchedEffect
         if (playingId != null) return@LaunchedEffect
-        animatable.animate(c, clipSpec = LottieClipSpec.Marker(idle), iterations = LottieConstants.IterateForever)
+        animatable.playIdle(c, idle)
     }
     val style = weaponStyle(reaction?.weapon ?: Weapon.BOW)
     LaunchedEffect(reaction?.id) {
@@ -213,11 +216,25 @@ fun AnimalOverlayContent(
                 .drawWithContent {
                     drawContent()
                     if (stuckAlpha.value > 0f) drawStuckArrows(stuck, stuckAlpha.value)
-                },
+                }
+                // The masked atlas is costly to draw; cached offscreen, it is redrawn only when the Lottie frame
+                // changes, while breathing, sway and hops above just move the cached image
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
         )
         // After death has played: today's reels in a small tag inside the window, under the body
         if (count != null && state.dead && playingId == null) DeadCountTag(count, Modifier.align(Alignment.BottomCenter))
     }
+}
+
+// Idle loops step at the composition's own 30 fps rather than every display frame. The dead span has no
+// motion at all, so it is shown as one still frame instead of being redrawn in a loop
+private suspend fun LottieAnimatable.playIdle(c: LottieComposition, marker: String) {
+    if (marker == AnimalMarkers.DEAD) {
+        val dead = c.getMarker(marker) ?: return
+        snapTo(c, progress = c.getProgressForFrame(dead.startFrame + dead.durationFrames / 2))
+        return
+    }
+    animate(c, clipSpec = LottieClipSpec.Marker(marker), iterations = LottieConstants.IterateForever, useCompositionFrameRate = true)
 }
 
 @Composable
