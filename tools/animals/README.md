@@ -55,3 +55,11 @@ transitions and the final still pose over both light and dark backgrounds.
 - Device rendering/performance has not been tested. The four raster-backed
   resources total about 13.4 MB before APK compression; each pet shares one decoded
   1536x1024 atlas among its living poses plus a separate final death cutout.
+
+## Afraid pose
+
+`art/<animal>_afraid.png` (512x568, same scale as an atlas top-row cell) is the panicked face
+shown while an arrow is incoming: wide eyes with pinpoint pupils, raised brows, gasping mouth,
+ears back, paws raised. `art/afraid-bounds.json` holds its alpha bounds; prompts and a
+healthy | afraid | pain comparison are in `art/afraid/`. The generator appends an `afraid`
+marker (frames 982-1042) after `dead`, so no earlier marker span changes.

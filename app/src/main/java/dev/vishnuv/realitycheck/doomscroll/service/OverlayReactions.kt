@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.doomscroll.service
 
+import dev.vishnuv.realitycheck.doomscroll.Weapon
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -9,7 +10,7 @@ import kotlin.random.Random
 
 enum class Reaction { HIT, DEATH, JOLT }
 
-// A dead animal never revives; further reels only make it jolt
+// Hits never revive a dead animal; further reels knock its still body about (a jolt) without changing its pose
 fun reactionFor(justDied: Boolean, wasDead: Boolean): Reaction = when {
     justDied -> Reaction.DEATH
     wasDead -> Reaction.JOLT
@@ -23,10 +24,16 @@ fun arrowRotationDegrees(fromX: Float, fromY: Float, toX: Float, toY: Float): Fl
 const val DEFAULT_ANIMAL_DP = 112
 const val MIN_ANIMAL_DP = 72
 const val MAX_ANIMAL_DP = 280
+// Long press tucks the animal away at this size; still above the pinch floor so it stays easy to see
+const val SMALL_ANIMAL_DP = 80
 
 // Pinch zoom on the overlay animal, kept large enough to see and small enough not to cover the feed
 fun scaledAnimalSize(currentDp: Float, zoom: Float): Float =
     (currentDp * zoom).coerceIn(MIN_ANIMAL_DP.toFloat(), MAX_ANIMAL_DP.toFloat())
+
+// Long press shrinks the animal, or grows a small one back to its size before shrinking (default if unknown)
+fun longPressAnimalSize(currentDp: Int, restoreDp: Int?): Int =
+    if (currentDp > SMALL_ANIMAL_DP) SMALL_ANIMAL_DP else restoreDp ?: DEFAULT_ANIMAL_DP
 
 // Speech bubble centred above the animal, or below it when the animal sits at the top; kept on screen
 fun bubblePosition(animalX: Int, animalY: Int, animalSize: Int, bubbleW: Int, bubbleH: Int, screenW: Int): Pair<Int, Int> {
@@ -63,11 +70,18 @@ data class HomingPath(
     companion object {
         private const val OFFSCREEN = 40f
 
-        fun random(random: Random, screenW: Int, screenH: Int, toX: Float, toY: Float, approach: Float): HomingPath {
+        // edgeInset > 0 launches that far inside the side edges, and bottomInset that far above the
+        // bottom, so the weapon is on screen and clear of the reel app's bottom bar
+        fun random(
+            random: Random, screenW: Int, screenH: Int, toX: Float, toY: Float, approach: Float,
+            edgeInset: Float = -OFFSCREEN, bottomInset: Float = edgeInset,
+        ): HomingPath {
+            val side = edgeInset.coerceAtLeast(0f)
+            val low = bottomInset.coerceAtLeast(0f)
             val (fromX, fromY) = when (random.nextInt(3)) {
-                0 -> random.nextFloat() * screenW to screenH + OFFSCREEN
-                1 -> -OFFSCREEN to screenH * (0.45f + 0.55f * random.nextFloat())
-                else -> screenW + OFFSCREEN to screenH * (0.45f + 0.55f * random.nextFloat())
+                0 -> side + random.nextFloat() * (screenW - 2 * side) to screenH - bottomInset
+                1 -> edgeInset to (screenH - low) * (0.45f + 0.55f * random.nextFloat())
+                else -> screenW - edgeInset to (screenH - low) * (0.45f + 0.55f * random.nextFloat())
             }
             val dist = hypot(toX - fromX, toY - fromY).coerceAtLeast(1f)
             // Initial heading within 10-25 degrees of the target, to either side
@@ -94,3 +108,74 @@ const val DEATH_SEQUENCE_MS = 5_700L
 // Further reels on an already-dead animal jolt it, but not while its death is still playing
 fun shouldPlayReaction(reaction: Reaction, deathStartedAt: Long?, now: Long): Boolean =
     reaction != Reaction.JOLT || deathStartedAt == null || now - deathStartedAt >= DEATH_SEQUENCE_MS
+
+// How each weapon fires and how hard its impact lands. Only the lead projectile's landing applies the
+// reel's damage and reaction; the rest of a burst is visual. Sizes are fractions of the pet's size.
+data class WeaponStyle(
+    val shots: Int,
+    val shotSpacingMs: Int,
+    val projectileLength: Float,
+    // Knock-back along the shot and a downward squash (crouch), both recovered without oscillating
+    val recoil: Float,
+    val squash: Float,
+    val recoilMs: Int,
+    val recoverMs: Int,
+)
+
+fun weaponStyle(weapon: Weapon): WeaponStyle = when (weapon) {
+    Weapon.BOW -> WeaponStyle(shots = 1, shotSpacingMs = 0, projectileLength = 0.55f, recoil = 0.03f, squash = 0f, recoilMs = 150, recoverMs = 380)
+    Weapon.BLASTER -> WeaponStyle(shots = 3, shotSpacingMs = 70, projectileLength = 0.22f, recoil = 0.05f, squash = 0.04f, recoilMs = 120, recoverMs = 460)
+    Weapon.MACHINE_GUN -> WeaponStyle(shots = 5, shotSpacingMs = 45, projectileLength = 0.16f, recoil = 0.06f, squash = 0.1f, recoilMs = 110, recoverMs = 620)
+}
+
+// The weapon pokes in from the edge; it is this long relative to the pet
+const val WEAPON_SIZE = 0.55f
+
+// The pet's art leaves about 13% clear at the sides but only 8% under its paws, so the knock-back
+// is capped to keep the pet inside its overlay window
+fun clampPush(x: Float, y: Float, petSizePx: Float): Pair<Float, Float> =
+    x.coerceIn(-0.07f * petSizePx, 0.07f * petSizePx) to y.coerceIn(-0.05f * petSizePx, 0.03f * petSizePx)
+
+// Death plays once. Once the fatal shot is fired, nothing launched after it may show a living
+// reaction before it lands; once death starts, nothing restarts or interrupts it, and later shots
+// only jolt the body after it has finished. Shots are numbered in launch order.
+class DeathGuard {
+    private var fatalShot: Long? = null
+    private var deathStartedAt: Long? = null
+
+    val dying: Boolean get() = fatalShot != null || deathStartedAt != null
+
+    fun fatalShotFired(shot: Long) {
+        if (fatalShot == null && deathStartedAt == null) fatalShot = shot
+    }
+
+    // The reaction an impact may play, or null to leave the pet exactly as it is
+    fun admit(reaction: Reaction, shot: Long, now: Long): Reaction? {
+        val started = deathStartedAt
+        val fatal = fatalShot
+        return when {
+            reaction == Reaction.DEATH -> if (started == null) {
+                deathStartedAt = now
+                fatalShot = null
+                Reaction.DEATH
+            } else null
+            started != null -> if (shouldPlayReaction(Reaction.JOLT, started, now)) Reaction.JOLT else null
+            fatal != null && shot > fatal -> null
+            else -> reaction
+        }
+    }
+
+    // The fatal shot was dropped (the pet was hidden mid-flight): treat death as already played
+    fun fatalShotLost() {
+        if (fatalShot != null && deathStartedAt == null) {
+            fatalShot = null
+            deathStartedAt = Long.MIN_VALUE / 2
+        }
+    }
+
+    // A living pet is shown again (a new day or a raised limit): death is over
+    fun revived() {
+        fatalShot = null
+        deathStartedAt = null
+    }
+}

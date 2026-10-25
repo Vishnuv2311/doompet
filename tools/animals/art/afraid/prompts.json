@@ -1,0 +1,87 @@
+{
+  "tool": "built-in image_gen",
+  "selected": {
+    "cat": 3,
+    "dog": 2,
+    "bunny": 2,
+    "panda": 1
+  },
+  "generations": [
+    {
+      "animal": "cat",
+      "version": 1,
+      "prompt": "Use case: precise-object-edit. Create ONE transparent RGBA game sprite of the SAME cream Persian kitten as the top-left healthy cell of the attached atlas. Edit that healthy pose; preserve identical character, face/head size, soft storybook fur shading, warm fine outline, cream coat, pink nose and inner ears. Output canvas EXACTLY 512x568 pixels, use the top-left cell (x0..512 y0..568) as placement reference: same body scale, head size, seated bottom, feet baseline y518, centered. Do not include atlas or other poses. CHANGE EXPRESSION AND FRONT LEGS to unmistakable anticipatory PANIC: both eyes extremely wide OPEN with lots of white visible around small blue irises and tiny black dot pupils with a small bright highlight; brows raised very high and pulled together at inner corners (fear AU1+2+4+5+20+26); small open oval dark gasp mouth, corners pulled back, no teeth or tongue. Ears flattened back, subtly bristled fur, shoulders hunched, head slightly recoiled, BOTH front paws lifted in front of the chest in startled defensive brace; still seated on rear feet at same baseline. Cute startled fear of an imminent hit, not sadness or pain. No tears, no bandage, no closed or squinting eyes, no arrow, no text or symbols, no ground shadow, no background or glow. Real transparent alpha around the complete uncut pet; all border pixels transparent. Maintain head height excluding ears approximately 235 pixels, matching reference. All raster pixels from image generator.",
+      "references": [
+        "../../cat.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "animal": "cat",
+      "version": 2,
+      "prompt": "Use case: precise-object-edit. Image 1 is the edit target, a panicked cat; image 2 is the original healthy character for exact proportions and identity. Correct anatomy in image 1: it currently has SIX limbs! REMOVE the two long central grounded forelegs entirely. There must be exactly FOUR limbs: two raised front paws in front of chest, and ONLY TWO small rear feet left and right at the seated bottom. Belly fur occupies the space where extra central grounded legs were. Also shorten torso: head crown-to-chin must occupy 56% of crown-to-feet height, excluding ears. Compact round seated baby body matching image 2; do not make a tall standing animal. Preserve image 1's extremely wide open white eyes and tiny blue irises with DOT-sized black pupils, high raised drawn-together eyebrows, small OPEN dark oval gasp mouth (no teeth, no tongue), and raised protective paws. Ears flattened backward. Keep same face shape, fur, colours, fine warm outlines and soft storybook shading as healthy image. Cute immediate startle/fear of imminent hit, not suffering/sadness/pain. No tears, bandages, text, symbols, arrow or shadow. Output one complete character on real transparent alpha background; no matte, glow or background. Preserve transparency and generous clear margins; nothing cut off. Final target is a 512x568 game cell with healthy-scale head and original foot baseline.",
+      "references": [
+        "cat-v1.png",
+        "../reference/cat_healthy.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "animal": "cat",
+      "version": 3,
+      "prompt": "Use case: precise-object-edit. Edit image 1, the panicked cat, using image 2 only as original character proportion reference. Main correction: SHORTEN THE BODY BELOW THE CHIN BY 22 PERCENT, preserving the head unchanged in size. Much more compact seated baby body. The chin-to-bottom-of-feet distance should be only 75 percent of crown-to-chin head height. Keep both raised forepaws tucked high in front of chest, exactly TWO hind feet on ground and exactly FOUR limbs TOTAL. No extra limbs. Keep flattened-back pink ears and fluffy cream Persian coat. Preserve exact original face shape, fur colours, warm fine outlines and storybook shading. Keep very wide OPEN white eyes, small blue irises with tiny DOT pupils, raised pulled-together eyebrows and small open oval gasp. Make mouth interior dark with no visible tongue or teeth. Eyes look startled/panicked, not sad, not hurt. Keep original compact proportions, no enlarged feet. Transparent RGBA background with truly empty alpha=0 outside the pet, NO glow, no colored speckles, no ground shadow, no faint background, no text or symbols or tears or bandages. Full pet centered with ample transparent margins. Only adjust torso compactness and ear pinning; preserve panicked expression and character identity.",
+      "references": [
+        "cat-v2.png",
+        "../reference/cat_healthy.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "animal": "dog",
+      "version": 1,
+      "prompt": "Use case: precise-object-edit. Edit the attached healthy puppy cell into a single anticipatory FEAR sprite. SAME exact golden puppy, cream blaze and muzzle, brown floppy ears, warm fine outlines, soft storybook fur shading and face shape. Keep the reference composition and character scale: original canvas 512x568, rear feet baseline y530, crown about y75, chin about y310. Head excluding ears about 235 pixels high. Output 512x568 RGBA with real transparent background; discard the reference's background glow. A single complete seated puppy only. Eyes extremely WIDE OPEN with large visible white sclera all around very small brown irises and tiny black dot pupils and tiny highlights. Eyebrows raised high and pulled inward, inner corners lifted: AU1+2+4+5+20+26 cartoon fear. Small OPEN oval gasp mouth, dark inside, no teeth or tongue. Ears pinned back close to head, subtly bristled fur, shoulders hunched, head pulled back a little; BOTH front paws raised in front of chest as a startled protective brace, while seated bottom and rear feet stay on the original baseline. Looks scared of an imminent toy-arrow hit, not sad, sleepy, injured or in pain. No closed or squinting eyes. No tears, bandages, arrows, stars, punctuation, text, sweat needed, or ground shadow. Preserve head and body size relative to healthy reference; do not zoom in. Nothing cut off. Border pixels fully transparent.",
+      "references": [
+        "../reference/dog_healthy.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "animal": "dog",
+      "version": 2,
+      "prompt": "Use case: precise-object-edit. Edit image 1, the panicked dog, using image 2 only as original character proportion reference. Main correction: SHORTEN THE BODY BELOW THE CHIN BY 22 PERCENT, preserving the head unchanged in size. Much more compact seated baby body. The chin-to-bottom-of-feet distance should be only 90 percent of crown-to-chin head height. Keep both raised forepaws tucked high in front of chest, exactly TWO hind feet on ground and exactly FOUR limbs TOTAL. No extra limbs. Flatten floppy ears BACKWARD against sides of the skull, as a frightened dog pins its ears. Preserve exact original face shape, fur colours, warm fine outlines and storybook shading. Keep very wide OPEN white eyes, small brown irises with tiny DOT pupils, raised pulled-together eyebrows and small open oval gasp. Make mouth interior dark with no visible tongue or teeth. Eyes look startled/panicked, not sad, not hurt. Keep original compact proportions, no enlarged feet. Transparent RGBA background with truly empty alpha=0 outside the pet, NO glow, no colored speckles, no ground shadow, no faint background, no text or symbols or tears or bandages. Full pet centered with ample transparent margins. Only adjust torso compactness and ear pinning; preserve panicked expression and character identity.",
+      "references": [
+        "dog-v1.png",
+        "../reference/dog_healthy.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "animal": "bunny",
+      "version": 1,
+      "prompt": "Use case: precise-object-edit. Edit attached healthy bunny into ONE transparent game sprite of exactly the SAME lavender-grey bunny with cream muzzle, cream chest and paws, pink ear interiors, fine warm outlines and soft storybook fur shading. Preserve same head shape and size, body size. Reference canvas 512x568, healthy face crown y157 to chin y354 =197px, seated rear feet baseline y534. HEAD EXCLUDING EARS MUST REMAIN AS LARGE RELATIVE TO BODY AS ORIGINAL: crown-to-chin 197px, chin-to-feet only 180px. Keep compact body, do not elongate torso when raising paws. Bunny's long ears now pressed BACK ALONG SIDES OF HEAD, close, swept backward rather than upright or drooped sad. Anticipatory PANIC: eyes opened to maximum, white visible all around very small brown irises and tiny black dot pupils with tiny bright highlights. Brows shot up and drawn inward with raised inner corners. Small open dark oval gasp / eek mouth, no teeth or tongue. Head recoils slightly, hunched shoulders, BOTH front paws raised high in front of chest as startled defensive brace. Remains seated on bottom with rear feet at original baseline. Subtle bristled fur. Cute frightened/startled, NOT sad, suffering, hurt or sleepy. Keep anatomy compact and rounded like original. Output 512x568 RGBA, real transparent alpha background, discard reference halo, entire pet visible with transparent margins. No tears, bandages, arrows, stars, symbols, text, ground shadow or glow. Eyes must be wide OPEN, no squinting.",
+      "references": [
+        "../reference/bunny_healthy.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "animal": "bunny",
+      "version": 2,
+      "prompt": "Use case: precise-object-edit. Image 1 is the edit target, a panicked bunny; image 2 is the original healthy character for exact proportions and identity. Correct anatomy in image 1: it currently has SIX limbs! REMOVE the two long central grounded forelegs entirely. There must be exactly FOUR limbs: two raised front paws in front of chest, and ONLY TWO small rear feet left and right at the seated bottom. Belly fur occupies the space where extra central grounded legs were. Also shorten torso: head crown-to-chin must occupy 53% of crown-to-feet height, excluding ears. Compact round seated baby body matching image 2; do not make a tall standing animal. Preserve image 1's extremely wide open white eyes and tiny brown irises with DOT-sized black pupils, high raised drawn-together eyebrows, small OPEN dark oval gasp mouth (no teeth, no tongue), and raised protective paws. Long ears pressed backwards close alongside head; do not extend outward horizontally. Keep same face shape, fur, colours, fine warm outlines and soft storybook shading as healthy image. Cute immediate startle/fear of imminent hit, not suffering/sadness/pain. No tears, bandages, text, symbols, arrow or shadow. Output one complete character on real transparent alpha background; no matte, glow or background. Preserve transparency and generous clear margins; nothing cut off. Final target is a 512x568 game cell with healthy-scale head and original foot baseline.",
+      "references": [
+        "bunny-v1.png",
+        "../reference/bunny_healthy.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "animal": "panda",
+      "version": 1,
+      "prompt": "Use case: precise-object-edit. Edit attached healthy seated panda into ONE transparent game sprite of EXACT SAME baby panda, same cream fur, brown-black ears/eye patches/body, tan rear paw pads, face shape and soft storybook shading and fine warm outlines. Keep reference head/body proportions and scale. Reference 512x568: head crown ignoring ears about y88, chin y348 (260px head height); rear paw baseline y536. SAME big rounded head, small compact seated body. Change only expression and forelimb pose to extreme anticipatory FEAR of something about to hit it. Both eyes opened as WIDE as possible, lots of white sclera visible completely around small brown irises with tiny black dot pupils and tiny highlights. Brows shot high up and pulled together at inner corners. Small open oval gasp mouth, dark inside, no teeth, no tongue. Ears flattened back, subtle bristled fur, shoulders hunched and head recoiled. BOTH FRONT PAWS lifted high in front of chest as a startled protective brace; retain exactly TWO rear feet with pads planted on same baseline and seated bottom. Exactly four limbs total: two raised forepaws + two seated rear feet. NO extra paws or legs. Cute startled panic, not sadness or pain. No squinting, closed eyes, tears, bandages, sweat, text, punctuation, stars, arrow or ground shadow. Output 512x568 transparent RGBA; all borders alpha zero; remove reference background halo. Do not enlarge torso or elongate body, do not zoom. Keep original head size, original body size, whole pet with ample transparent margins.",
+      "references": [
+        "../reference/panda_healthy.png"
+      ],
+      "transparent_background": true
+    }
+  ]
+}

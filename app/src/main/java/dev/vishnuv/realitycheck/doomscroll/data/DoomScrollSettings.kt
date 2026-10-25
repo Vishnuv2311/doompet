@@ -40,6 +40,13 @@ class DoomScrollSettingsRepository @Inject constructor(
 
     suspend fun setDailyLimit(value: Int) = dataStore.edit { it[DAILY_LIMIT] = value.coerceIn(AnimalHealth.LIMIT_RANGE) }
 
+    // A limit above today's damage revives a pet that died today; one at or below it leaves death as it is
+    suspend fun setDailyLimit(value: Int, todayDamage: Int) = dataStore.edit {
+        val limit = value.coerceIn(AnimalHealth.LIMIT_RANGE)
+        it[DAILY_LIMIT] = limit
+        if (todayDamage < limit) it.remove(DIED_ON_DAY)
+    }
+
     suspend fun setAppEnabled(packageName: String, value: Boolean) = dataStore.edit {
         val disabled = it[DISABLED_APPS].orEmpty()
         it[DISABLED_APPS] = if (value) disabled - packageName else disabled + packageName

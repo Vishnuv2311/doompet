@@ -37,8 +37,9 @@ class OverlayEditorViewModel : ViewModel() {
     }
 
     /**
-     * Sets up the canvas once per ViewModel. Without an image it behaves like a
-     * WhatsApp text status: random color background with the keyboard already open.
+     * Sets up the canvas once per ViewModel. Without an image it starts on a random
+     * color background. The keyboard stays closed so the image and color tools are
+     * visible from the start.
      */
     fun start(imageUri: String?) {
         if (started) return
@@ -52,7 +53,6 @@ class OverlayEditorViewModel : ViewModel() {
         history.add(initial)
         redoStack.clear()
         refreshHistoryFlags()
-        if (imageUri == null) startNewText()
     }
 
     private fun refreshHistoryFlags() {

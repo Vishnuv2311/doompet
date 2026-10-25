@@ -16,4 +16,6 @@ object AnimalMarkers {
     const val HIT = "hit"
     const val DEATH = "death"
     const val DEAD = "dead"
+    // Panicked face (wide eyes, gasp, ears back) while an arrow is on its way
+    const val AFRAID = "afraid"
 }

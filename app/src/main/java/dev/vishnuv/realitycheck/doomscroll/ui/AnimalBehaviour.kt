@@ -1,0 +1,119 @@
+package dev.vishnuv.realitycheck.doomscroll.ui
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.doomscroll.Animal
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
+
+// Each pet's own everyday behaviour for the picker: two illustrated frames (tools/animals/behaviours)
+// alternated with that behaviour's rhythm, plus gentle breathing.
+private data class Behaviour(
+    val frames: List<Int>,
+    // How long each frame holds, in order
+    val holdMs: List<Long>,
+    val breathPeriodMs: Int,
+    val breathAmount: Float,
+    val bounce: Float = 0f,
+    val sleeping: Boolean = false,
+)
+
+private fun behaviour(animal: Animal) = when (animal) {
+    // Curled up asleep, an ear twitching now and then
+    Animal.CAT -> Behaviour(listOf(R.drawable.behaviour_cat_1, R.drawable.behaviour_cat_2), listOf(3_200L, 450L), 3_400, 0.035f, sleeping = true)
+    // Bite, chew, chew
+    Animal.PANDA -> Behaviour(listOf(R.drawable.behaviour_panda_1, R.drawable.behaviour_panda_2), listOf(500L, 900L), 2_600, 0.02f, bounce = 0.01f)
+    // Happy tail wag
+    Animal.DOG -> Behaviour(listOf(R.drawable.behaviour_dog_1, R.drawable.behaviour_dog_2), listOf(170L, 170L), 1_800, 0.02f, bounce = 0.015f)
+    // Quick nibbles
+    Animal.BUNNY -> Behaviour(listOf(R.drawable.behaviour_bunny_1, R.drawable.behaviour_bunny_2), listOf(240L, 240L), 1_600, 0.02f, bounce = 0.008f)
+}
+
+@Composable
+fun AnimalBehaviour(animal: Animal, modifier: Modifier = Modifier) {
+    val b = remember(animal) { behaviour(animal) }
+    var frame by remember(animal) { mutableIntStateOf(0) }
+    LaunchedEffect(animal) {
+        while (true) {
+            delay(b.holdMs[frame])
+            frame = (frame + 1) % b.frames.size
+        }
+    }
+    val clock = rememberInfiniteTransition(label = "behaviour")
+    val phase by clock.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(b.breathPeriodMs, easing = LinearEasing), RepeatMode.Restart),
+        label = "breath",
+    )
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        // Both frames stay composed so their bitmaps are decoded once; only the current one shows.
+        // Decorative: the picker tile carries the pet's name
+        b.frames.forEachIndexed { i, res ->
+            Image(
+                painter = painterResource(res),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = if (i == frame) 1f else 0f
+                        val wave = sin(2 * PI * phase).toFloat()
+                        val breath = b.breathAmount * (1f + wave) / 2f
+                        scaleY = 1f + breath
+                        scaleX = 1f - breath * 0.3f
+                        translationY = -b.bounce * size.height * ((1f + wave) / 2f)
+                        transformOrigin = TransformOrigin(0.5f, 0.9f)
+                    },
+            )
+        }
+        if (b.sleeping) Zzz(phase = { phase }, sizePx = with(LocalDensity.current) { maxWidth.toPx() })
+    }
+}
+
+// Three soft z's drifting up and fading, staggered
+@Composable
+private fun Zzz(phase: () -> Float, sizePx: Float) {
+    Box(Modifier.fillMaxSize()) {
+        for (i in 0 until 3) {
+            Text(
+                "z",
+                color = Color(0xFF8A9BB8),
+                fontWeight = FontWeight.Bold,
+                fontSize = (9 + 3 * i).sp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .graphicsLayer {
+                        val t = (phase() + i / 3f) % 1f
+                        translationX = -sizePx * 0.22f + sizePx * 0.12f * t
+                        translationY = sizePx * 0.42f - sizePx * 0.32f * t
+                        alpha = if (t < 0.15f) t / 0.15f else 1f - t
+                    },
+            )
+        }
+    }
+}

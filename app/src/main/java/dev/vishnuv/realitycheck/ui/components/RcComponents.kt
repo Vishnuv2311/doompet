@@ -1,0 +1,535 @@
+package dev.vishnuv.realitycheck.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
+
+// Geometry measured off design/app_design.png (phone width ≈ 390dp)
+object RcDimens {
+    val ScreenPadding = 20.dp
+    val SectionGap = 24.dp
+    val ItemGap = 12.dp
+    val CardRadius = 24.dp
+    val RowRadius = 20.dp
+    val ButtonHeight = 56.dp
+    val ButtonRadius = 18.dp
+    val IconButtonSize = 44.dp
+    val IconButtonRadius = 14.dp
+    val RowIconCircle = 40.dp
+}
+
+val RcCardShape = RoundedCornerShape(RcDimens.CardRadius)
+val RcRowShape = RoundedCornerShape(RcDimens.RowRadius)
+
+/** Rounded-square toolbar button: the menu, back and close buttons in the reference. */
+@Composable
+fun RcIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = RcTheme.colors
+    Box(
+        modifier = modifier
+            .size(RcDimens.IconButtonSize)
+            .clip(RoundedCornerShape(RcDimens.IconButtonRadius))
+            .background(c.background)
+            .border(1.dp, c.border, RoundedCornerShape(RcDimens.IconButtonRadius))
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription, tint = c.textPrimary, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Centered title with optional rounded-square buttons on either side ("Change photo", "Language"). */
+@Composable
+fun RcTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    navigation: (@Composable () -> Unit)? = null,
+    action: (@Composable () -> Unit)? = null,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp)
+            .heightIn(min = RcDimens.IconButtonSize),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.align(Alignment.CenterStart)) { navigation?.invoke() }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = RcTheme.colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = RcDimens.IconButtonSize + 12.dp)
+        )
+        Box(Modifier.align(Alignment.CenterEnd)) { action?.invoke() }
+    }
+}
+
+/** Large left-aligned screen heading ("Welcome home", "Settings"). */
+@Composable
+fun RcLargeTitle(text: String, modifier: Modifier = Modifier, subtitle: String? = null) {
+    Column(modifier.padding(horizontal = RcDimens.ScreenPadding)) {
+        Text(text, style = MaterialTheme.typography.displaySmall, color = RcTheme.colors.textPrimary)
+        if (subtitle != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = RcTheme.colors.textSecondary)
+        }
+    }
+}
+
+/** Small gray label above a group ("Shortcuts", "Devices"), with an optional trailing slot. */
+@Composable
+fun RcSectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = RcDimens.ScreenPadding),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = RcTheme.colors.textSecondary,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
+    }
+}
+
+/** Soft light-gray grouped card. */
+@Composable
+fun RcCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RcCardShape)
+            .background(RcTheme.colors.card)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(contentPadding),
+        content = content
+    )
+}
+
+/** Charcoal feature card (CCTV / Security tiles, the profile card). */
+@Composable
+fun RcInkCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RcCardShape)
+            .background(RcTheme.colors.ink)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(contentPadding),
+        content = content
+    )
+}
+
+/** Circle that holds a row's leading icon. [onInk] picks the variant for charcoal cards. */
+@Composable
+fun RcIconCircle(
+    modifier: Modifier = Modifier,
+    size: Dp = RcDimens.RowIconCircle,
+    onInk: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val c = RcTheme.colors
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (onInk) c.inkRaised else c.cardRaised),
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
+/**
+ * Settings-style row on a light-gray card: leading icon circle, title over a gray caption
+ * (the reference puts the caption above the value, e.g. "Language / English US"), trailing slot.
+ * Pass [checked] when the row drives a display-only [RcSwitch], so screen readers hear it as a switch.
+ */
+@Composable
+fun RcListRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    overline: String? = null,
+    subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = { RcChevron() },
+    checked: Boolean? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val c = RcTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RcRowShape)
+            .background(c.card)
+            .then(
+                when {
+                    onClick == null -> Modifier
+                    checked != null -> Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = { onClick() })
+                    else -> Modifier.clickable(onClick = onClick)
+                }
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            if (overline != null) {
+                Text(overline, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2)
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(10.dp))
+            trailing()
+        }
+    }
+}
+
+@Composable
+fun RcChevron() {
+    Icon(
+        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        tint = RcTheme.colors.textPrimary,
+        modifier = Modifier.size(20.dp)
+    )
+}
+
+/** Full-width charcoal button ("Save"). */
+@Composable
+fun RcPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+) {
+    val c = RcTheme.colors
+    RcButtonBase(text, onClick, modifier, enabled, icon, container = c.ink, content = c.onInk)
+}
+
+/** Light-gray button ("Delete photo", "Make photo"). */
+@Composable
+fun RcSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    contentColor: Color = RcTheme.colors.textPrimary,
+) {
+    RcButtonBase(text, onClick, modifier, enabled, icon, container = RcTheme.colors.card, content = contentColor)
+}
+
+@Composable
+private fun RcButtonBase(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    icon: ImageVector?,
+    container: Color,
+    content: Color,
+) {
+    Row(
+        modifier = modifier
+            .height(RcDimens.ButtonHeight)
+            .clip(RoundedCornerShape(RcDimens.ButtonRadius))
+            .background(if (enabled) container else container.copy(alpha = 0.4f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelLarge, color = content, maxLines = 1)
+    }
+}
+
+/** Small outlined pill, the selected tab of the reference's segmented control ("Added"). */
+@Composable
+fun RcPill(
+    text: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = true,
+    onClick: (() -> Unit)? = null,
+) {
+    val c = RcTheme.colors
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .then(if (selected) Modifier.border(1.dp, c.textTertiary, CircleShape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (selected) c.textPrimary else c.textSecondary
+        )
+    }
+}
+
+/**
+ * Pill switch from the reference: a dark track with a white knob when on, a light
+ * track with an outlined knob when off. [onInk] flips colors for use on charcoal cards.
+ */
+@Composable
+fun RcSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    onInk: Boolean = false,
+) {
+    val c = RcTheme.colors
+    val trackOn = if (onInk) c.onInk else c.ink
+    val knobOn = if (onInk) c.ink else c.onInk
+    val track by animateColorAsState(if (checked) trackOn else if (onInk) c.inkRaised else c.switchTrackOff, label = "track")
+    val knob by animateColorAsState(if (checked) knobOn else c.cardRaised, label = "knob")
+    val offset by animateDpAsState(if (checked) 20.dp else 0.dp, label = "knobOffset")
+    Box(
+        modifier = modifier
+            .size(width = 48.dp, height = 28.dp)
+            .clip(CircleShape)
+            .background(track)
+            .then(
+                if (onCheckedChange != null) {
+                    Modifier.toggleable(
+                        value = checked,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Switch,
+                        onValueChange = onCheckedChange
+                    )
+                } else Modifier
+            )
+            .padding(3.dp)
+    ) {
+        Box(
+            Modifier
+                .offset(x = offset)
+                .size(22.dp)
+                .shadow(if (checked) 0.dp else 1.dp, CircleShape)
+                .background(knob, CircleShape)
+        )
+    }
+}
+
+/** Round black check badge that marks the chosen avatar / list item. */
+@Composable
+fun RcCheckBadge(modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    val c = RcTheme.colors
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(c.ink, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onInk, modifier = Modifier.size(size * 0.6f))
+    }
+}
+
+/** Radio from the language list: empty ring, or a filled check badge when selected. */
+@Composable
+fun RcRadio(selected: Boolean, modifier: Modifier = Modifier) {
+    if (selected) {
+        RcCheckBadge(modifier)
+    } else {
+        Box(modifier.size(24.dp).border(1.5.dp, RcTheme.colors.textTertiary, CircleShape))
+    }
+}
+
+/** Light-gray pill search field. */
+@Composable
+fun RcSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val c = RcTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.card)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.textPrimary),
+                cursorBrush = SolidColor(c.textPrimary),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (value.isNotEmpty()) {
+            Icon(
+                Icons.Rounded.Close,
+                contentDescription = "Clear search",
+                tint = c.textSecondary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .clickable { onValueChange("") }
+            )
+        }
+    }
+}
+
+/** Thin progress track used on cards to show usage against a limit. */
+@Composable
+fun RcProgressBar(progress: Float, modifier: Modifier = Modifier, onInk: Boolean = false) {
+    val c = RcTheme.colors
+    val fill = if (onInk) c.onInk else c.ink
+    val track = if (onInk) c.inkRaised else c.switchTrackOff
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(CircleShape)
+            .background(track)
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(fill)
+        )
+    }
+}
+
+/**
+ * Rounded white dialog with the reference's button language: charcoal confirm button,
+ * light-gray dismiss button, side by side.
+ */
+@Composable
+fun RcDialog(
+    title: String,
+    onDismissRequest: () -> Unit,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    dismissText: String? = null,
+    onDismiss: () -> Unit = onDismissRequest,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val c = RcTheme.colors
+    Dialog(onDismissRequest = onDismissRequest) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(c.background)
+                .border(BorderStroke(1.dp, c.border), RoundedCornerShape(28.dp))
+                .padding(24.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+            if (content != null) {
+                Spacer(Modifier.height(12.dp))
+                content()
+            }
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (dismissText != null) {
+                    RcSecondaryButton(dismissText, onDismiss, Modifier.weight(1f))
+                }
+                RcPrimaryButton(confirmText, onConfirm, Modifier.weight(1f))
+            }
+        }
+    }
+}

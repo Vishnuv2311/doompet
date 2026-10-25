@@ -50,6 +50,12 @@ class ForegroundUsageTracker {
         return if (packageName == foregroundPackage) closed + (now - sessionStart).coerceAtLeast(0) else closed
     }
 
+    // Every app used since the day started, with the open session cut off at now
+    fun snapshot(now: Long): Map<String, Long> {
+        val all = closedUsage.keys + listOfNotNull(foregroundPackage)
+        return all.associateWith { usageMillis(it, now) }.filterValues { it > 0 }
+    }
+
     private fun closeSession(time: Long) {
         val pkg = foregroundPackage ?: return
         closedUsage[pkg] = (closedUsage[pkg] ?: 0L) + (time - sessionStart).coerceAtLeast(0)

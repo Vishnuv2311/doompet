@@ -82,21 +82,22 @@ object PermissionUtils {
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == component }
     }
 
-    fun launchAccessibilitySettings(context: Context) {
-        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+    // extraFlags lets the onboarding guide pass CLEAR_TASK so Settings pages from earlier permissions don't stack up behind
+    fun launchAccessibilitySettings(context: Context, extraFlags: Int = 0) {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or extraFlags })
     }
 
-    fun launchUsageStatsSettings(context: Context) {
+    fun launchUsageStatsSettings(context: Context, extraFlags: Int = 0) {
         val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or extraFlags
         }
         context.startActivity(intent)
     }
 
-    fun launchOverlaySettings(context: Context) {
+    fun launchOverlaySettings(context: Context, extraFlags: Int = 0) {
         val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
             data = Uri.parse("package:${context.packageName}")
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or extraFlags
         }
         context.startActivity(intent)
     }

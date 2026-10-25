@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.doomscroll.ui
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import dev.vishnuv.realitycheck.doomscroll.data.DayTotals
 import dev.vishnuv.realitycheck.doomscroll.data.DoomScrollSettingsRepository
 import dev.vishnuv.realitycheck.doomscroll.data.ReelCountRepository
 import dev.vishnuv.realitycheck.doomscroll.data.ReelDayCount
@@ -36,9 +37,11 @@ class DoomScrollViewModelTest {
     private class FakeDao(rows: List<ReelDayCount>) : ReelDayCountDao() {
         val rows = MutableStateFlow(rows)
         override suspend fun ensure(day: Long, pkg: String) = Unit
-        override suspend fun bump(day: Long, pkg: String) = Unit
+        override suspend fun bump(day: Long, pkg: String, damage: Int) = Unit
         override fun observeDay(day: Long): Flow<List<ReelDayCount>> = rows.map { r -> r.filter { it.day == day } }
-        override suspend fun total(day: Long): Int = rows.value.filter { it.day == day }.sumOf { it.count }
+        override fun observeRange(from: Long, to: Long): Flow<List<ReelDayCount>> = rows.map { r -> r.filter { it.day in from..to } }
+        override suspend fun totals(day: Long): DayTotals =
+            rows.value.filter { it.day == day }.let { r -> DayTotals(r.sumOf { it.count }, r.sumOf { it.damage }) }
     }
 
     @Before
@@ -70,6 +73,20 @@ class DoomScrollViewModelTest {
     }
 
     @Test
+    fun `raising the limit above today's damage revives the pet`() = runTest {
+        val (vm, settings) = viewModel(listOf(ReelDayCount(today, "com.google.android.youtube", count = 30, damage = 40)))
+        settings.setDailyLimit(30)
+        settings.setDiedOnDay(today)
+
+        vm.setLimit(40).join()
+        assertEquals(today, settings.settings.first().diedOnDay)
+
+        vm.setLimit(41).join()
+        assertEquals(null, settings.settings.first().diedOnDay)
+        assertEquals(41, settings.settings.first().dailyLimit)
+    }
+
+    @Test
     fun `perApp sums by package`() = runTest {
         val rows = listOf(
             ReelDayCount(today, "com.google.android.youtube", 7),
@@ -81,5 +98,17 @@ class DoomScrollViewModelTest {
         val state = vm.uiState.first { it.todayTotal > 0 }
         assertEquals(10, state.todayTotal)
         assertEquals(mapOf("com.google.android.youtube" to 7, "com.instagram.android" to 3), state.perApp)
+    }
+
+    @Test
+    fun `health follows weighted damage while the count stays the raw reels`() = runTest {
+        val rows = listOf(ReelDayCount(today, "com.google.android.youtube", count = 12, damage = 30))
+        val (vm, _) = viewModel(rows)
+        backgroundScope.launch { vm.uiState.collect {} }
+        val state = vm.uiState.first { it.todayTotal > 0 }
+        assertEquals(12, state.todayTotal)
+        assertEquals(30, state.todayDamage)
+        // Default limit is 30: fast scrolling used up all of it in 12 reels
+        assertTrue(state.animalState.dead)
     }
 }

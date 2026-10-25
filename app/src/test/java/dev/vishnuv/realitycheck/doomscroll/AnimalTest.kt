@@ -23,7 +23,7 @@ class AnimalTest {
     @Test
     fun `every animal file has the full marker contract`() {
         val expected = (0 until AnimalHealth.ALIVE_STAGES).map(AnimalMarkers::idle) +
-            listOf(AnimalMarkers.HIT, AnimalMarkers.DEATH, AnimalMarkers.DEAD)
+            listOf(AnimalMarkers.HIT, AnimalMarkers.DEATH, AnimalMarkers.DEAD, AnimalMarkers.AFRAID)
         for (animal in Animal.entries) {
             val json = JSONObject(File(rawDir, "animal_${animal.name.lowercase()}.json").readText())
             val markers = json.getJSONArray("markers")

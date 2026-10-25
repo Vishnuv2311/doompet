@@ -1,91 +1,91 @@
 package dev.vishnuv.realitycheck.ui.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-private val LightColorScheme = lightColorScheme(
-    primary = PrimaryLight,
-    onPrimary = OnPrimaryLight,
-    primaryContainer = PrimaryContainerLight,
-    onPrimaryContainer = OnPrimaryContainerLight,
-    secondary = SecondaryLight,
-    onSecondary = OnSecondaryLight,
-    secondaryContainer = SecondaryContainerLight,
-    onSecondaryContainer = OnSecondaryContainerLight,
-    tertiary = TertiaryLight,
-    onTertiary = OnTertiaryLight,
-    tertiaryContainer = TertiaryContainerLight,
-    onTertiaryContainer = OnTertiaryContainerLight,
-    error = ErrorLight,
-    onError = OnErrorLight,
-    errorContainer = ErrorContainerLight,
-    onErrorContainer = OnErrorContainerLight,
-    background = BackgroundLight,
-    onBackground = OnBackgroundLight,
-    surface = SurfaceLight,
-    onSurface = OnSurfaceLight,
-)
+// Material components that are still used (dialogs, text fields, pickers) read these,
+// so they are mapped onto the monochrome palette instead of Material's tonal colors
+private fun materialScheme(c: RcColors) = if (c.isDark) {
+    darkColorScheme(
+        primary = c.ink, onPrimary = c.onInk,
+        primaryContainer = c.cardRaised, onPrimaryContainer = c.textPrimary,
+        secondary = c.textSecondary, onSecondary = c.background,
+        secondaryContainer = c.card, onSecondaryContainer = c.textPrimary,
+        tertiary = c.textSecondary, onTertiary = c.background,
+        background = c.background, onBackground = c.textPrimary,
+        surface = c.background, onSurface = c.textPrimary,
+        surfaceVariant = c.card, onSurfaceVariant = c.textSecondary,
+        surfaceContainerLowest = c.background, surfaceContainerLow = c.card,
+        surfaceContainer = c.card, surfaceContainerHigh = c.card, surfaceContainerHighest = c.cardRaised,
+        outline = c.border, outlineVariant = c.border,
+        error = c.danger,
+    )
+} else {
+    lightColorScheme(
+        primary = c.ink, onPrimary = c.onInk,
+        primaryContainer = c.card, onPrimaryContainer = c.textPrimary,
+        secondary = c.textSecondary, onSecondary = c.background,
+        secondaryContainer = c.card, onSecondaryContainer = c.textPrimary,
+        tertiary = c.textSecondary, onTertiary = c.background,
+        background = c.background, onBackground = c.textPrimary,
+        surface = c.background, onSurface = c.textPrimary,
+        surfaceVariant = c.card, onSurfaceVariant = c.textSecondary,
+        surfaceContainerLowest = c.background, surfaceContainerLow = c.background,
+        surfaceContainer = c.background, surfaceContainerHigh = c.background, surfaceContainerHighest = c.card,
+        outline = c.border, outlineVariant = c.border,
+        error = c.danger,
+    )
+}
 
-private val DarkColorScheme = darkColorScheme(
-    primary = PrimaryDark,
-    onPrimary = OnPrimaryDark,
-    primaryContainer = PrimaryContainerDark,
-    onPrimaryContainer = OnPrimaryContainerDark,
-    secondary = SecondaryDark,
-    onSecondary = OnSecondaryDark,
-    secondaryContainer = SecondaryContainerDark,
-    onSecondaryContainer = OnSecondaryContainerDark,
-    tertiary = TertiaryDark,
-    onTertiary = OnTertiaryDark,
-    tertiaryContainer = TertiaryContainerDark,
-    onTertiaryContainer = OnTertiaryContainerDark,
-    error = ErrorDark,
-    onError = OnErrorDark,
-    errorContainer = ErrorContainerDark,
-    onErrorContainer = OnErrorContainerDark,
-    background = BackgroundDark,
-    onBackground = OnBackgroundDark,
-    surface = SurfaceDark,
-    onSurface = OnSurfaceDark,
+private val RcShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
-fun RealityCheckTheme(
+fun DoomPetTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val colors = if (darkTheme) DarkRcColors else LightRcColors
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val context = view.context
             if (context is Activity) {
-                val window = context.window
-                window.statusBarColor = colorScheme.primary.toArgb()
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+                val controller = WindowCompat.getInsetsController(context.window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalRcColors provides colors) {
+        MaterialTheme(
+            colorScheme = materialScheme(colors),
+            typography = Typography,
+            shapes = RcShapes,
+            content = content
+        )
+    }
+}
+
+object RcTheme {
+    val colors: RcColors
+        @Composable @ReadOnlyComposable get() = LocalRcColors.current
 }

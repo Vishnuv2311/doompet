@@ -7,4 +7,5 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/reel_counter_service_description"
     android:isAccessibilityTool="false"
-    android:notificationTimeout="300" />
+    android:notificationTimeout="300"
+    android:summary="@string/reel_counter_service_summary" />

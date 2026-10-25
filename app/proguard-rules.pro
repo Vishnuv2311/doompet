@@ -19,3 +19,5 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# review-ktx references a Play services annotation that isn't on the classpath; it is compile-time only
+-dontwarn com.google.android.gms.common.annotation.NoNullnessRewrite

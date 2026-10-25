@@ -12,7 +12,10 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.vishnuv.realitycheck.data.local.AppDatabase
+import dev.vishnuv.realitycheck.data.local.AppUsageDayDao
 import dev.vishnuv.realitycheck.data.local.MIGRATION_1_2
+import dev.vishnuv.realitycheck.data.local.MIGRATION_2_3
+import dev.vishnuv.realitycheck.data.local.MIGRATION_3_4
 import dev.vishnuv.realitycheck.data.local.TrackedAppDao
 import dev.vishnuv.realitycheck.doomscroll.data.ReelDayCountDao
 import javax.inject.Singleton
@@ -28,7 +31,7 @@ object DatabaseModule {
             context,
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
-        ).addMigrations(MIGRATION_1_2).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
     }
 
     @Provides
@@ -39,6 +42,11 @@ object DatabaseModule {
     @Provides
     fun provideReelDayCountDao(database: AppDatabase): ReelDayCountDao {
         return database.reelDayCountDao()
+    }
+
+    @Provides
+    fun provideAppUsageDayDao(database: AppDatabase): AppUsageDayDao {
+        return database.appUsageDayDao()
     }
 
     @Provides

@@ -1,4 +1,14 @@
 <resources>
 
-    <style name="Theme.RealityCheck" parent="Theme.MaterialComponents.Light" />
+    <!-- DayNight so the window behind the first Compose frame matches the system's mode -->
+    <style name="Theme.DoomPet" parent="Theme.MaterialComponents.DayNight">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <!-- Floats over system Settings, so the window behind it must show through -->
+    <style name="Theme.DoomPet.Guide" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
 </resources>

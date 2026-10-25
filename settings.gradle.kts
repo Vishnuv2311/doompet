@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RealityCheck"
+rootProject.name = "DoomPet"
 include(":app")

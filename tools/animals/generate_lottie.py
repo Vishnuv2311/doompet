@@ -2,8 +2,9 @@
 """Generate self-contained illustrated pets. Run with Python 3, no dependencies.
 
 Lottie masks isolate each atlas pose without resampling the approved artwork.
-One atlas supplies the living poses; a separate image supplies the final dead pose.
-Android marker spans stay fixed.
+One atlas supplies the living poses; separate images supply the final dead pose and the
+panicked "afraid" pose shown while an arrow is incoming. Android marker spans stay fixed;
+`afraid` is appended after `dead` so no earlier span moves.
 """
 import base64
 import json
@@ -13,12 +14,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ART = Path(__file__).resolve().parent / 'art'
 OUT = ROOT / 'app/src/main/res/raw'
-FPS, SIZE, OP = 30, 512, 982
+FPS, SIZE, OP = 30, 512, 1042
 FEET = [256, 470, 0]
 SEGMENTS = {
     'idle_0': (0, 180), 'idle_1': (180, 360), 'idle_2': (360, 480),
     'idle_3': (480, 600), 'idle_4': (600, 720), 'hit': (720, 752),
-    'death': (752, 922), 'dead': (922, 982),
+    'death': (752, 922), 'dead': (922, 982), 'afraid': (982, 1042),
 }
 POSES = ('healthy', 'blink', 'worried', 'hurt', 'flinch')
 # Measured visible alpha bounds. The two atlas rows divide at y=568, not 512.
@@ -126,7 +127,8 @@ def pose_spans():
         'worried': [(180, 480)],
         'hurt': [(480, 720), (732, 778)],
         'flinch': [(720, 732), (778, 786)],
-        'dead': [(786, OP)],
+        'dead': [(786, 982)],
+        'afraid': [(982, OP)],
     }
 
 
@@ -180,9 +182,21 @@ def animal(name):
     layers.append({'ddd': 0, 'ind': 7, 'ty': 2, 'nm': 'dead', 'parent': 1,
                    'refId': 'pet_dead', 'sr': 1, 'ip': 0, 'op': OP, 'st': 0,
                    'ks': transform, 'bm': 0})
+    # Panic while an arrow flies in: drawn on a 512x568 canvas at the healthy cell's scale,
+    # so it shares the atlas zoom and stands on the same paw line
+    afraid_asset = embedded_png(ART / f'{name}_afraid.png', 'pet_afraid')
+    assert (afraid_asset['w'], afraid_asset['h']) == (512, 568), 'Afraid pose must match an atlas cell'
+    left, top, right, bottom = json.loads((ART / 'afraid-bounds.json').read_text())[name]
+    transform = identity()
+    transform.update({'o': visibility(spans['afraid']), 'p': static(FEET),
+                      'a': static([(left + right) / 2, bottom, 0]),
+                      's': static([zoom, zoom, 100])})
+    layers.append({'ddd': 0, 'ind': 8, 'ty': 2, 'nm': 'afraid', 'parent': 1,
+                   'refId': 'pet_afraid', 'sr': 1, 'ip': 0, 'op': OP, 'st': 0,
+                   'ks': transform, 'bm': 0})
     return {'v': '5.12.1', 'fr': FPS, 'ip': 0, 'op': OP, 'w': SIZE, 'h': SIZE,
-            'nm': f'RealityCheck illustrated {name}', 'ddd': 0,
-            'assets': [atlas, death_asset],
+            'nm': f'DoomPet illustrated {name}', 'ddd': 0,
+            'assets': [atlas, death_asset, afraid_asset],
             'layers': layers,
             'markers': [{'tm': start, 'cm': marker, 'dr': end - start}
                         for marker, (start, end) in SEGMENTS.items()]}

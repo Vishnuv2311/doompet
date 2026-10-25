@@ -1,5 +1,41 @@
 package dev.vishnuv.realitycheck.doomscroll.service
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.clipToBounds
+import android.content.res.Resources
+import android.graphics.BitmapFactory
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameMillis
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.IntSize
+import dev.vishnuv.realitycheck.doomscroll.Weapon
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
@@ -41,94 +77,474 @@ import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.doomscroll.Animal
 import dev.vishnuv.realitycheck.doomscroll.AnimalMarkers
 import dev.vishnuv.realitycheck.doomscroll.AnimalState
+import dev.vishnuv.realitycheck.doomscroll.StuckArrow
+import dev.vishnuv.realitycheck.doomscroll.StuckArrowPoints
+import dev.vishnuv.realitycheck.doomscroll.stuckArrows
 import kotlin.math.roundToInt
 
-private const val JOLT_MS = 200
+private const val JOLT_MS = 240
+private const val WEAPON_FADE_MS = 90
+private const val MUZZLE_PUFF_MS = 110
+private const val IMPACT_PUFF_MS = 130
 
-// One-shot reaction to play; id changes for every impact so the same reaction can replay
-data class ReactionEvent(val id: Long, val reaction: Reaction, val pushX: Float = 0f, val pushY: Float = 0f)
+// One-shot reaction to play; id changes for every impact so the same reaction can replay.
+// The weapon sets how hard the knock-back and crouch are.
+data class ReactionEvent(
+    val id: Long,
+    val reaction: Reaction,
+    val pushX: Float = 0f,
+    val pushY: Float = 0f,
+    val weapon: Weapon = Weapon.BOW,
+)
 
 @Composable
-fun AnimalOverlayContent(animal: Animal, state: AnimalState, reaction: ReactionEvent?, modifier: Modifier = Modifier) {
+fun AnimalOverlayContent(
+    animal: Animal,
+    state: AnimalState,
+    reaction: ReactionEvent?,
+    modifier: Modifier = Modifier,
+    // Horizontal heading of an incoming shot (-1..1) while the pet braces for it
+    incoming: Float? = null,
+    // Reels counted today; once dead, every one of them stays in the body as an arrow
+    stuckCount: Int = 0,
+    // Today's reel count, shown in a small tag under a dead pet; null hides it
+    count: Int? = null,
+) {
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(animal.lottieRes))
     val animatable = rememberLottieAnimatable()
     val jolt = remember { Animatable(0f) }
-    // Knocked along the arrow's direction, then a slower partial recovery
+    // Knocked along the shot's direction and crouched, then a slower recovery without overshoot
     val push = remember { Animatable(0f) }
-    val idle = if (state.dead) AnimalMarkers.DEAD else AnimalMarkers.idle(state.stage)
-
-    LaunchedEffect(composition, idle, reaction?.id) {
-        val c = composition ?: return@LaunchedEffect
-        when (reaction?.reaction) {
-            Reaction.HIT -> animatable.animate(c, clipSpec = LottieClipSpec.Markers(AnimalMarkers.HIT, AnimalMarkers.HIT), iterations = 1)
-            Reaction.DEATH -> animatable.animate(c, clipSpec = LottieClipSpec.Markers(AnimalMarkers.DEATH, AnimalMarkers.DEATH), iterations = 1)
-            Reaction.JOLT, null -> Unit
-        }
-        animatable.animate(c, clipSpec = LottieClipSpec.Markers(idle, idle), iterations = LottieConstants.IterateForever)
+    val afraid = incoming != null && !state.dead
+    // Afraid: panic (wide eyes, gasp, ears back, paws up) while a shot flies in; back to normal on impact
+    val idle = when {
+        state.dead -> AnimalMarkers.DEAD
+        afraid -> AnimalMarkers.AFRAID
+        else -> AnimalMarkers.idle(state.stage)
     }
+    val brace = remember { Animatable(0f) }
+    val braceSide = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(afraid) {
+        if (afraid) braceSide.floatValue = incoming ?: 0f
+        brace.animateTo(if (afraid) 1f else 0f, tween(if (afraid) 140 else 220))
+    }
+    val currentIdle by rememberUpdatedState(idle)
+    // A reaction plays once: not again when the animal or its composition changes
+    var playedId by remember { mutableStateOf<Long?>(null) }
+    var playingId by remember { mutableStateOf<Long?>(null) }
+
+    // Marker plays a marker's whole span; Markers(a, a) would stop at its first frame and freeze the pet
+    LaunchedEffect(composition, reaction?.id) {
+        val c = composition ?: return@LaunchedEffect
+        // A hit shows no pain face: the panic before it is the expression, the impact is only the
+        // knock-back and crouch below. Only death plays a one-shot.
+        val marker = when (reaction?.reaction) {
+            Reaction.DEATH -> AnimalMarkers.DEATH
+            Reaction.HIT, Reaction.JOLT, null -> null
+        }
+        if (reaction != null && marker != null && reaction.id != playedId) {
+            playedId = reaction.id
+            playingId = reaction.id
+            try {
+                animatable.animate(c, clipSpec = LottieClipSpec.Marker(marker), iterations = 1)
+            } finally {
+                if (playingId == reaction.id) playingId = null
+            }
+        }
+        animatable.animate(c, clipSpec = LottieClipSpec.Marker(currentIdle), iterations = LottieConstants.IterateForever)
+    }
+    // A new health stage changes the idle loop, but never cuts a hit or the death sequence short
+    LaunchedEffect(composition, idle) {
+        val c = composition ?: return@LaunchedEffect
+        if (playingId != null) return@LaunchedEffect
+        animatable.animate(c, clipSpec = LottieClipSpec.Marker(idle), iterations = LottieConstants.IterateForever)
+    }
+    val style = weaponStyle(reaction?.weapon ?: Weapon.BOW)
     LaunchedEffect(reaction?.id) {
         if (reaction == null) return@LaunchedEffect
-        push.snapTo(0f)
-        push.animateTo(1f, tween(170))
-        push.animateTo(0f, tween(420))
+        // From wherever the last impact left it, so rapid fire never snaps back first
+        push.animateTo(1f, tween(style.recoilMs))
+        push.animateTo(0f, tween(style.recoverMs))
     }
+    // A dead pet still visibly takes every hit, so the shots keep drawing attention: a quick shake on
+    // top of the knock-back and flop below
     LaunchedEffect(reaction?.id) {
         if (reaction?.reaction != Reaction.JOLT) return@LaunchedEffect
-        for (target in listOf(6f, -6f, 3f, 0f)) jolt.animateTo(target, tween(JOLT_MS / 4))
+        for (target in listOf(7f, -7f, 4f, -2f, 0f)) jolt.animateTo(target, tween(JOLT_MS / 5))
     }
+
+    val life = rememberPetLife(lifeStyle(state.stage, state.dead), busy = { playingId != null })
+
+    // Only on the finished dead pose: the points are measured on it, not on the dying frames
+    val showStuck = state.dead && playingId == null && stuckCount > 0
+    val stuckAlpha = remember { Animatable(0f) }
+    LaunchedEffect(showStuck) { stuckAlpha.animateTo(if (showStuck) 1f else 0f, tween(if (showStuck) STUCK_FADE_MS else 0)) }
+    val stuck = remember(animal, stuckCount) { stuckArrows(StuckArrowPoints.of(animal), stuckCount) }
 
     val density = LocalDensity.current
-    LottieAnimation(
-        composition = composition,
-        progress = { animatable.progress },
-        modifier = modifier.offset {
-            IntOffset(
-                with(density) { jolt.value.dp.roundToPx() } + ((reaction?.pushX ?: 0f) * push.value).roundToInt(),
-                ((reaction?.pushY ?: 0f) * push.value).roundToInt(),
-            )
-        },
-    )
-}
-
-data class ArrowFlight(val id: Long, val path: HomingPath, val durationMs: Int, val lengthPx: Float)
-
-// Full-screen, untouchable layer: arrows home in on the animal along curved paths
-@Composable
-fun ArrowLayer(flights: List<ArrowFlight>) {
-    Box(Modifier.fillMaxSize()) {
-        flights.forEach { flight -> key(flight.id) { Arrow(flight) } }
+    Box(modifier) {
+        LottieAnimation(
+            composition = composition,
+            progress = { animatable.progress },
+            modifier = Modifier
+                .fillMaxSize()
+                .offset {
+                    IntOffset(
+                        with(density) { jolt.value.dp.roundToPx() } + ((reaction?.pushX ?: 0f) * push.value).roundToInt(),
+                        ((reaction?.pushY ?: 0f) * push.value).roundToInt(),
+                    )
+                }
+                .graphicsLayer {
+                    // Crouch: flatten from the paws, widening a little, so the pet stays grounded and inside its window
+                    // A dead body flops flatter than a living one crouches
+                    val squash = (if (reaction?.reaction == Reaction.JOLT) DEAD_FLOP else style.squash) * push.value
+                    val breath = life.breath()
+                    // Cower: sink a little, lean away from the incoming side and tremble
+                    val b = brace.value
+                    val tremble = if (b > 0f) sin(2 * PI * life.clockMs / TREMBLE_PERIOD_MS).toFloat() * TREMBLE_PX * b else 0f
+                    scaleY = (1f - squash) * (1f + breath - life.squash.value) * (1f - COWER * b)
+                    scaleX = (1f + squash * 0.4f) * (1f - breath * 0.35f + life.squash.value * 0.5f) * life.facing.value
+                    rotationZ = life.sway() + life.tilt.value + LEAN_AWAY_DEGREES * braceSide.floatValue * b
+                    translationX = tremble
+                    translationY = -life.hop.value * size.height
+                    transformOrigin = TransformOrigin(0.5f, PAW_LINE)
+                }
+                // Inside the layer, so the arrows jolt with the body
+                .drawWithContent {
+                    drawContent()
+                    if (stuckAlpha.value > 0f) drawStuckArrows(stuck, stuckAlpha.value)
+                },
+        )
+        // After death has played: today's reels in a small tag inside the window, under the body
+        if (count != null && state.dead && playingId == null) DeadCountTag(count, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
-private fun Arrow(flight: ArrowFlight) {
+private fun DeadCountTag(count: Int, modifier: Modifier = Modifier) {
+    val digits = count.toString()
+    Row(
+        modifier
+            .background(Color(0xCC2B2B3A), RoundedCornerShape(50))
+            .padding(horizontal = 7.dp, vertical = 1.dp)
+            .clipToBounds(),
+    ) {
+        // Keyed by place value (ones, tens, ...) so a new leading digit doesn't shift the others
+        digits.forEachIndexed { i, digit ->
+            key(digits.length - i) { RollingDigit(digit) }
+        }
+    }
+}
+
+// Odometer digit: the old value rolls up out of view as the new one rolls in from below
+@Composable
+private fun RollingDigit(digit: Char) {
+    AnimatedContent(
+        targetState = digit,
+        transitionSpec = {
+            (slideInVertically(tween(DIGIT_ROLL_MS)) { it } togetherWith slideOutVertically(tween(DIGIT_ROLL_MS)) { -it })
+                .using(SizeTransform(clip = true))
+        },
+        label = "digit",
+    ) {
+        Text(it.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+private const val DIGIT_ROLL_MS = 260
+
+private const val STUCK_FADE_MS = 400
+// Visible tail length as a fraction of the pet frame; the head is buried
+private const val STUCK_LENGTH = 0.11f
+private val ShaftColor = Color(0xFF9B7455)
+private val FletchingColor = Color(0xFFC96570)
+private val OutlineColor = Color(0xFF39414C)
+
+// The flying arrow's art (res/raw/arrow.json), tail half only: units are that drawing's, shaft centre
+// at x = 0, entry point at y = 0 and the tail end 148 units out along -y
+private val VANES = listOf(
+    listOf(-4f to -94f, -30f to -114f, -30f to -148f, -4f to -128f),
+    listOf(4f to -94f, 30f to -114f, 30f to -148f, 4f to -128f),
+)
+
+private fun DrawScope.drawStuckArrows(arrows: List<StuckArrow>, alpha: Float) {
+    // The pet's Lottie frame is square and fitted, centred, into this box
+    val frame = minOf(size.width, size.height)
+    val left = (size.width - frame) / 2
+    val top = (size.height - frame) / 2
+    val k = frame * STUCK_LENGTH / 148f
+    val outline = Stroke(width = 3f * k)
+    for (arrow in arrows) {
+        val ex = left + arrow.x * frame
+        val ey = top + arrow.y * frame
+        rotate(arrow.rotation, Offset(ex, ey)) {
+            val shaftTop = Offset(ex - 6f * k, ey - 125f * k)
+            val shaftSize = Size(12f * k, 125f * k)
+            drawRect(ShaftColor, shaftTop, shaftSize, alpha)
+            drawRect(OutlineColor, shaftTop, shaftSize, alpha, style = outline)
+            for (vane in VANES) {
+                val path = Path().apply {
+                    vane.forEachIndexed { i, (vx, vy) -> if (i == 0) moveTo(ex + vx * k, ey + vy * k) else lineTo(ex + vx * k, ey + vy * k) }
+                    close()
+                }
+                drawPath(path, FletchingColor, alpha)
+                drawPath(path, OutlineColor, alpha, style = outline)
+            }
+        }
+    }
+}
+
+// Procedural life layered on the illustrated poses: breathing, a slow weight shift, and now and then
+// one small action. It all reads in the draw phase, so it never recomposes the pet.
+private class PetLife {
+    val hop = Animatable(0f)
+    val tilt = Animatable(0f)
+    // Positive flattens, negative stretches up
+    val squash = Animatable(0f)
+    // 1 faces the way it was drawn, -1 turned around
+    val facing = Animatable(1f)
+    var clockMs by mutableLongStateOf(0L)
+    var style: LifeStyle? = null
+
+    fun breath(): Float {
+        val s = style ?: return 0f
+        return s.breathAmount * (1f - cos(2 * PI * clockMs / s.breathPeriodMs).toFloat()) / 2f
+    }
+
+    fun sway(): Float {
+        val s = style ?: return 0f
+        return s.swayDegrees * sin(2 * PI * clockMs / s.swayPeriodMs).toFloat()
+    }
+}
+
+@Composable
+private fun rememberPetLife(style: LifeStyle?, busy: () -> Boolean): PetLife {
+    val life = remember { PetLife() }
+    life.style = style
+    val currentBusy by rememberUpdatedState(busy)
+    LaunchedEffect(style == null) {
+        if (style == null) {
+            // Dead: completely still
+            life.hop.snapTo(0f)
+            life.tilt.snapTo(0f)
+            life.squash.snapTo(0f)
+            return@LaunchedEffect
+        }
+        while (true) withFrameMillis { life.clockMs = it }
+    }
+    LaunchedEffect(style) {
+        val s = style ?: return@LaunchedEffect
+        while (true) {
+            delay(s.pauseMs.random().toLong())
+            // Never act over a hit or the death sequence
+            if (currentBusy()) continue
+            life.act(s.actions.random())
+        }
+    }
+    return life
+}
+
+private suspend fun PetLife.act(action: LifeAction) {
+    when (action) {
+        LifeAction.HOP -> {
+            squash.animateTo(0.06f, tween(90))
+            coroutineScope {
+                launch { squash.animateTo(-0.04f, tween(140)) }
+                hop.animateTo(HOP_HEIGHT, tween(190, easing = LinearOutSlowInEasing))
+            }
+            coroutineScope {
+                launch { squash.animateTo(0f, tween(160)) }
+                hop.animateTo(0f, tween(190, easing = FastOutLinearInEasing))
+            }
+            squash.animateTo(0.05f, tween(70))
+            squash.animateTo(0f, tween(180))
+        }
+        LifeAction.TURN -> {
+            squash.animateTo(0.03f, tween(90))
+            facing.animateTo(-facing.targetValue, tween(260))
+            squash.animateTo(0f, tween(140))
+        }
+        LifeAction.WIGGLE -> for (deg in listOf(4f, -4f, 3f, -2f, 0f)) tilt.animateTo(deg, tween(90))
+        LifeAction.GLANCE -> {
+            val side = if (kotlin.random.Random.nextBoolean()) 6f else -6f
+            tilt.animateTo(side, tween(260))
+            delay((700..1_300).random().toLong())
+            tilt.animateTo(0f, tween(380))
+        }
+        LifeAction.SIGH -> {
+            squash.animateTo(-0.035f, tween(700))
+            squash.animateTo(0.03f, tween(900))
+            squash.animateTo(0f, tween(600))
+        }
+    }
+}
+
+// Where the pets' paws rest in their 512 px composition (y = 470)
+private const val PAW_LINE = 470f / 512f
+
+// How much flatter a dead body squashes when hit
+private const val DEAD_FLOP = 0.08f
+
+// Bracing for an incoming shot
+private const val COWER = 0.05f
+private const val LEAN_AWAY_DEGREES = 5f
+private const val TREMBLE_PX = 1.6f
+private const val TREMBLE_PERIOD_MS = 70f
+
+// Decoded once per overlay controller and shared by every volley
+class WeaponArt(
+    val bow: ImageBitmap,
+    val blaster: ImageBitmap,
+    val machineGun: ImageBitmap,
+    val bolt: ImageBitmap,
+    val pellet: ImageBitmap,
+    val puff: ImageBitmap,
+) {
+    fun weapon(weapon: Weapon) = when (weapon) {
+        Weapon.BOW -> bow
+        Weapon.BLASTER -> blaster
+        Weapon.MACHINE_GUN -> machineGun
+    }
+
+    fun projectile(weapon: Weapon) = if (weapon == Weapon.MACHINE_GUN) pellet else bolt
+
+    companion object {
+        fun load(resources: Resources): WeaponArt {
+            fun decode(@DrawableRes id: Int) = BitmapFactory.decodeResource(resources, id).asImageBitmap()
+            return WeaponArt(
+                bow = decode(R.drawable.weapon_bow),
+                blaster = decode(R.drawable.weapon_blaster),
+                machineGun = decode(R.drawable.weapon_machine_gun),
+                bolt = decode(R.drawable.projectile_bolt),
+                pellet = decode(R.drawable.projectile_pellet),
+                puff = decode(R.drawable.effect_puff),
+            )
+        }
+    }
+}
+
+// One reel's shot: the weapon at the launch point, then one arrow or a short burst along the same
+// homing path. Only the lead projectile's landing affects the pet.
+data class Volley(val id: Long, val weapon: Weapon, val path: HomingPath, val durationMs: Int, val petSizePx: Float) {
+    val style get() = weaponStyle(weapon)
+    val lastShotMs get() = (style.shots - 1) * style.shotSpacingMs
+    // Until the last projectile has landed and its puff faded
+    val totalMs get() = durationMs + lastShotMs + IMPACT_PUFF_MS
+}
+
+// Full-screen, untouchable layer: projectiles home in on the animal along curved paths.
+// Paths are in screen coordinates; origin is where this window actually sits on screen.
+@Composable
+fun ArrowLayer(volleys: List<Volley>, art: WeaponArt, origin: IntOffset = IntOffset.Zero) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationX = -origin.x.toFloat()
+                translationY = -origin.y.toFloat()
+            },
+    ) {
+        volleys.forEach { volley -> key(volley.id) { VolleyView(volley, art) } }
+    }
+}
+
+@Composable
+private fun VolleyView(volley: Volley, art: WeaponArt) {
+    val elapsed = remember { Animatable(0f) }
+    LaunchedEffect(volley.id) { elapsed.animateTo(volley.totalMs.toFloat(), tween(volley.totalMs, easing = LinearEasing)) }
+    val style = volley.style
+    val path = volley.path
+    val size = volley.petSizePx
+    Canvas(Modifier.fillMaxSize()) {
+        val ms = elapsed.value
+        // The weapon pokes in at the launch point, aimed along the opening heading, muzzle on the path
+        val aim = path.rotation(0f)
+        val weaponLen = size * WEAPON_SIZE
+        val (ux, uy) = heading(aim)
+        val visibleUntil = volley.lastShotMs + 160f
+        val weaponAlpha = when {
+            ms < WEAPON_FADE_MS -> ms / WEAPON_FADE_MS
+            ms < visibleUntil -> 1f
+            else -> (1f - (ms - visibleUntil) / WEAPON_FADE_MS).coerceAtLeast(0f)
+        }
+        if (weaponAlpha > 0f) {
+            drawSprite(art.weapon(volley.weapon), path.fromX - ux * weaponLen * 0.4f, path.fromY - uy * weaponLen * 0.4f, weaponLen, aim, weaponAlpha)
+        }
+        if (volley.weapon == Weapon.BOW) return@Canvas
+        for (shot in 0 until style.shots) {
+            val sinceFired = ms - shot * style.shotSpacingMs
+            if (sinceFired < 0f) continue
+            if (sinceFired < MUZZLE_PUFF_MS) {
+                val f = sinceFired / MUZZLE_PUFF_MS
+                drawSprite(art.puff, path.fromX, path.fromY, size * 0.2f * (0.7f + 0.4f * f), aim, 0.85f * (1f - f))
+            }
+            val local = sinceFired / volley.durationMs
+            if (local <= 1f) {
+                val t = FastOutLinearInEasing.transform(local)
+                val (x, y) = path.point(t)
+                drawTrail(path, t, size * style.projectileLength * 0.12f)
+                drawSprite(art.projectile(volley.weapon), x, y, size * style.projectileLength, path.rotation(t), 1f)
+            } else {
+                // Soft puff where it lands; later shots of a burst are only this, never more damage
+                val f = (sinceFired - volley.durationMs) / IMPACT_PUFF_MS
+                if (f < 1f) drawSprite(art.puff, path.toX, path.toY, size * 0.16f * (0.8f + 0.4f * f), 0f, 0.7f * (1f - f))
+            }
+        }
+    }
+    if (volley.weapon == Weapon.BOW) Arrow(path, volley.durationMs, size * style.projectileLength)
+}
+
+// Unit vector of an up-pointing sprite rotated by the given degrees
+internal fun heading(degrees: Float): Pair<Float, Float> {
+    val r = Math.toRadians(degrees.toDouble())
+    return sin(r).toFloat() to -cos(r).toFloat()
+}
+
+// Sprites are drawn pointing up, centred on (cx, cy), heightPx long
+private fun DrawScope.drawSprite(image: ImageBitmap, cx: Float, cy: Float, heightPx: Float, rotation: Float, alpha: Float) {
+    val w = heightPx * image.width / image.height
+    rotate(rotation, Offset(cx, cy)) {
+        drawImage(
+            image,
+            dstOffset = IntOffset((cx - w / 2).roundToInt(), (cy - heightPx / 2).roundToInt()),
+            dstSize = IntSize(w.roundToInt().coerceAtLeast(1), heightPx.roundToInt().coerceAtLeast(1)),
+            alpha = alpha.coerceIn(0f, 1f),
+            filterQuality = FilterQuality.Medium,
+        )
+    }
+}
+
+// Short tapered trail behind a projectile, fading from 35% to nothing
+private fun DrawScope.drawTrail(path: HomingPath, t: Float, widthPx: Float) {
+    val samples = 6
+    for (i in 0 until samples) {
+        val a = (t - 0.12f * (i + 1) / samples).coerceAtLeast(0f)
+        val b = (t - 0.12f * i / samples).coerceAtLeast(0f)
+        if (b <= 0f) continue
+        val (ax, ay) = path.point(a)
+        val (bx, by) = path.point(b)
+        drawLine(
+            color = Color.White.copy(alpha = 0.35f * (1 - i / samples.toFloat())),
+            start = Offset(ax, ay),
+            end = Offset(bx, by),
+            strokeWidth = widthPx * (1 - i / samples.toFloat()),
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun Arrow(path: HomingPath, durationMs: Int, lengthPx: Float) {
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.arrow))
     val progress = remember { Animatable(0f) }
     // Constant-to-accelerating speed through contact; no ease-out at the target
-    LaunchedEffect(flight.id) { progress.animateTo(1f, tween(flight.durationMs, easing = FastOutLinearInEasing)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(durationMs, easing = FastOutLinearInEasing)) }
+    if (progress.value >= 1f) return
 
     val density = LocalDensity.current
-    val heightPx = flight.lengthPx
+    val heightPx = lengthPx
     val widthPx = heightPx * 0.375f
-    // Short tapered trail behind the arrow, fading from 35% to nothing
-    Canvas(Modifier.fillMaxSize()) {
-        val t = progress.value
-        val samples = 6
-        for (i in 0 until samples) {
-            val a = (t - 0.12f * (i + 1) / samples).coerceAtLeast(0f)
-            val b = (t - 0.12f * i / samples).coerceAtLeast(0f)
-            if (b <= 0f) continue
-            val (ax, ay) = flight.path.point(a)
-            val (bx, by) = flight.path.point(b)
-            drawLine(
-                color = Color.White.copy(alpha = 0.35f * (1 - i / samples.toFloat())),
-                start = Offset(ax, ay),
-                end = Offset(bx, by),
-                strokeWidth = widthPx * 0.18f * (1 - i / samples.toFloat()),
-                cap = StrokeCap.Round,
-            )
-        }
-    }
+    Canvas(Modifier.fillMaxSize()) { drawTrail(path, progress.value, widthPx * 0.18f) }
     LottieAnimation(
         composition = composition,
         iterations = LottieConstants.IterateForever,
@@ -136,13 +552,13 @@ private fun Arrow(flight: ArrowFlight) {
             .size(with(density) { widthPx.toDp() }, with(density) { heightPx.toDp() })
             .offset {
                 // The tip rides the path (centre sits behind it along the heading), so contact lands on the target
-                val (x, y) = flight.path.point(progress.value)
-                val heading = Math.toRadians(flight.path.rotation(progress.value).toDouble())
-                val cx = x - (kotlin.math.sin(heading) * heightPx * 0.45f).toFloat()
-                val cy = y + (kotlin.math.cos(heading) * heightPx * 0.45f).toFloat()
+                val (x, y) = path.point(progress.value)
+                val (ux, uy) = heading(path.rotation(progress.value))
+                val cx = x - ux * heightPx * 0.45f
+                val cy = y - uy * heightPx * 0.45f
                 IntOffset((cx - widthPx / 2).roundToInt(), (cy - heightPx / 2).roundToInt())
             }
-            .graphicsLayer { rotationZ = flight.path.rotation(progress.value) },
+            .graphicsLayer { rotationZ = path.rotation(progress.value) },
     )
 }
 

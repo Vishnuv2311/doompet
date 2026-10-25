@@ -46,12 +46,9 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -85,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import dev.vishnuv.realitycheck.ui.components.RcDialog
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
@@ -93,7 +91,7 @@ import kotlin.math.abs
 
 /**
  * Overlay creator modelled on WhatsApp's status editor so it needs no explanation:
- * - Without an image it opens like a text status: colored background, keyboard up.
+ * - Without an image it opens on a colored background; tapping it starts typing.
  * - Top-right tools: undo/redo, gallery image, background palette, add text (Aa).
  * - Tap a text to edit it, drag/pinch/rotate to place it, drag it onto the bin to delete.
  * - The round check button saves.
@@ -210,12 +208,14 @@ fun OverlayEditorScreen(
         val chromeVisible = editingText == null && draggingTextId == null && !isSaving
 
         if (chromeVisible && state.backgroundImageUri == null && state.textOverlays.isEmpty()) {
-            Text(
-                text = "Tap to type",
-                color = state.backgroundColor.contrasting().copy(alpha = 0.6f),
-                fontSize = 30.sp,
+            val hintColor = state.backgroundColor.contrasting().copy(alpha = 0.6f)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.align(Alignment.Center)
-            )
+            ) {
+                Text(text = "Tap to type", color = hintColor, fontSize = 30.sp)
+                Text(text = "or add an image from the top bar", color = hintColor, fontSize = 15.sp)
+            }
         }
 
         AnimatedVisibility(
@@ -312,7 +312,9 @@ fun OverlayEditorScreen(
                         }
                     },
                     shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
+                    // The editor is always dark, so the save button is the inverse of the app's ink
+                    containerColor = Color.White,
+                    contentColor = Color.Black,
                     modifier = Modifier.padding(end = 16.dp)
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = "Save")
@@ -346,18 +348,15 @@ fun OverlayEditorScreen(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
+        RcDialog(
+            title = "Discard changes?",
             onDismissRequest = { showDiscardDialog = false },
-            text = { Text("Discard changes?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDiscardDialog = false
-                    onBack()
-                }) { Text("Discard") }
+            confirmText = "Discard",
+            onConfirm = {
+                showDiscardDialog = false
+                onBack()
             },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) { Text("Cancel") }
-            }
+            dismissText = "Cancel"
         )
     }
 }

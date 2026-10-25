@@ -8,9 +8,11 @@ import javax.inject.Singleton
 class ReelCountRepository @Inject constructor(
     private val dao: ReelDayCountDao
 ) {
-    suspend fun increment(day: Long, packageName: String): Int = dao.increment(day, packageName)
+    suspend fun increment(day: Long, packageName: String, damage: Int): DayTotals = dao.increment(day, packageName, damage)
 
     fun observeDay(day: Long): Flow<List<ReelDayCount>> = dao.observeDay(day)
 
-    suspend fun total(day: Long): Int = dao.total(day)
+    fun observeRange(from: Long, to: Long): Flow<List<ReelDayCount>> = dao.observeRange(from, to)
+
+    suspend fun totals(day: Long): DayTotals = dao.totals(day)
 }

@@ -8,23 +8,26 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 abstract class ReelDayCountDao {
 
-    @Query("INSERT OR IGNORE INTO reel_day_counts(day, packageName, count) VALUES(:day, :pkg, 0)")
+    @Query("INSERT OR IGNORE INTO reel_day_counts(day, packageName, count, damage) VALUES(:day, :pkg, 0, 0)")
     protected abstract suspend fun ensure(day: Long, pkg: String)
 
-    @Query("UPDATE reel_day_counts SET count = count + 1 WHERE day = :day AND packageName = :pkg")
-    protected abstract suspend fun bump(day: Long, pkg: String)
+    @Query("UPDATE reel_day_counts SET count = count + 1, damage = damage + :damage WHERE day = :day AND packageName = :pkg")
+    protected abstract suspend fun bump(day: Long, pkg: String, damage: Int)
 
     @Query("SELECT * FROM reel_day_counts WHERE day = :day")
     abstract fun observeDay(day: Long): Flow<List<ReelDayCount>>
 
-    @Query("SELECT COALESCE(SUM(count), 0) FROM reel_day_counts WHERE day = :day")
-    abstract suspend fun total(day: Long): Int
+    @Query("SELECT * FROM reel_day_counts WHERE day >= :from AND day <= :to")
+    abstract fun observeRange(from: Long, to: Long): Flow<List<ReelDayCount>>
 
-    // Returns the new total for the day across all apps
+    @Query("SELECT COALESCE(SUM(count), 0) AS count, COALESCE(SUM(damage), 0) AS damage FROM reel_day_counts WHERE day = :day")
+    abstract suspend fun totals(day: Long): DayTotals
+
+    // One reel and its damage land together; returns the new totals for the day across all apps
     @Transaction
-    open suspend fun increment(day: Long, pkg: String): Int {
+    open suspend fun increment(day: Long, pkg: String, damage: Int): DayTotals {
         ensure(day, pkg)
-        bump(day, pkg)
-        return total(day)
+        bump(day, pkg, damage)
+        return totals(day)
     }
 }

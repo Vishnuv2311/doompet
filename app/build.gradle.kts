@@ -94,6 +94,7 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.play.review.ktx)
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.coil.compose)

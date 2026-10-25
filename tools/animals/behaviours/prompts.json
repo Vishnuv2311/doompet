@@ -1,0 +1,95 @@
+{
+  "generations": [
+    {
+      "pet": "cat",
+      "tool": "image_gen.imagegen",
+      "prompt": "Use case: identity-preserve. Create a production raster animation sprite pair for DoomPet by editing the referenced character art into the requested healthy behaviour. Reference 1 is the approved identity sheet: use ONLY the healthy top-row design. Reference 2 is the matching character atlas: preserve the same character, face proportions, fur colours, warm thin outlines and soft storybook shading. Output ONE wide 2:1 RGBA PNG with exactly TWO equal square cells side by side, no divider. Each cell is one frame of the SAME pose. Duplicate all stationary anatomy and shading precisely between cells; keep body size, body position, feet, silhouette and baseline registered at the same cell-relative coordinates. Only the explicitly named moving parts change. Keep complete animal inside each cell, about 6% transparent margin, body bottom at 90% cell height, horizontally centred. True transparent background with alpha zero outside the subject, including all borders; no painted checkerboard, no backdrop, no ground, no cast shadow, no glow, no captions, no text, no watermarks. Cosy healthy happy character, no bandages, no tears, no injuries. Bold readable shapes at 70–90 dp. No props except the named food.\nCAT SLEEPING: fluffy ivory Persian kitten curled up asleep in a round fluffy ball, tail wrapped around its body, peacefully closed eyes, tiny content smile, healthy ears and relaxed eyebrows. Preserve fluffy ivory fur with delicate warm cream shading and pink nose. Left cell frame 1: the curled sleeping kitten. Right cell frame 2: exactly identical, with ONLY one ear slightly twitched and tail tip lifted a little. No change to head position, closed eyes, smile, paws, body or fur elsewhere. The tail tip stays close to the body, not a large tail movement. Reference sleeping poses only for anatomy; do not copy sad expressions or bandages.",
+      "references": [
+        "tools/animals/art/approved-review.png",
+        "tools/animals/art/cat.png"
+      ],
+      "transparent_background": true,
+      "output": "source/cat.png",
+      "selected": true
+    },
+    {
+      "pet": "panda",
+      "tool": "image_gen.imagegen",
+      "prompt": "Use case: identity-preserve. Create a production raster animation sprite pair for DoomPet by editing the referenced character art into the requested healthy behaviour. Reference 1 is the approved identity sheet: use ONLY the healthy top-row design. Reference 2 is the matching character atlas: preserve the same character, face proportions, fur colours, warm thin outlines and soft storybook shading. Output ONE wide 2:1 RGBA PNG with exactly TWO equal square cells side by side, no divider. Each cell is one frame of the SAME pose. Duplicate all stationary anatomy and shading precisely between cells; keep body size, body position, feet, silhouette and baseline registered at the same cell-relative coordinates. Only the explicitly named moving parts change. Keep complete animal inside each cell, about 6% transparent margin, body bottom at 90% cell height, horizontally centred. True transparent background with alpha zero outside the subject, including all borders; no painted checkerboard, no backdrop, no ground, no cast shadow, no glow, no captions, no text, no watermarks. Cosy healthy happy character, no bandages, no tears, no injuries. Bold readable shapes at 70–90 dp. No props except the named food.\nPANDA EATING BAMBOO: same sweet round baby panda from the references, cream-white face, warm charcoal ears, eye patches, arms and legs, brown eyes and brown foot pads. Sitting upright holding ONE short green bamboo stalk with a few leaves in BOTH paws. Left cell frame 1: bamboo raised to the mouth, mouth open taking a bite. Right cell frame 2: same body, same head, same feet, same fur and eye position; ONLY bamboo and gripping paws lowered a little, a small bite missing from the bamboo tip, mouth closed chewing, cheeks slightly puffed. Keep eyes happily open. No other props.",
+      "references": [
+        "tools/animals/art/approved-review.png",
+        "tools/animals/art/panda.png"
+      ],
+      "transparent_background": true,
+      "output": "source/panda-attempt-1.png",
+      "selected": true
+    },
+    {
+      "pet": "dog",
+      "tool": "image_gen.imagegen",
+      "prompt": "Use case: identity-preserve. Create a production raster animation sprite pair for DoomPet by editing the referenced character art into the requested healthy behaviour. Reference 1 is the approved identity sheet: use ONLY the healthy top-row design. Reference 2 is the matching character atlas: preserve the same character, face proportions, fur colours, warm thin outlines and soft storybook shading. Output ONE wide 2:1 RGBA PNG with exactly TWO equal square cells side by side, no divider. Each cell is one frame of the SAME pose. Duplicate all stationary anatomy and shading precisely between cells; keep body size, body position, feet, silhouette and baseline registered at the same cell-relative coordinates. Only the explicitly named moving parts change. Keep complete animal inside each cell, about 6% transparent margin, body bottom at 90% cell height, horizontally centred. True transparent background with alpha zero outside the subject, including all borders; no painted checkerboard, no backdrop, no ground, no cast shadow, no glow, no captions, no text, no watermarks. Cosy healthy happy character, no bandages, no tears, no injuries. Bold readable shapes at 70–90 dp. No props except the named food.\nDOG HAPPY TAIL WAG: same fluffy golden puppy from the references, darker golden floppy ears, cream forehead blaze, cream muzzle, chest and paws, brown eyes and black nose. Sitting upright, mouth open in a happy smile with a little pink tongue. Left cell frame 1: tail swung to the viewer's left. Right cell frame 2: same sitting body, paws, torso, face expression, fur markings and scale, ONLY tail swung to the viewer's right and head tilted VERY slightly (about two degrees). Tail connects naturally behind rump, not an extra limb. Make tail movement readable while keeping the core body pixel-registered. No props.\nREGISTRATION REQUIREMENT: on a 2:1 canvas, body centres are exactly at 25% and 75% of total image width. Each pose sits in its own square half. The front paw tips and shoulders must have identical coordinates after subtracting one half-width from the right frame. Leave generous transparent empty space around BOTH poses.",
+      "references": [
+        "tools/animals/art/approved-review.png",
+        "tools/animals/art/dog.png"
+      ],
+      "transparent_background": true,
+      "output": "source/dog-attempt-1.png",
+      "selected": false
+    },
+    {
+      "pet": "bunny",
+      "tool": "image_gen.imagegen",
+      "prompt": "Use case: identity-preserve. Create a production raster animation sprite pair for DoomPet by editing the referenced character art into the requested healthy behaviour. Reference 1 is the approved identity sheet: use ONLY the healthy top-row design. Reference 2 is the matching character atlas: preserve the same character, face proportions, fur colours, warm thin outlines and soft storybook shading. Output ONE wide 2:1 RGBA PNG with exactly TWO equal square cells side by side, no divider. Each cell is one frame of the SAME pose. Duplicate all stationary anatomy and shading precisely between cells; keep body size, body position, feet, silhouette and baseline registered at the same cell-relative coordinates. Only the explicitly named moving parts change. Keep complete animal inside each cell, about 6% transparent margin, body bottom at 90% cell height, horizontally centred. True transparent background with alpha zero outside the subject, including all borders; no painted checkerboard, no backdrop, no ground, no cast shadow, no glow, no captions, no text, no watermarks. Cosy healthy happy character, no bandages, no tears, no injuries. Bold readable shapes at 70–90 dp. No props except the named food.\nBUNNY NIBBLING A CARROT: same soft grey-lilac baby bunny from the references, long upright pink-lined ears, cream-white muzzle, chest and paws, brown eyes, tiny pink nose, fluffy tail. Sitting upright holding ONE small orange carrot with a green leafy top in its front paws. Left cell frame 1: carrot tip at mouth, nibbling, tiny happy mouth slightly open. Right cell frame 2: same ears, head, eyes, torso, feet, tail and shading in exactly the same position; ONLY carrot and gripping paws a little lower with a small bite missing from carrot tip, nose subtly wiggled, mouth closed. Cosy content expression, no furrowed sad eyebrows. No other props.\nCRITICAL GRID: use a 1536x768 canvas, divided into two equal 768x768 cells. Bunny body centres at (384,400) and (1152,400), ear tips near y=65, feet at y=690. The second bunny MUST be an exact horizontal translation of the first by 768 pixels, except small food/paw/nose/mouth motion. Keep everything else identical and both bodies exactly registered. Leave a wide transparent gap between bunnies.",
+      "references": [
+        "tools/animals/art/approved-review.png",
+        "tools/animals/art/bunny.png"
+      ],
+      "transparent_background": true,
+      "output": "source/bunny-attempt-1.png",
+      "selected": true
+    },
+    {
+      "pet": "panda",
+      "tool": "image_gen.imagegen",
+      "prompt": "Edit this two-frame panda sprite sheet ONLY to fix the grid spacing. Keep both panda drawings and their distinct eating/chewing actions, colours, scale, baseline and all details unchanged. This input is 1774x887. Two exact square cells must be x=0..886 and x=887..1773. Move the ENTIRE LEFT panda exactly 50 pixels LEFT; move the ENTIRE RIGHT panda exactly 10 pixels RIGHT. No vertical movement. Their paw bottoms must stay on exactly the same y baseline and their unchanged feet must be separated by exactly 887 pixels between frames. Do not re-centre the pair as a group. Do not change their proportions, features, food, poses or expressions. Preserve true RGBA transparency, no ground, no shadow, no background. Clean transparent margins with alpha exactly zero.",
+      "references": [
+        "tools/animals/behaviours/source/panda-attempt-1.png"
+      ],
+      "transparent_background": true,
+      "output": "source/panda-attempt-2.png",
+      "selected": false,
+      "reason": "Generated correction over-expanded spacing; retained first attempt with global margin crop."
+    },
+    {
+      "pet": "panda",
+      "tool": "image_gen.imagegen",
+      "prompt": "Precise animation correction to the supplied TWO-CELL panda PNG. Preserve the exact two-cell composition, same canvas aspect ratio, all padding, same scale and same baseline. Both bodies already align. Keep the LEFT frame entirely unchanged. In the RIGHT frame, make the head, ears, forehead fur, eyebrows, eye patches, pupils and nose EXACTLY identical to the LEFT frame at the same cell-relative coordinates. Copy the left frame's stationary anatomy to the right frame. Preserve ONLY these differences in the right frame: lowered paws and bamboo, small bite missing, closed chewing mouth, gently puffed lower cheeks. Do not shift head or eyes at all; cheeks may puff only below eye level. Feet and torso must stay identical in both frames. Retain the existing warm storybook art style, colours, happy healthy expression. Output both frames together in one image, true RGBA transparency, no background or ground or shadow, no text. Clean fully zero-alpha background with no stray specks. No changes to the layout.",
+      "references": [
+        "tools/animals/behaviours/source/panda-alignment-reference.png"
+      ],
+      "transparent_background": true,
+      "output": "source/panda-attempt-3.png",
+      "selected": false,
+      "reason": "Retained first panda attempt because later pass varied feet and torso more."
+    },
+    {
+      "pet": "dog",
+      "tool": "image_gen.imagegen",
+      "prompt": "Precise two-frame animation correction to this dog sprite pair. Keep the left frame completely unchanged. Keep the same two equal square cells, body position, scale and baseline. For the RIGHT frame, duplicate the LEFT dog's torso, front paws, cream chest pattern, eyes, ears, forehead blaze, nose, happy open smile and pink tongue EXACTLY. Then move ONLY the tail to the right side of its rump and tilt the head by just ONE degree relative to the left frame. The current right head moves too far; correct it so its nose position is almost unchanged and all facial details closely overlap the left frame when overlaid. Neck and body must not shift or change shape. No new pose, no new proportions. Preserve the warm storybook raster style and fluffy golden puppy identity. Both frames in one 2:1 RGBA image with true transparent empty background, no cast shadow, ground, props, text or alpha specks. Keep all padding and framing.",
+      "references": [
+        "tools/animals/behaviours/source/dog-alignment-reference.png"
+      ],
+      "transparent_background": true,
+      "output": "source/dog-attempt-2.png",
+      "selected": true,
+      "reason": "Closer stationary paw alignment and reduced head movement."
+    }
+  ],
+  "processing": {
+    "script": "prepare.py",
+    "source_grid": "One global outer-margin crop per sheet, then equal contiguous cells; stationary feet determine cell pitch.",
+    "crop": "Identical shared guard crop and union-alpha crop for both cells; no per-frame fit or translation.",
+    "alpha": "Original alpha preserved; only cropping, resizing and transparent padding. Isolated alpha=1 generator specks may remain inside the shared art rectangle.",
+    "preview": "Rows cat, panda, dog, bunny. Columns frame 1, frame 2, 50% overlay on light background."
+  }
+}

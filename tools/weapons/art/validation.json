@@ -1,0 +1,182 @@
+[
+  {
+    "file": "weapon_bow.png",
+    "size": [
+      384,
+      384
+    ],
+    "mode": "RGBA",
+    "alpha_bounds": [
+      24,
+      44,
+      360,
+      339
+    ],
+    "border_alpha": 0,
+    "source_crop": [
+      50,
+      112,
+      1204,
+      1126
+    ],
+    "resized_content": [
+      336,
+      295
+    ],
+    "offset": [
+      24,
+      44
+    ],
+    "android_copy_identical": true
+  },
+  {
+    "file": "weapon_blaster.png",
+    "size": [
+      384,
+      384
+    ],
+    "mode": "RGBA",
+    "alpha_bounds": [
+      67,
+      24,
+      316,
+      360
+    ],
+    "border_alpha": 0,
+    "source_crop": [
+      265,
+      100,
+      1055,
+      1167
+    ],
+    "resized_content": [
+      249,
+      336
+    ],
+    "offset": [
+      67,
+      24
+    ],
+    "android_copy_identical": true
+  },
+  {
+    "file": "weapon_machine_gun.png",
+    "size": [
+      384,
+      384
+    ],
+    "mode": "RGBA",
+    "alpha_bounds": [
+      80,
+      24,
+      303,
+      360
+    ],
+    "border_alpha": 0,
+    "source_crop": [
+      305,
+      70,
+      1052,
+      1195
+    ],
+    "resized_content": [
+      223,
+      336
+    ],
+    "offset": [
+      80,
+      24
+    ],
+    "android_copy_identical": true
+  },
+  {
+    "file": "projectile_bolt.png",
+    "size": [
+      96,
+      192
+    ],
+    "mode": "RGBA",
+    "alpha_bounds": [
+      13,
+      12,
+      83,
+      180
+    ],
+    "border_alpha": 0,
+    "source_crop": [
+      191,
+      273,
+      703,
+      1504
+    ],
+    "resized_content": [
+      70,
+      168
+    ],
+    "offset": [
+      13,
+      12
+    ],
+    "android_copy_identical": true
+  },
+  {
+    "file": "projectile_pellet.png",
+    "size": [
+      96,
+      192
+    ],
+    "mode": "RGBA",
+    "alpha_bounds": [
+      14,
+      24,
+      82,
+      122
+    ],
+    "border_alpha": 0,
+    "source_crop": [
+      164,
+      261,
+      723,
+      1069
+    ],
+    "resized_content": [
+      68,
+      98
+    ],
+    "offset": [
+      14,
+      24
+    ],
+    "android_copy_identical": true
+  },
+  {
+    "file": "effect_puff.png",
+    "size": [
+      192,
+      192
+    ],
+    "mode": "RGBA",
+    "alpha_bounds": [
+      12,
+      29,
+      180,
+      163
+    ],
+    "border_alpha": 0,
+    "source_crop": [
+      193,
+      289,
+      1078,
+      995
+    ],
+    "resized_content": [
+      168,
+      134
+    ],
+    "offset": [
+      12,
+      29
+    ],
+    "android_copy_identical": true
+  }
+]

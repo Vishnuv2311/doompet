@@ -14,10 +14,12 @@ import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
@@ -30,8 +32,14 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.MainActivity
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.data.model.TrackedApp
+import dev.vishnuv.realitycheck.data.repository.ThemeRepository
 import dev.vishnuv.realitycheck.data.repository.TrackedAppRepository
-import dev.vishnuv.realitycheck.ui.theme.RealityCheckTheme
+import dev.vishnuv.realitycheck.data.repository.isDark
+import dev.vishnuv.realitycheck.stats.UsageHistoryRepository
+import dev.vishnuv.realitycheck.ui.components.RcCard
+import dev.vishnuv.realitycheck.ui.components.RcPrimaryButton
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.util.startOfDay
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -43,6 +51,12 @@ class UsageTrackerService : Service() {
 
     @Inject
     lateinit var repository: TrackedAppRepository
+
+    @Inject
+    lateinit var usageHistory: UsageHistoryRepository
+
+    @Inject
+    lateinit var themeRepository: ThemeRepository
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
     private var trackingJob: Job? = null
@@ -163,6 +177,16 @@ class UsageTrackerService : Service() {
             }
             usageTracker.startDay(dayStart)
             lastEventQueryTime = dayStart
+            // Saves the finished day for Stats before Android prunes its events
+            serviceScope.launch {
+                try {
+                    usageHistory.sync(now)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Usage history sync failed", e)
+                }
+            }
         }
         readEvents(usageStatsManager, lastEventQueryTime, now)
         lastEventQueryTime = now
@@ -184,6 +208,7 @@ class UsageTrackerService : Service() {
 
         serviceScope.launch(Dispatchers.Main) {
             hideOverlay() // Ensure any previous overlay is removed
+            val themeMode = themeRepository.mode.first()
             
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -199,7 +224,7 @@ class UsageTrackerService : Service() {
 
             val view = ComposeView(this@UsageTrackerService).apply {
                 setContent {
-                    RealityCheckTheme {
+                    DoomPetTheme(darkTheme = themeMode.isDark()) {
                         OverlayContent(
                             trackedApp = trackedApp,
                             onDismiss = {
@@ -283,6 +308,7 @@ class UsageTrackerService : Service() {
 
 @Composable
 fun OverlayContent(trackedApp: TrackedApp, onDismiss: () -> Unit) {
+    val c = RcTheme.colors
     // Outer box dims the background and centers the overlay content
     Box(
         modifier = Modifier
@@ -290,80 +316,63 @@ fun OverlayContent(trackedApp: TrackedApp, onDismiss: () -> Unit) {
             .background(Color.Black.copy(alpha = 0.5f)), // Dim the underlying app slightly
         contentAlignment = Alignment.Center
     ) {
-        // Inner Card takes 90% of the screen
-        Card(
-            modifier = Modifier.fillMaxSize(0.9f),
-            shape = MaterialTheme.shapes.extraLarge,
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        // Inner card takes 90% of the screen
+        Box(
+            modifier = Modifier
+                .fillMaxSize(0.9f)
+                .clip(RoundedCornerShape(32.dp))
+                .background(c.background)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
-                if (trackedApp.imageUri != null) {
-                    AsyncImage(
-                        model = trackedApp.imageUri,
-                        contentDescription = "Motivational Overlay",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            // Keep the button area clean by padding the image at the bottom
-                            .padding(bottom = 100.dp),
-                        // Fit makes sure the entire image is visible, preventing clipping and distortion
-                        contentScale = ContentScale.Fit
+            if (trackedApp.imageUri != null) {
+                AsyncImage(
+                    model = trackedApp.imageUri,
+                    contentDescription = "Motivational Overlay",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // Keep the button area clean by padding the image at the bottom
+                        .padding(bottom = 100.dp),
+                    // Fit makes sure the entire image is visible, preventing clipping and distortion
+                    contentScale = ContentScale.Fit
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 28.dp)
+                        .padding(bottom = 100.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.block_overlay_title),
+                        style = MaterialTheme.typography.displaySmall,
+                        color = c.textPrimary,
+                        textAlign = TextAlign.Center
                     )
-                } else {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.reality_check_overlay_title),
-                                style = MaterialTheme.typography.displayMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                textAlign = TextAlign.Center
-                            )
 
-                            Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(28.dp))
 
-                            Text(
-                                text = stringResource(R.string.exceeded_limit_msg, trackedApp.packageName),
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Spacer(modifier = Modifier.height(32.dp))
-
-                            Text(
-                                text = trackedApp.motivationalText.ifEmpty { "Time to take a break!" },
-                                style = MaterialTheme.typography.headlineSmall,
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
+                    RcCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(24.dp)) {
+                        Text(
+                            text = trackedApp.motivationalText.ifEmpty { "Time to take a break!" },
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = c.textPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
-                
-                // Always show the dismiss button at the bottom
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(32.dp)
-                        .height(56.dp),
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Text(stringResource(R.string.take_a_break_button))
-                }
             }
+
+            // Always show the dismiss button at the bottom
+            RcPrimaryButton(
+                text = stringResource(R.string.take_a_break_button),
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            )
         }
     }
 }

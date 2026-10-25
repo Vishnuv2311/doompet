@@ -1,32 +1,45 @@
 package dev.vishnuv.realitycheck.ui.screens.applist
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FiberManualRecord
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.data.model.AppInfo
-import dev.vishnuv.realitycheck.ui.theme.RealityCheckTheme
+import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcIconButton
+import dev.vishnuv.realitycheck.ui.components.RcIconCircle
+import dev.vishnuv.realitycheck.ui.components.RcInkCard
+import dev.vishnuv.realitycheck.ui.components.RcLargeTitle
+import dev.vishnuv.realitycheck.ui.components.RcListRow
+import dev.vishnuv.realitycheck.ui.components.RcProgressBar
+import dev.vishnuv.realitycheck.ui.components.RcRadio
+import dev.vishnuv.realitycheck.ui.components.RcSearchField
+import dev.vishnuv.realitycheck.ui.components.RcSectionLabel
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import java.util.concurrent.TimeUnit
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppListScreen(
     onAppClick: (String) -> Unit,
@@ -48,7 +61,6 @@ fun AppListScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppListScreenContent(
     apps: List<AppInfo>,
@@ -71,152 +83,206 @@ fun AppListScreenContent(
             SortOption.NAME -> filtered.sortedBy { it.name.lowercase() }
         }
     }
+    // Apps with a limit get the dark tiles at the top, like the reference's device grid
+    val (limitedApps, otherApps) = remember(filteredApps) { filteredApps.partition { it.limitMinutes != null } }
+    val c = RcTheme.colors
 
-    var showSortMenu by remember { mutableStateOf(false) }
-
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.select_app_title)) },
-                actions = {
-                    Box {
-                        IconButton(onClick = { showSortMenu = true }) {
-                            Icon(Icons.Rounded.FilterList, contentDescription = "Sort Options")
-                        }
-                        DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Sort by Usage") },
-                                onClick = {
-                                    onSortOptionChanged(SortOption.USAGE)
-                                    showSortMenu = false
-                                },
-                                leadingIcon = if (sortOption == SortOption.USAGE) {
-                                    { Icon(Icons.Rounded.FiberManualRecord, contentDescription = null, modifier = Modifier.size(12.dp)) }
-                                } else {
-                                    { Spacer(modifier = Modifier.size(12.dp)) }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Sort by Name") },
-                                onClick = {
-                                    onSortOptionChanged(SortOption.NAME)
-                                    showSortMenu = false
-                                },
-                                leadingIcon = if (sortOption == SortOption.NAME) {
-                                    { Icon(Icons.Rounded.FiberManualRecord, contentDescription = null, modifier = Modifier.size(12.dp)) }
-                                } else {
-                                    { Spacer(modifier = Modifier.size(12.dp)) }
-                                }
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
-        }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChanged,
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.background)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(top = 8.dp, bottom = RcDimens.SectionGap)
+    ) {
+        item(key = "toolbar") {
+            // Top padding lines the title up with the Doom Scroll tab's
+            Spacer(Modifier.height(16.dp))
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                placeholder = { Text(stringResource(R.string.search_apps_placeholder)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge
+                    .padding(end = RcDimens.ScreenPadding),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RcLargeTitle(stringResource(R.string.app_list_title), Modifier.weight(1f))
+                SortMenuButton(sortOption = sortOption, onSortOptionChanged = onSortOptionChanged)
+            }
+            Spacer(Modifier.height(20.dp))
+            RcSearchField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChanged,
+                placeholder = stringResource(R.string.search_apps_placeholder),
+                modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding)
             )
+            Spacer(Modifier.height(RcDimens.SectionGap))
+        }
 
-
-
-            if (isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 16.dp)
+        if (isLoading) {
+            item(key = "loading") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 64.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    items(filteredApps) { app ->
-                        AppItem(app = app, onClick = { onAppClick(app.packageName) })
-                    }
+                    CircularProgressIndicator(color = c.ink, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
                 }
+            }
+            return@LazyColumn
+        }
+
+        if (limitedApps.isNotEmpty()) {
+            item(key = "limited_label") {
+                RcSectionLabel(stringResource(R.string.app_list_limited_section)) {
+                    Text(
+                        limitedApps.size.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = c.textSecondary
+                    )
+                }
+                Spacer(Modifier.height(RcDimens.ItemGap))
+            }
+            items(limitedApps.chunked(2), key = { row -> "limited_" + row.first().packageName }) { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = RcDimens.ScreenPadding)
+                        .padding(bottom = RcDimens.ItemGap),
+                    horizontalArrangement = Arrangement.spacedBy(RcDimens.ItemGap)
+                ) {
+                    row.forEach { app ->
+                        LimitedAppTile(app, onClick = { onAppClick(app.packageName) }, modifier = Modifier.weight(1f))
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            item(key = "limited_gap") { Spacer(Modifier.height(RcDimens.SectionGap - RcDimens.ItemGap)) }
+        }
+
+        if (otherApps.isNotEmpty()) {
+            item(key = "other_label") {
+                RcSectionLabel(stringResource(R.string.app_list_all_section))
+                Spacer(Modifier.height(RcDimens.ItemGap))
+            }
+        }
+        items(otherApps, key = { it.packageName }) { app ->
+            AppItem(
+                app = app,
+                onClick = { onAppClick(app.packageName) },
+                modifier = Modifier
+                    .padding(horizontal = RcDimens.ScreenPadding)
+                    .padding(bottom = 10.dp)
+            )
+        }
+
+        if (filteredApps.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    stringResource(R.string.app_list_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp, start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding)
+                )
             }
         }
     }
 }
 
-
 @Composable
-fun AppItem(app: AppInfo, onClick: () -> Unit) {
-    ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        headlineContent = { Text(app.name, style = MaterialTheme.typography.titleMedium) },
-        supportingContent = {
-            Column {
-                if (app.usageTimeMillis > 0) {
-                    Text(
-                        text = "Used today: ${formatUsageTime(app.usageTimeMillis)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                if (app.limitMinutes != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Timer,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Limit: ${formatLimit(app.limitMinutes)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                }
-            }
-        },
-        leadingContent = {
-            app.icon?.let { drawable ->
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    tonalElevation = 2.dp
-                ) {
-                    Image(
-                        bitmap = drawable.toBitmap().asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .padding(4.dp)
-                    )
-                }
-            }
-        },
-        trailingContent = {
-            if (app.isTrackingEnabled) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Tracking enabled",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+private fun SortMenuButton(sortOption: SortOption, onSortOptionChanged: (SortOption) -> Unit) {
+    var showSortMenu by remember { mutableStateOf(false) }
+    val c = RcTheme.colors
+    Box {
+        RcIconButton(
+            icon = Icons.AutoMirrored.Rounded.Sort,
+            contentDescription = "Sort Options",
+            onClick = { showSortMenu = true }
+        )
+        DropdownMenu(
+            expanded = showSortMenu,
+            onDismissRequest = { showSortMenu = false },
+            shape = RoundedCornerShape(18.dp),
+            containerColor = c.background,
+            border = BorderStroke(1.dp, c.border),
+            shadowElevation = 6.dp,
+            tonalElevation = 0.dp
+        ) {
+            listOf(SortOption.USAGE to "Most used", SortOption.NAME to "Name").forEach { (option, label) ->
+                DropdownMenuItem(
+                    text = { Text(label, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) },
+                    onClick = {
+                        onSortOptionChanged(option)
+                        showSortMenu = false
+                    },
+                    trailingIcon = { RcRadio(selected = sortOption == option, modifier = Modifier.size(20.dp)) }
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AppIcon(app: AppInfo, size: Dp) {
+    val bitmap = remember(app.packageName, app.icon) { app.icon?.toBitmap()?.asImageBitmap() }
+    if (bitmap != null) {
+        Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(size))
+    }
+}
+
+/** Charcoal tile for an app that has a limit: icon, name, usage against the limit. */
+@Composable
+private fun LimitedAppTile(app: AppInfo, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    val limitMillis = (app.limitMinutes ?: 0L) * 60_000L
+    val progress = if (limitMillis > 0) app.usageTimeMillis.toFloat() / limitMillis else 0f
+    RcInkCard(onClick = onClick, modifier = modifier.aspectRatio(0.95f), contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            RcIconCircle(size = 44.dp, onInk = true) { AppIcon(app, 26.dp) }
+            Spacer(Modifier.weight(1f))
+            if (app.isTrackingEnabled) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .background(c.onInk, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = "Tracking enabled",
+                        tint = c.ink,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            app.name,
+            style = MaterialTheme.typography.titleMedium,
+            color = c.onInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            "${formatUsageTime(app.usageTimeMillis)} of ${formatLimit(app.limitMinutes ?: 0L)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onInkSecondary
+        )
+        Spacer(Modifier.height(10.dp))
+        RcProgressBar(progress = progress, onInk = true)
+    }
+}
+
+@Composable
+fun AppItem(app: AppInfo, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    RcListRow(
+        modifier = modifier,
+        title = app.name,
+        subtitle = if (app.usageTimeMillis > 0) formatUsageTime(app.usageTimeMillis) else null,
+        leading = { RcIconCircle { AppIcon(app, 26.dp) } },
+        onClick = onClick
     )
 }
 
@@ -243,7 +309,7 @@ private fun formatLimit(totalMinutes: Long): String {
 @Preview(showBackground = true)
 @Composable
 fun AppListScreenPreview() {
-    RealityCheckTheme {
+    DoomPetTheme {
         AppListScreenContent(
             apps = sampleAppInfo,
             searchQuery = "",

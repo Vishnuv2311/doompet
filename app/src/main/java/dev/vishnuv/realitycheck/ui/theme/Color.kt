@@ -1,56 +1,67 @@
 package dev.vishnuv.realitycheck.ui.theme
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Light Theme Colors
-val PrimaryLight = Color(0xFF2E7D32) // A motivating, deep green
-val OnPrimaryLight = Color(0xFFFFFFFF)
-val PrimaryContainerLight = Color(0xFFA5D6A7)
-val OnPrimaryContainerLight = Color(0xFF002105)
+/**
+ * Monochrome palette sampled from design/app_design.png.
+ * Dark mode inverts it: the "ink" cards turn light so they still stand out.
+ */
+@Immutable
+data class RcColors(
+    val background: Color,
+    // Soft grouped cards and rows
+    val card: Color,
+    // Second level inside a card, e.g. the circle behind a row icon
+    val cardRaised: Color,
+    val border: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textTertiary: Color,
+    // Charcoal feature cards and primary buttons
+    val ink: Color,
+    val onInk: Color,
+    val onInkSecondary: Color,
+    // Circle behind icons sitting on an ink card
+    val inkRaised: Color,
+    val switchTrackOff: Color,
+    val danger: Color,
+    val isDark: Boolean,
+)
 
-val SecondaryLight = Color(0xFF4CAF50) // A slightly brighter, secondary green
-val OnSecondaryLight = Color(0xFFFFFFFF)
-val SecondaryContainerLight = Color(0xFFC8E6C9)
-val OnSecondaryContainerLight = Color(0xFF002105)
+val LightRcColors = RcColors(
+    background = Color(0xFFFFFFFF),
+    card = Color(0xFFF5F5F6),
+    cardRaised = Color(0xFFFFFFFF),
+    border = Color(0xFFEBEBED),
+    textPrimary = Color(0xFF1C1C1E),
+    textSecondary = Color(0xFF8E8E93),
+    textTertiary = Color(0xFFBDBDC2),
+    ink = Color(0xFF2A2A2C),
+    onInk = Color(0xFFFFFFFF),
+    onInkSecondary = Color(0xFF9A9A9F),
+    inkRaised = Color(0xFF3A3A3D),
+    switchTrackOff = Color(0xFFE6E6E9),
+    danger = Color(0xFFD64545),
+    isDark = false,
+)
 
-val TertiaryLight = Color(0xFF81C784)
-val OnTertiaryLight = Color(0xFFFFFFFF)
-val TertiaryContainerLight = Color(0xFFE8F5E9)
-val OnTertiaryContainerLight = Color(0xFF1B391A)
+val DarkRcColors = RcColors(
+    background = Color(0xFF0E0E0F),
+    card = Color(0xFF1B1B1D),
+    cardRaised = Color(0xFF2A2A2D),
+    border = Color(0xFF2A2A2D),
+    textPrimary = Color(0xFFF2F2F3),
+    textSecondary = Color(0xFF8E8E93),
+    textTertiary = Color(0xFF5A5A5F),
+    ink = Color(0xFFF2F2F3),
+    onInk = Color(0xFF1C1C1E),
+    onInkSecondary = Color(0xFF6C6C70),
+    inkRaised = Color(0xFFE0E0E2),
+    switchTrackOff = Color(0xFF3A3A3D),
+    danger = Color(0xFFFF6B6B),
+    isDark = true,
+)
 
-val ErrorLight = Color(0xFFB00020)
-val OnErrorLight = Color(0xFFFFFFFF)
-val ErrorContainerLight = Color(0xFFFCD8DF)
-val OnErrorContainerLight = Color(0xFF3B0009)
-
-val BackgroundLight = Color(0xFFF8FDF7)
-val OnBackgroundLight = Color(0xFF191C19)
-val SurfaceLight = Color(0xFFF8FDF7)
-val OnSurfaceLight = Color(0xFF191C19)
-
-
-// Dark Theme Colors
-val PrimaryDark = Color(0xFF66BB6A) // A pleasant green for dark backgrounds
-val OnPrimaryDark = Color(0xFF00390A)
-val PrimaryContainerDark = Color(0xFF1E5E24)
-val OnPrimaryContainerDark = Color(0xFFA5D6A7)
-
-val SecondaryDark = Color(0xFF81C784)
-val OnSecondaryDark = Color(0xFF00390A)
-val SecondaryContainerDark = Color(0xFF388E3C)
-val OnSecondaryContainerDark = Color(0xFFC8E6C9)
-
-val TertiaryDark = Color(0xFFA5D6A7)
-val OnTertiaryDark = Color(0xFF1B391A)
-val TertiaryContainerDark = Color(0xFF4CAF50)
-val OnTertiaryContainerDark = Color(0xFFE8F5E9)
-
-val ErrorDark = Color(0xFFCF6679)
-val OnErrorDark = Color(0xFF000000)
-val ErrorContainerDark = Color(0xFFB00020)
-val OnErrorContainerDark = Color(0xFFFCD8DF)
-
-val BackgroundDark = Color(0xFF111411)
-val OnBackgroundDark = Color(0xFFE1E3E0)
-val SurfaceDark = Color(0xFF111411)
-val OnSurfaceDark = Color(0xFFE1E3E0)
+val LocalRcColors = staticCompositionLocalOf { LightRcColors }

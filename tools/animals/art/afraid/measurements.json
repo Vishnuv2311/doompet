@@ -1,0 +1,162 @@
+{
+  "cat": {
+    "selected_source": "source/cat-v3.png",
+    "healthy_head_y": [
+      105,
+      347
+    ],
+    "source_head_y": [
+      112,
+      734
+    ],
+    "final_head_y": [
+      83.89,
+      325.9
+    ],
+    "head_height_ratio": 1.0,
+    "healthy_foot_baseline_y": 518,
+    "afraid_foot_baseline_y": 518,
+    "source_crop": [
+      74,
+      102,
+      1135,
+      1238
+    ],
+    "scaled_size": [
+      413,
+      442
+    ],
+    "translation": [
+      50,
+      80
+    ],
+    "scale_x": 0.3892554194156456,
+    "scale_y": 0.3890845070422535,
+    "visible_alpha8_bounds": [
+      54,
+      84,
+      459,
+      518
+    ]
+  },
+  "dog": {
+    "selected_source": "source/dog-v2.png",
+    "healthy_head_y": [
+      76,
+      310
+    ],
+    "source_head_y": [
+      156,
+      714
+    ],
+    "final_head_y": [
+      104.2,
+      338.41
+    ],
+    "head_height_ratio": 1.0009,
+    "healthy_foot_baseline_y": 530,
+    "afraid_foot_baseline_y": 530,
+    "source_crop": [
+      216,
+      146,
+      1038,
+      1180
+    ],
+    "scaled_size": [
+      345,
+      434
+    ],
+    "translation": [
+      84,
+      100
+    ],
+    "scale_x": 0.4197080291970803,
+    "scale_y": 0.4197292069632495,
+    "visible_alpha8_bounds": [
+      88,
+      104,
+      425,
+      530
+    ]
+  },
+  "bunny": {
+    "selected_source": "source/bunny-v2.png",
+    "healthy_head_y": [
+      154,
+      355
+    ],
+    "source_head_y": [
+      177,
+      758
+    ],
+    "final_head_y": [
+      178.46,
+      379.51
+    ],
+    "head_height_ratio": 1.0003,
+    "healthy_foot_baseline_y": 534,
+    "afraid_foot_baseline_y": 534,
+    "source_crop": [
+      196,
+      167,
+      1035,
+      1216
+    ],
+    "scaled_size": [
+      290,
+      363
+    ],
+    "translation": [
+      112,
+      175
+    ],
+    "scale_x": 0.3456495828367104,
+    "scale_y": 0.34604385128693993,
+    "visible_alpha8_bounds": [
+      115,
+      179,
+      398,
+      534
+    ]
+  },
+  "panda": {
+    "selected_source": "source/panda-v1.png",
+    "healthy_head_y": [
+      88,
+      349
+    ],
+    "source_head_y": [
+      101,
+      735
+    ],
+    "final_head_y": [
+      71.11,
+      331.88
+    ],
+    "head_height_ratio": 0.9991,
+    "healthy_foot_baseline_y": 536,
+    "afraid_foot_baseline_y": 536,
+    "source_crop": [
+      144,
+      91,
+      1138,
+      1241
+    ],
+    "scaled_size": [
+      409,
+      473
+    ],
+    "translation": [
+      52,
+      67
+    ],
+    "scale_x": 0.41146881287726356,
+    "scale_y": 0.41130434782608694,
+    "visible_alpha8_bounds": [
+      56,
+      71,
+      457,
+      536
+    ]
+  }
+}
