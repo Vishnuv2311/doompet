@@ -23,12 +23,12 @@ class DetectorsTest {
     }
 
     @Test
-    fun `EXPERIMENTAL size is 3`() {
-        assertEquals(3, Detectors.EXPERIMENTAL.size)
+    fun `EXPERIMENTAL size is 4`() {
+        assertEquals(4, Detectors.EXPERIMENTAL.size)
     }
 
     @Test
     fun `every supported package has a detector`() {
-        assertEquals(5, Detectors.SUPPORTED.count { Detectors.forPackage(it) != null })
+        assertEquals(6, Detectors.SUPPORTED.count { Detectors.forPackage(it) != null })
     }
 }
