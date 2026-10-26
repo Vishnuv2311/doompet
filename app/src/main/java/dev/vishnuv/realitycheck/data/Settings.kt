@@ -6,7 +6,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.vishnuv.realitycheck.overlay.SceneChoice
+import dev.vishnuv.realitycheck.scene.SceneRef
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -18,10 +18,10 @@ private val Context.settings by preferencesDataStore("settings")
 class SettingsRepository @Inject constructor(@ApplicationContext private val context: Context) {
     val dailyLimit: Flow<Int> = context.settings.data.map { it[DAILY_LIMIT] ?: DEFAULT_LIMIT }
 
-    val scene: Flow<SceneChoice> = context.settings.data.map { SceneChoice.from(it[SCENE]) }
+    val scene: Flow<SceneRef> = context.settings.data.map { SceneRef.decode(it[SCENE]) }
 
-    suspend fun setScene(choice: SceneChoice) {
-        context.settings.edit { it[SCENE] = choice.name }
+    suspend fun setScene(ref: SceneRef) {
+        context.settings.edit { it[SCENE] = ref.encode() }
     }
 
     suspend fun setDailyLimit(value: Int) {

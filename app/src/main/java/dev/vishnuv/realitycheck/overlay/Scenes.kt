@@ -4,11 +4,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.annotation.RawRes
+import androidx.annotation.WorkerThread
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.pack.InstalledPack
+import dev.vishnuv.realitycheck.pack.PackStore
+import dev.vishnuv.realitycheck.pack.ProjectileSpec
+import dev.vishnuv.realitycheck.scene.SceneRef
 
-// The scenes that ship with the app. User-made scenes come later from packs.
+// The scenes that ship with the app; user-made scenes come from installed packs
 enum class SceneChoice(val label: String, @RawRes val petRes: Int?) {
     CAR("Car", null),
     CAT("Cat", R.raw.animal_cat),
@@ -17,27 +22,53 @@ enum class SceneChoice(val label: String, @RawRes val petRes: Int?) {
     PANDA("Panda", R.raw.animal_panda),
     ;
 
+    val ref: SceneRef get() = SceneRef.BuiltIn(name)
+
     companion object {
-        val DEFAULT = CAT
-        fun from(name: String?) = entries.firstOrNull { it.name == name } ?: DEFAULT
+        fun from(ref: SceneRef.BuiltIn) = entries.firstOrNull { it.name == ref.name } ?: CAT
     }
 }
 
 class Scene(val target: Target, val projectile: Projectile)
 
+// A scene with its images decoded (background work) whose views are not made yet: views, and the
+// frame clocks inside them, belong to the main thread
+fun interface PreparedScene {
+    fun create(context: Context): Scene
+}
+
 object Scenes {
-    fun build(context: Context, choice: SceneChoice, sizePx: Int): Scene {
+    // Decodes off the main thread. A pack that is gone or unreadable falls back to the default scene
+    // rather than leaving no overlay.
+    @WorkerThread
+    fun prepare(context: Context, ref: SceneRef, sizePx: Int, packs: PackStore): PreparedScene = when (ref) {
+        is SceneRef.BuiltIn -> builtIn(context, SceneChoice.from(ref), sizePx)
+        is SceneRef.Installed -> packs.get(ref.localId)
+            ?.let { runCatching { fromPack(packs, it, sizePx) }.getOrNull() }
+            ?: builtIn(context, SceneChoice.CAT, sizePx)
+    }
+
+    private fun fromPack(packs: PackStore, pack: InstalledPack, sizePx: Int): PreparedScene {
+        val spec = pack.manifest.projectile
+        val alongPath = spec.motion == ProjectileSpec.ALONG_PATH
+        val file = packs.file(pack.localId, spec.image) ?: error("Missing projectile")
+        val art = SceneArt.pack(packs, pack, sizePx)
+        val projectile = Projectile(SceneArt.decodeFile(file, if (alongPath) sizePx / 2 else sizePx / 5), alongPath, spec.angle)
+        return PreparedScene { Scene(StillTargetView(it, art), projectile) }
+    }
+
+    private fun builtIn(context: Context, choice: SceneChoice, sizePx: Int): PreparedScene {
         val petRes = choice.petRes
-        return if (petRes == null) {
+        if (petRes == null) {
+            val art = SceneArt.car(context.resources, sizePx)
+            val stone = Projectile(SceneArt.decode(context.resources, R.drawable.scene_stone, sizePx / 5), pointsAlongPath = false)
+            return PreparedScene { Scene(StillTargetView(it, art), stone) }
+        }
+        // The arrow art stands upright, head at the top
+        val arrow = arrow(context, (sizePx * ARROW_LENGTH).toInt())
+        return PreparedScene {
             Scene(
-                StillTargetView(context, SceneArt.car(context.resources, sizePx)),
-                Projectile(SceneArt.decode(context.resources, R.drawable.scene_stone, sizePx / 5), pointsAlongPath = false),
-            )
-        } else {
-            // The arrow art stands upright, head at the top
-            val arrow = arrow(context, (sizePx * ARROW_LENGTH).toInt())
-            Scene(
-                PetTargetView(context, PoseRenderer(context, petRes), sizePx, StuckArrowPoints.of(choice), arrow),
+                PetTargetView(it, PoseRenderer(it, petRes), sizePx, StuckArrowPoints.of(choice), arrow),
                 Projectile(arrow, pointsAlongPath = true, bitmapAngle = -90f),
             )
         }

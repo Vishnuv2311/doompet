@@ -9,6 +9,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.vishnuv.realitycheck.data.AppDatabase
 import dev.vishnuv.realitycheck.data.ReelDayDao
+import dev.vishnuv.realitycheck.pack.PackStore
+import java.io.File
 import javax.inject.Singleton
 
 @Module
@@ -24,4 +26,10 @@ object AppModule {
 
     @Provides
     fun reelDays(db: AppDatabase): ReelDayDao = db.reelDays()
+
+    // Outside backup: packs can hold photos of people and things the user owns
+    @Provides
+    @Singleton
+    fun packs(@ApplicationContext context: Context): PackStore =
+        PackStore(File(context.noBackupFilesDir, "packs").apply { mkdirs() })
 }

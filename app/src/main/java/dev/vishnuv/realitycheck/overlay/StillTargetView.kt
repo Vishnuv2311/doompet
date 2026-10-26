@@ -72,14 +72,15 @@ class StillTargetView(context: Context, private val art: SceneArt) : View(contex
         canvas.save()
         canvas.rotate(recoil, width / 2f, height.toFloat())
         canvas.drawBitmap(image, null, dst, paint)
-        val size = art.decal.width * scale
+        val decal = art.decal ?: return canvas.restore()
+        val size = decal.width * scale
         decals.forEachIndexed { i, (fx, fy) ->
             val x = left + fx * w
             val y = top + fy * h
             canvas.save()
             canvas.rotate((i * 137 % 360).toFloat(), x, y)
             dst.set(x - size / 2, y - size / 2, x + size / 2, y + size / 2)
-            canvas.drawBitmap(art.decal, null, dst, paint)
+            canvas.drawBitmap(decal, null, dst, paint)
             canvas.restore()
         }
         canvas.restore()

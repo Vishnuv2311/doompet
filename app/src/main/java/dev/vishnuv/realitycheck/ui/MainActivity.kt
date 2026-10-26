@@ -3,65 +3,133 @@ package dev.vishnuv.realitycheck.ui
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
-import dev.vishnuv.realitycheck.overlay.SceneChoice
-import dev.vishnuv.realitycheck.service.ReelService
+import dev.vishnuv.realitycheck.pack.InstalledPack
+import dev.vishnuv.realitycheck.pack.PackRead
+import dev.vishnuv.realitycheck.pack.PackReader
+import dev.vishnuv.realitycheck.pack.PackStore
+import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
+import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     reelDays: ReelDayDao,
     private val settings: SettingsRepository,
+    private val store: PackStore,
 ) : ViewModel() {
     val today = reelDays.total(LocalDate.now().toString()).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val limit = settings.dailyLimit.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_LIMIT)
+    val scene = settings.scene.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SceneRef.DEFAULT)
+    private val _packs = MutableStateFlow<List<InstalledPack>>(emptyList())
+    val packs = _packs.asStateFlow()
+    private val _pending = MutableStateFlow<PendingPack?>(null)
+    val pending = _pending.asStateFlow()
+    private val _message = MutableStateFlow<String?>(null)
+    val message = _message.asStateFlow()
 
-    val scene = settings.scene.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SceneChoice.DEFAULT)
+    init {
+        refreshPacks()
+    }
 
-    fun pickScene(choice: SceneChoice) {
-        viewModelScope.launch { settings.setScene(choice) }
+    fun refreshPacks() {
+        viewModelScope.launch { _packs.value = withContext(Dispatchers.IO) { store.list() } }
+    }
+
+    fun pickScene(ref: SceneRef) {
+        viewModelScope.launch { settings.setScene(ref) }
     }
 
     fun changeLimit(by: Int) {
         viewModelScope.launch { settings.setDailyLimit(settings.dailyLimit.first() + by) }
+    }
+
+    fun dismissMessage() {
+        _message.value = null
+    }
+
+    // A shared pack is untrusted: PackReader checks it fully before anything is installed
+    fun importPack(uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.use { PackReader.read(it) } }.getOrNull()
+                    ?: PackRead.Rejected("couldn't open the file")
+            }
+            when (result) {
+                is PackRead.Ok -> _pending.value = withContext(Dispatchers.IO) { PendingPack.of(result.pack) }
+                is PackRead.Rejected -> _message.value = "That isn't a pack DoomPet can use (${result.reason})"
+            }
+        }
+    }
+
+    // Someone else's pack is installed only after the user has seen what it shows
+    fun confirmImport(add: Boolean) {
+        val pending = _pending.value ?: return
+        _pending.value = null
+        if (!add) return
+        viewModelScope.launch {
+            val installed = withContext(Dispatchers.IO) { store.install(pending.pack) }
+            refreshPacks()
+            settings.setScene(SceneRef.Installed(installed.localId))
+        }
+    }
+
+    fun deletePack(localId: String) {
+        viewModelScope.launch {
+            if (scene.value == SceneRef.Installed(localId)) settings.setScene(SceneRef.DEFAULT)
+            withContext(Dispatchers.IO) { store.delete(localId) }
+            refreshPacks()
+        }
+    }
+
+    // A .doompet in the app's cache, offered to other apps through FileProvider
+    suspend fun exportPack(localId: String): Uri = withContext(Dispatchers.IO) {
+        val pack = store.get(localId) ?: error("No pack")
+        val dir = File(context.cacheDir, SHARED_DIR).apply { deleteRecursively(); mkdirs() }
+        val safeName = pack.manifest.name.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "scene" }
+        val file = File(dir, "$safeName.doompet")
+        file.outputStream().use { store.export(localId, it) }
+        FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    }
+
+    private companion object {
+        const val SHARED_DIR = "shared"
     }
 }
 
@@ -69,28 +137,62 @@ class MainViewModel @Inject constructor(
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
     private val trackingOn = mutableStateOf(false)
+    private var building by mutableStateOf(false)
+
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.importPack(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        handleOpenedFile(intent)
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    val today by model.today.collectAsState()
-                    val limit by model.limit.collectAsState()
-                    val scene by model.scene.collectAsState()
-                    Home(
-                        trackingOn = trackingOn.value,
-                        today = today,
-                        limit = limit,
-                        scene = scene,
-                        onPickScene = model::pickScene,
-                        onTurnOn = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                        onChangeLimit = model::changeLimit,
-                    )
+                    if (building) {
+                        BackHandler { building = false }
+                        BuilderScreen(
+                            onDone = { localId ->
+                                building = false
+                                model.refreshPacks()
+                                if (localId != null) model.pickScene(SceneRef.Installed(localId))
+                            },
+                        )
+                    } else {
+                        val today by model.today.collectAsState()
+                        val limit by model.limit.collectAsState()
+                        val scene by model.scene.collectAsState()
+                        val packs by model.packs.collectAsState()
+                        val message by model.message.collectAsState()
+                        val pending by model.pending.collectAsState()
+                        HomeScreen(
+                            trackingOn = trackingOn.value,
+                            today = today,
+                            limit = limit,
+                            scene = scene,
+                            packs = packs,
+                            message = message,
+                            pending = pending,
+                            onConfirmImport = model::confirmImport,
+                            onDismissMessage = model::dismissMessage,
+                            onPickScene = model::pickScene,
+                            onTurnOn = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                            onChangeLimit = model::changeLimit,
+                            onCreateScene = { building = true },
+                            onImport = { importLauncher.launch(arrayOf("*/*")) },
+                            onShare = ::share,
+                            onDelete = model::deletePack,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpenedFile(intent)
     }
 
     // Android can turn the service off (updates, force stops), so this is checked on every return
@@ -98,59 +200,30 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         trackingOn.value = isServiceOn(this)
     }
+
+    // A .doompet opened from another app (files, chat apps) lands here
+    private fun handleOpenedFile(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) intent.data?.let(model::importPack)
+    }
+
+    private fun share(localId: String) {
+        lifecycleScope.launch {
+            val uri = model.exportPack(localId)
+            val send = Intent(Intent.ACTION_SEND)
+                .setType(PACK_MIME)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, "Share scene"))
+        }
+    }
+
+    private companion object {
+        const val PACK_MIME = "application/octet-stream"
+    }
 }
 
 private fun isServiceOn(context: Context): Boolean {
     val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-    val ours = ComponentName(context, ReelService::class.java).flattenToString()
+    val ours = ComponentName(context, dev.vishnuv.realitycheck.service.ReelService::class.java).flattenToString()
     return enabled.split(':').any { it.equals(ours, ignoreCase = true) }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Home(
-    trackingOn: Boolean,
-    today: Int,
-    limit: Int,
-    scene: SceneChoice,
-    onPickScene: (SceneChoice) -> Unit,
-    onTurnOn: () -> Unit,
-    onChangeLimit: (Int) -> Unit,
-) {
-    Column(
-        Modifier.safeDrawingPadding().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("DoomPet", style = MaterialTheme.typography.headlineMedium)
-        Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (trackingOn) "Reel tracking is on" else "Reel tracking is off", style = MaterialTheme.typography.titleMedium)
-                if (!trackingOn) {
-                    Text("Turn on DoomPet in Accessibility settings so it can count reels in Instagram and YouTube.")
-                    Button(onClick = onTurnOn) { Text("Open Accessibility settings") }
-                }
-            }
-        }
-        Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Today: $today of $limit reels", style = MaterialTheme.typography.titleMedium)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Daily limit")
-                    OutlinedButton(onClick = { onChangeLimit(-5) }) { Text("−5") }
-                    Text("$limit")
-                    OutlinedButton(onClick = { onChangeLimit(5) }) { Text("+5") }
-                }
-            }
-        }
-        Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Scene", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SceneChoice.entries.forEach { choice ->
-                        FilterChip(selected = choice == scene, onClick = { onPickScene(choice) }, label = { Text(choice.label) })
-                    }
-                }
-            }
-        }
-    }
 }

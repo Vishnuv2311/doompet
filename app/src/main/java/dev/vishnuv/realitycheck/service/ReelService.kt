@@ -17,9 +17,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
-import dev.vishnuv.realitycheck.overlay.SceneChoice
+import dev.vishnuv.realitycheck.overlay.Scene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
 import dev.vishnuv.realitycheck.overlay.Scenes
+import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.reel.Box
 import dev.vishnuv.realitycheck.reel.Detectors
 import dev.vishnuv.realitycheck.reel.ReadPacer
@@ -47,6 +48,7 @@ import kotlinx.coroutines.withContext
 class ReelService : AccessibilityService() {
     @Inject lateinit var reelDays: ReelDayDao
     @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var packs: PackStore
 
     private val main = Handler(Looper.getMainLooper())
     private val readerThread = HandlerThread("reel-reader").apply { start() }
@@ -64,17 +66,19 @@ class ReelService : AccessibilityService() {
         listenForReels(false)
         // The overlay is rebuilt whenever another scene is picked
         scope.launch {
-            settings.scene.distinctUntilChanged().collect { choice ->
-                withContext(Dispatchers.Main) { useScene(choice) }
+            settings.scene.distinctUntilChanged().collect { ref ->
+                // Decoding a pack's images reads files: off the main thread
+                val px = (SceneOverlay.TARGET_DP * resources.displayMetrics.density).toInt()
+                val prepared = Scenes.prepare(this@ReelService, ref, px, packs)
+                withContext(Dispatchers.Main) { useScene(prepared.create(this@ReelService), px) }
             }
         }
     }
 
-    private fun useScene(choice: SceneChoice) {
-        val px = (SceneOverlay.TARGET_DP * resources.displayMetrics.density).toInt()
+    private fun useScene(scene: Scene, px: Int) {
         val wasShowing = overlay != null && Detectors.forPackage(foreground ?: "") != null
         overlay?.release()
-        overlay = SceneOverlay(this, Scenes.build(this, choice, px), px)
+        overlay = SceneOverlay(this, scene, px)
         if (wasShowing) showOverlay(foreground ?: return)
     }
 
