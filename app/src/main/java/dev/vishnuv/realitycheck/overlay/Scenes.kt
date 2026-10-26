@@ -34,10 +34,11 @@ object Scenes {
                 Projectile(SceneArt.decode(context.resources, R.drawable.scene_stone, sizePx / 5), pointsAlongPath = false),
             )
         } else {
+            // The arrow art stands upright, head at the top
+            val arrow = arrow(context, (sizePx * ARROW_LENGTH).toInt())
             Scene(
-                PetTargetView(context, PoseRenderer(context, petRes), sizePx),
-                // The arrow art stands upright, head at the top
-                Projectile(arrow(context, (sizePx * ARROW_LENGTH).toInt()), pointsAlongPath = true, bitmapAngle = -90f),
+                PetTargetView(context, PoseRenderer(context, petRes), sizePx, StuckArrowPoints.of(choice), arrow),
+                Projectile(arrow, pointsAlongPath = true, bitmapAngle = -90f),
             )
         }
     }

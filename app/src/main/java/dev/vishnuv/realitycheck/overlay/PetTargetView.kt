@@ -5,11 +5,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.util.Log
 import android.view.View
 import com.airbnb.lottie.LottieDrawable
+import dev.vishnuv.realitycheck.scene.StuckBody
 import dev.vishnuv.realitycheck.scene.petPose
+import dev.vishnuv.realitycheck.scene.stuckArrows
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -17,10 +20,18 @@ import java.util.concurrent.Executors
 // image; poses are rendered off the main thread when health changes. Only the death sequence plays
 // the Lottie itself, once, after which the composition is dropped again.
 @SuppressLint("ViewConstructor")
-class PetTargetView(context: Context, private val renderer: PoseRenderer, private val sizePx: Int) : View(context), Target {
+class PetTargetView(
+    context: Context,
+    private val renderer: PoseRenderer,
+    private val sizePx: Int,
+    // Where arrows stick in the dead body, and the arrow drawn there (upright, head at the top)
+    private val body: StuckBody?,
+    private val arrow: Bitmap,
+) : View(context), Target {
     override val view: View get() = this
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
+    private val tailSrc = Rect()
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val poses = HashMap<String, Bitmap>()
     private var pose: String? = null
@@ -50,6 +61,8 @@ class PetTargetView(context: Context, private val renderer: PoseRenderer, privat
     }
 
     override fun show(count: Int, limit: Int) {
+        // A dead pet still shows every new reel as another arrow
+        if (count != this.count && pose == DEAD) invalidate()
         this.count = count
         this.limit = limit
         // Raising the limit above today's count revives a dead pet (never mid-death)
@@ -154,8 +167,27 @@ class PetTargetView(context: Context, private val renderer: PoseRenderer, privat
                 dst.set(0f, 0f, width.toFloat(), height.toFloat())
                 canvas.drawBitmap(it, null, dst, paint)
             }
+            if (pose == DEAD && body != null) drawStuckArrows(canvas, body)
         }
         canvas.restore()
+    }
+
+    // Only the tail sticks out: the arrow's lower part, its cut edge on the body point, turned so the
+    // buried head points the way the arrow flew
+    private fun drawStuckArrows(canvas: Canvas, body: StuckBody) {
+        val scale = STUCK_SCALE * width / sizePx
+        val tailW = arrow.width * scale
+        val tailH = arrow.height * (1 - BURIED) * scale
+        tailSrc.set(0, (arrow.height * BURIED).toInt(), arrow.width, arrow.height)
+        for (stuck in stuckArrows(body, count)) {
+            val x = stuck.x * width
+            val y = stuck.y * height
+            canvas.save()
+            canvas.rotate(stuck.angle + 90f, x, y)
+            dst.set(x - tailW / 2, y, x + tailW / 2, y + tailH)
+            canvas.drawBitmap(arrow, tailSrc, dst, paint)
+            canvas.restore()
+        }
     }
 
     override fun release() {
@@ -172,5 +204,8 @@ class PetTargetView(context: Context, private val renderer: PoseRenderer, privat
         val UPRIGHT = setOf("idle_0", "idle_1", "idle_2")
         // Where shots land on the body, as a fraction of the view's height
         const val BODY_Y = 0.72f
+        // Stuck arrows are drawn smaller than flying ones, with the front part buried
+        const val STUCK_SCALE = 0.45f
+        const val BURIED = 0.4f
     }
 }
