@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.doomscroll.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,13 +45,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.doomscroll.Animal
 import dev.vishnuv.realitycheck.doomscroll.AnimalHealth
+import dev.vishnuv.realitycheck.doomscroll.AnimalState
 import dev.vishnuv.realitycheck.doomscroll.detect.Detectors
 import dev.vishnuv.realitycheck.doomscroll.service.AnimalOverlayContent
 import dev.vishnuv.realitycheck.ui.components.RcCard
@@ -63,6 +67,8 @@ import dev.vishnuv.realitycheck.ui.components.RcPrimaryButton
 import dev.vishnuv.realitycheck.ui.components.RcProgressBar
 import dev.vishnuv.realitycheck.ui.components.RcSectionLabel
 import dev.vishnuv.realitycheck.ui.components.RcSwitch
+import dev.vishnuv.realitycheck.ui.components.rcContentWidth
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import dev.vishnuv.realitycheck.util.PermissionUtils
 import kotlin.math.roundToInt
@@ -74,13 +80,32 @@ fun DoomScrollScreen(viewModel: DoomScrollViewModel = hiltViewModel()) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshServiceEnabled(PermissionUtils.isReelServiceEnabled(context))
     }
+    DoomScrollContent(
+        state = state,
+        onTurnOn = { PermissionUtils.launchAccessibilitySettings(context) },
+        onEnabledChange = viewModel::setEnabled,
+        onAnimalPick = viewModel::setAnimal,
+        onLimitChange = viewModel::setLimit,
+        onAppToggle = viewModel::setAppEnabled,
+    )
+}
 
+@Composable
+private fun DoomScrollContent(
+    state: DoomScrollUiState,
+    onTurnOn: () -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    onAnimalPick: (Animal) -> Unit,
+    onLimitChange: (Int) -> Unit,
+    onAppToggle: (String, Boolean) -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(RcTheme.colors.background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
+            .rcContentWidth()
             .padding(top = 24.dp, bottom = RcDimens.SectionGap),
     ) {
         RcLargeTitle(stringResource(R.string.doom_scroll_title))
@@ -90,17 +115,15 @@ fun DoomScrollScreen(viewModel: DoomScrollViewModel = hiltViewModel()) {
             verticalArrangement = Arrangement.spacedBy(RcDimens.ItemGap),
         ) {
             if (!state.serviceEnabled) {
-                DisclosureCard(onTurnOn = { PermissionUtils.launchAccessibilitySettings(context) })
+                DisclosureCard(onTurnOn = onTurnOn)
             }
             TodayCard(state)
-            SettingRow(stringResource(R.string.doom_scroll_enabled), state.settings.enabled, viewModel::setEnabled)
+            CountingCard(state.settings.enabled, state.settings.dailyLimit, onEnabledChange, onLimitChange)
         }
         Spacer(Modifier.height(RcDimens.SectionGap))
-        AnimalPicker(state.settings.animal, viewModel::setAnimal)
+        AnimalPicker(state.settings.animal, onAnimalPick)
         Spacer(Modifier.height(RcDimens.SectionGap))
-        LimitSlider(state.settings.dailyLimit, viewModel::setLimit)
-        Spacer(Modifier.height(RcDimens.SectionGap))
-        AppToggles(state.settings.enabledApps, viewModel::setAppEnabled)
+        AppToggles(state.settings.enabledApps, onAppToggle)
     }
 }
 
@@ -144,17 +167,13 @@ private fun TodayCard(state: DoomScrollUiState) {
                     style = MaterialTheme.typography.displaySmall,
                     color = c.textPrimary,
                 )
-                // Health is spent by pace-weighted damage, so it can run out before the reel count reaches the limit
-                Text(
-                    if (state.animalState.dead) stringResource(R.string.doom_scroll_dead, state.settings.animal.displayName)
-                    else stringResource(
-                        R.string.doom_scroll_health_left,
-                        AnimalHealth.healthLeft(state.todayDamage, state.settings.dailyLimit),
-                        state.settings.dailyLimit,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (state.animalState.dead) c.danger else c.textPrimary,
-                )
+                if (state.animalState.dead) {
+                    Text(
+                        stringResource(R.string.doom_scroll_dead, state.settings.animal.displayName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.danger,
+                    )
+                }
                 if (state.perApp.isNotEmpty()) Spacer(Modifier.height(6.dp))
                 state.perApp.forEach { (pkg, count) ->
                     Text("${APP_NAMES[pkg] ?: pkg}: $count", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -166,54 +185,62 @@ private fun TodayCard(state: DoomScrollUiState) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+// The Count reels switch and the daily limit it applies, in one card
 @Composable
-private fun LimitSlider(limit: Int, onChange: (Int) -> Unit) {
+private fun CountingCard(enabled: Boolean, limit: Int, onEnabledChange: (Boolean) -> Unit, onLimitChange: (Int) -> Unit) {
     // Local value while dragging; DataStore is written once the thumb is released
     var dragging by remember(limit) { mutableFloatStateOf(limit.toFloat()) }
-    val c = RcTheme.colors
-    val interaction = remember { MutableInteractionSource() }
-    Column(Modifier.padding(horizontal = RcDimens.ScreenPadding)) {
-        RcCard(modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.doom_scroll_limit, dragging.roundToInt()), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-            Spacer(Modifier.height(4.dp))
-            val label = stringResource(R.string.doom_scroll_limit_label)
-            Slider(
-                modifier = Modifier.semantics {
-                    contentDescription = label
-                    stateDescription = dragging.roundToInt().toString()
-                },
-                value = dragging,
-                onValueChange = { dragging = it },
-                onValueChangeFinished = { onChange(dragging.roundToInt()) },
-                valueRange = AnimalHealth.LIMIT_RANGE.first.toFloat()..AnimalHealth.LIMIT_RANGE.last.toFloat(),
-                interactionSource = interaction,
-                thumb = {
-                    Box(
-                        Modifier
-                            .size(22.dp)
-                            .shadow(2.dp, CircleShape)
-                            .background(c.cardRaised, CircleShape)
-                            .border(5.dp, c.ink, CircleShape)
-                    )
-                },
-                track = { sliderState ->
-                    SliderDefaults.Track(
-                        sliderState = sliderState,
-                        colors = SliderDefaults.colors(
-                            activeTrackColor = c.ink,
-                            inactiveTrackColor = c.switchTrackOff,
-                        ),
-                        drawStopIndicator = null,
-                        thumbTrackGapSize = 0.dp,
-                        modifier = Modifier.height(6.dp),
-                    )
-                },
+    RcCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+        SettingRow(stringResource(R.string.doom_scroll_enabled), enabled, onEnabledChange)
+        Column(Modifier.padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 12.dp)) {
+            Text(
+                stringResource(R.string.doom_scroll_limit, dragging.roundToInt()),
+                style = MaterialTheme.typography.titleSmall,
+                color = RcTheme.colors.textPrimary,
             )
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.doom_scroll_damage_explainer), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            LimitSlider(dragging, onValueChange = { dragging = it }, onFinished = { onLimitChange(dragging.roundToInt()) })
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LimitSlider(value: Float, onValueChange: (Float) -> Unit, onFinished: () -> Unit) {
+    val c = RcTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val label = stringResource(R.string.doom_scroll_limit_label)
+    Slider(
+        modifier = Modifier.semantics {
+            contentDescription = label
+            stateDescription = value.roundToInt().toString()
+        },
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onFinished,
+        valueRange = AnimalHealth.LIMIT_RANGE.first.toFloat()..AnimalHealth.LIMIT_RANGE.last.toFloat(),
+        interactionSource = interaction,
+        thumb = {
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .shadow(2.dp, CircleShape)
+                    .background(c.cardRaised, CircleShape)
+                    .border(5.dp, c.ink, CircleShape)
+            )
+        },
+        track = { sliderState ->
+            SliderDefaults.Track(
+                sliderState = sliderState,
+                colors = SliderDefaults.colors(
+                    activeTrackColor = c.ink,
+                    inactiveTrackColor = c.switchTrackOff,
+                ),
+                drawStopIndicator = null,
+                thumbTrackGapSize = 0.dp,
+                modifier = Modifier.height(6.dp),
+            )
+        },
+    )
 }
 
 @Composable
@@ -262,5 +289,54 @@ private fun SettingRow(label: String, checked: Boolean, onChange: (Boolean) -> U
         trailing = { RcSwitch(checked = checked, onCheckedChange = null) },
         checked = checked,
         onClick = { onChange(!checked) },
+    )
+}
+
+@Composable
+internal fun DoomScrollPreview(state: DoomScrollUiState) {
+    DoomPetTheme {
+        DoomScrollContent(
+            state = state,
+            onTurnOn = {},
+            onEnabledChange = {},
+            onAnimalPick = {},
+            onLimitChange = {},
+            onAppToggle = { _, _ -> },
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DoomScrollScreenPreview() {
+    DoomScrollPreview(
+        DoomScrollUiState(
+            serviceEnabled = true,
+            todayTotal = 18,
+            todayDamage = 22,
+            perApp = mapOf("com.instagram.android" to 12, "com.google.android.youtube" to 6),
+            animalState = AnimalState(stage = 2, dead = false),
+        )
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun DoomScrollServiceOffPreview() {
+    DoomScrollPreview(DoomScrollUiState(serviceEnabled = false))
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun DoomScrollDeadPreview() {
+    DoomScrollPreview(
+        DoomScrollUiState(
+            serviceEnabled = true,
+            todayTotal = 34,
+            todayDamage = AnimalHealth.DEFAULT_LIMIT,
+            perApp = mapOf("com.instagram.android" to 34),
+            animalState = AnimalState(stage = 4, dead = true),
+        )
     )
 }

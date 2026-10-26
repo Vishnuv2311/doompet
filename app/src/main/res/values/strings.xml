@@ -25,12 +25,10 @@
     <string name="doom_scroll_turn_on">Turn on in Accessibility settings</string>
     <string name="doom_scroll_enabled">Count reels</string>
     <string name="doom_scroll_today">Reels today</string>
-    <string name="doom_scroll_health_left">%1$d of %2$d health left</string>
     <string name="doom_scroll_dead">%1$s didn\'t make it</string>
     <string name="doom_scroll_pick_animal">Your buddy</string>
-    <string name="doom_scroll_limit">Daily health: %1$d</string>
-    <string name="doom_scroll_limit_label">Daily health</string>
-    <string name="doom_scroll_damage_explainer">Each reel costs your buddy health. Scroll at a normal pace and a reel costs 1. Faster, about one to two reels a second, costs 2. Very fast for several reels in a row costs 3. So faster scrolling uses up the day\'s health sooner. Reels today always shows the real number of reels. Slowing down lowers the cost but doesn\'t heal.</string>
+    <string name="doom_scroll_limit">Daily reel limit: %1$d</string>
+    <string name="doom_scroll_limit_label">Daily reel limit</string>
     <string name="doom_scroll_apps">Apps</string>
     <string name="doom_scroll_experimental">Experimental</string>
     <string name="app_list_title">App limits</string>

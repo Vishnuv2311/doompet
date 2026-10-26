@@ -23,10 +23,12 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -58,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,8 +115,8 @@ fun OverlayEditorScreen(
     // Records only the canvas (background + texts), not the editor controls
     val graphicsLayer = rememberGraphicsLayer()
 
-    var showPalette by remember { mutableStateOf(false) }
-    var showDiscardDialog by remember { mutableStateOf(false) }
+    var showPalette by rememberSaveable { mutableStateOf(false) }
+    var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var draggingTextId by remember { mutableStateOf<String?>(null) }
     var isOverTrash by remember { mutableStateOf(false) }
@@ -142,15 +145,20 @@ fun OverlayEditorScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
+        // The block overlay mostly covers apps in portrait, so a landscape or unfolded window
+        // edits a portrait canvas with the same shape instead of saving a wide image
+        val portraitRatio = (minOf(maxWidth, maxHeight) / maxOf(maxWidth, maxHeight)).takeIf { it > 0f } ?: 1f
+
         // Canvas: exactly what gets saved as the overlay image
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .align(Alignment.Center)
+                .aspectRatio(portraitRatio, matchHeightConstraintsFirst = true)
                 .drawWithContent {
                     graphicsLayer.record {
                         this@drawWithContent.drawContent()

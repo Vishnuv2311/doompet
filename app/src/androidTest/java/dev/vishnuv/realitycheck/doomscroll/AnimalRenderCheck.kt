@@ -25,11 +25,9 @@ class AnimalRenderCheck {
     private val tile = 256
 
     private val frames = listOf(
-        "idle_0" to 10f, "glance" to 40f, "meow" to 115f, "hop" to 160f,
-        "idle_1" to 230f, "idle_2" to 400f, "idle_3" to 540f, "idle_4" to 660f,
-        "hit shut" to 722f, "hit after" to 745f, "death look" to 765f, "reach" to 778f,
-        "buckle" to 790f, "falling" to 800f, "lying" to 830f, "last breath" to 842f,
-        "still" to 870f, "spirit" to 905f, "dead" to 950f,
+        "idle_0" to 10f, "blink" to 54f, "idle_1" to 230f, "idle_2" to 400f, "idle_3" to 540f,
+        "idle_4" to 660f, "hit" to 725f, "death start" to 760f, "death end" to 780f, "collapse" to 786f,
+        "settle" to 790f, "lying" to 800f, "still" to 870f, "dead" to 950f, "afraid" to 1000f,
     )
 
     @Test

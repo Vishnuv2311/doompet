@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.settings.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,18 +33,25 @@ import dev.vishnuv.realitycheck.ui.components.RcLargeTitle
 import dev.vishnuv.realitycheck.ui.components.RcListRow
 import dev.vishnuv.realitycheck.ui.components.RcRadio
 import dev.vishnuv.realitycheck.ui.components.RcSectionLabel
+import dev.vishnuv.realitycheck.ui.components.rcContentWidth
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    SettingsContent(themeMode, viewModel::setThemeMode)
+}
 
+@Composable
+internal fun SettingsContent(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(RcTheme.colors.background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
+            .rcContentWidth()
             .padding(top = 24.dp, bottom = RcDimens.SectionGap),
     ) {
         RcLargeTitle(stringResource(R.string.settings_title))
@@ -66,9 +75,16 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         }
                     },
                     trailing = { RcRadio(selected = themeMode == mode, modifier = Modifier.size(22.dp)) },
-                    onClick = { viewModel.setThemeMode(mode) },
+                    onClick = { onThemeModeChange(mode) },
                 )
             }
         }
     }
+}
+
+@Preview(showBackground = true)
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SettingsScreenPreview() {
+    DoomPetTheme { SettingsContent(ThemeMode.SYSTEM, onThemeModeChange = {}) }
 }

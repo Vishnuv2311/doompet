@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -168,7 +169,7 @@ class PermissionGuideActivity : ComponentActivity() {
 @Composable
 private fun GuideCard(titleRes: Int, steps: List<GuideStep>, onGotIt: () -> Unit) {
     val c = RcTheme.colors
-    var current by remember { mutableIntStateOf(0) }
+    var current by rememberSaveable { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         RcCard(
             modifier = Modifier

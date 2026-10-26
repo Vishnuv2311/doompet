@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -87,104 +88,107 @@ fun AppListScreenContent(
     val (limitedApps, otherApps) = remember(filteredApps) { filteredApps.partition { it.limitMinutes != null } }
     val c = RcTheme.colors
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(c.background)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = RcDimens.SectionGap)
-    ) {
-        item(key = "toolbar") {
-            // Top padding lines the title up with the Doom Scroll tab's
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = RcDimens.ScreenPadding),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RcLargeTitle(stringResource(R.string.app_list_title), Modifier.weight(1f))
-                SortMenuButton(sortOption = sortOption, onSortOptionChanged = onSortOptionChanged)
-            }
-            Spacer(Modifier.height(20.dp))
-            RcSearchField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChanged,
-                placeholder = stringResource(R.string.search_apps_placeholder),
-                modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding)
-            )
-            Spacer(Modifier.height(RcDimens.SectionGap))
-        }
-
-        if (isLoading) {
-            item(key = "loading") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 64.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = c.ink, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
-                }
-            }
-            return@LazyColumn
-        }
-
-        if (limitedApps.isNotEmpty()) {
-            item(key = "limited_label") {
-                RcSectionLabel(stringResource(R.string.app_list_limited_section)) {
-                    Text(
-                        limitedApps.size.toString(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = c.textSecondary
-                    )
-                }
-                Spacer(Modifier.height(RcDimens.ItemGap))
-            }
-            items(limitedApps.chunked(2), key = { row -> "limited_" + row.first().packageName }) { row ->
+    // Side gaps instead of a narrower list, so the margins still scroll on wide windows
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.background)) {
+        val sideGap = ((maxWidth - RcDimens.MaxContentWidth) / 2).coerceAtLeast(0.dp)
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(start = sideGap, top = 8.dp, end = sideGap, bottom = RcDimens.SectionGap)
+        ) {
+            item(key = "toolbar") {
+                // Top padding lines the title up with the Doom Scroll tab's
+                Spacer(Modifier.height(16.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = RcDimens.ScreenPadding)
-                        .padding(bottom = RcDimens.ItemGap),
-                    horizontalArrangement = Arrangement.spacedBy(RcDimens.ItemGap)
+                        .padding(end = RcDimens.ScreenPadding),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    row.forEach { app ->
-                        LimitedAppTile(app, onClick = { onAppClick(app.packageName) }, modifier = Modifier.weight(1f))
+                    RcLargeTitle(stringResource(R.string.app_list_title), Modifier.weight(1f))
+                    SortMenuButton(sortOption = sortOption, onSortOptionChanged = onSortOptionChanged)
+                }
+                Spacer(Modifier.height(20.dp))
+                RcSearchField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChanged,
+                    placeholder = stringResource(R.string.search_apps_placeholder),
+                    modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding)
+                )
+                Spacer(Modifier.height(RcDimens.SectionGap))
+            }
+
+            if (isLoading) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 64.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = c.ink, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
                     }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+                return@LazyColumn
+            }
+
+            if (limitedApps.isNotEmpty()) {
+                item(key = "limited_label") {
+                    RcSectionLabel(stringResource(R.string.app_list_limited_section)) {
+                        Text(
+                            limitedApps.size.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = c.textSecondary
+                        )
+                    }
+                    Spacer(Modifier.height(RcDimens.ItemGap))
+                }
+                items(limitedApps.chunked(2), key = { row -> "limited_" + row.first().packageName }) { row ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = RcDimens.ScreenPadding)
+                            .padding(bottom = RcDimens.ItemGap),
+                        horizontalArrangement = Arrangement.spacedBy(RcDimens.ItemGap)
+                    ) {
+                        row.forEach { app ->
+                            LimitedAppTile(app, onClick = { onAppClick(app.packageName) }, modifier = Modifier.weight(1f))
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                item(key = "limited_gap") { Spacer(Modifier.height(RcDimens.SectionGap - RcDimens.ItemGap)) }
+            }
+
+            if (otherApps.isNotEmpty()) {
+                item(key = "other_label") {
+                    RcSectionLabel(stringResource(R.string.app_list_all_section))
+                    Spacer(Modifier.height(RcDimens.ItemGap))
                 }
             }
-            item(key = "limited_gap") { Spacer(Modifier.height(RcDimens.SectionGap - RcDimens.ItemGap)) }
-        }
-
-        if (otherApps.isNotEmpty()) {
-            item(key = "other_label") {
-                RcSectionLabel(stringResource(R.string.app_list_all_section))
-                Spacer(Modifier.height(RcDimens.ItemGap))
-            }
-        }
-        items(otherApps, key = { it.packageName }) { app ->
-            AppItem(
-                app = app,
-                onClick = { onAppClick(app.packageName) },
-                modifier = Modifier
-                    .padding(horizontal = RcDimens.ScreenPadding)
-                    .padding(bottom = 10.dp)
-            )
-        }
-
-        if (filteredApps.isEmpty()) {
-            item(key = "empty") {
-                Text(
-                    stringResource(R.string.app_list_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = c.textSecondary,
-                    textAlign = TextAlign.Center,
+            items(otherApps, key = { it.packageName }) { app ->
+                AppItem(
+                    app = app,
+                    onClick = { onAppClick(app.packageName) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp, start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding)
+                        .padding(horizontal = RcDimens.ScreenPadding)
+                        .padding(bottom = 10.dp)
                 )
+            }
+
+            if (filteredApps.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        stringResource(R.string.app_list_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.textSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 48.dp, start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding)
+                    )
+                }
             }
         }
     }
@@ -192,7 +196,7 @@ fun AppListScreenContent(
 
 @Composable
 private fun SortMenuButton(sortOption: SortOption, onSortOptionChanged: (SortOption) -> Unit) {
-    var showSortMenu by remember { mutableStateOf(false) }
+    var showSortMenu by rememberSaveable { mutableStateOf(false) }
     val c = RcTheme.colors
     Box {
         RcIconButton(

@@ -18,4 +18,13 @@ object AnimalMarkers {
     const val DEAD = "dead"
     // Panicked face (wide eyes, gasp, ears back) while an arrow is on its way
     const val AFRAID = "afraid"
+    // The afraid art sits up like idle_0..idle_2; from idle_3 the pet lies hurt, and springing up to
+    // panic would look like it recovered for every shot, so a weak pet stays down and only cowers
+    const val LAST_UPRIGHT_STAGE = 2
+
+    fun pose(state: AnimalState, incoming: Boolean): String = when {
+        state.dead -> DEAD
+        incoming && state.stage <= LAST_UPRIGHT_STAGE -> AFRAID
+        else -> idle(state.stage)
+    }
 }

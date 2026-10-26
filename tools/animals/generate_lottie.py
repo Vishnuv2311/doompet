@@ -9,6 +9,7 @@ panicked "afraid" pose shown while an arrow is incoming. Android marker spans st
 import base64
 import json
 import struct
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -125,8 +126,10 @@ def pose_spans():
         'healthy': [(0, 52), (56, 137), (141, 180)],
         'blink': [(52, 56), (137, 141)],
         'worried': [(180, 480)],
-        'hurt': [(480, 720), (732, 778)],
-        'flinch': [(720, 732), (778, 786)],
+        # The last living stage gets the weakest pose (eyes shut, bandaged), one step from death,
+        # and death carries on from it rather than opening its eyes again before the collapse
+        'hurt': [(480, 600), (732, 752)],
+        'flinch': [(600, 732), (752, 786)],
         'dead': [(786, 982)],
         'afraid': [(982, OP)],
     }
@@ -139,13 +142,84 @@ def rectangle_mask(left, top, right, bottom):
             'o': static(100), 'x': static(0)}
 
 
-def embedded_png(path, asset_id):
+def embedded_png(path, asset_id, halve=False):
     source = path.read_bytes()
     assert source[:8] == b'\x89PNG\r\n\x1a\n', 'Expected a PNG atlas'
     width, height = struct.unpack('>II', source[16:24])
     assert source[25] == 6, 'Pet PNG must retain RGBA transparency'
+    if halve:
+        width, height, pixels = halved(*decode_rgba(source))
+        source = encode_rgba(width, height, pixels)
     return {'id': asset_id, 'w': width, 'h': height, 'u': '', 'e': 1,
             'p': 'data:image/png;base64,' + base64.b64encode(source).decode('ascii')}
+
+
+def decode_rgba(data):
+    pos, idat = 8, b''
+    while pos < len(data):
+        length, kind = struct.unpack('>I4s', data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b'IHDR':
+            width, height, depth, colour, _, _, interlace = struct.unpack('>IIBBBBB', body)
+            assert (depth, colour, interlace) == (8, 6, 0), 'expects 8-bit RGBA, not interlaced'
+        elif kind == b'IDAT':
+            idat += body
+        pos += 12 + length
+    raw, stride = zlib.decompress(idat), width * 4
+    rows, prev, i = [], bytearray(stride), 0
+    for _ in range(height):
+        f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
+        i += 1 + stride
+        for x in range(stride):
+            a = line[x - 4] if x >= 4 else 0
+            b = prev[x]
+            c = prev[x - 4] if x >= 4 else 0
+            if f == 1:
+                line[x] = (line[x] + a) & 255
+            elif f == 2:
+                line[x] = (line[x] + b) & 255
+            elif f == 3:
+                line[x] = (line[x] + (a + b) // 2) & 255
+            elif f == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(line)
+        prev = line
+    return width, height, rows
+
+
+# Half size, averaging each 2x2 block weighted by alpha so transparent pixels' RGB doesn't fringe the edges
+def halved(width, height, rows):
+    w, h = width // 2, height // 2
+    out = []
+    for y in range(h):
+        top, bottom, line = rows[2 * y], rows[2 * y + 1], bytearray(w * 4)
+        for x in range(w):
+            i = 8 * x
+            quad = (top[i:i + 4], top[i + 4:i + 8], bottom[i:i + 4], bottom[i + 4:i + 8])
+            alpha = sum(p[3] for p in quad)
+            if alpha:
+                for ch in range(3):
+                    line[4 * x + ch] = (sum(p[ch] * p[3] for p in quad) + alpha // 2) // alpha
+                line[4 * x + 3] = (alpha + 2) // 4
+        out.append(line)
+    return w, h, out
+
+
+def encode_rgba(width, height, rows):
+    def chunk(kind, body):
+        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+    raw = bytearray()
+    prev = bytearray(width * 4)
+    for line in rows:
+        # Per row, whichever of no filter and Up compresses smallest by the usual sum-of-bytes guess
+        up = bytearray((line[x] - prev[x]) & 255 for x in range(len(line)))
+        score = lambda r: sum(v if v < 128 else 256 - v for v in r)
+        raw += (b'\x02' + up) if score(up) < score(line) else (b'\x00' + line)
+        prev = line
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 6, 0, 0, 0)) +
+            chunk(b'IDAT', zlib.compress(bytes(raw), 9)) + chunk(b'IEND', b''))
 
 
 def animal(name):
@@ -171,9 +245,11 @@ def animal(name):
                        'masksProperties': [rectangle_mask(column * 512, 0 if row == 0 else 568,
                                                           (column + 1) * 512, 568 if row == 0 else 1024)]})
     # A separate cutout preserves every approved living pose in the original atlas.
-    death_asset = embedded_png(ART / f'{name}_dead.png', 'pet_dead')
+    # The cutout has about 2.4x the living poses' detail per frame pixel; halved it still has more,
+    # and the decoded bitmap the app keeps in memory shrinks from 6 MB to 1.5 MB
+    death_asset = embedded_png(ART / f'{name}_dead.png', 'pet_dead', halve=True)
     death_bounds = json.loads((ART / 'death-bounds.json').read_text())[name]
-    left, top, right, bottom = death_bounds
+    left, top, right, bottom = (v / 2 for v in death_bounds)
     death_zoom = 440 / (right - left) * 100
     transform = identity()
     transform.update({'o': visibility(spans['dead']), 'p': static(FEET),

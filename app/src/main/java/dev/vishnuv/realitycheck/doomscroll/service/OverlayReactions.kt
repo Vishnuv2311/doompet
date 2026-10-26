@@ -102,6 +102,14 @@ data class HomingPath(
 fun flightMillis(distance: Float, screenH: Int): Int =
     450 + (200 * (distance / screenH).coerceIn(0f, 1f)).roundToInt()
 
+// The frames a marker shows when stepped at the composition's own rate, each sampled mid-frame so a
+// span starting exactly where another pose's span ends never shows that pose. lottie-compose's
+// useCompositionFrameRate can't be used for this: it rounds progress (0..1 over the whole file) to
+// steps of 1/fps, about 35 frames here, which started "afraid" inside the dead span and idle_3 on idle_2
+// A stride above 1 shows only every stride-th frame
+fun markerFrames(startFrame: Float, durationFrames: Float, stride: Int = 1): List<Float> =
+    (0 until durationFrames.toInt() step stride).map { startFrame + it + 0.5f }
+
 // Length of the "death" marker (170 frames at 30 fps); nothing may interrupt it once it starts
 const val DEATH_SEQUENCE_MS = 5_700L
 

@@ -8,23 +8,28 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.draw.clipToBounds
 import android.content.res.Resources
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.withFrameMillis
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlin.math.PI
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -40,6 +45,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +65,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -69,9 +76,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.LottieComposition
+import com.airbnb.lottie.RenderMode
 import com.airbnb.lottie.compose.LottieAnimatable
 import com.airbnb.lottie.compose.LottieAnimation
-import com.airbnb.lottie.compose.LottieClipSpec
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieAnimatable
@@ -119,12 +126,9 @@ fun AnimalOverlayContent(
     // Knocked along the shot's direction and crouched, then a slower recovery without overshoot
     val push = remember { Animatable(0f) }
     val afraid = incoming != null && !state.dead
-    // Afraid: panic (wide eyes, gasp, ears back, paws up) while a shot flies in; back to normal on impact
-    val idle = when {
-        state.dead -> AnimalMarkers.DEAD
-        afraid -> AnimalMarkers.AFRAID
-        else -> AnimalMarkers.idle(state.stage)
-    }
+    // Afraid: panic (wide eyes, gasp, ears back, paws up) while a shot flies in; back to normal on impact.
+    // A pet already lying hurt keeps its pose and only cowers below
+    val idle = AnimalMarkers.pose(state, incoming = afraid)
     val brace = remember { Animatable(0f) }
     val braceSide = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(afraid) {
@@ -135,8 +139,12 @@ fun AnimalOverlayContent(
     // A reaction plays once: not again when the animal or its composition changes
     var playedId by remember { mutableStateOf<Long?>(null) }
     var playingId by remember { mutableStateOf<Long?>(null) }
+    // Both effects below drive the same animatable. Its snapTo calls finish at once, so they never cancel
+    // each other: without this, an old idle loop kept running beside the afraid one and the two poses
+    // alternated every frame. Whoever plays last cancels the one before
+    val driver = remember { MutatorMutex() }
 
-    // Marker plays a marker's whole span; Markers(a, a) would stop at its first frame and freeze the pet
+    // playMarker steps through a marker's whole span frame by frame
     LaunchedEffect(composition, reaction?.id) {
         val c = composition ?: return@LaunchedEffect
         // A hit shows no pain face: the panic before it is the expression, the impact is only the
@@ -149,18 +157,18 @@ fun AnimalOverlayContent(
             playedId = reaction.id
             playingId = reaction.id
             try {
-                animatable.animate(c, clipSpec = LottieClipSpec.Marker(marker), iterations = 1, useCompositionFrameRate = true)
+                driver.mutate { animatable.playMarker(c, marker, loop = false) }
             } finally {
                 if (playingId == reaction.id) playingId = null
             }
         }
-        animatable.playIdle(c, currentIdle)
+        driver.mutate { animatable.playIdle(c, currentIdle) }
     }
     // A new health stage changes the idle loop, but never cuts a hit or the death sequence short
     LaunchedEffect(composition, idle) {
         val c = composition ?: return@LaunchedEffect
         if (playingId != null) return@LaunchedEffect
-        animatable.playIdle(c, idle)
+        driver.mutate { animatable.playIdle(c, idle) }
     }
     val style = weaponStyle(reaction?.weapon ?: Weapon.BOW)
     LaunchedEffect(reaction?.id) {
@@ -189,33 +197,37 @@ fun AnimalOverlayContent(
         LottieAnimation(
             composition = composition,
             progress = { animatable.progress },
+            // AUTOMATIC picks software for more than four masks, and each pet masks five atlas poses: every
+            // frame was then rasterized on the main thread
+            renderMode = RenderMode.HARDWARE,
             modifier = Modifier
                 .fillMaxSize()
-                .offset {
-                    IntOffset(
-                        with(density) { jolt.value.dp.roundToPx() } + ((reaction?.pushX ?: 0f) * push.value).roundToInt(),
-                        ((reaction?.pushY ?: 0f) * push.value).roundToInt(),
-                    )
-                }
-                .graphicsLayer {
+                // Moved in the draw phase, not with offset or a graphicsLayer: those count as layout changes, and
+                // with any accessibility service on (ours included) every breath would send events
+                .drawWithContent {
                     // Crouch: flatten from the paws, widening a little, so the pet stays grounded and inside its window
                     // A dead body flops flatter than a living one crouches
                     val squash = (if (reaction?.reaction == Reaction.JOLT) DEAD_FLOP else style.squash) * push.value
                     val breath = life.breath()
-                    // Cower: sink a little, lean away from the incoming side and tremble
+                    // Cower: sink a little and lean away from the incoming side; the panic art is the expression
                     val b = brace.value
-                    val tremble = if (b > 0f) sin(2 * PI * life.clockMs / TREMBLE_PERIOD_MS).toFloat() * TREMBLE_PX * b else 0f
-                    scaleY = (1f - squash) * (1f + breath - life.squash.value) * (1f - COWER * b)
-                    scaleX = (1f + squash * 0.4f) * (1f - breath * 0.35f + life.squash.value * 0.5f) * life.facing.value
-                    rotationZ = life.sway() + life.tilt.value + LEAN_AWAY_DEGREES * braceSide.floatValue * b
-                    translationX = tremble
-                    translationY = -life.hop.value * size.height
-                    transformOrigin = TransformOrigin(0.5f, PAW_LINE)
-                }
-                // Inside the layer, so the arrows jolt with the body
-                .drawWithContent {
-                    drawContent()
-                    if (stuckAlpha.value > 0f) drawStuckArrows(stuck, stuckAlpha.value)
+                    val pivot = Offset(size.width * 0.5f, size.height * PAW_LINE)
+                    withTransform({
+                        translate(
+                            left = with(density) { jolt.value.dp.toPx() } + (reaction?.pushX ?: 0f) * push.value,
+                            top = (reaction?.pushY ?: 0f) * push.value - life.hop.value * size.height,
+                        )
+                        rotate(life.sway() + life.tilt.value + LEAN_AWAY_DEGREES * braceSide.floatValue * b, pivot)
+                        scale(
+                            scaleX = (1f + squash * 0.4f) * (1f - breath * 0.35f + life.squash.value * 0.5f) * life.facing.value,
+                            scaleY = (1f - squash) * (1f + breath - life.squash.value) * (1f - COWER * b),
+                            pivot = pivot,
+                        )
+                    }) {
+                        this@drawWithContent.drawContent()
+                        // Inside the transform, so the arrows jolt with the body
+                        if (stuckAlpha.value > 0f) drawStuckArrows(stuck, stuckAlpha.value)
+                    }
                 }
                 // The masked atlas is costly to draw; cached offscreen, it is redrawn only when the Lottie frame
                 // changes, while breathing, sway and hops above just move the cached image
@@ -226,15 +238,39 @@ fun AnimalOverlayContent(
     }
 }
 
-// Idle loops step at the composition's own 30 fps rather than every display frame. The dead span has no
-// motion at all, so it is shown as one still frame instead of being redrawn in a loop
+// The dead span has no motion at all, so it is shown as one still frame instead of being redrawn in a loop
 private suspend fun LottieAnimatable.playIdle(c: LottieComposition, marker: String) {
     if (marker == AnimalMarkers.DEAD) {
         val dead = c.getMarker(marker) ?: return
         snapTo(c, progress = c.getProgressForFrame(dead.startFrame + dead.durationFrames / 2))
         return
     }
-    animate(c, clipSpec = LottieClipSpec.Marker(marker), iterations = LottieConstants.IterateForever, useCompositionFrameRate = true)
+    if (marker == AnimalMarkers.AFRAID) return playMarker(c, marker, loop = true)
+    // An idle loop only breathes and leans by a pixel or two (PetLife does the visible motion), yet every
+    // Lottie frame redraws the masked atlas. So idles skip frames and step on the pets' shared tick, in
+    // the same redraw as the breathing instead of one of their own
+    val idle = c.getMarker(marker) ?: return
+    val frames = markerFrames(idle.startFrame, idle.durationFrames, IDLE_FRAME_STRIDE)
+    while (true) {
+        for (frame in frames) {
+            snapTo(c, progress = c.getProgressForFrame(frame))
+            repeat(IDLE_TICKS_PER_FRAME) { awaitPetTick() }
+        }
+    }
+}
+
+// Steps through a marker's own frames at the composition's 30 fps rather than every display frame
+private suspend fun LottieAnimatable.playMarker(c: LottieComposition, name: String, loop: Boolean) {
+    val marker = c.getMarker(name) ?: return
+    val frames = markerFrames(marker.startFrame, marker.durationFrames)
+    val frameMs = 1000.0 / c.frameRate
+    do {
+        val start = SystemClock.uptimeMillis()
+        frames.forEachIndexed { i, frame ->
+            snapTo(c, progress = c.getProgressForFrame(frame))
+            delay(((i + 1) * frameMs).toLong() - (SystemClock.uptimeMillis() - start))
+        }
+    } while (loop)
 }
 
 @Composable
@@ -347,15 +383,23 @@ private fun rememberPetLife(style: LifeStyle?, busy: () -> Boolean): PetLife {
             life.squash.snapTo(0f)
             return@LaunchedEffect
         }
-        while (true) withFrameMillis { life.clockMs = it }
+        // Stepped at about 15 fps: breathing and sway move well under a pixel per step, and following every
+        // display frame redrew the overlay up to 120 times a second for as long as the pet lived
+        while (true) {
+            life.clockMs = SystemClock.uptimeMillis()
+            awaitPetTick()
+        }
     }
     LaunchedEffect(style) {
         val s = style ?: return@LaunchedEffect
-        while (true) {
-            delay(s.pauseMs.random().toLong())
-            // Never act over a hit or the death sequence
-            if (currentBusy()) continue
-            life.act(s.actions.random())
+        // Hops and turns are quick, but at the display's 120 Hz each one redrew the pet about 90 times
+        withContext(SteppedFrameClock(coroutineContext[MonotonicFrameClock]!!, ACTION_FRAME_MS)) {
+            while (true) {
+                delay(s.pauseMs.random().toLong())
+                // Never act over a hit or the death sequence
+                if (currentBusy()) continue
+                life.act(s.actions.random())
+            }
         }
     }
     return life
@@ -405,8 +449,48 @@ private const val DEAD_FLOP = 0.08f
 // Bracing for an incoming shot
 private const val COWER = 0.05f
 private const val LEAN_AWAY_DEGREES = 5f
-private const val TREMBLE_PX = 1.6f
-private const val TREMBLE_PERIOD_MS = 70f
+
+// Every pet's slow procedural motion steps on one shared grid, so several pets on screen (the picker, the
+// card) and the pose and breathing of one pet redraw in the same frame instead of each timer in its own.
+// Posted straight to the main looper: delay() in a Compose effect goes through the coroutine timer
+// thread, which woke about 40 times a second just to hand each tick back to the main thread
+suspend fun awaitPetTick() {
+    val now = SystemClock.uptimeMillis()
+    awaitUptime(now + PET_TICK_MS - now % PET_TICK_MS)
+}
+
+private suspend fun awaitUptime(at: Long) = suspendCancellableCoroutine { cont ->
+    val resume = Runnable { cont.resume(Unit) }
+    mainHandler.postAtTime(resume, at)
+    cont.invokeOnCancellation { mainHandler.removeCallbacks(resume) }
+}
+
+private val mainHandler = Handler(Looper.getMainLooper())
+
+// Hands animations at most one frame every minMs, waiting on the main looper in between rather than
+// asking for every display frame
+private class SteppedFrameClock(private val clock: MonotonicFrameClock, private val minMs: Long) : MonotonicFrameClock {
+    private var lastMs = 0L
+
+    override suspend fun <R> withFrameNanos(onFrame: (frameTimeNanos: Long) -> R): R {
+        // Ask for the frame a little early, so it lands on the vsync nearest the step rather than after it
+        val at = lastMs + minMs - VSYNC_SLACK_MS
+        if (at > SystemClock.uptimeMillis()) awaitUptime(at)
+        return clock.withFrameNanos { nanos ->
+            lastMs = SystemClock.uptimeMillis()
+            onFrame(nanos)
+        }
+    }
+}
+
+private const val ACTION_FRAME_MS = 33L
+private const val VSYNC_SLACK_MS = 4L
+
+// About 15 fps
+private const val PET_TICK_MS = 66L
+// An idle shows every 4th Lottie frame (30 fps) every 2nd tick, so it still plays in real time
+const val IDLE_FRAME_STRIDE = 4
+private const val IDLE_TICKS_PER_FRAME = 2
 
 // Decoded once per overlay controller and shared by every volley
 class WeaponArt(

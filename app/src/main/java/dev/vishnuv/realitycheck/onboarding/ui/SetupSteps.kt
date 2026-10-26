@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,7 @@ import dev.vishnuv.realitycheck.ui.components.RcPill
 import dev.vishnuv.realitycheck.ui.components.RcPrimaryButton
 import dev.vishnuv.realitycheck.ui.components.RcRadio
 import dev.vishnuv.realitycheck.ui.components.RcSwitch
+import dev.vishnuv.realitycheck.ui.components.rcContentWidth
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
 /** Shared frame: optional "N of 3", large title, scrolling body, one button pinned to the bottom. */
@@ -79,6 +81,7 @@ internal fun OnboardingPage(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
+                .rcContentWidth()
         ) {
             Spacer(Modifier.height(16.dp))
             if (stepLabel != null) {
@@ -99,7 +102,7 @@ internal fun OnboardingPage(
             buttonText,
             onButton,
             Modifier
-                .fillMaxWidth()
+                .rcContentWidth()
                 .padding(RcDimens.ScreenPadding),
             enabled = buttonEnabled,
         )
@@ -119,7 +122,7 @@ internal fun WelcomeStep(animal: Animal, onStart: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = RcDimens.MaxContentWidth), horizontalAlignment = Alignment.CenterHorizontally) {
                 AnimalOverlayContent(animal = animal, state = AnimalState(0, false), reaction = null, modifier = Modifier.size(180.dp))
                 Spacer(Modifier.height(24.dp))
                 Text(
@@ -137,7 +140,7 @@ internal fun WelcomeStep(animal: Animal, onStart: () -> Unit) {
                 )
             }
         }
-        RcPrimaryButton(stringResource(R.string.onboarding_get_started), onStart, Modifier.fillMaxWidth())
+        RcPrimaryButton(stringResource(R.string.onboarding_get_started), onStart, Modifier.rcContentWidth())
     }
 }
 

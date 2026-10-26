@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -51,9 +52,12 @@ fun BarChart(
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = c.textSecondary)
     val count = values.size
     val select by rememberUpdatedState(onSelect)
-    // Bars grow in whenever the data changes, e.g. switching Week and Month
-    val grow = remember { Animatable(0f) }
+    // Bars grow in whenever the data changes, e.g. switching Week and Month.
+    // Static previews never run effects, so they start fully grown.
+    val inspection = LocalInspectionMode.current
+    val grow = remember { Animatable(if (inspection) 1f else 0f) }
     LaunchedEffect(values) {
+        if (inspection) return@LaunchedEffect
         grow.snapTo(0f)
         grow.animateTo(1f, tween(450))
     }

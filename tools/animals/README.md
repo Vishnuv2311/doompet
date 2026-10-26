@@ -13,7 +13,8 @@ not part of the visible artwork. Keep these originals when revising the designs.
 
 Run `python3 tools/animals/generate_lottie.py` from the repository root to regenerate
 the four Android raw resources. No Python packages are required. Every JSON embeds
-one living-pose atlas and one death cutout. The result works offline
+one living-pose atlas and one death cutout (halved on the way in: the original has
+far more detail than the pet is ever drawn at, and the app keeps the decoded bitmap in memory). The result works offline
 without an image loader, external paths or a new Android dependency.
 
 The animations combine illustrated poses with grounded breathing, short blinks,

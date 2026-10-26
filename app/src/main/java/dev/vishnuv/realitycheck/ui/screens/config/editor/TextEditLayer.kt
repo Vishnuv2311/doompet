@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -104,7 +105,7 @@ fun TextEditLayer(
     onDone: () -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
-    var fieldValue by remember(overlay.id) {
+    var fieldValue by rememberSaveable(overlay.id, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(overlay.text, TextRange(overlay.text.length)))
     }
     LaunchedEffect(overlay.id) { focusRequester.requestFocus() }

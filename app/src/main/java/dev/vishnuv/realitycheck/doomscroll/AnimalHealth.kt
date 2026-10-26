@@ -20,6 +20,4 @@ object AnimalHealth {
 
     fun shouldRecordDeath(damage: Int, limit: Int, diedOnDay: Long?, today: Long): Boolean =
         diedOnDay != today && damage >= limit
-
-    fun healthLeft(damage: Int, limit: Int): Int = (limit - damage).coerceAtLeast(0)
 }

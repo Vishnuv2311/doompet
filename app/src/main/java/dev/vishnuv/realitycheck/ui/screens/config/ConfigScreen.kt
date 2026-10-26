@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,7 @@ import dev.vishnuv.realitycheck.ui.components.RcPrimaryButton
 import dev.vishnuv.realitycheck.ui.components.RcProgressBar
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
+import dev.vishnuv.realitycheck.ui.components.rcContentWidth
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import kotlinx.coroutines.flow.drop
@@ -102,7 +104,7 @@ fun ConfigScreen(
 }
 
 @Composable
-private fun ConfigScreenContent(
+internal fun ConfigScreenContent(
     trackedApp: TrackedApp?,
     appInfo: AppInfo?,
     isExistingTimer: Boolean,
@@ -112,7 +114,7 @@ private fun ConfigScreenContent(
     onRemoveTimer: () -> Unit,
     onSaveConfig: () -> Unit
 ) {
-    var showDurationDialog by remember { mutableStateOf(false) }
+    var showDurationDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val c = RcTheme.colors
 
@@ -150,6 +152,7 @@ private fun ConfigScreenContent(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
+                    .rcContentWidth()
                     .padding(horizontal = RcDimens.ScreenPadding)
                     .padding(top = 12.dp, bottom = 16.dp),
             ) {
@@ -224,7 +227,7 @@ private fun ConfigScreenContent(
             // Pinned actions, like the reference's full-width Save at the bottom of "Change photo"
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .rcContentWidth()
                     .padding(horizontal = RcDimens.ScreenPadding)
                     .padding(top = 8.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -364,8 +367,8 @@ fun DurationPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit
 ) {
-    var hours by remember { mutableStateOf(initialMinutes / 60) }
-    var minutes by remember { mutableStateOf(initialMinutes % 60) }
+    var hours by rememberSaveable { mutableStateOf(initialMinutes / 60) }
+    var minutes by rememberSaveable { mutableStateOf(initialMinutes % 60) }
 
     RcDialog(
         title = "Daily limit",

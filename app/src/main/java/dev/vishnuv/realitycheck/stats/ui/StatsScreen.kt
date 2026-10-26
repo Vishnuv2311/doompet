@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.stats.ui
 
+import android.content.res.Configuration
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -45,8 +47,14 @@ import dev.vishnuv.realitycheck.ui.components.RcLargeTitle
 import dev.vishnuv.realitycheck.ui.components.RcListRow
 import dev.vishnuv.realitycheck.ui.components.RcPill
 import dev.vishnuv.realitycheck.ui.components.RcSectionLabel
+import dev.vishnuv.realitycheck.ui.components.rcContentWidth
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import dev.vishnuv.realitycheck.util.lastDays
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -55,13 +63,18 @@ import kotlin.math.roundToLong
 fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    StatsContent(state, onRangeChange = viewModel::setRange, onSelectApp = viewModel::selectApp)
+}
 
+@Composable
+internal fun StatsContent(state: StatsUiState, onRangeChange: (StatsRange) -> Unit, onSelectApp: (String?) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(RcTheme.colors.background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
+            .rcContentWidth()
             .padding(top = 24.dp, bottom = RcDimens.SectionGap),
     ) {
         RcLargeTitle(stringResource(R.string.stats_title))
@@ -70,8 +83,8 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
             modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RcPill(stringResource(R.string.stats_week), selected = state.range == StatsRange.WEEK, onClick = { viewModel.setRange(StatsRange.WEEK) })
-            RcPill(stringResource(R.string.stats_month), selected = state.range == StatsRange.MONTH, onClick = { viewModel.setRange(StatsRange.MONTH) })
+            RcPill(stringResource(R.string.stats_week), selected = state.range == StatsRange.WEEK, onClick = { onRangeChange(StatsRange.WEEK) })
+            RcPill(stringResource(R.string.stats_month), selected = state.range == StatsRange.MONTH, onClick = { onRangeChange(StatsRange.MONTH) })
         }
         if (state.days.isEmpty()) return@Column
         Spacer(Modifier.height(RcDimens.SectionGap))
@@ -90,10 +103,10 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
                     Text(stringResource(R.string.stats_no_limits), style = MaterialTheme.typography.bodyMedium, color = RcTheme.colors.textSecondary)
                 }
             } else {
-                UsageCard(state, viewModel::selectApp)
+                UsageCard(state, onSelectApp)
                 state.limitedApps.forEach { app ->
                     LimitedAppRow(app, state.days.size, selected = app.packageName == state.selectedApp) {
-                        viewModel.selectApp(if (app.packageName == state.selectedApp) null else app.packageName)
+                        onSelectApp(if (app.packageName == state.selectedApp) null else app.packageName)
                     }
                 }
             }
@@ -221,7 +234,7 @@ private fun dayName(days: List<Long>, index: Int): String {
         last - 1 -> stringResource(R.string.stats_yesterday)
         else -> {
             val locale = Locale.getDefault()
-            SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMM"), locale).format(Date(days[index]))
+            SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEdMMM"), locale).format(Date(days[index]))
         }
     }
 }
@@ -232,8 +245,9 @@ private fun dayLabels(days: List<Long>): List<String> {
     val locale = LocalContext.current.resources.configuration.locales[0]
     return remember(days, locale) {
         if (days.size <= 7) {
-            val format = SimpleDateFormat("EEEEE", locale)
-            days.map { format.format(Date(it)) }
+            // java.time, not SimpleDateFormat: on a plain JVM (previews) the latter reads EEEEE as the full name
+            val format = DateTimeFormatter.ofPattern("EEEEE", locale)
+            days.map { format.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }
         } else {
             val format = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale)
             days.mapIndexed { i, d -> if ((days.lastIndex - i) % 7 == 0) format.format(Date(d)) else "" }
@@ -250,4 +264,52 @@ private fun formatDuration(millis: Long): String {
         h > 0 -> "${h}h"
         else -> "${m}m"
     }
+}
+
+internal fun previewStats(range: StatsRange, withApps: Boolean, now: Long = System.currentTimeMillis()): StatsUiState {
+    val days = lastDays(now, range.days)
+    val reels = days.indices.map { i -> listOf(24L, 31, 12, 0, 45, 38, 19)[i % 7] }
+    val apps = if (!withApps) emptyList() else listOf(
+        LimitedAppStats(
+            packageName = "com.instagram.android",
+            name = "Instagram",
+            icon = null,
+            limitMinutes = 45,
+            perDay = days.indices.map { i -> listOf(52L, 38, 61, 20, 47, 33, 70)[i % 7] * 60_000 },
+        ),
+        LimitedAppStats(
+            packageName = "com.google.android.youtube",
+            name = "YouTube",
+            icon = null,
+            limitMinutes = 60,
+            perDay = days.indices.map { i -> listOf(35L, 80, 42, 55, 28, 64, 40)[i % 7] * 60_000 },
+        ),
+    )
+    return StatsUiState(
+        range = range,
+        days = days,
+        reelsPerDay = reels,
+        reelsPerApp = listOf("com.instagram.android" to reels.sum() * 2 / 3, "com.google.android.youtube" to reels.sum() / 3),
+        limitedApps = apps,
+    )
+}
+
+@Preview(showBackground = true)
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun StatsScreenPreview() {
+    DoomPetTheme { StatsContent(previewStats(StatsRange.WEEK, withApps = true), onRangeChange = {}, onSelectApp = {}) }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun StatsMonthPreview() {
+    val state = previewStats(StatsRange.MONTH, withApps = true).copy(selectedApp = "com.instagram.android")
+    DoomPetTheme { StatsContent(state, onRangeChange = {}, onSelectApp = {}) }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun StatsNoLimitsPreview() {
+    DoomPetTheme { StatsContent(previewStats(StatsRange.WEEK, withApps = false), onRangeChange = {}, onSelectApp = {}) }
 }

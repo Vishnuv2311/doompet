@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,10 +66,19 @@ object RcDimens {
     val IconButtonSize = 44.dp
     val IconButtonRadius = 14.dp
     val RowIconCircle = 40.dp
+
+    // Widest a screen's content gets; on tablets and desktops cards and charts center instead of stretching
+    val MaxContentWidth = 640.dp
 }
 
 val RcCardShape = RoundedCornerShape(RcDimens.CardRadius)
 val RcRowShape = RoundedCornerShape(RcDimens.RowRadius)
+
+/** Centers content no wider than [RcDimens.MaxContentWidth]. Put it after any scroll modifier so the margins still scroll. */
+fun Modifier.rcContentWidth(): Modifier = fillMaxWidth()
+    .wrapContentWidth(Alignment.CenterHorizontally)
+    .widthIn(max = RcDimens.MaxContentWidth)
+    .fillMaxWidth()
 
 /** Rounded-square toolbar button: the menu, back and close buttons in the reference. */
 @Composable

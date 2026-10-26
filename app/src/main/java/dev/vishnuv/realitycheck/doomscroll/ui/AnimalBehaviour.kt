@@ -1,11 +1,7 @@
 package dev.vishnuv.realitycheck.doomscroll.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.graphics.BitmapFactory
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -14,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -22,12 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +34,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.doomscroll.Animal
+import dev.vishnuv.realitycheck.doomscroll.service.awaitPetTick
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -69,21 +71,33 @@ fun AnimalBehaviour(animal: Animal, modifier: Modifier = Modifier) {
     LaunchedEffect(animal) {
         while (true) {
             delay(b.holdMs[frame])
+            // Flip on the shared tick too, so the flip draws in a frame the breathing already redraws
+            awaitPetTick()
             frame = (frame + 1) % b.frames.size
         }
     }
-    val clock = rememberInfiniteTransition(label = "behaviour")
-    val phase by clock.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(b.breathPeriodMs, easing = LinearEasing), RepeatMode.Restart),
-        label = "breath",
-    )
+    // Stepped on the pets' shared tick: the breathing is slow, and four tiles animating at the display's
+    // rate kept the whole tab redrawing up to 120 times a second
+    var phase by remember(animal) { mutableFloatStateOf(0f) }
+    LaunchedEffect(animal) {
+        val start = SystemClock.uptimeMillis()
+        while (true) {
+            phase = ((SystemClock.uptimeMillis() - start) % b.breathPeriodMs) / b.breathPeriodMs.toFloat()
+            awaitPetTick()
+        }
+    }
+    // Decoded off the main thread: painterResource decodes during layout, and the picker's eight
+    // 384px frames held up the tab's first frame by about 25 ms. A tile stays empty until both are ready.
+    val resources = LocalContext.current.resources
+    val bitmaps by produceState<List<ImageBitmap>?>(null, b) {
+        value = withContext(Dispatchers.IO) { b.frames.map { BitmapFactory.decodeResource(resources, it).asImageBitmap() } }
+    }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         // Both frames stay composed so their bitmaps are decoded once; only the current one shows.
         // Decorative: the picker tile carries the pet's name
-        b.frames.forEachIndexed { i, res ->
+        bitmaps?.forEachIndexed { i, bitmap ->
             Image(
-                painter = painterResource(res),
+                bitmap = bitmap,
                 contentDescription = null,
                 // Moved in the draw phase, not with a graphicsLayer: a layer transform counts as a layout
                 // change, and with any accessibility service on (ours included) every frame would send events

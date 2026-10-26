@@ -12,6 +12,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldLayout
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldState
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldValue
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
@@ -50,6 +57,7 @@ import dev.vishnuv.realitycheck.ui.components.RcBottomBar
 import dev.vishnuv.realitycheck.ui.components.RcBottomBarItem
 import dev.vishnuv.realitycheck.ui.components.RcDialog
 import dev.vishnuv.realitycheck.ui.components.RcListRow
+import dev.vishnuv.realitycheck.ui.components.RcNavigationRail
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.util.PermissionUtils
 import javax.inject.Inject
@@ -110,52 +118,52 @@ class MainActivity : ComponentActivity() {
                             PermissionUtils.hasUsageStatsPermission(this@MainActivity),
                             PermissionUtils.hasOverlayPermission(this@MainActivity),
                         )
-                        if (show) Screen.Onboarding.route else Screen.AppList.route
+                        if (show) Screen.Onboarding.route else Screen.DoomScroll.route
                     }
                     LaunchedEffect(Unit) {
-                        if (!completed && startRoute == Screen.AppList.route) onboardingRepository.markCompleted()
+                        if (!completed && startRoute == Screen.DoomScroll.route) onboardingRepository.markCompleted()
                     }
                     val navController = rememberNavController()
                     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
-                    // Only the top-level tabs show the bar; Config and the editor stay full screen
                     val tabs = listOf(
                         Triple(Screen.AppList, R.string.tab_app_limits, Icons.Outlined.Timer),
                         Triple(Screen.DoomScroll, R.string.tab_doom_scroll, Icons.Outlined.Pets),
                         Triple(Screen.Stats, R.string.tab_stats, Icons.Outlined.BarChart),
                         Triple(Screen.Settings, R.string.tab_settings, Icons.Outlined.Settings),
                     )
-                    Scaffold(
-                        contentWindowInsets = WindowInsets(0),
-                        containerColor = MaterialTheme.colorScheme.background,
-                        bottomBar = {
-                            val selected = tabs.indexOfFirst { it.first.route == currentRoute }
-                            if (selected >= 0) {
-                                RcBottomBar(
-                                    items = tabs.map { (_, label, icon) -> RcBottomBarItem(stringResource(label), icon) },
-                                    selectedIndex = selected,
-                                    onSelect = { index ->
-                                        navController.navigate(tabs[index].first.route) {
-                                            // Not findStartDestination(): after onboarding the graph's start is the popped onboarding route
-                                            popUpTo(Screen.AppList.route) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
-                                )
+                    // currentRoute is null until the NavHost's first frame, so fall back to where it will start
+                    val selectedTab = tabs.indexOfFirst { it.first.route == (currentRoute ?: startRoute) }
+                    // Only the top-level tabs show the bar or rail; Config and the editor stay full screen
+                    val isNavBarVisible = selectedTab >= 0
+                    val navSuiteState = rememberNavigationSuiteScaffoldState(
+                        if (isNavBarVisible) NavigationSuiteScaffoldValue.Visible else NavigationSuiteScaffoldValue.Hidden
+                    )
+                    LaunchedEffect(isNavBarVisible) {
+                        if (isNavBarVisible) navSuiteState.show() else navSuiteState.hide()
+                    }
+                    AppNavigationSuite(
+                        items = tabs.map { (_, label, icon) -> RcBottomBarItem(stringResource(label), icon) },
+                        selectedIndex = selectedTab,
+                        onSelect = { index ->
+                            navController.navigate(tabs[index].first.route) {
+                                // Not findStartDestination(): after onboarding the graph's start is the popped onboarding route
+                                popUpTo(Screen.DoomScroll.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
                             }
-                        }
-                    ) { innerPadding ->
+                        },
+                        state = navSuiteState,
+                    ) {
                         NavHost(
                             navController = navController,
                             startDestination = startRoute,
-                            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
                         ) {
                             composable(Screen.Onboarding.route) {
                                 OnboardingScreen(
                                     onFinished = {
                                         // Collected during the Permissions step; skipped "Recommended" battery shouldn't nag on arrival
                                         missingPermissions = emptyList()
-                                        navController.navigate(Screen.AppList.route) {
+                                        navController.navigate(Screen.DoomScroll.route) {
                                             popUpTo(Screen.Onboarding.route) { inclusive = true }
                                         }
                                     },
@@ -290,3 +298,31 @@ fun PermissionDialog(missingPermissions: List<String>, onDismiss: () -> Unit, on
         }
     }
 }
+
+/** Bottom bar on phones, rail along the start edge on wider windows. */
+@Composable
+internal fun AppNavigationSuite(
+    items: List<RcBottomBarItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    state: NavigationSuiteScaffoldState = rememberNavigationSuiteScaffoldState(),
+    content: @Composable () -> Unit,
+) {
+    val type = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfo())
+    NavigationSuiteScaffoldLayout(
+        navigationSuite = {
+            if (type.isBar()) {
+                RcBottomBar(items = items, selectedIndex = selectedIndex, onSelect = onSelect)
+            } else {
+                RcNavigationRail(items = items, selectedIndex = selectedIndex, onSelect = onSelect)
+            }
+        },
+        navigationSuiteType = type,
+        state = state,
+        content = content,
+    )
+}
+
+private fun NavigationSuiteType.isBar() = this == NavigationSuiteType.NavigationBar ||
+    this == NavigationSuiteType.ShortNavigationBarCompact ||
+    this == NavigationSuiteType.ShortNavigationBarMedium
