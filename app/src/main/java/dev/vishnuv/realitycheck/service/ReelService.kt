@@ -1,0 +1,203 @@
+package dev.vishnuv.realitycheck.service
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import dagger.hilt.android.AndroidEntryPoint
+import dev.vishnuv.realitycheck.BuildConfig
+import dev.vishnuv.realitycheck.data.ReelDayDao
+import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.overlay.SceneChoice
+import dev.vishnuv.realitycheck.overlay.SceneOverlay
+import dev.vishnuv.realitycheck.overlay.Scenes
+import dev.vishnuv.realitycheck.reel.Box
+import dev.vishnuv.realitycheck.reel.Detectors
+import dev.vishnuv.realitycheck.reel.ReadPacer
+import dev.vishnuv.realitycheck.reel.ReelCounter
+import dev.vishnuv.realitycheck.reel.ReelNode
+import dev.vishnuv.realitycheck.reel.UiEvent
+import dev.vishnuv.realitycheck.scene.MotionPolicy
+import dev.vishnuv.realitycheck.scene.PowerState
+import java.time.LocalDate
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// Counts reels and drives the scene overlay.
+// Battery: until a reel app is in front the service only hears window changes (app switches). With a reel
+// app in front it also hears scrolls and content changes, and ReadPacer decides when the tree is read.
+// Tree reads run on their own thread, the overlay on the main thread.
+@AndroidEntryPoint
+class ReelService : AccessibilityService() {
+    @Inject lateinit var reelDays: ReelDayDao
+    @Inject lateinit var settings: SettingsRepository
+
+    private val main = Handler(Looper.getMainLooper())
+    private val readerThread = HandlerThread("reel-reader").apply { start() }
+    private val reader = Handler(readerThread.looper)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val pacer = ReadPacer()
+    private val counter = ReelCounter() // reader thread only
+    private val motion = MotionPolicy()
+    private var overlay: SceneOverlay? = null // main thread only
+    private var foreground: String? = null
+    private var listening = false
+    private val readNow = Runnable { reader.post(::read) }
+
+    override fun onServiceConnected() {
+        listenForReels(false)
+        // The overlay is rebuilt whenever another scene is picked
+        scope.launch {
+            settings.scene.distinctUntilChanged().collect { choice ->
+                withContext(Dispatchers.Main) { useScene(choice) }
+            }
+        }
+    }
+
+    private fun useScene(choice: SceneChoice) {
+        val px = (SceneOverlay.TARGET_DP * resources.displayMetrics.density).toInt()
+        val wasShowing = overlay != null && Detectors.forPackage(foreground ?: "") != null
+        overlay?.release()
+        overlay = SceneOverlay(this, Scenes.build(this, choice, px), px)
+        if (wasShowing) showOverlay(foreground ?: return)
+    }
+
+    private fun showOverlay(pkg: String) {
+        scope.launch {
+            val (count, limit) = today()
+            withContext(Dispatchers.Main) { if (foreground == pkg) overlay?.show(count, limit) }
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        // An event's package isn't the app in front: keyboards, toasts, popups and the launcher's
+        // animations send window changes too. Once window changes settle, ask whose window is active.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            main.removeCallbacks(checkFront)
+            main.postDelayed(checkFront, FRONT_SETTLE_MS)
+        }
+        if (pkg != foreground || Detectors.forPackage(pkg) == null) return
+        val kind = when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> UiEvent.CONTENT
+            else -> UiEvent.SWIPE
+        }
+        // Pacer times are uptime-based, like Handler.postAtTime
+        val due = pacer.onEvent(kind, SystemClock.uptimeMillis()) ?: return
+        main.removeCallbacks(readNow)
+        main.postAtTime(readNow, due)
+    }
+
+    private val checkFront = Runnable {
+        val pkg = rootInActiveWindow?.packageName?.toString() ?: return@Runnable
+        if (pkg !in PASS_THROUGH && pkg != keyboard()) onAppInFront(pkg)
+    }
+
+    private fun onAppInFront(pkg: String) {
+        if (BuildConfig.DEBUG) Log.d(TAG, "in front: $pkg")
+        if (pkg == foreground) return
+        foreground = pkg
+        val reelApp = Detectors.forPackage(pkg) != null
+        listenForReels(reelApp)
+        if (reelApp) {
+            showOverlay(pkg)
+        } else {
+            pacer.cancel()
+            main.removeCallbacks(readNow)
+            overlay?.hide()
+        }
+    }
+
+    private fun read() {
+        val now = SystemClock.uptimeMillis()
+        main.post { pacer.onRead(now) }
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString() ?: return
+        val detector = Detectors.forPackage(pkg) ?: return
+        val fingerprint = detector.fingerprint(AndroidNode(root), screen()) ?: return
+        if (!counter.accept(LocalDate.now(), pkg, fingerprint)) return
+        // Never log the fingerprint: it holds the reel's caption
+        if (BuildConfig.DEBUG) Log.d(TAG, "counted a reel in $pkg")
+        scope.launch {
+            reelDays.increment(LocalDate.now().toString(), pkg)
+            val (count, limit) = today()
+            val power = powerState()
+            withContext(Dispatchers.Main) {
+                overlay?.hit(count, limit, animate = motion.animate(power, SystemClock.elapsedRealtime()))
+            }
+        }
+    }
+
+    private suspend fun today(): Pair<Int, Int> =
+        reelDays.totalNow(LocalDate.now().toString()) to settings.dailyLimit.first()
+
+    // Read on a hit only: no receivers or polling for screen, battery saver or temperature
+    private fun powerState(): PowerState {
+        val power = getSystemService(PowerManager::class.java)
+        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) power.currentThermalStatus else 0
+        return PowerState(screenOn = power.isInteractive, powerSave = power.isPowerSaveMode, thermal = thermal)
+    }
+
+    private fun listenForReels(on: Boolean) {
+        if (on == listening && serviceInfo.eventTypes != 0) return
+        listening = on
+        serviceInfo = serviceInfo.apply {
+            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
+            flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        }
+    }
+
+    // The keyboard opens over a reel app (comments) without the user leaving it
+    private fun keyboard(): String? =
+        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore('/')
+
+    private fun screen(): Box {
+        val metrics = resources.displayMetrics
+        return Box(0, 0, metrics.widthPixels, metrics.heightPixels)
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        overlay?.release()
+        scope.cancel()
+        readerThread.quitSafely()
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val TAG = "ReelService"
+        const val FRONT_SETTLE_MS = 150L
+        // Windows that open over a reel app without the user leaving it. Our own overlays are never the
+        // active window (not focusable), so DoomPet's screens count as leaving the reel app.
+        val PASS_THROUGH = setOf("com.android.systemui")
+    }
+}
+
+private class AndroidNode(private val info: AccessibilityNodeInfo) : ReelNode {
+    override val viewId: String? get() = info.viewIdResourceName
+    override val text: String? get() = info.text?.toString()
+    override val description: String? get() = info.contentDescription?.toString()
+    override val bounds: Box by lazy { Rect().also(info::getBoundsInScreen).let { Box(it.left, it.top, it.right, it.bottom) } }
+    override val childCount: Int get() = info.childCount
+    override fun child(index: Int): ReelNode? = info.getChild(index)?.let(::AndroidNode)
+    override fun findByViewId(id: String): List<ReelNode> = info.findAccessibilityNodeInfosByViewId(id).map(::AndroidNode)
+}
