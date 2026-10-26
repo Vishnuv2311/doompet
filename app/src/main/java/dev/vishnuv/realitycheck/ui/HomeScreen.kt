@@ -105,8 +105,8 @@ fun HomeScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("This scene came from outside DoomPet. It will show over your reel apps.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pending.previews.forEach { Image(it, contentDescription = null, modifier = Modifier.size(96.dp)) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pending.previews.forEach { Image(it, contentDescription = null, modifier = Modifier.size(72.dp)) }
                     }
                 }
             },

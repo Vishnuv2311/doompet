@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.ui
 
 import android.content.ComponentName
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -201,9 +202,14 @@ class MainActivity : ComponentActivity() {
         trackingOn.value = isServiceOn(this)
     }
 
-    // A .doompet opened from another app (files, chat apps) lands here
+    // A .doompet opened from another app (files, chat apps) lands here. Only content the sender shares
+    // is read: no file:// paths (they could point into this app's own storage) and not this app's own
+    // FileProvider.
     private fun handleOpenedFile(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW) intent.data?.let(model::importPack)
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority == "$packageName.files") return
+        model.importPack(uri)
     }
 
     private fun share(localId: String) {
