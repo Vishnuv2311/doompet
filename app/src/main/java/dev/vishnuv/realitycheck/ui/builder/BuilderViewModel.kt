@@ -24,17 +24,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Slot(val label: String, val required: Boolean) {
-    START("Start (untouched)", true),
-    MIDDLE_1("Getting hurt (optional)", false),
-    MIDDLE_2("Hurt more (optional)", false),
-    MIDDLE_3("Almost gone (optional)", false),
-    END("Final (at the daily limit)", true),
-    PROJECTILE("What gets thrown", true),
-    MARK("Mark left by a hit (optional)", false),
+// Listed in this order: what is required first, so an optional slot can't be mistaken for the final one
+enum class Slot(val label: String, val required: Boolean, val missing: String) {
+    START("Start (untouched)", true, "Start image"),
+    END("Final (at the daily limit)", true, "Final image"),
+    MIDDLE_1("In between 1 (optional)", false, ""),
+    MIDDLE_2("In between 2 (optional)", false, ""),
+    MIDDLE_3("In between 3 (optional)", false, ""),
+    PROJECTILE("What gets thrown", true, "what gets thrown"),
+    MARK("Mark left by a hit (optional)", false, ""),
     ;
 
     companion object {
+        // Stage order in the pack: start, the in-between images, final
         val STAGES = listOf(START, MIDDLE_1, MIDDLE_2, MIDDLE_3, END)
     }
 }
@@ -58,7 +60,10 @@ data class BuilderState(
     val saving: Boolean = false,
     val error: String? = null,
 ) {
-    val canSave: Boolean get() = !saving && name.isNotBlank() && Slot.entries.filter { it.required }.all { it in images }
+    // What still keeps Save disabled, in words
+    val missing: List<String> get() =
+        listOfNotNull("a name".takeIf { name.isBlank() }) + Slot.entries.filter { it.required && it !in images }.map { it.missing }
+    val canSave: Boolean get() = !saving && missing.isEmpty()
 }
 
 @HiltViewModel

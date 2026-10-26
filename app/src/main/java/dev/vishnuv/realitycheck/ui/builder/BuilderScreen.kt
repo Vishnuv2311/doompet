@@ -106,6 +106,7 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
             HitRegionEditor(start, state.region, model::setRegion)
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (state.missing.isNotEmpty()) Text("To save, add: ${state.missing.joinToString(", ")}")
         Button(onClick = { model.save { onDone(it) } }, enabled = state.canSave) {
             if (state.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save scene")
         }
