@@ -41,7 +41,7 @@ Release signing reads `keystore.properties` from the repo root (`storeFile`, `st
 - A `Target` is what gets hit; a `Projectile` is what flies (it spins, or points along its path).
 - `StillTargetView`: user-scene targets. Stage images run intact to final (`stageFor`), with crack decals (`decalPoints`, capped at 24) placed where shots land.
 - `PetTargetView`: the four built-in pets.
-- `Scenes.build` assembles a `Scene` from a `SceneChoice`; the service rebuilds the overlay when the choice changes.
+- `Scenes.prepare` turns a `SceneRef` (built-in `SceneChoice` or installed pack) into a `Scene`; the service rebuilds the overlay when the choice changes.
 - Every overlay view sets `IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS`. Animation must stay inside the overlay's own drawing (no window or layout changes per frame).
 
 **Built-in pets.** The owner wants these shipped. Never delete their assets: `res/raw/animal_*.json`, `arrow.json`, the `drawable-nodpi` sprites, `tools/animals`, `tools/weapons`.
@@ -53,6 +53,13 @@ Release signing reads `keystore.properties` from the repo root (`storeFile`, `st
 - **Projectile:** the flying arrow is `arrow.json` drawn once into a bitmap. The art stands upright, head at the top.
 
 **Car scene.** `res/drawable-nodpi/scene_car_intact.png`, `scene_car_final.png`, `scene_stone.png` and `scene_crack.png` were generated with Codex (transparent PNGs). `scene_car_intact.png` and `scene_car_final.png` must stay aligned (same camera, scale and baseline) so the swap doesn't jump.
+
+**User scenes (`pack/`, `ui/builder/`).** A user scene is a `.doompet` pack: a zip with `manifest.json` (format, schema major, `minRenderer`, revision, template `THROW_ARC`, 2-5 stage images intact to final, projectile image with `SPIN` or `ALONG_PATH` plus the art's angle, optional decal, hit region as fractions, and a SHA-256 per file) and its PNG/WebP images.
+- **Reading:** `PackReader` treats every pack as untrusted. It allows only whitelisted flat names, rejects duplicates, counts sizes while inflating (a zip's own size fields can lie), requires every file to be listed and hashed, reads image sizes from PNG/WebP headers without decoding, and rejects unknown schemas or templates. Bad input becomes `PackRead.Rejected`, never a crash. Keep it pure Kotlin: `PackFormatTest` builds hostile zips on the JVM.
+- **Storage:** `PackStore` (also JVM-tested) installs atomically (a `.tmp` directory, then rename) under a fresh local id in `noBackupFilesDir/packs`, and lists, exports and deletes packs. File lookups can't leave a pack's directory.
+- **Building:** `PackCompiler` decodes picked images at a bounded size (EXIF rotation via `ImageDecoder` on API 28+), re-encodes them as WebP and runs the result through `PackReader` before installing, like any shared pack. The builder lists the required slots (Start, Final, What gets thrown) before the optional ones and says what still blocks Save.
+- **Importing:** imports come from the Import button (system file picker) or a VIEW intent. Only `content://` URIs that aren't this app's own FileProvider are accepted. The user sees every image in the pack before it is installed. Sharing exports to `cacheDir/shared/` and hands it out through FileProvider (`${applicationId}.files`).
+- **Selection:** the picked scene is a `SceneRef` (a built-in name, or `pack:<local id>`). `Scenes.prepare` decodes off the main thread and returns a `PreparedScene` whose views are created on the main thread (views and their `FrameClock` need its Choreographer). A missing or broken pack falls back to the cat.
 
 **Data.** The Room database `reality_check_db` started over at version 1 for the rewrite: `ReelDay(day, packageName, count)`. Schemas are exported to `app/schemas/`. `increment` uses insert-ignore plus update in one transaction, because `ON CONFLICT … DO UPDATE` needs SQLite 3.24 (API 30) and `minSdk` is 26. Older builds left the database at version 4, so a downgrade drops the tables (Play had no users). Any future schema change needs a version bump and a real migration. Settings (daily limit, scene choice) live in the Preferences DataStore `settings`.
 
