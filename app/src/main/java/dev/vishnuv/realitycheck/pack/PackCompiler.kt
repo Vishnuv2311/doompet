@@ -16,6 +16,10 @@ data class PackDraft(
     val name: String,
     // Intact first, final last
     val stages: List<Uri>,
+    // A stage's extra frame for blinks, by stage index
+    val alts: Map<Int, Uri> = emptyMap(),
+    // CREATURE, OBJECT or STILL
+    val life: String = "OBJECT",
     val projectile: Uri,
     val decal: Uri?,
     // left, top, right, bottom as fractions of a stage image
@@ -35,6 +39,9 @@ class PackCompiler(private val resolver: ContentResolver, private val store: Pac
         val stageNames = draft.stages.mapIndexed { i, uri ->
             "stage_$i.webp".also { files[it] = webp(uri, STAGE_PX) }
         }
+        val alts = draft.alts.filterKeys { it in stageNames.indices }.map { (i, uri) ->
+            stageNames[i] to "stage_${i}_alt.webp".also { files[it] = webp(uri, STAGE_PX) }
+        }.toMap()
         files[PROJECTILE] = webp(draft.projectile, SPRITE_PX)
         draft.decal?.let { files[DECAL] = webp(it, SPRITE_PX) }
         val manifest = PackManifest(
@@ -48,6 +55,8 @@ class PackCompiler(private val resolver: ContentResolver, private val store: Pac
             ),
             decal = draft.decal?.let { DECAL },
             hitRegion = draft.hitRegion,
+            life = draft.life,
+            alts = alts,
         )
         val bytes = ByteArrayOutputStream().also { PackWriter.write(manifest, files, it) }.toByteArray()
         return when (val read = PackReader.read(ByteArrayInputStream(bytes))) {

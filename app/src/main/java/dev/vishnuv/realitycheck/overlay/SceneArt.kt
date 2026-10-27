@@ -7,6 +7,7 @@ import androidx.annotation.DrawableRes
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.pack.PackStore
+import dev.vishnuv.realitycheck.scene.LifePreset
 import dev.vishnuv.realitycheck.scene.Region
 import java.io.File
 
@@ -17,6 +18,9 @@ class SceneArt(
     val decal: Bitmap?,
     // Where projectiles land and decals go, as fractions of a stage image
     val hitRegion: Region,
+    val life: LifePreset = LifePreset.OBJECT,
+    // Each stage's extra frame for blinks, or null
+    val alts: List<Bitmap?> = stages.map { null },
 ) {
     companion object {
         // The hand-made starter scene: stones thrown at a car
@@ -37,6 +41,8 @@ class SceneArt(
                 stages = m.stages.map { image(it, targetPx) },
                 decal = m.decal?.let { image(it, targetPx / 4) },
                 hitRegion = Region(m.hitRegion[0], m.hitRegion[1], m.hitRegion[2], m.hitRegion[3]),
+                life = runCatching { LifePreset.valueOf(m.life) }.getOrDefault(LifePreset.OBJECT),
+                alts = m.stages.map { stage -> m.alts[stage]?.let { image(it, targetPx) } },
             )
         }
 

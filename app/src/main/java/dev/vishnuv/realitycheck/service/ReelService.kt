@@ -78,7 +78,7 @@ class ReelService : AccessibilityService() {
     private fun useScene(scene: Scene, px: Int) {
         val wasShowing = overlay != null && Detectors.forPackage(foreground ?: "") != null
         overlay?.release()
-        overlay = SceneOverlay(this, scene, px)
+        overlay = SceneOverlay(this, scene, px, canAnimate = { motion.animate(powerState(), SystemClock.elapsedRealtime()) })
         if (wasShowing) showOverlay(foreground ?: return)
     }
 
@@ -90,6 +90,7 @@ class ReelService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (BuildConfig.DEBUG) countEvent(event)
         val pkg = event.packageName?.toString() ?: return
         // An event's package isn't the app in front: keyboards, toasts, popups and the launcher's
         // animations send window changes too. Once window changes settle, ask whose window is active.
@@ -106,6 +107,20 @@ class ReelService : AccessibilityService() {
         val due = pacer.onEvent(kind, SystemClock.uptimeMillis()) ?: return
         main.removeCallbacks(readNow)
         main.postAtTime(readNow, due)
+    }
+
+    // Debug builds log how many events arrive per type and source class, every 10 s
+    private val eventCounts = HashMap<String, Int>()
+    private var countsSince = 0L
+
+    private fun countEvent(event: AccessibilityEvent) {
+        val key = "${AccessibilityEvent.eventTypeToString(event.eventType)} ${event.className}"
+        eventCounts[key] = (eventCounts[key] ?: 0) + 1
+        val now = SystemClock.uptimeMillis()
+        if (now - countsSince < 10_000) return
+        if (countsSince != 0L) Log.d(TAG, "events in 10 s: $eventCounts")
+        eventCounts.clear()
+        countsSince = now
     }
 
     private val checkFront = Runnable {
@@ -162,8 +177,10 @@ class ReelService : AccessibilityService() {
         if (on == listening && serviceInfo.eventTypes != 0) return
         listening = on
         serviceInfo = serviceInfo.apply {
+            // No content-change events: a playing video sends them nonstop and each delivery wakes this
+            // process. Moving to another reel, by swipe or auto-advance, scrolls the feed.
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
+                if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0
             flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         }
     }

@@ -44,17 +44,18 @@ object Scenes {
     fun prepare(context: Context, ref: SceneRef, sizePx: Int, packs: PackStore): PreparedScene = when (ref) {
         is SceneRef.BuiltIn -> builtIn(context, SceneChoice.from(ref), sizePx)
         is SceneRef.Installed -> packs.get(ref.localId)
-            ?.let { runCatching { fromPack(packs, it, sizePx) }.getOrNull() }
+            ?.let { runCatching { fromPack(context, packs, it, sizePx) }.getOrNull() }
             ?: builtIn(context, SceneChoice.CAT, sizePx)
     }
 
-    private fun fromPack(packs: PackStore, pack: InstalledPack, sizePx: Int): PreparedScene {
+    private fun fromPack(context: Context, packs: PackStore, pack: InstalledPack, sizePx: Int): PreparedScene {
         val spec = pack.manifest.projectile
         val alongPath = spec.motion == ProjectileSpec.ALONG_PATH
         val file = packs.file(pack.localId, spec.image) ?: error("Missing projectile")
         val art = SceneArt.pack(packs, pack, sizePx)
         val projectile = Projectile(SceneArt.decodeFile(file, if (alongPath) sizePx / 2 else sizePx / 5), alongPath, spec.angle)
-        return PreparedScene { Scene(StillTargetView(it, art), projectile) }
+        val puff = puff(context, sizePx)
+        return PreparedScene { Scene(StillTargetView(it, art, puff), projectile) }
     }
 
     private fun builtIn(context: Context, choice: SceneChoice, sizePx: Int): PreparedScene {
@@ -62,17 +63,22 @@ object Scenes {
         if (petRes == null) {
             val art = SceneArt.car(context.resources, sizePx)
             val stone = Projectile(SceneArt.decode(context.resources, R.drawable.scene_stone, sizePx / 5), pointsAlongPath = false)
-            return PreparedScene { Scene(StillTargetView(it, art), stone) }
+            val puff = puff(context, sizePx)
+            return PreparedScene { Scene(StillTargetView(it, art, puff), stone) }
         }
         // The arrow art stands upright, head at the top
         val arrow = arrow(context, (sizePx * ARROW_LENGTH).toInt())
+        val puff = puff(context, sizePx)
         return PreparedScene {
             Scene(
-                PetTargetView(it, PoseRenderer(it, petRes), sizePx, StuckArrowPoints.of(choice), arrow),
+                PetTargetView(it, PoseRenderer(it, petRes), sizePx, StuckArrowPoints.of(choice), arrow, puff),
                 Projectile(arrow, pointsAlongPath = true, bitmapAngle = -90f),
             )
         }
     }
+
+    // Dust puff shown on impacts and stage changes
+    private fun puff(context: Context, sizePx: Int) = SceneArt.decode(context.resources, R.drawable.effect_puff, sizePx / 2)
 
     // The flying arrow is a small Lottie; drawn once into a bitmap, it costs a plain image per frame
     private fun arrow(context: Context, lengthPx: Int): Bitmap {

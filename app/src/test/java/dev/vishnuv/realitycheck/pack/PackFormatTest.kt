@@ -109,6 +109,25 @@ class PackFormatTest {
         rejected(packBytes(manifest.copy(stages = listOf("intact.png"))))
     }
 
+    @Test fun `a stage's extra frame and the life preset round-trip`() {
+        val m = manifest.copy(life = "CREATURE", alts = mapOf("intact.png" to "intact_alt.png"))
+        val pack = (read(packBytes(m, files + ("intact_alt.png" to png(512, 512)))) as PackRead.Ok).pack
+        assertEquals("CREATURE", pack.manifest.life)
+        assertEquals(mapOf("intact.png" to "intact_alt.png"), pack.manifest.alts)
+    }
+
+    @Test fun `an extra frame must belong to a stage`() {
+        rejected(packBytes(manifest.copy(alts = mapOf("stone.png" to "x_alt.png")), files + ("x_alt.png" to png(64, 64))))
+    }
+
+    @Test fun `an extra frame must be in the pack`() {
+        rejected(zipWithManifest(files, manifestFiles = files, m = manifest.copy(alts = mapOf("intact.png" to "gone.png"))))
+    }
+
+    @Test fun `rejects an unknown life preset`() {
+        rejected(packBytes(manifest.copy(life = "DANCING")))
+    }
+
     @Test fun `rejects a missing manifest`() {
         rejected(zip("intact.png" to png(8, 8)))
     }
@@ -120,8 +139,8 @@ class PackFormatTest {
         assertEquals(64 to 32, ImageHeader.size(png(64, 32)))
     }
 
-    private fun zipWithManifest(f: Map<String, ByteArray>, manifestFiles: Map<String, ByteArray>) =
-        zip(*(listOf("manifest.json" to PackWriter.manifestBytes(manifest, manifestFiles)) + f.toList()).toTypedArray())
+    private fun zipWithManifest(f: Map<String, ByteArray>, manifestFiles: Map<String, ByteArray>, m: PackManifest = manifest) =
+        zip(*(listOf("manifest.json" to PackWriter.manifestBytes(m, manifestFiles)) + f.toList()).toTypedArray())
 
     private fun zip(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()

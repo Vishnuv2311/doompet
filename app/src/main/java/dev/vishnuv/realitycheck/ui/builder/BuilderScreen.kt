@@ -85,7 +85,16 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
             modifier = Modifier.fillMaxWidth(),
         )
         Slot.entries.forEach { slot ->
+            // A blink frame shows up once its stage has an image
+            if (slot.parent != null && slot.parent !in state.images) return@forEach
             SlotRow(slot, state.thumbs[slot], picked = slot in state.images, onPick = { pick(slot) }, onClear = { model.clear(slot) })
+        }
+        Text("How it lives", style = MaterialTheme.typography.titleMedium)
+        Text("Between hits it moves now and then. Blink frames (eyes closed, a flag flipped) are swapped in for a moment.")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LifeChoice.entries.forEach { l ->
+                FilterChip(selected = state.life == l, onClick = { model.setLife(l) }, label = { Text(l.label) })
+            }
         }
         Text("How it flies", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

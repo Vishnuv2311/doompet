@@ -6,43 +6,63 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.view.View
+import dev.vishnuv.realitycheck.scene.LifePreset
+import dev.vishnuv.realitycheck.scene.Reaction
 import dev.vishnuv.realitycheck.scene.decalPoints
 import dev.vishnuv.realitycheck.scene.stageFor
 
-// A user scene's target: one stage image plus a capped set of decals. It redraws only when what it
-// shows changes, or while a recoil plays; at rest Android keeps its drawing and this view costs nothing.
+// A user scene's target: one stage image (or its extra frame during a blink) plus a capped set of marks.
+// A new stage cross-fades in with a shake and a dust puff; the final stage collapses into place.
 @SuppressLint("ViewConstructor")
-class StillTargetView(context: Context, private val art: SceneArt) : View(context), Target {
-    override val view: View get() = this
+class StillTargetView(context: Context, private val art: SceneArt, puff: Bitmap) : MotionTargetView(context, puff) {
+    override val life: LifePreset get() = art.life
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
+    private var count = 0
+    private var limit = 1
     private var stage = 0
+    private var previousStage = -1
+    private var stageAt = 0L
     private var decals: List<Pair<Float, Float>> = emptyList()
+    private var popAt = Long.MIN_VALUE / 2
 
-    override var recoil = 0f
-        set(value) {
-            if (field != value) {
-                field = value
-                invalidate()
-            }
-        }
+    override val health: Float get() = (count.toFloat() / limit).coerceIn(0f, 1f)
+    override val final: Boolean get() = stage == art.stages.lastIndex
+    override val hasAlt: Boolean get() = art.alts.getOrNull(stage) != null
 
-    init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-    }
-
-    override fun show(count: Int, limit: Int) {
+    override fun show(count: Int, limit: Int, animate: Boolean) {
+        this.count = count
+        this.limit = limit
         val newStage = stageFor(count, limit, art.stages.size)
-        // Decals mark hits on the current stage; the final image already shows the damage
+        // Marks show hits on the current stage; the final image already shows the damage
         val newDecals = if (newStage == art.stages.lastIndex) emptyList() else decalPoints(DECAL_SEED, count, art.hitRegion)
-        if (newStage == stage && newDecals.size == decals.size) return
-        stage = newStage
-        decals = newDecals
-        invalidate()
+        val changed = newStage != stage || newDecals.size != decals.size
+        if (newStage != stage) {
+            if (animate) {
+                val now = now()
+                previousStage = stage
+                stageAt = now
+                motion.react(if (newStage == art.stages.lastIndex) Reaction.COLLAPSE else Reaction.STAGE_CHANGE, now)
+                imageRect(art.stages[newStage])
+                puff(dst.centerX(), dst.centerY(), dst.width() * 0.9f, now)
+            } else previousStage = -1
+            stage = newStage
+        }
+        if (changed) {
+            decals = newDecals
+            invalidate()
+        }
     }
 
-    // On the hit's decal while decals still go up, else the middle of the hit region
+    override fun impact(now: Long) {
+        super.impact(now)
+        if (decals.isNotEmpty()) popAt = now
+        else hitPoint(count, limit).let { (x, y) -> puff(x, y, width * 0.35f, now) }
+    }
+
+    override fun animating(now: Long) = now - stageAt < CROSSFADE_MS || now - popAt < POP_MS
+
+    // On the hit's mark while marks still go up, else the middle of the hit region
     override fun hitPoint(count: Int, limit: Int): Pair<Float, Float> {
         val onFinal = stageFor(count, limit, art.stages.size) == art.stages.lastIndex
         val region = art.hitRegion
@@ -61,20 +81,38 @@ class StillTargetView(context: Context, private val art: SceneArt) : View(contex
         dst.set(left, height - h, left + w, height.toFloat())
     }
 
-    override fun onDraw(canvas: Canvas) {
-        val image = art.stages[stage]
+    override fun drawTarget(canvas: Canvas, alt: Boolean) {
+        val fade = ((nowMs - stageAt).toFloat() / CROSSFADE_MS).coerceIn(0f, 1f)
+        if (previousStage >= 0 && fade < 1f) {
+            drawImage(canvas, art.stages[previousStage], 1f - fade)
+            drawImage(canvas, art.stages[stage], fade)
+        } else {
+            val image = (if (alt) art.alts.getOrNull(stage) else null) ?: art.stages[stage]
+            drawImage(canvas, image, 1f)
+        }
+        drawDecals(canvas)
+    }
+
+    private fun drawImage(canvas: Canvas, image: Bitmap, alpha: Float) {
         imageRect(image)
+        paint.alpha = (255 * alpha).toInt()
+        canvas.drawBitmap(image, null, dst, paint)
+        paint.alpha = 255
+    }
+
+    private fun drawDecals(canvas: Canvas) {
+        val decal = art.decal ?: return
+        imageRect(art.stages[stage])
         val left = dst.left
         val top = dst.top
         val w = dst.width()
         val h = dst.height()
-        val scale = w / image.width
-        canvas.save()
-        canvas.rotate(recoil, width / 2f, height.toFloat())
-        canvas.drawBitmap(image, null, dst, paint)
-        val decal = art.decal ?: return canvas.restore()
-        val size = decal.width * scale
+        // A fixed share of the image, whatever size the mark art came in, so marks never bury the target
+        val base = w * DECAL_SIZE
+        val pop = ((nowMs - popAt).toFloat() / POP_MS).coerceIn(0f, 1f)
         decals.forEachIndexed { i, (fx, fy) ->
+            // The newest mark pops in larger and settles
+            val size = if (i == decals.lastIndex && pop < 1f) base * (1f + 0.8f * (1f - pop)) else base
             val x = left + fx * w
             val y = top + fy * h
             canvas.save()
@@ -83,10 +121,12 @@ class StillTargetView(context: Context, private val art: SceneArt) : View(contex
             canvas.drawBitmap(decal, null, dst, paint)
             canvas.restore()
         }
-        canvas.restore()
     }
 
     private companion object {
         const val DECAL_SEED = 1
+        const val CROSSFADE_MS = 260L
+        const val POP_MS = 260L
+        const val DECAL_SIZE = 0.16f
     }
 }

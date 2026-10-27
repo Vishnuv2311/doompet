@@ -2,30 +2,52 @@ package dev.vishnuv.realitycheck.overlay
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import dev.vishnuv.realitycheck.scene.Arc
+import dev.vishnuv.realitycheck.scene.LifeScheduler
 import dev.vishnuv.realitycheck.scene.VolleyAction
 import dev.vishnuv.realitycheck.scene.VolleyPlanner
-import kotlin.math.exp
-import kotlin.math.sin
 
 // Owns the scene's overlay windows; main thread only. The target window stays while a reel app is in
 // front; the volley window (a band across the screen at the target's height, not the full screen) is
-// added for a volley and removed as soon as it settles, so at rest nothing is scheduled or redrawn.
-class SceneOverlay(private val context: Context, scene: Scene, private val targetPx: Int) {
+// added for a volley and removed as soon as it settles. One frame clock drives volleys, reactions and
+// life moments and stops when all of them have settled. Life moments are timed by a delayed callback,
+// so between them nothing is scheduled or redrawn.
+class SceneOverlay(
+    private val context: Context,
+    scene: Scene,
+    private val targetPx: Int,
+    // Whether the phone can afford motion right now (battery saver, temperature); asked once per moment
+    private val canAnimate: () -> Boolean,
+) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private val density = context.resources.displayMetrics.density
     private val target = scene.target
     private val projectile = scene.projectile
     private val volley = VolleyView(context, projectile)
     private val planner = VolleyPlanner(MAX_SHOTS)
-    private val clock = FrameClock(::onFrame)
+    // Every frame costs CPU (about 5 ms across threads on a Pixel 8), so each kind of motion gets only the
+    // rate it needs: flying shots about 24 fps, reactions about 15, life moments about 12
+    private val clock = FrameClock(
+        frameDelayMs = {
+            when {
+                volleyShowing -> FrameClock.FAST_FRAME_DELAY_MS
+                target.reacting(now()) -> FrameClock.REACT_FRAME_DELAY_MS
+                else -> FrameClock.SLOW_FRAME_DELAY_MS
+            }
+        },
+        onFrame = ::onFrame,
+    )
+    private val life = LifeScheduler(target.life)
+    private val main = Handler(Looper.getMainLooper())
+    private val lifeTick = Runnable(::liveAMoment)
     private var showing = false
     private var volleyShowing = false
     private var limit = 1
     private var lastLaunch = 0L
-    private var lastLanding = Long.MIN_VALUE
     private var incoming = false
 
     private val targetParams = params(targetPx, targetPx).apply {
@@ -40,11 +62,14 @@ class SceneOverlay(private val context: Context, scene: Scene, private val targe
         targetParams.y = (screenHeight() * TARGET_Y).toInt()
         windows.addView(target.view, targetParams)
         showing = true
+        scheduleLife()
     }
 
     fun hide() {
         if (!showing) return
+        main.removeCallbacks(lifeTick)
         endVolley()
+        clock.stop()
         windows.removeViewImmediate(target.view)
         showing = false
     }
@@ -70,6 +95,22 @@ class SceneOverlay(private val context: Context, scene: Scene, private val targe
         }
     }
 
+    private fun scheduleLife() {
+        main.removeCallbacks(lifeTick)
+        if (showing) main.postDelayed(lifeTick, life.nextDelayMs(target.health))
+    }
+
+    // One short move, only while nothing else is going on and the phone can afford it
+    private fun liveAMoment() {
+        if (!clock.running && canAnimate()) {
+            life.nextMoment(target.health, target.final, target.hasAlt)?.let {
+                target.startMoment(it, now())
+                clock.start()
+            }
+        }
+        scheduleLife()
+    }
+
     private fun launch(count: Int, at: Long) {
         lastLaunch = at
         val (hx, hy) = target.hitPoint(count, limit)
@@ -82,31 +123,26 @@ class SceneOverlay(private val context: Context, scene: Scene, private val targe
     }
 
     private fun onFrame(nowMs: Long): Boolean {
-        volley.nowMs = nowMs
         var flying = false
-        for (shot in volley.shots) {
-            if (shot.landed) continue
-            if (nowMs - shot.launchMs >= VolleyView.FLIGHT_MS) {
-                shot.landed = true
-                lastLanding = nowMs
-                target.show(shot.count, limit)
-            } else flying = true
+        if (volleyShowing) {
+            volley.nowMs = nowMs
+            for (shot in volley.shots) {
+                if (shot.landed) continue
+                if (nowMs - shot.launchMs >= VolleyView.FLIGHT_MS) {
+                    shot.landed = true
+                    target.show(shot.count, limit, animate = true)
+                    target.impact(nowMs)
+                } else flying = true
+            }
+            volley.invalidate()
+            if (!flying) endVolley()
         }
-        if (!flying && incoming) setIncoming(false)
-        volley.invalidate()
-        // Rock on the base after each landing: a damped wobble
-        val since = nowMs - lastLanding
-        val rocking = since in 0 until RECOIL_MS
-        target.recoil = if (rocking) RECOIL_DEGREES * exp(-since / 90f) * sin(since / 28f) else 0f
-        if (flying || rocking) return true
-        endVolley()
-        return false
+        val moving = target.step(nowMs)
+        return flying || moving
     }
 
     private fun endVolley() {
-        clock.stop()
         volley.shots.clear()
-        target.recoil = 0f
         setIncoming(false)
         planner.onVolleyEnd()
         if (volleyShowing) {
@@ -118,7 +154,7 @@ class SceneOverlay(private val context: Context, scene: Scene, private val targe
     private fun setIncoming(on: Boolean) {
         if (incoming == on) return
         incoming = on
-        target.incoming(on)
+        target.incoming(on, now())
     }
 
     private fun addVolleyWindow() {
@@ -156,7 +192,5 @@ class SceneOverlay(private val context: Context, scene: Scene, private val targe
         private const val BAND_ABOVE = 0.6f
         private const val MAX_SHOTS = 3
         private const val SHOT_SPACING_MS = 140L
-        private const val RECOIL_MS = 320L
-        private const val RECOIL_DEGREES = 5f
     }
 }

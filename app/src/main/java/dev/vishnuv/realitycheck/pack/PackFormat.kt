@@ -45,14 +45,19 @@ data class PackManifest(
     val hitRegion: List<Float>,
     // SHA-256 (hex) of every file in the pack
     val files: Map<String, String> = emptyMap(),
+    // How the scene moves on its own: CREATURE, OBJECT or STILL
+    val life: String = "OBJECT",
+    // A stage's extra frame (eyes closed, flag flipped), shown for a moment now and then: stage -> image
+    val alts: Map<String, String> = emptyMap(),
 ) {
-    val images: List<String> get() = stages + projectile.image + listOfNotNull(decal)
+    val images: List<String> get() = stages + alts.values + projectile.image + listOfNotNull(decal)
 
     companion object {
         const val FORMAT = "doompet"
         const val SCHEMA = 1
         const val RENDERER = 1
         val TEMPLATES = setOf("THROW_ARC")
+        val LIFE = setOf("CREATURE", "OBJECT", "STILL")
 
         fun parse(bytes: ByteArray): PackManifest = json.decodeFromString(serializer(), bytes.decodeToString())
     }
@@ -66,7 +71,8 @@ sealed interface PackRead {
 }
 
 data class PackLimits(
-    val maxEntries: Int = 12,
+    // Manifest, 5 stages, 5 extra frames, projectile, mark, and a little room
+    val maxEntries: Int = 16,
     val maxEntryBytes: Int = 3 * 1024 * 1024,
     val maxTotalBytes: Int = 12 * 1024 * 1024,
     val maxImageSide: Int = 1024,
@@ -130,6 +136,8 @@ object PackReader {
         if (manifest.name.isBlank() || manifest.name.length > 40) throw Reject("bad name")
         if (manifest.stages.size !in 2..5 || manifest.stages.toSet().size != manifest.stages.size) throw Reject("needs 2 to 5 stages")
         if (manifest.projectile.motion !in setOf(ProjectileSpec.SPIN, ProjectileSpec.ALONG_PATH)) throw Reject("bad projectile motion")
+        if (manifest.life !in PackManifest.LIFE) throw Reject("unknown life ${manifest.life}")
+        if (!manifest.stages.containsAll(manifest.alts.keys)) throw Reject("extra frame for something that isn't a stage")
         val region = manifest.hitRegion
         if (region.size != 4 || region.any { it !in 0f..1f } || region[0] >= region[2] || region[1] >= region[3]) throw Reject("bad hit region")
 

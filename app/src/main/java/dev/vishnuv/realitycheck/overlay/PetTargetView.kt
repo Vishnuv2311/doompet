@@ -8,8 +8,8 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.util.Log
-import android.view.View
 import com.airbnb.lottie.LottieDrawable
+import dev.vishnuv.realitycheck.scene.LifePreset
 import dev.vishnuv.realitycheck.scene.StuckBody
 import dev.vishnuv.realitycheck.scene.petPose
 import dev.vishnuv.realitycheck.scene.stuckArrows
@@ -27,8 +27,12 @@ class PetTargetView(
     // Where arrows stick in the dead body, and the arrow drawn there (upright, head at the top)
     private val body: StuckBody?,
     private val arrow: Bitmap,
-) : View(context), Target {
-    override val view: View get() = this
+    puff: Bitmap,
+) : MotionTargetView(context, puff) {
+    override val life = LifePreset.CREATURE
+    override val health: Float get() = (count.toFloat() / limit).coerceIn(0f, 1f)
+    override val final: Boolean get() = deathStarted
+    override val hasAlt = false
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
     private val tailSrc = Rect()
@@ -45,22 +49,10 @@ class PetTargetView(
     private var dying: LottieDrawable? = null
     private var deathFrame = 0f
     private var deathStart = 0L
-    private val deathClock = FrameClock(::stepDeath)
+    private val deathClock = FrameClock(onFrame = ::stepDeath)
     private var rendering = false
 
-    override var recoil = 0f
-        set(value) {
-            if (field != value) {
-                field = value
-                invalidate()
-            }
-        }
-
-    init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-    }
-
-    override fun show(count: Int, limit: Int) {
+    override fun show(count: Int, limit: Int, animate: Boolean) {
         // A dead pet still shows every new reel as another arrow
         if (count != this.count && pose == DEAD) invalidate()
         this.count = count
@@ -70,7 +62,9 @@ class PetTargetView(
         update()
     }
 
-    override fun incoming(on: Boolean) {
+    // Braces (from the shared motion) and, while upright, panics (its own pose)
+    override fun incoming(on: Boolean, now: Long) {
+        super.incoming(on, now)
         incoming = on
         update()
     }
@@ -154,9 +148,7 @@ class PetTargetView(
         return true
     }
 
-    override fun onDraw(canvas: Canvas) {
-        canvas.save()
-        canvas.rotate(recoil, width / 2f, height.toFloat())
+    override fun drawTarget(canvas: Canvas, alt: Boolean) {
         val drawable = dying
         if (drawable != null) {
             drawable.setBounds(0, 0, width, height)
@@ -169,7 +161,6 @@ class PetTargetView(
             }
             if (pose == DEAD && body != null) drawStuckArrows(canvas, body)
         }
-        canvas.restore()
     }
 
     // Only the tail sticks out: the arrow's lower part, its cut edge on the body point, turned so the
