@@ -8,6 +8,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.content.FileProvider
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,6 +17,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.pack.PackCompiler
 import dev.vishnuv.realitycheck.pack.PackDraft
 import dev.vishnuv.realitycheck.pack.PackStore
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,7 +76,26 @@ data class BuilderState(
     val region: List<Float> = listOf(0.2f, 0.3f, 0.8f, 0.85f),
     val saving: Boolean = false,
     val error: String? = null,
+    // The ChatGPT prompt kit; life and flight come from the choices above
+    val kit: KitInput = KitInput(),
+    // The kit's slots, in the order ChatGPT makes them, once the prompt was sent
+    val kitSlots: List<Slot> = emptyList(),
 ) {
+    val kitInput: KitInput get() = kit.copy(life = life, alongPath = alongPath)
+
+    // Where an incoming image most likely goes: ChatGPT's next image after the last one placed (the user
+    // may have skipped one), else the next empty slot
+    val suggestedSlot: Slot? get() {
+        val after = kitSlots.drop(kitSlots.indexOfLast { it in images } + 1)
+        return after.firstOrNull { it !in images } ?: kitSlots.firstOrNull { it !in images }
+            ?: Slot.entries.firstOrNull { it !in images && (it.parent == null || it.parent in images) }
+    }
+
+    // Slots an incoming image can be put in, in the order ChatGPT makes them: a blink frame only once its
+    // stage has an image, or when the kit asked for it
+    val assignable: List<Slot> get() =
+        (kitSlots + Slot.entries).distinct().filter { it.parent == null || it.parent in images || it in kitSlots }
+
     // What still keeps Save disabled, in words
     val missing: List<String> get() =
         listOfNotNull("a name".takeIf { name.isBlank() }) + Slot.entries.filter { it.required && it !in images }.map { it.missing }
@@ -85,15 +106,76 @@ data class BuilderState(
 class BuilderViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val store: PackStore,
+    private val inbox: ImageInbox,
 ) : ViewModel() {
     private val _state = MutableStateFlow(BuilderState())
     val state = _state.asStateFlow()
+
+    // Incoming images not yet put in a slot, with their thumbnails once decoded
+    private val _tray = MutableStateFlow<List<Pair<File, ImageBitmap?>>>(emptyList())
+    val tray = _tray.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            inbox.images.collect { files ->
+                val known = _tray.value.toMap()
+                _tray.value = files.map { it to known[it] }
+                files.filter { known[it] == null }.forEach { file ->
+                    val thumb = withContext(Dispatchers.IO) {
+                        runCatching { decodeThumb(context.contentResolver, Uri.fromFile(file), THUMB_PX).asImageBitmap() }.getOrNull()
+                    }
+                    if (thumb == null) inbox.discard(file)
+                    else _tray.update { tray -> tray.map { if (it.first == file) file to thumb else it } }
+                }
+            }
+        }
+    }
 
     fun setName(name: String) = _state.update { it.copy(name = name.take(40)) }
     fun setAlongPath(on: Boolean) = _state.update { it.copy(alongPath = on) }
     fun setLife(life: LifeChoice) = _state.update { it.copy(life = life) }
     fun setArtDirection(direction: ArtDirection) = _state.update { it.copy(artDirection = direction) }
     fun setRegion(region: List<Float>) = _state.update { it.copy(region = region) }
+    fun setKit(kit: KitInput) = _state.update { it.copy(kit = kit) }
+
+    // Images from the gallery or the clipboard join the ones shared in
+    fun addImages(uris: List<Uri>) {
+        viewModelScope.launch {
+            val added = withContext(Dispatchers.IO) { inbox.add(uris) }
+            if (added < uris.size) _state.update { it.copy(error = "Some of those couldn't be used as images") }
+        }
+    }
+
+    fun assign(file: File, slot: Slot) {
+        inbox.take(file)
+        pick(slot, Uri.fromFile(file))
+    }
+
+    fun discard(file: File) = inbox.discard(file)
+
+    // The user's photo, downscaled (and stripped of its metadata) into the folder FileProvider hands out,
+    // ready to send to ChatGPT with the prompt. Also fills in what the kit implies.
+    suspend fun kitPhoto(photo: Uri): Uri {
+        _state.update {
+            it.copy(
+                kitSlots = PromptKit.slots(it.kitInput),
+                name = it.name.ifBlank { it.kit.subject.trim().removePrefix("my ").replaceFirstChar(Char::uppercase).take(40) },
+                artDirection = if (it.alongPath) ArtDirection.UP else it.artDirection,
+            )
+        }
+        return withContext(Dispatchers.IO) {
+            val bitmap = decodeThumb(context.contentResolver, photo, KIT_PHOTO_PX, software = true)
+            // A cut-out keeps its transparency; a camera photo stays small as JPEG
+            val dir = File(context.cacheDir, KIT_DIR).apply { deleteRecursively(); mkdirs() }
+            val png = bitmap.hasAlpha()
+            val file = File(dir, if (png) "photo.png" else "photo.jpg")
+            file.outputStream().use {
+                bitmap.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it)
+            }
+            bitmap.recycle()
+            FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        }
+    }
 
     fun pick(slot: Slot, uri: Uri) {
         _state.update { it.copy(images = it.images + (slot to uri), error = null) }
@@ -135,22 +217,36 @@ class BuilderViewModel @Inject constructor(
                 projectileAngle = s.artDirection.angle,
             )
             val result = withContext(Dispatchers.IO) { runCatching { PackCompiler(context.contentResolver, store).compile(draft) } }
-            result.onSuccess { onSaved(it.localId) }
+            result.onSuccess {
+                reset()
+                onSaved(it.localId)
+            }
                 .onFailure { e -> _state.update { it.copy(saving = false, error = e.message ?: "Couldn't save the scene") } }
         }
+    }
+
+    // A saved scene starts the next one from scratch
+    private fun reset() {
+        _state.value = BuilderState()
+        inbox.clear()
+        File(context.cacheDir, KIT_DIR).deleteRecursively()
     }
 
     private companion object {
         const val THUMB_PX = 240
         const val EDITOR_PX = 720
+        const val KIT_PHOTO_PX = 1536
+        const val KIT_DIR = "kit"
     }
 }
 
-private fun decodeThumb(resolver: ContentResolver, uri: Uri, maxPx: Int): Bitmap {
+private fun decodeThumb(resolver: ContentResolver, uri: Uri, maxPx: Int, software: Boolean = false): Bitmap {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
             val scale = minOf(1f, maxPx.toFloat() / maxOf(info.size.width, info.size.height))
             decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+            // Hardware bitmaps can be drawn but not re-encoded
+            if (software) decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
     }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

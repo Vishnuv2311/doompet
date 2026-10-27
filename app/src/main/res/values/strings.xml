@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">DoomPet</string>
     <string name="reel_service_description">Counts the reels you watch in Instagram and YouTube and shows your scene taking a hit for each one. DoomPet reads only the reel on screen, keeps counts on this phone and never sends what you watch anywhere.</string>
+    <string name="share_in_label">Add to DoomPet scene</string>
 </resources>

@@ -1,5 +1,12 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,7 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,17 +58,25 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import java.io.File
+import kotlinx.coroutines.launch
 
 // Builds a scene from the user's own images: stage images from untouched to final, what gets thrown,
-// an optional mark, and where on the target hits land
+// an optional mark, and where on the target hits land. The images can come from ChatGPT through the
+// prompt kit; whatever comes back waits on a tray until the user puts it in a slot.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewModel()) {
     val state by model.state.collectAsState()
+    val tray by model.tray.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var assigning by remember { mutableStateOf<File?>(null) }
     var picking by remember { mutableStateOf<Slot?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val slot = picking
@@ -66,6 +86,16 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
     fun pick(slot: Slot) {
         picking = slot
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+    val kitPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val photo = runCatching { model.kitPhoto(uri) }.getOrNull()
+            if (photo == null) Toast.makeText(context, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
+            else sendToChatGpt(context, photo, PromptKit.prompt(state.kitInput))
+        }
+    }
+    val bulkPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_BULK)) { uris ->
+        if (uris.isNotEmpty()) model.addImages(uris)
     }
 
     Column(
@@ -84,11 +114,6 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Slot.entries.forEach { slot ->
-            // A blink frame shows up once its stage has an image
-            if (slot.parent != null && slot.parent !in state.images) return@forEach
-            SlotRow(slot, state.thumbs[slot], picked = slot in state.images, onPick = { pick(slot) }, onClear = { model.clear(slot) })
-        }
         Text("How it lives", style = MaterialTheme.typography.titleMedium)
         Text("Between hits it moves now and then. Blink frames (eyes closed, a flag flipped) are swapped in for a moment.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -109,6 +134,46 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
                 }
             }
         }
+        KitCard(
+            state = state,
+            onChange = model::setKit,
+            onSend = { kitPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onCopy = {
+                copyPrompt(context, PromptKit.prompt(state.kitInput))
+                Toast.makeText(context, "Prompt copied", Toast.LENGTH_SHORT).show()
+            },
+        )
+        Text("Images", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { bulkPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                Text("Add saved images")
+            }
+            OutlinedButton(onClick = {
+                val uri = clipboardImage(context)
+                if (uri == null) Toast.makeText(context, "No image on the clipboard", Toast.LENGTH_SHORT).show()
+                else model.addImages(listOf(uri))
+            }) { Text("Paste") }
+        }
+        if (tray.isNotEmpty()) {
+            Text("Tap an image to choose where it goes.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tray.forEach { (file, thumb) ->
+                    Box(
+                        Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { assigning = file },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (thumb != null) Image(thumb, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(72.dp))
+                        else CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    }
+                }
+            }
+        }
+        Slot.entries.forEach { slot ->
+            // A blink frame shows up once its stage has an image
+            if (slot.parent != null && slot.parent !in state.images) return@forEach
+            SlotRow(slot, state.thumbs[slot], picked = slot in state.images, onPick = { pick(slot) }, onClear = { model.clear(slot) })
+        }
         state.thumbs[Slot.START]?.let { start ->
             Text("Where hits land", style = MaterialTheme.typography.titleMedium)
             Text("Drag the corners to cover the part that should get hit.")
@@ -120,7 +185,126 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
             if (state.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save scene")
         }
     }
+
+    assigning?.let { file ->
+        AssignDialog(
+            state = state,
+            onAssign = { slot -> model.assign(file, slot); assigning = null },
+            onDiscard = { model.discard(file); assigning = null },
+            onDismiss = { assigning = null },
+        )
+    }
 }
+
+// The ChatGPT route: describe the photo and what gets thrown, then send the photo with the prompt
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KitCard(state: BuilderState, onChange: (KitInput) -> Unit, onSend: () -> Unit, onCopy: () -> Unit) {
+    val kit = state.kit
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Make the images with ChatGPT", style = MaterialTheme.typography.titleMedium)
+            Text("Free with your own ChatGPT. DoomPet sends your photo with a prompt; ChatGPT draws every image.")
+            OutlinedTextField(
+                value = kit.subject,
+                onValueChange = { onChange(kit.copy(subject = it.take(60))) },
+                label = { Text("What's in your photo?") },
+                placeholder = { Text("my red car") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = kit.thrown,
+                onValueChange = { onChange(kit.copy(thrown = it.take(60))) },
+                label = { Text("What gets thrown at it?") },
+                placeholder = { Text("stones") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Style")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KitStyle.entries.forEach { st ->
+                    FilterChip(selected = kit.style == st, onClick = { onChange(kit.copy(style = st)) }, label = { Text(st.label) })
+                }
+            }
+            Text("Images between Start and Final")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (0..3).forEach { n ->
+                    FilterChip(selected = kit.middles == n, onClick = { onChange(kit.copy(middles = n)) }, label = { Text("$n") })
+                }
+            }
+            if (state.life != LifeChoice.STILL) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = kit.blinks, onCheckedChange = { onChange(kit.copy(blinks = it)) })
+                    Text("Blink frames too")
+                }
+            }
+            Text("ChatGPT will make: " + PromptKit.slots(state.kitInput).joinToString(", ") { PromptKit.name(it) })
+            Button(onClick = onSend, enabled = kit.ready) { Text("Pick your photo and open ChatGPT") }
+            TextButton(onClick = onCopy, enabled = kit.ready) { Text("Copy the prompt only") }
+            Text(
+                "In ChatGPT, say \"next\" after each image. Send each image back with Share, then DoomPet, or save them " +
+                    "all and tap Add saved images.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+// Where an incoming image goes. The likely slot comes first; nothing is placed without a tap.
+@Composable
+private fun AssignDialog(state: BuilderState, onAssign: (Slot) -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
+    val suggested = state.suggestedSlot
+    val slots = listOfNotNull(suggested) + state.assignable.filter { it != suggested }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Use this image as") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                slots.forEach { slot ->
+                    val note = when {
+                        slot == suggested -> " (next)"
+                        slot in state.images -> " (replace)"
+                        else -> ""
+                    }
+                    TextButton(onClick = { onAssign(slot) }) { Text(PromptKit.name(slot) + note) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDiscard) { Text("Remove") } },
+    )
+}
+
+// Opens ChatGPT with the photo attached and the prompt typed in. The prompt also goes to the clipboard
+// in case ChatGPT drops the text; without the app, the share sheet offers whatever can take both.
+private fun sendToChatGpt(context: Context, photo: Uri, prompt: String) {
+    copyPrompt(context, prompt)
+    val send = Intent(Intent.ACTION_SEND)
+        .setType(context.contentResolver.getType(photo) ?: "image/*")
+        .putExtra(Intent.EXTRA_STREAM, photo)
+        .putExtra(Intent.EXTRA_TEXT, prompt)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        context.startActivity(Intent(send).setPackage(CHATGPT))
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(Intent.createChooser(send, "Send to your AI"))
+    }
+}
+
+private fun copyPrompt(context: Context, prompt: String) {
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DoomPet prompt", prompt))
+}
+
+// An image the user copied (ChatGPT's Copy, a browser's copy image)
+private fun clipboardImage(context: Context): Uri? {
+    val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return null
+    if ((0 until clip.description.mimeTypeCount).none { clip.description.getMimeType(it).startsWith("image/") }) return null
+    return (0 until clip.itemCount).firstNotNullOfOrNull { clip.getItemAt(it).uri }
+}
+
+private const val CHATGPT = "com.openai.chatgpt"
+private const val MAX_BULK = 12
 
 @Composable
 private fun SlotRow(slot: Slot, thumb: ImageBitmap?, picked: Boolean, onPick: () -> Unit, onClear: () -> Unit) {

@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         handleOpenedFile(intent)
+        openBuilderIfAsked(intent)
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
@@ -194,6 +195,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleOpenedFile(intent)
+        openBuilderIfAsked(intent)
+    }
+
+    // Images shared in (ShareInActivity) wait on the builder's tray
+    private fun openBuilderIfAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_BUILDER, false) == true) building = true
     }
 
     // Android can turn the service off (updates, force stops), so this is checked on every return
@@ -223,8 +230,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
-        const val PACK_MIME = "application/octet-stream"
+    companion object {
+        const val EXTRA_OPEN_BUILDER = "dev.vishnuv.realitycheck.OPEN_BUILDER"
+        private const val PACK_MIME = "application/octet-stream"
     }
 }
 

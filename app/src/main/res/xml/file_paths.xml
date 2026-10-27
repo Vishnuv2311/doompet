@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the folder exported packs are written to before sharing -->
+<!-- Only what DoomPet hands out on purpose: exported packs, and the photo sent to ChatGPT with the prompt kit -->
 <paths>
     <cache-path name="shared" path="shared/" />
+    <cache-path name="kit" path="kit/" />
 </paths>
