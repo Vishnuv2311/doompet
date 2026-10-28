@@ -1,0 +1,253 @@
+// Our AI: the paid path that makes a scene's images on the server. The app uploads the user's photo,
+// calls startJob (one credit, reserved up front), and the generateJob task makes every image with
+// OpenAI's image model, screens them, stores them and pushes the result. A job that fails refunds its
+// credit. Credits come from Play credit packs through redeemPurchase.
+
+import { createHash } from "node:crypto";
+import { initializeApp } from "firebase-admin/app";
+import { DocumentReference, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getFunctions } from "firebase-admin/functions";
+import { getMessaging } from "firebase-admin/messaging";
+import { getStorage } from "firebase-admin/storage";
+import { logger } from "firebase-functions";
+import { defineSecret, defineString } from "firebase-functions/params";
+import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onTaskDispatched } from "firebase-functions/v2/tasks";
+import { google } from "googleapis";
+import OpenAI, { toFile } from "openai";
+import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
+
+initializeApp();
+const db = getFirestore();
+const bucket = () => getStorage().bucket();
+
+const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");
+// Which image model makes the images; it must support transparent backgrounds
+const IMAGE_MODEL = defineString("IMAGE_MODEL", { default: "gpt-image-2.5-flare" });
+const IMAGE_QUALITY = defineString("IMAGE_QUALITY", { default: "medium" });
+
+const PACKAGE_NAME = "dev.vishnuv.realitycheck";
+// Placeholder Play products until the real ones exist in Play Console: product id -> credits
+export const PRODUCTS: Record<string, number> = { credits_5: 5, credits_15: 15, credits_40: 40 };
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+// Uploaded photos and made images are deleted after this long; the app copies results when they arrive
+const KEEP_DAYS = 7;
+
+type Status = "queued" | "running" | "done" | "failed";
+
+interface Job {
+  uid: string;
+  kit: Kit;
+  status: Status;
+  createdAt: Timestamp;
+  outputs?: Partial<Record<Slot, string>>;
+  error?: string;
+  refunded?: boolean;
+}
+
+const uploadPath = (uid: string, jobId: string) => `uploads/${uid}/${jobId}`;
+const resultPath = (uid: string, jobId: string, slot: Slot) => `results/${uid}/${jobId}/${slot}.png`;
+const JOB_ID = /^[0-9a-f-]{36}$/;
+
+// Starts a job for the photo the app uploaded under this job id. The job id is made by the app, so a
+// retried call finds the job it already started instead of charging again.
+export const startJob = onCall({ enforceAppCheck: true, region: "us-central1" }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in first");
+  const jobId = String(req.data?.jobId ?? "");
+  if (!JOB_ID.test(jobId)) throw new HttpsError("invalid-argument", "Bad job id");
+  let kit: Kit;
+  try {
+    kit = parseKit(req.data?.kit);
+  } catch (e) {
+    throw new HttpsError("invalid-argument", (e as Error).message);
+  }
+  const [meta] = await bucket().file(uploadPath(uid, jobId)).getMetadata().catch(() => [null]);
+  if (!meta) throw new HttpsError("failed-precondition", "Upload the photo first");
+  if (Number(meta.size) > MAX_UPLOAD_BYTES || !String(meta.contentType).startsWith("image/")) {
+    throw new HttpsError("invalid-argument", "That photo can't be used");
+  }
+
+  const jobRef = db.collection("jobs").doc(jobId);
+  const userRef = db.collection("users").doc(uid);
+  const created = await db.runTransaction(async (tx) => {
+    const job = await tx.get(jobRef);
+    if (job.exists) {
+      if (job.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your job");
+      return false;
+    }
+    const credits = (await tx.get(userRef)).get("credits") ?? 0;
+    if (credits < 1) throw new HttpsError("resource-exhausted", "No credits left");
+    tx.set(userRef, { credits: FieldValue.increment(-1) }, { merge: true });
+    tx.set(jobRef, { uid, kit, status: "queued", createdAt: FieldValue.serverTimestamp() });
+    return true;
+  });
+  if (created) await getFunctions().taskQueue("generateJob").enqueue({ jobId });
+  return { jobId };
+});
+
+// Makes every image for one job. One attempt only: a retry would pay for the images twice. Any failure
+// refunds the credit.
+export const generateJob = onTaskDispatched(
+  {
+    region: "us-central1",
+    secrets: [OPENAI_API_KEY],
+    timeoutSeconds: 1800,
+    memory: "1GiB",
+    retryConfig: { maxAttempts: 1 },
+    rateLimits: { maxConcurrentDispatches: 5 },
+  },
+  async (req) => {
+    const jobId = String(req.data?.jobId ?? "");
+    const jobRef = db.collection("jobs").doc(jobId);
+    const job = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(jobRef);
+      if (!snap.exists || snap.get("status") !== "queued") return null;
+      tx.update(jobRef, { status: "running" });
+      return snap.data() as Job;
+    });
+    if (!job) return;
+    try {
+      const outputs = await generate(jobId, job);
+      await jobRef.update({ status: "done", outputs, finishedAt: FieldValue.serverTimestamp() });
+      await notify(job.uid, jobId, "done");
+    } catch (e) {
+      const reason = e instanceof Refusal ? e.message : "Something went wrong making the images";
+      logger.error("Job failed", { jobId, error: String(e) });
+      await fail(jobRef, job.uid, reason);
+      await notify(job.uid, jobId, "failed");
+    } finally {
+      // The photo is needed only while the images are made
+      await bucket().file(uploadPath(job.uid, jobId)).delete({ ignoreNotFound: true });
+    }
+  },
+);
+
+// The user's input or a made image was flagged: said to the user as is
+class Refusal extends Error {}
+
+async function generate(jobId: string, job: Job): Promise<Partial<Record<Slot, string>>> {
+  const openai = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
+  const user = createHash("sha256").update(job.uid).digest("hex");
+  const [photo] = await bucket().file(uploadPath(job.uid, jobId)).download();
+
+  await screen(openai, [`${job.kit.subject}. Thrown at it: ${job.kit.thrown}`], [photo]);
+
+  const made: Partial<Record<Slot, Buffer>> = {};
+  for (const slot of slotsFor(job.kit)) {
+    const prompt = promptFor(job.kit, slot);
+    const common = {
+      model: IMAGE_MODEL.value(),
+      prompt,
+      background: "transparent" as const,
+      output_format: "png" as const,
+      size: "1024x1024",
+      quality: IMAGE_QUALITY.value() as "low" | "medium" | "high",
+      safety_identifier: user,
+    };
+    const source = sourceOf(slot);
+    const from = source === "photo" ? photo : source === "start" ? made.START : source === "parent" ? made[parentOf(slot)!] : null;
+    const res = from
+      ? await openai.images.edit({ ...common, image: await toFile(from, `${slot}.png`), input_fidelity: "high" })
+      : await openai.images.generate({ ...common, n: 1 });
+    const b64 = res.data?.[0]?.b64_json;
+    if (!b64) throw new Error(`No image for ${slot}`);
+    made[slot] = Buffer.from(b64, "base64");
+  }
+
+  await screen(openai, [], Object.values(made) as Buffer[]);
+
+  const outputs: Partial<Record<Slot, string>> = {};
+  for (const [slot, png] of Object.entries(made) as [Slot, Buffer][]) {
+    const path = resultPath(job.uid, jobId, slot);
+    await bucket().file(path).save(png, { contentType: "image/png", resumable: false });
+    outputs[slot] = path;
+  }
+  return outputs;
+}
+
+// OpenAI moderation over the user's words and photo, and over every made image
+async function screen(openai: OpenAI, texts: string[], images: Buffer[]) {
+  const input = [
+    ...texts.map((text) => ({ type: "text" as const, text })),
+    ...images.map((png) => ({ type: "image_url" as const, image_url: { url: `data:image/png;base64,${png.toString("base64")}` } })),
+  ];
+  // The moderation endpoint takes one image per request
+  const batches = [input.filter((i) => i.type === "text"), ...input.filter((i) => i.type === "image_url").map((i) => [i])]
+    .filter((b) => b.length > 0);
+  for (const batch of batches) {
+    const res = await openai.moderations.create({ model: "omni-moderation-latest", input: batch });
+    if (res.results.some((r) => r.flagged)) throw new Refusal("This scene can't be made: the photo or words aren't allowed");
+  }
+}
+
+async function fail(jobRef: DocumentReference, uid: string, reason: string) {
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(jobRef);
+    if (snap.get("refunded")) return;
+    tx.update(jobRef, { status: "failed", error: reason, refunded: true, finishedAt: FieldValue.serverTimestamp() });
+    tx.set(db.collection("users").doc(uid), { credits: FieldValue.increment(1) }, { merge: true });
+  });
+}
+
+// A data message to the user's phone; the app downloads the images itself
+async function notify(uid: string, jobId: string, status: Status) {
+  const token = (await db.collection("users").doc(uid).get()).get("fcmToken");
+  if (typeof token !== "string") return;
+  await getMessaging()
+    .send({ token, data: { type: "job", jobId, status }, android: { priority: "high" } })
+    .catch((e) => logger.warn("Push failed", { jobId, error: String(e) }));
+}
+
+// Grants a credit pack bought in the app. Google Play is asked whether the purchase is real; each purchase
+// token is granted once, then consumed so the pack can be bought again.
+export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-central1" }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in first");
+  const productId = String(req.data?.productId ?? "");
+  const token = String(req.data?.purchaseToken ?? "");
+  const credits = PRODUCTS[productId];
+  if (!credits || !token) throw new HttpsError("invalid-argument", "Unknown purchase");
+
+  const publisher = google.androidpublisher({
+    version: "v3",
+    auth: new google.auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] }),
+  });
+  const { data } = await publisher.purchases.products.get({ packageName: PACKAGE_NAME, productId, token });
+  // 0 = purchased
+  if (data.purchaseState !== 0) throw new HttpsError("failed-precondition", "The purchase isn't complete");
+
+  const purchaseRef = db.collection("purchases").doc(createHash("sha256").update(token).digest("hex"));
+  const userRef = db.collection("users").doc(uid);
+  const granted = await db.runTransaction(async (tx) => {
+    const done = await tx.get(purchaseRef);
+    if (done.exists) {
+      if (done.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your purchase");
+      return 0;
+    }
+    tx.set(purchaseRef, { uid, productId, credits, orderId: data.orderId ?? null, at: FieldValue.serverTimestamp() });
+    tx.set(userRef, { credits: FieldValue.increment(credits) }, { merge: true });
+    return credits;
+  });
+  if (data.consumptionState === 0) {
+    await publisher.purchases.products
+      .consume({ packageName: PACKAGE_NAME, productId, token })
+      .catch((e) => logger.warn("Consume failed; the app consumes it too", { error: String(e) }));
+  }
+  const balance = (await userRef.get()).get("credits") ?? 0;
+  return { granted, credits: balance };
+});
+
+// Daily: removes photos, made images and jobs older than KEEP_DAYS. Nothing of the user's is kept longer.
+export const cleanUp = onSchedule({ schedule: "every day 03:30", region: "us-central1" }, async () => {
+  const cutoff = Timestamp.fromMillis(Date.now() - KEEP_DAYS * 24 * 3600 * 1000);
+  const old = await db.collection("jobs").where("createdAt", "<", cutoff).limit(500).get();
+  for (const job of old.docs) {
+    const uid = job.get("uid");
+    await bucket().deleteFiles({ prefix: `results/${uid}/${job.id}/` }).catch(() => undefined);
+    await bucket().file(uploadPath(uid, job.id)).delete({ ignoreNotFound: true });
+    await job.ref.delete();
+  }
+  logger.info("Cleaned up jobs", { count: old.size });
+});

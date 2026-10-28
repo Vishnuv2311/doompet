@@ -1,0 +1,22 @@
+rules_version = '2';
+// The app reads its own account, jobs and the approved marketplace. Credits, jobs and purchases are
+// written only by Cloud Functions; the app may only store its push token.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['fcmToken'])
+        && request.resource.data.fcmToken is string && request.resource.data.fcmToken.size() < 4096;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmToken'])
+        && request.resource.data.fcmToken is string && request.resource.data.fcmToken.size() < 4096;
+    }
+
+    match /jobs/{jobId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+  }
+}

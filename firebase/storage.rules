@@ -1,0 +1,16 @@
+rules_version = '2';
+// The app uploads one photo per job (write only) and reads back its own made images. Cloud Functions
+// write the results and delete everything after a few days.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /uploads/{uid}/{jobId} {
+      allow create: if request.auth != null && request.auth.uid == uid
+        && jobId.matches('^[0-9a-f-]{36}$')
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+    match /results/{uid}/{jobId}/{file} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
