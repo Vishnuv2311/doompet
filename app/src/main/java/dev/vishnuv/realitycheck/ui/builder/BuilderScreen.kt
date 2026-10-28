@@ -13,7 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -331,7 +333,6 @@ private fun SlotRow(slot: Slot, thumb: ImageBitmap?, picked: Boolean, onPick: ()
 @Composable
 private fun HitRegionEditor(image: ImageBitmap, region: List<Float>, onChange: (List<Float>) -> Unit) {
     val current by rememberUpdatedState(region)
-    var corner by remember { mutableStateOf(-1) }
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -339,26 +340,30 @@ private fun HitRegionEditor(image: ImageBitmap, region: List<Float>, onChange: (
             .clip(RoundedCornerShape(8.dp))
             .background(Color(0xFFBDBDBD))
             .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { at ->
-                        val (l, t, r, b) = current
-                        val corners = listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b))
-                            .map { Offset(it.x * size.width, it.y * size.height) }
-                        corner = corners.indices.minBy { (corners[it] - at).getDistance() }
-                    },
-                    onDrag = { change, _ ->
+                // Only a touch that starts on a corner handle moves it; any other touch is left to the page,
+                // so scrolling past the editor can't drag the box
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val (l, t, r, b) = current
+                    val corners = listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b))
+                        .map { Offset(it.x * size.width, it.y * size.height) }
+                    val nearest = corners.indices.minBy { (corners[it] - down.position).getDistance() }
+                    if ((corners[nearest] - down.position).getDistance() > HANDLE_REACH_DP.dp.toPx()) return@awaitEachGesture
+                    down.consume()
+                    drag(down.id) { change ->
+                        change.consume()
                         val x = (change.position.x / size.width).coerceIn(0f, 1f)
                         val y = (change.position.y / size.height).coerceIn(0f, 1f)
-                        var (l, t, r, b) = current
-                        when (corner) {
-                            0 -> { l = minOf(x, r - MIN_SIDE); t = minOf(y, b - MIN_SIDE) }
-                            1 -> { r = maxOf(x, l + MIN_SIDE); t = minOf(y, b - MIN_SIDE) }
-                            2 -> { l = minOf(x, r - MIN_SIDE); b = maxOf(y, t + MIN_SIDE) }
-                            3 -> { r = maxOf(x, l + MIN_SIDE); b = maxOf(y, t + MIN_SIDE) }
+                        var (l2, t2, r2, b2) = current
+                        when (nearest) {
+                            0 -> { l2 = minOf(x, r2 - MIN_SIDE); t2 = minOf(y, b2 - MIN_SIDE) }
+                            1 -> { r2 = maxOf(x, l2 + MIN_SIDE); t2 = minOf(y, b2 - MIN_SIDE) }
+                            2 -> { l2 = minOf(x, r2 - MIN_SIDE); b2 = maxOf(y, t2 + MIN_SIDE) }
+                            3 -> { r2 = maxOf(x, l2 + MIN_SIDE); b2 = maxOf(y, t2 + MIN_SIDE) }
                         }
-                        onChange(listOf(l.coerceAtLeast(0f), t.coerceAtLeast(0f), r.coerceAtMost(1f), b.coerceAtMost(1f)))
-                    },
-                )
+                        onChange(listOf(l2.coerceAtLeast(0f), t2.coerceAtLeast(0f), r2.coerceAtMost(1f), b2.coerceAtMost(1f)))
+                    }
+                }
             },
     ) {
         drawImage(image, dstSize = IntSize(size.width.toInt(), size.height.toInt()), dstOffset = IntOffset.Zero)
@@ -375,3 +380,5 @@ private fun HitRegionEditor(image: ImageBitmap, region: List<Float>, onChange: (
 }
 
 private const val MIN_SIDE = 0.05f
+// How far from a handle's centre a touch still grabs it
+private const val HANDLE_REACH_DP = 28
