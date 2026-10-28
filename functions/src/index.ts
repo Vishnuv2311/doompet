@@ -17,6 +17,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { google } from "googleapis";
 import OpenAI, { toFile } from "openai";
+import { imageType } from "./mime";
 import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
 import { accountTag } from "./tags";
 
@@ -162,7 +163,7 @@ async function generate(jobId: string, job: Job, progress: Progress): Promise<Pa
     const source = sourceOf(slot);
     const from = source === "photo" ? photo : source === "start" ? made.START : source === "parent" ? made[parentOf(slot)!] : null;
     const res = from
-      ? await openai.images.edit({ ...common, image: await toFile(from, `${slot}.png`), input_fidelity: "high" })
+      ? await openai.images.edit({ ...common, image: await toFile(from, `${slot}.${imageType(from).split("/")[1]}`, { type: imageType(from) }), input_fidelity: "high" })
       : await openai.images.generate({ ...common, n: 1 });
     progress.billed = true;
     const b64 = res.data?.[0]?.b64_json;
@@ -185,7 +186,7 @@ async function generate(jobId: string, job: Job, progress: Progress): Promise<Pa
 async function screen(openai: OpenAI, texts: string[], images: Buffer[]) {
   const input = [
     ...texts.map((text) => ({ type: "text" as const, text })),
-    ...images.map((png) => ({ type: "image_url" as const, image_url: { url: `data:image/png;base64,${png.toString("base64")}` } })),
+    ...images.map((image) => ({ type: "image_url" as const, image_url: { url: `data:${imageType(image)};base64,${image.toString("base64")}` } })),
   ];
   // The moderation endpoint takes one image per request
   const batches = [input.filter((i) => i.type === "text"), ...input.filter((i) => i.type === "image_url").map((i) => [i])]
