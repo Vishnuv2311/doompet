@@ -60,8 +60,11 @@ class ResultsWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 object Notifications {
     private const val CHANNEL = "our_ai"
 
-    fun ready(context: Context, count: Int) =
+    // Replaces word of an earlier failure, which a retry has made stale
+    fun ready(context: Context, count: Int) {
+        NotificationManagerCompat.from(context).cancel(2)
         post(context, 1, "Your scene images are ready", "$count images are waiting in the scene builder. Tap to place them.")
+    }
 
     fun failed(context: Context, reason: String?) =
         post(context, 2, "Couldn't make your scene", reason ?: "Something went wrong. If no image was made, your credit is back.")
