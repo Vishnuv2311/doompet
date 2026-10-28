@@ -163,7 +163,7 @@ async function generate(jobId: string, job: Job, progress: Progress): Promise<Pa
     const source = sourceOf(slot);
     const from = source === "photo" ? photo : source === "start" ? made.START : source === "parent" ? made[parentOf(slot)!] : null;
     const res = from
-      ? await openai.images.edit({ ...common, image: await toFile(from, `${slot}.${imageType(from).split("/")[1]}`, { type: imageType(from) }), input_fidelity: "high" })
+      ? await openai.images.edit({ ...common, image: await toFile(from, `${slot}.${imageType(from).split("/")[1]}`, { type: imageType(from) }) })
       : await openai.images.generate({ ...common, n: 1 });
     progress.billed = true;
     const b64 = res.data?.[0]?.b64_json;
