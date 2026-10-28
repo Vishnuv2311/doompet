@@ -53,10 +53,19 @@ object Scenes {
         val alongPath = spec.motion == ProjectileSpec.ALONG_PATH
         val file = packs.file(pack.localId, spec.image) ?: error("Missing projectile")
         val art = SceneArt.pack(packs, pack, sizePx)
-        val projectile = Projectile(SceneArt.decodeFile(file, if (alongPath) sizePx / 2 else sizePx / 5), alongPath, spec.angle)
-        val puff = puff(context, sizePx)
-        return PreparedScene { Scene(StillTargetView(it, art, puff), projectile) }
+        return still(context, art, SceneArt.decodeFile(file, projectileSize(alongPath, sizePx)), alongPath, spec.angle, sizePx)
     }
+
+    // A user scene from art already decoded: an installed pack, or the builder's preview
+    @WorkerThread
+    fun still(context: Context, art: SceneArt, projectile: Bitmap, alongPath: Boolean, angle: Float, sizePx: Int): PreparedScene {
+        val flying = Projectile(projectile, alongPath, if (alongPath) angle else 0f)
+        val puff = puff(context, sizePx)
+        return PreparedScene { Scene(StillTargetView(it, art, puff), flying) }
+    }
+
+    // How big a user scene's projectile is drawn: a nose-first one is long, a tumbling one small
+    fun projectileSize(alongPath: Boolean, sizePx: Int) = if (alongPath) sizePx / 2 else sizePx / 5
 
     private fun builtIn(context: Context, choice: SceneChoice, sizePx: Int): PreparedScene {
         val petRes = choice.petRes

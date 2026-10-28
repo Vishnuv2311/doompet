@@ -77,6 +77,7 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var assigning by remember { mutableStateOf<File?>(null) }
+    var previewing by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<Slot?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val slot = picking
@@ -181,10 +182,15 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (state.missing.isNotEmpty()) Text("To save, add: ${state.missing.joinToString(", ")}")
-        Button(onClick = { model.save { onDone(it) } }, enabled = state.canSave) {
-            if (state.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save scene")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { previewing = true }, enabled = state.canPreview) { Text("Preview") }
+            Button(onClick = { model.save { onDone(it) } }, enabled = state.canSave) {
+                if (state.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save scene")
+            }
         }
     }
+
+    if (previewing) ScenePreviewDialog(prepare = model::preview, onDismiss = { previewing = false })
 
     assigning?.let { file ->
         AssignDialog(

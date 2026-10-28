@@ -20,6 +20,7 @@ import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.overlay.Scene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
 import dev.vishnuv.realitycheck.overlay.Scenes
+import dev.vishnuv.realitycheck.overlay.WindowHost
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.reel.Box
 import dev.vishnuv.realitycheck.reel.Detectors
@@ -78,7 +79,7 @@ class ReelService : AccessibilityService() {
     private fun useScene(scene: Scene, px: Int) {
         val wasShowing = overlay != null && Detectors.forPackage(foreground ?: "") != null
         overlay?.release()
-        overlay = SceneOverlay(this, scene, px, canAnimate = { motion.animate(powerState(), SystemClock.elapsedRealtime()) })
+        overlay = SceneOverlay(this, WindowHost(this), scene, px, canAnimate = { motion.animate(powerState(), SystemClock.elapsedRealtime()) })
         if (wasShowing) showOverlay(foreground ?: return)
     }
 

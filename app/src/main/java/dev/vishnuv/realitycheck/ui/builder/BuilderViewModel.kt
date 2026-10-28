@@ -17,6 +17,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.pack.PackCompiler
 import dev.vishnuv.realitycheck.pack.PackDraft
 import dev.vishnuv.realitycheck.pack.PackStore
+import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.overlay.SceneArt
+import dev.vishnuv.realitycheck.overlay.Scenes
+import dev.vishnuv.realitycheck.scene.LifePreset
+import dev.vishnuv.realitycheck.scene.Region
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -84,11 +89,11 @@ data class BuilderState(
     val kitInput: KitInput get() = kit.copy(life = life, alongPath = alongPath)
 
     // Where an incoming image most likely goes: ChatGPT's next image after the last one placed (the user
-    // may have skipped one), else the next empty slot
+    // may have skipped one), else the next empty slot. Blink frames are optional extras, never the guess.
     val suggestedSlot: Slot? get() {
         val after = kitSlots.drop(kitSlots.indexOfLast { it in images } + 1)
         return after.firstOrNull { it !in images } ?: kitSlots.firstOrNull { it !in images }
-            ?: Slot.entries.firstOrNull { it !in images && (it.parent == null || it.parent in images) }
+            ?: Slot.entries.firstOrNull { it !in images && it.parent == null }
     }
 
     // Slots an incoming image can be put in, in the order ChatGPT makes them: a blink frame only once its
@@ -100,6 +105,9 @@ data class BuilderState(
     val missing: List<String> get() =
         listOfNotNull("a name".takeIf { name.isBlank() }) + Slot.entries.filter { it.required && it !in images }.map { it.missing }
     val canSave: Boolean get() = !saving && missing.isEmpty()
+
+    // Start, Final and what gets thrown are enough to watch it play
+    val canPreview: Boolean get() = Slot.START in images && Slot.END in images && Slot.PROJECTILE in images
 }
 
 @HiltViewModel
@@ -222,6 +230,28 @@ class BuilderViewModel @Inject constructor(
                 onSaved(it.localId)
             }
                 .onFailure { e -> _state.update { it.copy(saving = false, error = e.message ?: "Couldn't save the scene") } }
+        }
+    }
+
+    // The scene as it would play, decoded at the overlay's size from the picked images (not yet compiled)
+    suspend fun preview(sizePx: Int): PreparedScene? {
+        val s = _state.value
+        if (!s.canPreview) return null
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                // Software bitmaps: the overlay views draw them and the dust puff scales them
+                fun image(uri: Uri, px: Int) = decodeThumb(context.contentResolver, uri, px, software = true)
+                val stageSlots = Slot.STAGES.filter { it in s.images }
+                val art = SceneArt(
+                    stages = stageSlots.map { image(s.images.getValue(it), sizePx) },
+                    decal = s.images[Slot.MARK]?.let { image(it, sizePx / 4) },
+                    hitRegion = Region(s.region[0], s.region[1], s.region[2], s.region[3]),
+                    life = LifePreset.valueOf(s.life.value),
+                    alts = stageSlots.map { slot -> Slot.altOf(slot)?.let(s.images::get)?.let { image(it, sizePx) } },
+                )
+                val projectile = image(s.images.getValue(Slot.PROJECTILE), Scenes.projectileSize(s.alongPath, sizePx))
+                Scenes.still(context, art, projectile, s.alongPath, s.artDirection.angle, sizePx)
+            }.getOrNull()
         }
     }
 
