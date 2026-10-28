@@ -1,7 +1,8 @@
 // Our AI: the paid path that makes a scene's images on the server. The app uploads the user's photo,
 // calls startJob (one credit, reserved up front), and the generateJob task makes every image with
-// OpenAI's image model, screens them, stores them and pushes the result. A job that fails refunds its
-// credit. Credits come from Play credit packs through redeemPurchase.
+// OpenAI's image model, screens them, stores them and pushes the result. A job refunds its credit only
+// when it failed before anything billable was made. Credits come from Play credit packs through
+// redeemPurchase; voided purchases take their credits back.
 
 import { createHash } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
@@ -17,6 +18,7 @@ import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { google } from "googleapis";
 import OpenAI, { toFile } from "openai";
 import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
+import { accountTag } from "./tags";
 
 initializeApp();
 const db = getFirestore();
@@ -31,6 +33,8 @@ const PACKAGE_NAME = "dev.vishnuv.realitycheck";
 // Placeholder Play products until the real ones exist in Play Console: product id -> credits
 export const PRODUCTS: Record<string, number> = { credits_5: 5, credits_15: 15, credits_40: 40 };
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+// Jobs refused by moderation before a user can't start more (reviewed by hand)
+const MAX_REFUSALS = 5;
 // Uploaded photos and made images are deleted after this long; the app copies results when they arrive
 const KEEP_DAYS = 7;
 
@@ -77,8 +81,9 @@ export const startJob = onCall({ enforceAppCheck: true, region: "us-central1" },
       if (job.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your job");
       return false;
     }
-    const credits = (await tx.get(userRef)).get("credits") ?? 0;
-    if (credits < 1) throw new HttpsError("resource-exhausted", "No credits left");
+    const user = await tx.get(userRef);
+    if ((user.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
+    if ((user.get("credits") ?? 0) < 1) throw new HttpsError("resource-exhausted", "No credits left");
     tx.set(userRef, { credits: FieldValue.increment(-1) }, { merge: true });
     tx.set(jobRef, { uid, kit, status: "queued", createdAt: FieldValue.serverTimestamp() });
     return true;
@@ -87,8 +92,8 @@ export const startJob = onCall({ enforceAppCheck: true, region: "us-central1" },
   return { jobId };
 });
 
-// Makes every image for one job. One attempt only: a retry would pay for the images twice. Any failure
-// refunds the credit.
+// Makes every image for one job. One attempt only: a retry would pay for the images twice. The credit is
+// refunded only if nothing billable was made; a refusal by moderation also counts against the user.
 export const generateJob = onTaskDispatched(
   {
     region: "us-central1",
@@ -108,26 +113,34 @@ export const generateJob = onTaskDispatched(
       return snap.data() as Job;
     });
     if (!job) return;
+    const progress: Progress = { billed: false };
+    let status: Status;
     try {
-      const outputs = await generate(jobId, job);
+      const outputs = await generate(jobId, job, progress);
       await jobRef.update({ status: "done", outputs, finishedAt: FieldValue.serverTimestamp() });
-      await notify(job.uid, jobId, "done");
+      status = "done";
     } catch (e) {
-      const reason = e instanceof Refusal ? e.message : "Something went wrong making the images";
-      logger.error("Job failed", { jobId, error: String(e) });
-      await fail(jobRef, job.uid, reason);
-      await notify(job.uid, jobId, "failed");
+      const refused = e instanceof Refusal;
+      logger.error("Job failed", { jobId, refused, billed: progress.billed, error: String(e) });
+      await fail(jobRef, job.uid, refused ? e.message : "Something went wrong making the images", !progress.billed, refused);
+      status = "failed";
     } finally {
       // The photo is needed only while the images are made
       await bucket().file(uploadPath(job.uid, jobId)).delete({ ignoreNotFound: true });
     }
+    await notify(job.uid, jobId, status);
   },
 );
 
 // The user's input or a made image was flagged: said to the user as is
 class Refusal extends Error {}
 
-async function generate(jobId: string, job: Job): Promise<Partial<Record<Slot, string>>> {
+// Whether the job has paid for any image yet, so a failure knows if it may refund
+interface Progress {
+  billed: boolean;
+}
+
+async function generate(jobId: string, job: Job, progress: Progress): Promise<Partial<Record<Slot, string>>> {
   const openai = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
   const user = createHash("sha256").update(job.uid).digest("hex");
   const [photo] = await bucket().file(uploadPath(job.uid, jobId)).download();
@@ -151,6 +164,7 @@ async function generate(jobId: string, job: Job): Promise<Partial<Record<Slot, s
     const res = from
       ? await openai.images.edit({ ...common, image: await toFile(from, `${slot}.png`), input_fidelity: "high" })
       : await openai.images.generate({ ...common, n: 1 });
+    progress.billed = true;
     const b64 = res.data?.[0]?.b64_json;
     if (!b64) throw new Error(`No image for ${slot}`);
     made[slot] = Buffer.from(b64, "base64");
@@ -182,12 +196,17 @@ async function screen(openai: OpenAI, texts: string[], images: Buffer[]) {
   }
 }
 
-async function fail(jobRef: DocumentReference, uid: string, reason: string) {
+// Marks the job failed. refund: nothing billable was made. refused: moderation said no, which counts
+// toward MAX_REFUSALS. A job that already finished is left alone.
+async function fail(jobRef: DocumentReference, uid: string, reason: string, refund: boolean, refused: boolean) {
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(jobRef);
-    if (snap.get("refunded")) return;
-    tx.update(jobRef, { status: "failed", error: reason, refunded: true, finishedAt: FieldValue.serverTimestamp() });
-    tx.set(db.collection("users").doc(uid), { credits: FieldValue.increment(1) }, { merge: true });
+    if (snap.get("status") === "done" || snap.get("status") === "failed") return;
+    tx.update(jobRef, { status: "failed", error: reason, refunded: refund, finishedAt: FieldValue.serverTimestamp() });
+    const changes: Record<string, FieldValue> = {};
+    if (refund) changes.credits = FieldValue.increment(1);
+    if (refused) changes.refusals = FieldValue.increment(1);
+    if (Object.keys(changes).length) tx.set(db.collection("users").doc(uid), changes, { merge: true });
   });
 }
 
@@ -200,8 +219,9 @@ async function notify(uid: string, jobId: string, status: Status) {
     .catch((e) => logger.warn("Push failed", { jobId, error: String(e) }));
 }
 
-// Grants a credit pack bought in the app. Google Play is asked whether the purchase is real; each purchase
-// token is granted once, then consumed so the pack can be bought again.
+// Grants a credit pack bought in the app. Google Play is asked whether the purchase is real and whether it
+// was made for this account (the app tags each purchase with accountTag(uid)); each purchase token is
+// granted once, then consumed so the pack can be bought again.
 export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-central1" }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in first");
@@ -217,6 +237,7 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   const { data } = await publisher.purchases.products.get({ packageName: PACKAGE_NAME, productId, token });
   // 0 = purchased
   if (data.purchaseState !== 0) throw new HttpsError("failed-precondition", "The purchase isn't complete");
+  if (data.obfuscatedExternalAccountId !== accountTag(uid)) throw new HttpsError("permission-denied", "Not your purchase");
 
   const purchaseRef = db.collection("purchases").doc(createHash("sha256").update(token).digest("hex"));
   const userRef = db.collection("users").doc(uid);
@@ -226,7 +247,7 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
       if (done.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your purchase");
       return 0;
     }
-    tx.set(purchaseRef, { uid, productId, credits, orderId: data.orderId ?? null, at: FieldValue.serverTimestamp() });
+    tx.set(purchaseRef, { uid, productId, credits, orderId: data.orderId ?? null, voided: false, at: FieldValue.serverTimestamp() });
     tx.set(userRef, { credits: FieldValue.increment(credits) }, { merge: true });
     return credits;
   });
@@ -237,6 +258,35 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   }
   const balance = (await userRef.get()).get("credits") ?? 0;
   return { granted, credits: balance };
+});
+
+// Daily: takes the credits back for purchases Google Play voided (refunds, chargebacks). The balance
+// may go negative, which blocks new jobs until more credits are bought.
+export const revokeVoided = onSchedule({ schedule: "every day 04:00", region: "us-central1" }, async () => {
+  const publisher = google.androidpublisher({
+    version: "v3",
+    auth: new google.auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] }),
+  });
+  // Play keeps voided purchases for 30 days; look back a little over two days to cover a missed run
+  const startTime = String(Date.now() - 3 * 24 * 3600 * 1000);
+  let pageToken: string | undefined;
+  let revoked = 0;
+  do {
+    const { data } = await publisher.purchases.voidedpurchases.list({ packageName: PACKAGE_NAME, startTime, token: pageToken });
+    for (const voided of data.voidedPurchases ?? []) {
+      if (!voided.purchaseToken) continue;
+      const purchaseRef = db.collection("purchases").doc(createHash("sha256").update(voided.purchaseToken).digest("hex"));
+      revoked += await db.runTransaction(async (tx) => {
+        const purchase = await tx.get(purchaseRef);
+        if (!purchase.exists || purchase.get("voided")) return 0;
+        tx.update(purchaseRef, { voided: true, voidedAt: FieldValue.serverTimestamp() });
+        tx.set(db.collection("users").doc(purchase.get("uid")), { credits: FieldValue.increment(-purchase.get("credits")) }, { merge: true });
+        return 1;
+      });
+    }
+    pageToken = data.tokenPagination?.nextPageToken ?? undefined;
+  } while (pageToken);
+  logger.info("Revoked voided purchases", { revoked });
 });
 
 // Daily: removes photos, made images and jobs older than KEEP_DAYS. Nothing of the user's is kept longer.
