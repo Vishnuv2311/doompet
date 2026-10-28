@@ -1,0 +1,89 @@
+package dev.vishnuv.realitycheck.cloud
+
+import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.snapshots
+import com.google.firebase.messaging.FirebaseMessaging
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.tasks.await
+
+// The signed-in account (Google Sign-In only) and its Our AI credits. Credits are kept by the server;
+// the app only reads them.
+@Singleton
+class Account @Inject constructor(@ApplicationContext private val context: Context) {
+    private val auth = FirebaseAuth.getInstance()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val user: StateFlow<FirebaseUser?> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser) }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }.stateIn(scope, SharingStarted.Eagerly, auth.currentUser)
+
+    // null while signed out
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val credits: Flow<Int?> = user.flatMapLatest { user ->
+        if (user == null) flowOf(null)
+        else userDoc(user.uid).snapshots().map { (it.getLong("credits") ?: 0L).toInt() }.catch { emit(0) }
+    }
+
+    // The OAuth web client id the google-services plugin writes once Google sign-in is turned on for the
+    // Firebase project; looked up by name so the app builds before that
+    private val webClientId: String? =
+        context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+            .takeIf { it != 0 }?.let(context::getString)
+
+    val signInReady: Boolean get() = webClientId != null
+
+    val uid: String? get() = auth.currentUser?.uid
+
+    // activityContext: Credential Manager shows its sheet over an activity
+    suspend fun signIn(activityContext: Context) {
+        val clientId = webClientId ?: error("Google sign-in isn't set up yet")
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
+            .build()
+        val result = CredentialManager.create(activityContext).getCredential(activityContext, request)
+        val idToken = GoogleIdTokenCredential.createFrom(result.credential.data).idToken
+        auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+        runCatching { savePushToken(FirebaseMessaging.getInstance().token.await()) }
+    }
+
+    suspend fun signOut() {
+        auth.signOut()
+        runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
+    }
+
+    // Where Our AI sends "your images are ready"
+    suspend fun savePushToken(token: String) {
+        val uid = uid ?: return
+        userDoc(uid).set(mapOf("fcmToken" to token), SetOptions.merge()).await()
+    }
+
+    private fun userDoc(uid: String) = FirebaseFirestore.getInstance().collection("users").document(uid)
+}

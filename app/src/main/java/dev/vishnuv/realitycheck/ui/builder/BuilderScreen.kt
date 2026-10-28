@@ -1,11 +1,14 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -64,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import java.io.File
 import kotlinx.coroutines.launch
@@ -97,6 +101,12 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
             else sendToAi(context, state.kit.ai, photo, PromptKit.prompt(state.kitInput))
         }
     }
+    // OurAi.start downscales the photo and drops its metadata before uploading it
+    val ourAiPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) model.startOurAi(uri)
+    }
+    // "Your images are ready" comes as a notification
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val bulkPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_BULK)) { uris ->
         if (uris.isNotEmpty()) model.addImages(uris)
     }
@@ -139,8 +149,17 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
         }
         KitCard(
             state = state,
+            signInReady = model.signInReady,
             onChange = model::setKit,
+            onOurAi = model::useOurAi,
+            onSignIn = { model.signIn(context) },
             onSend = { kitPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onMake = {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                ourAiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
             onCopy = {
                 copyPrompt(context, PromptKit.prompt(state.kitInput))
                 Toast.makeText(context, "Prompt copied", Toast.LENGTH_SHORT).show()
@@ -197,6 +216,7 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
     assigning?.let { file ->
         AssignDialog(
             state = state,
+            hint = model.hint(file),
             onAssign = { slot -> model.assign(file, slot); assigning = null },
             onDiscard = { model.discard(file); assigning = null },
             onDismiss = { assigning = null },
@@ -204,20 +224,39 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
     }
 }
 
-// The Your AI route: describe the photo and what gets thrown, then send the photo with the prompt
+// Describe the photo and what gets thrown, then either send the photo with a prompt to the user's own AI
+// app (free), or let Our AI make the images (one credit)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun KitCard(state: BuilderState, onChange: (KitInput) -> Unit, onSend: () -> Unit, onCopy: () -> Unit) {
+private fun KitCard(
+    state: BuilderState,
+    signInReady: Boolean,
+    onChange: (KitInput) -> Unit,
+    onOurAi: (Boolean) -> Unit,
+    onSignIn: () -> Unit,
+    onSend: () -> Unit,
+    onMake: () -> Unit,
+    onCopy: () -> Unit,
+) {
     val kit = state.kit
+    val maker = if (state.ourAi) "Our AI" else kit.ai.label
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Make the images with your AI", style = MaterialTheme.typography.titleMedium)
-            Text("Free with your own ${kit.ai.label}. DoomPet sends your photo with a prompt; ${kit.ai.label} draws every image.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Make the images with AI", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KitAi.entries.forEach { ai ->
-                    FilterChip(selected = kit.ai == ai, onClick = { onChange(kit.copy(ai = ai)) }, label = { Text(ai.label) })
+                    FilterChip(
+                        selected = !state.ourAi && kit.ai == ai,
+                        onClick = { onOurAi(false); onChange(kit.copy(ai = ai)) },
+                        label = { Text(ai.label) },
+                    )
                 }
+                FilterChip(selected = state.ourAi, onClick = { onOurAi(true) }, label = { Text("Our AI") })
             }
+            Text(
+                if (state.ourAi) "DoomPet's AI draws every image from your photo, no other app needed. One scene costs one credit."
+                else "Free with your own ${kit.ai.label}. DoomPet sends your photo with a prompt; ${kit.ai.label} draws every image.",
+            )
             OutlinedTextField(
                 value = kit.subject,
                 onValueChange = { onChange(kit.copy(subject = it.take(60))) },
@@ -252,21 +291,57 @@ private fun KitCard(state: BuilderState, onChange: (KitInput) -> Unit, onSend: (
                     Text("Blink frames too")
                 }
             }
-            Text("${kit.ai.label} will make: " + PromptKit.slots(state.kitInput).joinToString(", ") { PromptKit.name(it) })
-            Button(onClick = onSend, enabled = kit.ready) { Text("Pick your photo and open ${kit.ai.label}") }
-            TextButton(onClick = onCopy, enabled = kit.ready) { Text("Copy the prompt only") }
-            Text(
-                "In ${kit.ai.label}, say \"next\" after each image. ${kit.ai.sendBack}",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Text("$maker will make: " + PromptKit.slots(state.kitInput).joinToString(", ") { PromptKit.name(it) })
+            if (state.ourAi) OurAiActions(state, signInReady, onSignIn, onMake)
+            else {
+                Button(onClick = onSend, enabled = kit.ready) { Text("Pick your photo and open ${kit.ai.label}") }
+                TextButton(onClick = onCopy, enabled = kit.ready) { Text("Copy the prompt only") }
+                Text(
+                    "In ${kit.ai.label}, say \"next\" after each image. ${kit.ai.sendBack}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
+    }
+}
+
+// Sign in, then spend a credit; the job's progress shows here and its images land on the tray
+@Composable
+private fun OurAiActions(state: BuilderState, signInReady: Boolean, onSignIn: () -> Unit, onMake: () -> Unit) {
+    val job = state.job
+    val busy = state.starting || job?.running == true
+    when {
+        !signInReady -> Text("Our AI isn't available in this version yet.")
+        !state.signedIn -> Button(onClick = onSignIn) { Text("Sign in with Google") }
+        else -> {
+            val credits = state.credits
+            Text(if (credits == null) "Credits: …" else "Credits: $credits")
+            Button(onClick = onMake, enabled = state.kit.ready && !busy && (credits ?: 0) > 0) {
+                Text("Pick your photo and make it (1 credit)")
+            }
+            if (credits == 0) Text("No credits left. Buy a pack on the home screen.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    when {
+        state.starting -> Text("Sending your photo…")
+        job == null -> {}
+        job.running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text("Making your images. They land on the tray below, even if you close DoomPet.")
+        }
+        job.status == "done" -> Text("Done. Your images are on the tray below.")
+        else -> Text(
+            (job.error ?: "Couldn't make your scene.") + if (job.refunded) " Your credit is back." else "",
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 
 // Where an incoming image goes. The likely slot comes first; nothing is placed without a tap.
 @Composable
-private fun AssignDialog(state: BuilderState, onAssign: (Slot) -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
-    val suggested = state.suggestedSlot
+private fun AssignDialog(state: BuilderState, hint: Slot?, onAssign: (Slot) -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
+    // What Our AI made it for comes first; otherwise the next image the AI would make
+    val suggested = hint ?: state.suggestedSlot
     val slots = listOfNotNull(suggested) + state.assignable.filter { it != suggested }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -275,7 +350,7 @@ private fun AssignDialog(state: BuilderState, onAssign: (Slot) -> Unit, onDiscar
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 slots.forEach { slot ->
                     val note = when {
-                        slot == suggested -> " (next)"
+                        slot == suggested -> if (hint != null) " (made for this)" else " (next)"
                         slot in state.images -> " (replace)"
                         else -> ""
                     }

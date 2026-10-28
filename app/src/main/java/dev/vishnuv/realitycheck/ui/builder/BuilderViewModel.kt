@@ -17,6 +17,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.pack.PackCompiler
 import dev.vishnuv.realitycheck.pack.PackDraft
 import dev.vishnuv.realitycheck.pack.PackStore
+import com.google.firebase.functions.FirebaseFunctionsException
+import dev.vishnuv.realitycheck.cloud.Account
+import dev.vishnuv.realitycheck.cloud.Job
+import dev.vishnuv.realitycheck.cloud.OurAi
+import dev.vishnuv.realitycheck.cloud.ResultsWorker
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneArt
 import dev.vishnuv.realitycheck.overlay.Scenes
@@ -85,6 +90,14 @@ data class BuilderState(
     val kit: KitInput = KitInput(),
     // The kit's slots, in the order the AI makes them, once the prompt was sent
     val kitSlots: List<Slot> = emptyList(),
+    // Our AI makes the images instead of the user's own AI app
+    val ourAi: Boolean = false,
+    val signedIn: Boolean = false,
+    val credits: Int? = null,
+    // The latest Our AI job from this phone
+    val job: Job? = null,
+    // The photo is uploading and the job starting
+    val starting: Boolean = false,
 ) {
     val kitInput: KitInput get() = kit.copy(life = life, alongPath = alongPath)
 
@@ -115,15 +128,26 @@ class BuilderViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val store: PackStore,
     private val inbox: ImageInbox,
+    private val account: Account,
+    private val ourAi: OurAi,
 ) : ViewModel() {
     private val _state = MutableStateFlow(BuilderState())
     val state = _state.asStateFlow()
+    private var watching: kotlinx.coroutines.Job? = null
+    val signInReady: Boolean get() = account.signInReady
 
     // Incoming images not yet put in a slot, with their thumbnails once decoded
     private val _tray = MutableStateFlow<List<Pair<File, ImageBitmap?>>>(emptyList())
     val tray = _tray.asStateFlow()
 
     init {
+        viewModelScope.launch { account.user.collect { user -> _state.update { it.copy(signedIn = user != null) } } }
+        viewModelScope.launch { account.credits.collect { credits -> _state.update { it.copy(credits = credits) } } }
+        ourAi.lastJobId?.let { watch(it, quiet = true) }
+        // Finished jobs whose push was missed
+        viewModelScope.launch {
+            runCatching { ourAi.unfetchedDone() }.getOrDefault(emptyList()).forEach { ResultsWorker.enqueue(context, it) }
+        }
         viewModelScope.launch {
             inbox.images.collect { files ->
                 val known = _tray.value.toMap()
@@ -145,6 +169,46 @@ class BuilderViewModel @Inject constructor(
     fun setArtDirection(direction: ArtDirection) = _state.update { it.copy(artDirection = direction) }
     fun setRegion(region: List<Float>) = _state.update { it.copy(region = region) }
     fun setKit(kit: KitInput) = _state.update { it.copy(kit = kit) }
+    fun useOurAi(on: Boolean) = _state.update { it.copy(ourAi = on) }
+
+    // activityContext: the sign-in sheet shows over the activity
+    fun signIn(activityContext: Context) = viewModelScope.launch {
+        runCatching { account.signIn(activityContext) }
+            .onFailure { e -> _state.update { it.copy(error = "Couldn't sign in. ${e.message.orEmpty()}".trim()) } }
+    }
+
+    // Uploads the photo and starts an Our AI job (one credit). Its images arrive on the tray when done.
+    fun startOurAi(photo: Uri) {
+        if (_state.value.starting) return
+        prepareKit()
+        _state.update { it.copy(starting = true, error = null) }
+        viewModelScope.launch {
+            runCatching { ourAi.start(_state.value.kitInput, photo) }
+                .onSuccess { watch(it) }
+                .onFailure { e -> _state.update { it.copy(error = ourAiError(e)) } }
+            _state.update { it.copy(starting = false) }
+        }
+    }
+
+    // quiet: a job that already ended when the screen opened isn't news, so it shows only if it's still running
+    private fun watch(jobId: String, quiet: Boolean = false) {
+        watching?.cancel()
+        watching = viewModelScope.launch {
+            var shown = !quiet
+            ourAi.job(jobId).collect { job ->
+                if (job?.status == "done") ResultsWorker.enqueue(context, job.id)
+                shown = shown || job?.running == true
+                if (shown) _state.update { it.copy(job = job) }
+            }
+        }
+    }
+
+    private fun ourAiError(e: Throwable): String = when ((e as? FirebaseFunctionsException)?.code) {
+        FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED -> "No credits left. Buy a pack on the home screen."
+        FirebaseFunctionsException.Code.PERMISSION_DENIED -> "Our AI is paused for this account."
+        FirebaseFunctionsException.Code.UNAUTHENTICATED -> "Sign in first."
+        else -> "Couldn't start Our AI. Check your connection and try again."
+    }
 
     // Images from the gallery or the clipboard join the ones shared in
     fun addImages(uris: List<Uri>) {
@@ -154,23 +218,17 @@ class BuilderViewModel @Inject constructor(
         }
     }
 
-    fun assign(file: File, slot: Slot) {
-        inbox.take(file)
-        pick(slot, Uri.fromFile(file))
-    }
+    fun assign(file: File, slot: Slot) = pick(slot, Uri.fromFile(inbox.take(file)))
+
+    // The slot Our AI made an image for, if it did
+    fun hint(file: File): Slot? = inbox.hint(file)
 
     fun discard(file: File) = inbox.discard(file)
 
     // The user's photo, downscaled (and stripped of its metadata) into the folder FileProvider hands out,
     // ready to send to the AI with the prompt. Also fills in what the kit implies.
     suspend fun kitPhoto(photo: Uri): Uri {
-        _state.update {
-            it.copy(
-                kitSlots = PromptKit.slots(it.kitInput),
-                name = it.name.ifBlank { it.kit.subject.trim().removePrefix("my ").replaceFirstChar(Char::uppercase).take(40) },
-                artDirection = if (it.alongPath) ArtDirection.UP else it.artDirection,
-            )
-        }
+        prepareKit()
         return withContext(Dispatchers.IO) {
             val bitmap = decodeThumb(context.contentResolver, photo, KIT_PHOTO_PX, software = true)
             // A cut-out keeps its transparency; a camera photo stays small as JPEG
@@ -255,9 +313,18 @@ class BuilderViewModel @Inject constructor(
         }
     }
 
+    // What sending the kit implies: the slots to expect, a name, and nose-first art pointing up
+    private fun prepareKit() = _state.update {
+        it.copy(
+            kitSlots = PromptKit.slots(it.kitInput),
+            name = it.name.ifBlank { it.kit.subject.trim().removePrefix("my ").replaceFirstChar(Char::uppercase).take(40) },
+            artDirection = if (it.alongPath) ArtDirection.UP else it.artDirection,
+        )
+    }
+
     // A saved scene starts the next one from scratch
     private fun reset() {
-        _state.value = BuilderState()
+        _state.update { BuilderState(ourAi = it.ourAi, signedIn = it.signedIn, credits = it.credits, job = it.job?.takeIf { j -> j.running }) }
         inbox.clear()
         File(context.cacheDir, KIT_DIR).deleteRecursively()
     }

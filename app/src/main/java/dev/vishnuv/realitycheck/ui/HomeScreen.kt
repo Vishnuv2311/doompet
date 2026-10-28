@@ -97,6 +97,7 @@ fun HomeScreen(
                 }
             }
         }
+        OurAiCard()
     }
     if (pending != null) {
         AlertDialog(

@@ -107,6 +107,22 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.storage)
+    implementation(libs.firebase.functions)
+    implementation(libs.firebase.messaging)
+    implementation(libs.firebase.appcheck.playintegrity)
+    // Debug builds get App Check tokens from a debug provider (register its token in the console)
+    debugImplementation(libs.firebase.appcheck.debug)
+    implementation(libs.kotlinx.coroutines.play.services)
+
+    // Google Sign-In, credit packs, and downloading Our AI results in the background
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
+    implementation(libs.billing)
+    implementation(libs.androidx.work)
     
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
