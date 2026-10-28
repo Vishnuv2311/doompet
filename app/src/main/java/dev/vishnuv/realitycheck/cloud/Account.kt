@@ -25,11 +25,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 // The signed-in account (Google Sign-In only) and its Our AI credits. Credits are kept by the server;
@@ -44,6 +46,17 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
         auth.addAuthStateListener(listener)
         awaitClose { auth.removeAuthStateListener(listener) }
     }.stateIn(scope, SharingStarted.Eagerly, auth.currentUser)
+
+    private val prefs = context.getSharedPreferences("account", Context.MODE_PRIVATE)
+
+    init {
+        // A save that failed (offline at sign-in) is retried on the next start; one already saved isn't rewritten
+        scope.launch {
+            user.filterNotNull().collect {
+                runCatching { savePushToken(FirebaseMessaging.getInstance().token.await()) }
+            }
+        }
+    }
 
     // null while signed out
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -71,7 +84,6 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
         val result = CredentialManager.create(activityContext).getCredential(activityContext, request)
         val idToken = GoogleIdTokenCredential.createFrom(result.credential.data).idToken
         auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-        runCatching { savePushToken(FirebaseMessaging.getInstance().token.await()) }
     }
 
     suspend fun signOut() {
@@ -82,8 +94,15 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
     // Where Our AI sends "your images are ready"
     suspend fun savePushToken(token: String) {
         val uid = uid ?: return
+        val saved = "$uid:$token"
+        if (prefs.getString(SAVED_TOKEN, null) == saved) return
         userDoc(uid).set(mapOf("fcmToken" to token), SetOptions.merge()).await()
+        prefs.edit().putString(SAVED_TOKEN, saved).apply()
     }
 
     private fun userDoc(uid: String) = FirebaseFirestore.getInstance().collection("users").document(uid)
+
+    private companion object {
+        const val SAVED_TOKEN = "saved_token"
+    }
 }
