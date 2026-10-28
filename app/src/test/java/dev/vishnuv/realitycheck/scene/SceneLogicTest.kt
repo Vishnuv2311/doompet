@@ -113,3 +113,28 @@ class MotionPolicyTest {
         assertTrue(policy.animate(calm, now = 60_000))
     }
 }
+
+class LandingTest {
+    // A 10x10 image whose art fills rows 6..9 (a rubble pile), nothing above
+    private val solidFrom = 6
+    private fun column(x: Int, fromY: Int) = IntArray(10 - fromY) { i -> if (fromY + i >= solidFrom) 0xFF000000.toInt() else 0 }
+
+    @Test fun `a point in the air drops onto the art below it`() {
+        val (x, y) = landOn(0.5f, 0.3f, width = 10, height = 10, column = ::column)
+        assertEquals(0.5f, x, 0.001f)
+        assertEquals(0.65f, y, 0.001f)
+    }
+
+    @Test fun `a point on the art stays`() {
+        assertEquals(0.5f to 0.8f, landOn(0.5f, 0.8f, width = 10, height = 10, column = ::column))
+    }
+
+    @Test fun `a point over an empty column stays`() {
+        assertEquals(0.5f to 0.3f, landOn(0.5f, 0.3f, width = 10, height = 10) { _, fromY -> IntArray(10 - fromY) })
+    }
+
+    @Test fun `faint pixels are not solid`() {
+        val haze = 0x20000000
+        assertEquals(0.5f to 0.3f, landOn(0.5f, 0.3f, width = 10, height = 10) { _, fromY -> IntArray(10 - fromY) { haze } })
+    }
+}

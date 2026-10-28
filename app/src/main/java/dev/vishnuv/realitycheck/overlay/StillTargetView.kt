@@ -9,6 +9,7 @@ import android.graphics.RectF
 import dev.vishnuv.realitycheck.scene.LifePreset
 import dev.vishnuv.realitycheck.scene.Reaction
 import dev.vishnuv.realitycheck.scene.decalPoints
+import dev.vishnuv.realitycheck.scene.landOn
 import dev.vishnuv.realitycheck.scene.stageFor
 
 // A user scene's target: one stage image (or its extra frame during a blink) plus a capped set of marks.
@@ -35,7 +36,8 @@ class StillTargetView(context: Context, private val art: SceneArt, puff: Bitmap)
         this.limit = limit
         val newStage = stageFor(count, limit, art.stages.size)
         // Marks show hits on the current stage; the final image already shows the damage
-        val newDecals = if (newStage == art.stages.lastIndex) emptyList() else decalPoints(DECAL_SEED, count, art.hitRegion)
+        val newDecals = if (newStage == art.stages.lastIndex) emptyList()
+        else decalPoints(DECAL_SEED, count, art.hitRegion).map { land(art.stages[newStage], it) }
         val changed = newStage != stage || newDecals.size != decals.size
         if (newStage != stage) {
             if (animate) {
@@ -62,14 +64,21 @@ class StillTargetView(context: Context, private val art: SceneArt, puff: Bitmap)
 
     override fun animating(now: Long) = now - stageAt < CROSSFADE_MS || now - popAt < POP_MS
 
-    // On the hit's mark while marks still go up, else the middle of the hit region
+    // On the hit's mark while marks still go up, else the middle of the hit region, dropped onto the art of
+    // the stage the hit brings
     override fun hitPoint(count: Int, limit: Int): Pair<Float, Float> {
-        val onFinal = stageFor(count, limit, art.stages.size) == art.stages.lastIndex
+        val hitStage = stageFor(count, limit, art.stages.size)
+        val image = art.stages[hitStage]
+        val onFinal = hitStage == art.stages.lastIndex
         val region = art.hitRegion
-        val (fx, fy) = decalPoints(DECAL_SEED, count, region).lastOrNull()?.takeIf { !onFinal }
-            ?: (((region.left + region.right) / 2) to ((region.top + region.bottom) / 2))
-        imageRect(art.stages[stage])
+        val (fx, fy) = land(image, decalPoints(DECAL_SEED, count, region).lastOrNull()?.takeIf { !onFinal }
+            ?: (((region.left + region.right) / 2) to ((region.top + region.bottom) / 2)))
+        imageRect(image)
         return (dst.left + fx * dst.width()) to (dst.top + fy * dst.height())
+    }
+
+    private fun land(image: Bitmap, point: Pair<Float, Float>) = landOn(point.first, point.second, image.width, image.height) { x, fromY ->
+        IntArray(image.height - fromY).also { image.getPixels(it, 0, 1, x, fromY, 1, it.size) }
     }
 
     // The stage image fitted into the view, standing on its bottom edge

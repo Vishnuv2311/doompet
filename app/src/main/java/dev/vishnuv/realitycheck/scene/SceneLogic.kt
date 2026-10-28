@@ -72,6 +72,20 @@ fun decalPoints(seed: Int, count: Int, region: Region): List<Pair<Float, Float>>
             (region.top + r.nextFloat() * (region.bottom - region.top))
     }
 
+// Where a point of the hit region meets the art: the first solid pixel at or below it in its column. The
+// region is drawn on the intact image, so a shot aimed where a fallen tower stood lands on the rubble rather
+// than in the air. With nothing solid below, the point stays. column(x, fromY) returns the ARGB pixels of
+// column x from row fromY to the bottom.
+fun landOn(fx: Float, fy: Float, width: Int, height: Int, column: (x: Int, fromY: Int) -> IntArray): Pair<Float, Float> {
+    val x = (fx * width).toInt().coerceIn(0, width - 1)
+    val fromY = (fy * height).toInt().coerceIn(0, height - 1)
+    val solid = column(x, fromY).indexOfFirst { it ushr 24 >= SOLID_ALPHA }
+    if (solid <= 0) return fx to fy
+    return fx to (fromY + solid + 0.5f) / height
+}
+
+private const val SOLID_ALPHA = 128
+
 // thermal is a PowerManager.THERMAL_STATUS_* value
 data class PowerState(val screenOn: Boolean, val powerSave: Boolean, val thermal: Int)
 
