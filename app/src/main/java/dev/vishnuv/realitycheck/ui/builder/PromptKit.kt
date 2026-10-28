@@ -1,8 +1,25 @@
 package dev.vishnuv.realitycheck.ui.builder
 
-// "Your AI": one prompt the user sends to ChatGPT together with their photo. ChatGPT makes one image per
-// reply and waits for "next", so the user pastes once. The prompt never asks for coordinates or
-// config: the builder sets those itself.
+// "Your AI": one prompt the user sends to their own ChatGPT or Gemini together with their photo. The AI
+// makes one image per reply and waits for "next", so the user pastes once. The prompt never asks for
+// coordinates or config: the builder sets those itself.
+// takesText: the app types in the prompt shared with the photo; otherwise the user pastes it
+enum class KitAi(val label: String, val packageName: String, val takesText: Boolean, val sendBack: String) {
+    CHATGPT(
+        "ChatGPT",
+        "com.openai.chatgpt",
+        true,
+        "Send each image back with Share, then DoomPet, or save them all and tap Add saved images.",
+    ),
+    // Gemini's Share makes a public link, not a file, so its images come back through the gallery
+    GEMINI(
+        "Gemini",
+        "com.google.android.apps.bard",
+        false,
+        "Paste the prompt first (DoomPet copied it). Download each image (the arrow on it), then tap Add saved images and pick them all.",
+    ),
+}
+
 enum class KitStyle(val label: String, val words: String) {
     CARTOON("Cartoon", "Bold flat cartoon sticker"),
     CLAY("3D clay", "Cute 3D clay figure"),
@@ -11,6 +28,7 @@ enum class KitStyle(val label: String, val words: String) {
 }
 
 data class KitInput(
+    val ai: KitAi = KitAi.CHATGPT,
     // What's in the photo, in the user's words: "my red car", "my cat Milo"
     val subject: String = "",
     // What gets thrown at it: "stones", "water balloons"
@@ -37,7 +55,7 @@ object PromptKit {
         listOf("hit a few times, a little damaged", "clearly damaged", "badly damaged, barely holding up"),
     )
 
-    // The slots ChatGPT fills, in the order it makes them
+    // The slots the AI fills, in the order it makes them
     fun slots(input: KitInput): List<Slot> {
         val blinks = input.blinks && input.life != LifeChoice.STILL
         val stages = listOf(Slot.START) + MIDDLE_SLOTS.take(input.middles.coerceIn(0, 3))

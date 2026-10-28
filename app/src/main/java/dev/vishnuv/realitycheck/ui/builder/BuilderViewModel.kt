@@ -81,14 +81,14 @@ data class BuilderState(
     val region: List<Float> = listOf(0.2f, 0.3f, 0.8f, 0.85f),
     val saving: Boolean = false,
     val error: String? = null,
-    // The ChatGPT prompt kit; life and flight come from the choices above
+    // The prompt kit; life and flight come from the choices above
     val kit: KitInput = KitInput(),
-    // The kit's slots, in the order ChatGPT makes them, once the prompt was sent
+    // The kit's slots, in the order the AI makes them, once the prompt was sent
     val kitSlots: List<Slot> = emptyList(),
 ) {
     val kitInput: KitInput get() = kit.copy(life = life, alongPath = alongPath)
 
-    // Where an incoming image most likely goes: ChatGPT's next image after the last one placed (the user
+    // Where an incoming image most likely goes: the AI's next image after the last one placed (the user
     // may have skipped one), else the next empty slot. Blink frames are optional extras, never the guess.
     val suggestedSlot: Slot? get() {
         val after = kitSlots.drop(kitSlots.indexOfLast { it in images } + 1)
@@ -96,7 +96,7 @@ data class BuilderState(
             ?: Slot.entries.firstOrNull { it !in images && it.parent == null }
     }
 
-    // Slots an incoming image can be put in, in the order ChatGPT makes them: a blink frame only once its
+    // Slots an incoming image can be put in, in the order the AI makes them: a blink frame only once its
     // stage has an image, or when the kit asked for it
     val assignable: List<Slot> get() =
         (kitSlots + Slot.entries).distinct().filter { it.parent == null || it.parent in images || it in kitSlots }
@@ -162,7 +162,7 @@ class BuilderViewModel @Inject constructor(
     fun discard(file: File) = inbox.discard(file)
 
     // The user's photo, downscaled (and stripped of its metadata) into the folder FileProvider hands out,
-    // ready to send to ChatGPT with the prompt. Also fills in what the kit implies.
+    // ready to send to the AI with the prompt. Also fills in what the kit implies.
     suspend fun kitPhoto(photo: Uri): Uri {
         _state.update {
             it.copy(

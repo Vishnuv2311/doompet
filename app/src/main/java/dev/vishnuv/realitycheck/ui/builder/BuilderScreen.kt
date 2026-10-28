@@ -69,8 +69,8 @@ import java.io.File
 import kotlinx.coroutines.launch
 
 // Builds a scene from the user's own images: stage images from untouched to final, what gets thrown,
-// an optional mark, and where on the target hits land. The images can come from ChatGPT through the
-// prompt kit; whatever comes back waits on a tray until the user puts it in a slot.
+// an optional mark, and where on the target hits land. The images can come from ChatGPT or Gemini
+// through the prompt kit; whatever comes back waits on a tray until the user puts it in a slot.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewModel()) {
@@ -94,7 +94,7 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
         if (uri != null) scope.launch {
             val photo = runCatching { model.kitPhoto(uri) }.getOrNull()
             if (photo == null) Toast.makeText(context, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
-            else sendToChatGpt(context, photo, PromptKit.prompt(state.kitInput))
+            else sendToAi(context, state.kit.ai, photo, PromptKit.prompt(state.kitInput))
         }
     }
     val bulkPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_BULK)) { uris ->
@@ -204,15 +204,20 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
     }
 }
 
-// The ChatGPT route: describe the photo and what gets thrown, then send the photo with the prompt
+// The Your AI route: describe the photo and what gets thrown, then send the photo with the prompt
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KitCard(state: BuilderState, onChange: (KitInput) -> Unit, onSend: () -> Unit, onCopy: () -> Unit) {
     val kit = state.kit
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Make the images with ChatGPT", style = MaterialTheme.typography.titleMedium)
-            Text("Free with your own ChatGPT. DoomPet sends your photo with a prompt; ChatGPT draws every image.")
+            Text("Make the images with your AI", style = MaterialTheme.typography.titleMedium)
+            Text("Free with your own ${kit.ai.label}. DoomPet sends your photo with a prompt; ${kit.ai.label} draws every image.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KitAi.entries.forEach { ai ->
+                    FilterChip(selected = kit.ai == ai, onClick = { onChange(kit.copy(ai = ai)) }, label = { Text(ai.label) })
+                }
+            }
             OutlinedTextField(
                 value = kit.subject,
                 onValueChange = { onChange(kit.copy(subject = it.take(60))) },
@@ -247,12 +252,11 @@ private fun KitCard(state: BuilderState, onChange: (KitInput) -> Unit, onSend: (
                     Text("Blink frames too")
                 }
             }
-            Text("ChatGPT will make: " + PromptKit.slots(state.kitInput).joinToString(", ") { PromptKit.name(it) })
-            Button(onClick = onSend, enabled = kit.ready) { Text("Pick your photo and open ChatGPT") }
+            Text("${kit.ai.label} will make: " + PromptKit.slots(state.kitInput).joinToString(", ") { PromptKit.name(it) })
+            Button(onClick = onSend, enabled = kit.ready) { Text("Pick your photo and open ${kit.ai.label}") }
             TextButton(onClick = onCopy, enabled = kit.ready) { Text("Copy the prompt only") }
             Text(
-                "In ChatGPT, say \"next\" after each image. Send each image back with Share, then DoomPet, or save them " +
-                    "all and tap Add saved images.",
+                "In ${kit.ai.label}, say \"next\" after each image. ${kit.ai.sendBack}",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -284,9 +288,9 @@ private fun AssignDialog(state: BuilderState, onAssign: (Slot) -> Unit, onDiscar
     )
 }
 
-// Opens ChatGPT with the photo attached and the prompt typed in. The prompt also goes to the clipboard
-// in case ChatGPT drops the text; without the app, the share sheet offers whatever can take both.
-private fun sendToChatGpt(context: Context, photo: Uri, prompt: String) {
+// Opens the AI app with the photo attached and the prompt typed in. The prompt also goes to the clipboard
+// in case the app drops the text; without the app, the share sheet offers whatever can take both.
+private fun sendToAi(context: Context, ai: KitAi, photo: Uri, prompt: String) {
     copyPrompt(context, prompt)
     val send = Intent(Intent.ACTION_SEND)
         .setType(context.contentResolver.getType(photo) ?: "image/*")
@@ -294,7 +298,8 @@ private fun sendToChatGpt(context: Context, photo: Uri, prompt: String) {
         .putExtra(Intent.EXTRA_TEXT, prompt)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {
-        context.startActivity(Intent(send).setPackage(CHATGPT))
+        context.startActivity(Intent(send).setPackage(ai.packageName))
+        if (!ai.takesText) Toast.makeText(context, "Prompt copied: paste it in ${ai.label}", Toast.LENGTH_LONG).show()
     } catch (_: ActivityNotFoundException) {
         context.startActivity(Intent.createChooser(send, "Send to your AI"))
     }
@@ -304,14 +309,13 @@ private fun copyPrompt(context: Context, prompt: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DoomPet prompt", prompt))
 }
 
-// An image the user copied (ChatGPT's Copy, a browser's copy image)
+// An image the user copied (an AI app's Copy, a browser's copy image)
 private fun clipboardImage(context: Context): Uri? {
     val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return null
     if ((0 until clip.description.mimeTypeCount).none { clip.description.getMimeType(it).startsWith("image/") }) return null
     return (0 until clip.itemCount).firstNotNullOfOrNull { clip.getItemAt(it).uri }
 }
 
-private const val CHATGPT = "com.openai.chatgpt"
 private const val MAX_BULK = 12
 
 @Composable

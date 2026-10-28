@@ -44,6 +44,10 @@ class PromptKitTest {
         assertFalse(PromptKit.prompt(car).contains("pointing straight up"))
     }
 
+    @Test fun `the prompt is the same whichever AI makes the images`() {
+        assertEquals(PromptKit.prompt(car), PromptKit.prompt(car.copy(ai = KitAi.GEMINI)))
+    }
+
     @Test fun `kit needs a subject and what gets thrown`() {
         assertTrue(car.ready)
         assertFalse(car.copy(thrown = " ").ready)
