@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.KeyguardManager
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -125,6 +126,8 @@ class ReelService : AccessibilityService() {
     }
 
     private val checkFront = Runnable {
+        // The lock screen is System UI too, but it leaves the reel app: accessibility overlays draw over it
+        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@Runnable onAppInFront(LOCK_SCREEN)
         val pkg = rootInActiveWindow?.packageName?.toString() ?: return@Runnable
         if (pkg !in PASS_THROUGH && pkg != keyboard()) onAppInFront(pkg)
     }
@@ -211,6 +214,8 @@ class ReelService : AccessibilityService() {
         // Windows that open over a reel app without the user leaving it. Our own overlays are never the
         // active window (not focusable), so DoomPet's screens count as leaving the reel app.
         val PASS_THROUGH = setOf("com.android.systemui")
+        // Stands in for the app in front while the phone is locked; no reel app has this name
+        const val LOCK_SCREEN = "lock screen"
     }
 }
 
