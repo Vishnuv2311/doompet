@@ -105,8 +105,11 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
     val ourAiPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) model.startOurAi(uri)
     }
-    // "Your images are ready" comes as a notification
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // "Your images are ready" comes as a notification. Asked before the picker opens, whatever the answer:
+    // both at once leave the picked photo behind the permission dialog.
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        ourAiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
     val bulkPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_BULK)) { uris ->
         if (uris.isNotEmpty()) model.addImages(uris)
     }
@@ -158,7 +161,7 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
                 if (Build.VERSION.SDK_INT >= 33 &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                ourAiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                else ourAiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
             onCopy = {
                 copyPrompt(context, PromptKit.prompt(state.kitInput))
@@ -331,7 +334,7 @@ private fun OurAiActions(state: BuilderState, signInReady: Boolean, onSignIn: ()
         }
         job.status == "done" -> Text("Done. Your images are on the tray below.")
         else -> Text(
-            (job.error ?: "Couldn't make your scene.") + if (job.refunded) " Your credit is back." else "",
+            (job.error ?: "Couldn't make your scene").trimEnd('.') + "." + if (job.refunded) " Your credit is back." else "",
             color = MaterialTheme.colorScheme.error,
         )
     }
