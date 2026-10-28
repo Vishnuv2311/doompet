@@ -19,13 +19,13 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "dev.vishnuv.realitycheck"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "dev.vishnuv.realitycheck"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 5
+        targetSdk = 36
+        versionCode = 6
         versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

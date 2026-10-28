@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 DoomPet is a single-module Android app (`:app`, package `dev.vishnuv.realitycheck`). A small overlay "victim" sits on top of reel apps and takes a hit for every reel the user scrolls; it reaches its final state (a wrecked car, a dead pet) at the daily limit. Branch `rebuild/scenes` is a from-scratch rewrite around this scene engine; the first release's code is kept on `feature/doom-scroll` for reference. The product spec, owner decisions and roadmap (user-made scenes, Our AI / Your AI generation, `.doompet` packs, curated marketplace) are in `.agent/spec.md` (untracked).
 
-Stack: Kotlin, custom Views for the overlay, Jetpack Compose (Material 3) for app screens, Hilt, Room, DataStore, Lottie (core, View-based) and Firebase Analytics/Crashlytics. `minSdk` 26, `compile`/`targetSdk` 35, Java 21. AGP 9 with built-in Kotlin (no `kotlin-android` plugin; the `kotlin.compose` plugin's version sets the Kotlin version). Dependency versions live in `gradle/libs.versions.toml`.
+Stack: Kotlin, custom Views for the overlay, Jetpack Compose (Material 3) for app screens, Hilt, Room, DataStore, Lottie (core, View-based) and Firebase Analytics/Crashlytics. `minSdk` 26, `compile`/`targetSdk` 36, Java 21. AGP 9 with built-in Kotlin (no `kotlin-android` plugin; the `kotlin.compose` plugin's version sets the Kotlin version). Dependency versions live in `gradle/libs.versions.toml`.
 
 ## Commands
 
