@@ -12,7 +12,36 @@
           "package_name": "dev.vishnuv.realitycheck"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "426563426478-4q4iecg9b42lpase7v98am6nnibg35md.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "dev.vishnuv.realitycheck",
+            "certificate_hash": "b9ebecef3e342915e4f8b81d003c7e24f37b7d75"
+          }
+        },
+        {
+          "client_id": "426563426478-ag7f6iir8tutd864vp93h2jfr35m22ro.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "dev.vishnuv.realitycheck",
+            "certificate_hash": "1719fa65b42f0c65313b6ded4c57c54e812f8838"
+          }
+        },
+        {
+          "client_id": "426563426478-ftkvfjbq3rtebmlf4mjfui63b3ebushd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "dev.vishnuv.realitycheck",
+            "certificate_hash": "f50b384e03697ca99fe0e5d6d36fdc8988b71942"
+          }
+        },
+        {
+          "client_id": "426563426478-s4cdbspjltetsupo49g1eumr9j8qgtaa.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCC0pjcVXTgh4OXL5Ij4XfT2CdhOVz7RNs"
@@ -20,7 +49,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "426563426478-s4cdbspjltetsupo49g1eumr9j8qgtaa.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
