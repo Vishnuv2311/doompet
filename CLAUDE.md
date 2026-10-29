@@ -24,7 +24,7 @@ firebase deploy --only functions        # needs functions/.env; OPENAI_API_KEY i
 
 Measure CPU and battery on the `profile` build, never on debug (debug code is unoptimized). After reinstalling, Android may leave the accessibility service enabled but unbound; toggle it off and on (in Settings, or by rewriting `enabled_accessibility_services`).
 
-JVM unit tests cover reel detection (replaying real `uiautomator` dumps from `app/src/test/resources/dumps/` through `DumpNode`), counting, read pacing, and all scene logic (stages, volleys, arcs, decals, motion policy, pet poses, stuck arrows).
+JVM unit tests cover reel detection (replaying real `uiautomator` dumps from `app/src/test/resources/dumps/` through `DumpNode`), counting, read pacing, and all scene logic (stages, volleys, arcs, decals, motion policy, pet poses, stuck arrows), including the living scene logic (recipe checks, damage progress, placement, sleep and wake, moves, finale, flight, thrower, particles, and `LivingSim` played with a fake clock).
 
 Release signing reads `keystore.properties` from the repo root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). If that file is missing, the release build is left unsigned. Release builds use R8, so code that relies on reflection needs keep rules in `app/proguard-rules.pro`.
 
@@ -43,6 +43,12 @@ Release signing reads `keystore.properties` from the repo root (`storeFile`, `st
 - A `Target` is what gets hit; a `Projectile` is what flies (it spins, or points along its path).
 - `StillTargetView`: user-scene targets. Stage images run intact to final (`stageFor`), with crack decals (`decalPoints`, capped at 24) placed where shots land.
 - `PetTargetView`: the four built-in pets.
+- The widget is 80 dp (`SceneOverlay.TARGET_DP`) for every scene. `ReelService` and the builder's preview drive any scene through `ScenePlayer`; `PreparedScene.player` makes a `SceneOverlay` or a `LivingOverlay`.
+- `scene/living/`: living scenes, a recipe the AI writes per victim, played by code. Ported from the Motion Lab prototype in `tools/motion-lab/template.html`; the design is `docs/superpowers/specs/2026-10-29-living-scenes-design.md`.
+  - `LivingSim` (pure Kotlin) runs the scene: look, pose matrix, marks, what stays, particles, the finale, and volleys from a random screen edge with the thrower. Its time stops for each hit stop.
+  - `LivingOverlay` owns two windows. The target window around the widget stays while a reel app is in front. The volley window, from the volley's edge to the widget, exists only during a volley. `LivingTargetView` and `LivingVolleyView` only draw the sim.
+  - After each reel the scene moves for 10 s (about 4 fps), then stops. The "Keep scenes moving" setting (`living_always_on`) keeps it at about 2 fps. With motion off a hit only updates the state.
+- Test scenes: `python3 tools/motion-lab/to_app.py` copies the lab's 18 real-image scenes into `app/src/labScenes/assets/living/`. Only debug and profile builds include them; pick them under "Test scenes" (`SceneRef.Lab`, `lab:<id>`), and use the Preview button there.
 - `Scenes.prepare` turns a `SceneRef` (built-in `SceneChoice` or installed pack) into a `Scene`; the service rebuilds the overlay when the choice changes.
 - Every overlay view sets `IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS`. Animation must stay inside the overlay's own drawing (no window or layout changes per frame).
 

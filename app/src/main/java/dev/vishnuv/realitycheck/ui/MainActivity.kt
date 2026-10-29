@@ -30,6 +30,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.pack.PackRead
 import dev.vishnuv.realitycheck.pack.PackReader
@@ -58,19 +60,32 @@ class MainViewModel @Inject constructor(
     val today = reelDays.total(LocalDate.now().toString()).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val limit = settings.dailyLimit.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_LIMIT)
     val scene = settings.scene.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SceneRef.DEFAULT)
+    val livingAlwaysOn = settings.livingAlwaysOn.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val _packs = MutableStateFlow<List<InstalledPack>>(emptyList())
     val packs = _packs.asStateFlow()
     private val _pending = MutableStateFlow<PendingPack?>(null)
     val pending = _pending.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
+    // The Motion Lab's test scenes in this build (none in release): id and label
+    private val _labScenes = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    val labScenes = _labScenes.asStateFlow()
 
     init {
         refreshPacks()
+        viewModelScope.launch { _labScenes.value = withContext(Dispatchers.IO) { Scenes.labIds(context) } }
     }
+
+    // A scene ready to play in the preview dialog
+    suspend fun preview(ref: SceneRef, sizePx: Int): PreparedScene =
+        withContext(Dispatchers.IO) { Scenes.prepare(context, ref, sizePx, store) }
 
     fun refreshPacks() {
         viewModelScope.launch { _packs.value = withContext(Dispatchers.IO) { store.list() } }
+    }
+
+    fun setLivingAlwaysOn(on: Boolean) {
+        viewModelScope.launch { settings.setLivingAlwaysOn(on) }
     }
 
     fun pickScene(ref: SceneRef) {
@@ -168,12 +183,18 @@ class MainActivity : ComponentActivity() {
                         val packs by model.packs.collectAsState()
                         val message by model.message.collectAsState()
                         val pending by model.pending.collectAsState()
+                        val labScenes by model.labScenes.collectAsState()
+                        val alwaysOn by model.livingAlwaysOn.collectAsState()
                         HomeScreen(
                             trackingOn = trackingOn.value,
                             today = today,
                             limit = limit,
                             scene = scene,
                             packs = packs,
+                            labScenes = labScenes,
+                            preview = model::preview,
+                            livingAlwaysOn = alwaysOn,
+                            onLivingAlwaysOn = model::setLivingAlwaysOn,
                             message = message,
                             pending = pending,
                             onConfirmImport = model::confirmImport,

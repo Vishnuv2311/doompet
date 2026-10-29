@@ -1,0 +1,79 @@
+{
+ "being": "CREATURE",
+ "face": true,
+ "sleep": {
+  "start": "AWAKE",
+  "dozesOff": false,
+  "zzzFrom": null
+ },
+ "thrower": {
+  "action": "THROW",
+  "faces": "FRONT",
+  "size": 0.4
+ },
+ "thrown": {
+  "arrives": "THROW_ARC",
+  "spin": true,
+  "pointFirst": false,
+  "tip": "UP",
+  "size": 0.16,
+  "target": {
+   "x": 0.5,
+   "y": 0.42
+  },
+  "then": "SWALLOW",
+  "staysIsThrown": false
+ },
+ "impact": {
+  "burst": "NONE"
+ },
+ "damage": {
+  "kind": "NONE",
+  "where": [],
+  "color": null,
+  "size": 0.18,
+  "swells": false,
+  "redness": false
+ },
+ "stays": {
+  "mode": "STACK_SIDE",
+  "at": null,
+  "size": 0.2,
+  "cap": 16
+ },
+ "idle": {
+  "move": "TALK",
+  "speed": 1.5,
+  "effect": "NONE",
+  "at": null
+ },
+ "hurt": {
+  "from": 0.5,
+  "move": "PANT",
+  "effect": "SWEAT",
+  "at": {
+   "x": 0.25,
+   "y": 0.25
+  }
+ },
+ "dead": "FAINT",
+ "perReel": {
+  "body": "INFLATE",
+  "amount": 0.5,
+  "at": {
+   "x": 0.5,
+   "y": 0.7
+  },
+  "colour": "NONE",
+  "smokeFrom": null
+ },
+ "finale": {
+  "transition": "SLUMP",
+  "then": "STARS",
+  "at": {
+   "x": 0.5,
+   "y": 0.3
+  }
+ },
+ "needsFrames": []
+}

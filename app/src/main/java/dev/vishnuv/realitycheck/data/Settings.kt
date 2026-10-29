@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -20,6 +21,13 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
 
     val scene: Flow<SceneRef> = context.settings.data.map { SceneRef.decode(it[SCENE]) }
 
+    // Living scenes keep moving all the time (about 2 fps), not only for 10 s after each reel
+    val livingAlwaysOn: Flow<Boolean> = context.settings.data.map { it[LIVING_ALWAYS_ON] ?: false }
+
+    suspend fun setLivingAlwaysOn(on: Boolean) {
+        context.settings.edit { it[LIVING_ALWAYS_ON] = on }
+    }
+
     suspend fun setScene(ref: SceneRef) {
         context.settings.edit { it[SCENE] = ref.encode() }
     }
@@ -34,5 +42,6 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         const val MAX_LIMIT = 500
         private val DAILY_LIMIT = intPreferencesKey("daily_limit")
         private val SCENE = stringPreferencesKey("scene")
+        private val LIVING_ALWAYS_ON = booleanPreferencesKey("living_always_on")
     }
 }

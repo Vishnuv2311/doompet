@@ -19,4 +19,13 @@ class SceneRefTest {
         assertEquals(SceneRef.DEFAULT, SceneRef.decode("pack:"))
         assertEquals(SceneRef.DEFAULT, SceneRef.decode("pack:../etc"))
     }
+
+    @Test fun `lab scenes round-trip`() {
+        assertEquals(SceneRef.Lab("pigeon"), SceneRef.decode("lab:pigeon"))
+        assertEquals("lab:pigeon", SceneRef.Lab("pigeon").encode())
+    }
+
+    @Test fun `bad lab ids fall back to the default`() {
+        listOf("lab:../x", "lab:", "lab:Pigeon").forEach { assertEquals(it, SceneRef.DEFAULT, SceneRef.decode(it)) }
+    }
 }

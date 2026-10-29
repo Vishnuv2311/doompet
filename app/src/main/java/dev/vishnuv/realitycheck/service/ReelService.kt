@@ -18,8 +18,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
-import dev.vishnuv.realitycheck.overlay.Scene
+import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
+import dev.vishnuv.realitycheck.overlay.ScenePlayer
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.overlay.WindowHost
 import dev.vishnuv.realitycheck.pack.PackStore
@@ -37,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -59,28 +61,28 @@ class ReelService : AccessibilityService() {
     private val pacer = ReadPacer()
     private val counter = ReelCounter() // reader thread only
     private val motion = MotionPolicy()
-    private var overlay: SceneOverlay? = null // main thread only
+    private var overlay: ScenePlayer? = null // main thread only
     private var foreground: String? = null
     private var listening = false
     private val readNow = Runnable { reader.post(::read) }
 
     override fun onServiceConnected() {
         listenForReels(false)
-        // The overlay is rebuilt whenever another scene is picked
+        // The overlay is rebuilt whenever another scene is picked or always-on motion is switched
         scope.launch {
-            settings.scene.distinctUntilChanged().collect { ref ->
+            settings.scene.combine(settings.livingAlwaysOn, ::Pair).distinctUntilChanged().collect { (ref, alwaysOn) ->
                 // Decoding a pack's images reads files: off the main thread
                 val px = (SceneOverlay.TARGET_DP * resources.displayMetrics.density).toInt()
                 val prepared = Scenes.prepare(this@ReelService, ref, px, packs)
-                withContext(Dispatchers.Main) { useScene(prepared.create(this@ReelService), px) }
+                withContext(Dispatchers.Main) { useScene(prepared, px, alwaysOn) }
             }
         }
     }
 
-    private fun useScene(scene: Scene, px: Int) {
+    private fun useScene(scene: PreparedScene, px: Int, alwaysOn: Boolean) {
         val wasShowing = overlay != null && Detectors.forPackage(foreground ?: "") != null
         overlay?.release()
-        overlay = SceneOverlay(this, WindowHost(this), scene, px, canAnimate = { motion.animate(powerState(), SystemClock.elapsedRealtime()) })
+        overlay = scene.player(this, WindowHost(this), px, canAnimate = { motion.animate(powerState(), SystemClock.elapsedRealtime()) }, alwaysOn)
         if (wasShowing) showOverlay(foreground ?: return)
     }
 

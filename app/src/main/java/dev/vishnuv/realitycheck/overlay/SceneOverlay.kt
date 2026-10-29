@@ -22,7 +22,7 @@ class SceneOverlay(
     private val targetPx: Int,
     // Whether the phone can afford motion right now (battery saver, temperature); asked once per moment
     private val canAnimate: () -> Boolean,
-) {
+) : ScenePlayer {
     private val density = context.resources.displayMetrics.density
     private val target = scene.target
     private val projectile = scene.projectile
@@ -52,7 +52,7 @@ class SceneOverlay(
     private val targetX = (MARGIN_DP * density).toInt()
     private var targetY = 0
 
-    fun show(count: Int, limit: Int) {
+    override fun show(count: Int, limit: Int) {
         this.limit = limit
         target.show(count, limit)
         if (showing) return
@@ -62,7 +62,7 @@ class SceneOverlay(
         scheduleLife()
     }
 
-    fun hide() {
+    override fun hide() {
         if (!showing) return
         main.removeCallbacks(lifeTick)
         endVolley()
@@ -71,14 +71,12 @@ class SceneOverlay(
         showing = false
     }
 
-    // The overlay is being replaced (another scene was picked) or the service stops
-    fun release() {
+    override fun release() {
         hide()
         target.release()
     }
 
-    // A reel was counted; animate tells whether the phone can afford motion right now
-    fun hit(count: Int, limit: Int, animate: Boolean) {
+    override fun hit(count: Int, limit: Int, animate: Boolean) {
         this.limit = limit
         when (if (showing) planner.onHit(animate) else VolleyAction.COUNT_ONLY) {
             VolleyAction.COUNT_ONLY -> target.show(count, limit)
@@ -165,10 +163,11 @@ class SceneOverlay(
     private fun now() = System.nanoTime() / 1_000_000
 
     companion object {
-        const val TARGET_DP = 132
-        private const val MARGIN_DP = 8
+        // Every scene's widget, built-in or made (decision 18 of the living scenes design)
+        const val TARGET_DP = 80
+        internal const val MARGIN_DP = 8
         // Target's top as a fraction of the screen height: left side, clear of the reel apps' buttons
-        private const val TARGET_Y = 0.52f
+        internal const val TARGET_Y = 0.52f
         // The volley band reaches this many target heights above the target, for the arc
         private const val BAND_ABOVE = 0.6f
         private const val MAX_SHOTS = 3

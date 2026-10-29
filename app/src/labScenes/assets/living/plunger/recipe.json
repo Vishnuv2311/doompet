@@ -1,0 +1,83 @@
+{
+ "being": "CREATURE",
+ "face": true,
+ "sleep": {
+  "start": "AWAKE",
+  "dozesOff": false,
+  "zzzFrom": null
+ },
+ "thrower": {
+  "action": "SHOOT",
+  "faces": "UP_RIGHT",
+  "size": 0.42
+ },
+ "thrown": {
+  "arrives": "SHOOT",
+  "spin": false,
+  "pointFirst": true,
+  "tip": "UP",
+  "size": 0.3,
+  "target": null,
+  "then": "VANISH",
+  "staysIsThrown": true
+ },
+ "impact": {
+  "burst": "STARS"
+ },
+ "damage": {
+  "kind": "BUMP",
+  "where": [
+   {
+    "x": 0.42,
+    "y": 0.22
+   },
+   {
+    "x": 0.58,
+    "y": 0.2
+   },
+   {
+    "x": 0.5,
+    "y": 0.3
+   }
+  ],
+  "color": "#e0606a",
+  "size": 0.12,
+  "swells": false,
+  "redness": true
+ },
+ "stays": {
+  "mode": "STICK",
+  "at": null,
+  "size": 0.2,
+  "cap": 6
+ },
+ "idle": {
+  "move": "WAG",
+  "speed": 1.2,
+  "effect": "NONE",
+  "at": null
+ },
+ "hurt": {
+  "from": 0.5,
+  "move": "WOBBLE",
+  "effect": "DIZZY",
+  "at": null
+ },
+ "dead": "STILL",
+ "perReel": {
+  "body": "NONE",
+  "amount": 0.5,
+  "at": null,
+  "colour": "NONE",
+  "smokeFrom": null
+ },
+ "finale": {
+  "transition": "TIP_OVER",
+  "then": "STARS",
+  "at": {
+   "x": 0.5,
+   "y": 0.3
+  }
+ },
+ "needsFrames": []
+}

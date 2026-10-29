@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.overlay
 
+import android.content.res.AssetManager
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -50,6 +51,9 @@ class SceneArt(
 
         fun decode(res: Resources, @DrawableRes id: Int, maxPx: Int): Bitmap =
             decodeScaled(maxPx) { BitmapFactory.decodeResource(res, id, it) }
+
+        fun decodeAsset(assets: AssetManager, path: String, maxPx: Int): Bitmap =
+            decodeScaled(maxPx) { options -> assets.open(path).use { BitmapFactory.decodeStream(it, null, options) } }
 
         // Downsample while decoding (no full-size bitmap is ever held), then scale to the exact size
         private fun decodeScaled(maxPx: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap {

@@ -65,6 +65,11 @@ android {
             matchingFallbacks += "release"
         }
     }
+    // The Motion Lab's test scenes (tools/motion-lab/to_app.py), never in release
+    sourceSets {
+        getByName("debug").assets.directories += "src/labScenes/assets"
+        getByName("profile").assets.directories += "src/labScenes/assets"
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21

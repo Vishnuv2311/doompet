@@ -1,0 +1,93 @@
+{
+ "being": "OBJECT",
+ "face": false,
+ "sleep": {
+  "start": "AWAKE",
+  "dozesOff": false,
+  "zzzFrom": null
+ },
+ "thrower": {
+  "action": "THROW",
+  "faces": "FRONT",
+  "size": 0.4
+ },
+ "thrown": {
+  "arrives": "THROW_ARC",
+  "spin": true,
+  "pointFirst": false,
+  "tip": "UP",
+  "size": 0.16,
+  "target": null,
+  "then": "BOUNCE",
+  "staysIsThrown": false
+ },
+ "impact": {
+  "burst": "DUST"
+ },
+ "damage": {
+  "kind": "CRACK",
+  "where": [
+   {
+    "x": 0.42,
+    "y": 0.38
+   },
+   {
+    "x": 0.62,
+    "y": 0.4
+   },
+   {
+    "x": 0.3,
+    "y": 0.6
+   },
+   {
+    "x": 0.6,
+    "y": 0.62
+   }
+  ],
+  "color": null,
+  "size": 0.2,
+  "swells": false,
+  "redness": false
+ },
+ "stays": {
+  "mode": "NONE",
+  "at": null,
+  "size": 0.2,
+  "cap": 24
+ },
+ "idle": {
+  "move": "VIBRATE",
+  "speed": 1,
+  "effect": "EXHAUST",
+  "at": {
+   "x": 0.06,
+   "y": 0.75
+  }
+ },
+ "hurt": {
+  "from": 0.5,
+  "move": "SPUTTER",
+  "effect": "NONE",
+  "at": null
+ },
+ "dead": "SPUTTER",
+ "perReel": {
+  "body": "SINK",
+  "amount": 0.4,
+  "at": null,
+  "colour": "NONE",
+  "smokeFrom": {
+   "x": 0.85,
+   "y": 0.5
+  }
+ },
+ "finale": {
+  "transition": "COLLAPSE",
+  "then": "FLAME",
+  "at": {
+   "x": 0.8,
+   "y": 0.45
+  }
+ },
+ "needsFrames": []
+}

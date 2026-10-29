@@ -1,0 +1,75 @@
+{
+ "being": "CREATURE",
+ "face": true,
+ "sleep": {
+  "start": "AWAKE",
+  "dozesOff": false,
+  "zzzFrom": null
+ },
+ "thrower": null,
+ "thrown": {
+  "arrives": "PUNCH_IN",
+  "spin": false,
+  "pointFirst": false,
+  "tip": "UP",
+  "size": 0.3,
+  "target": null,
+  "then": "RETRACT",
+  "staysIsThrown": false
+ },
+ "impact": {
+  "burst": "STARS"
+ },
+ "damage": {
+  "kind": "BRUISE",
+  "where": [
+   {
+    "x": 0.33,
+    "y": 0.42
+   },
+   {
+    "x": 0.7,
+    "y": 0.6
+   }
+  ],
+  "color": null,
+  "size": 0.18,
+  "swells": true,
+  "redness": true
+ },
+ "stays": {
+  "mode": "NONE",
+  "at": null,
+  "size": 0.2,
+  "cap": 24
+ },
+ "idle": {
+  "move": "LOOK",
+  "speed": 1,
+  "effect": "NONE",
+  "at": null
+ },
+ "hurt": {
+  "from": 0.5,
+  "move": "WOBBLE",
+  "effect": "DIZZY",
+  "at": null
+ },
+ "dead": "TWITCH",
+ "perReel": {
+  "body": "NONE",
+  "amount": 0.5,
+  "at": null,
+  "colour": "NONE",
+  "smokeFrom": null
+ },
+ "finale": {
+  "transition": "TIP_OVER",
+  "then": "STARS",
+  "at": {
+   "x": 0.5,
+   "y": 0.25
+  }
+ },
+ "needsFrames": []
+}

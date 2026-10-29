@@ -41,6 +41,7 @@ import androidx.core.view.doOnLayout
 import dev.vishnuv.realitycheck.overlay.LayoutHost
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
+import dev.vishnuv.realitycheck.overlay.ScenePlayer
 
 // What the preview plays over: reels can be bright or dark, and a dark background shows the edges a
 // background remover left behind
@@ -105,10 +106,10 @@ private sealed interface PreviewLoad {
     class Ready(val scene: PreparedScene) : PreviewLoad
 }
 
-// Owns the preview's SceneOverlay. Starting over builds the scene again, so shots still in the air
+// Owns the preview's scene player. Starting over builds the scene again, so shots still in the air
 // can't land on the fresh one.
 private class PreviewPlayer(private val sizePx: Int) {
-    private var overlay: SceneOverlay? = null
+    private var overlay: ScenePlayer? = null
     private var layout: FrameLayout? = null
     private var scene: PreparedScene? = null
 
@@ -142,7 +143,7 @@ private class PreviewPlayer(private val sizePx: Int) {
         val layout = layout ?: return
         val scene = scene ?: return
         release()
-        overlay = SceneOverlay(layout.context, LayoutHost(layout), scene.create(layout.context), sizePx, canAnimate = { true })
+        overlay = scene.player(layout.context, LayoutHost(layout), sizePx, canAnimate = { true }, alwaysOn = false)
             .also { it.show(0, PRACTICE_LIMIT) }
     }
 }

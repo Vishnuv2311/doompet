@@ -1,0 +1,79 @@
+{
+ "being": "CREATURE",
+ "face": true,
+ "sleep": {
+  "start": "AWAKE",
+  "dozesOff": false,
+  "zzzFrom": null
+ },
+ "thrower": null,
+ "thrown": {
+  "arrives": "FLY_IN",
+  "spin": false,
+  "pointFirst": false,
+  "tip": "UP",
+  "size": 0.18,
+  "target": null,
+  "then": "FLY_OFF",
+  "staysIsThrown": false
+ },
+ "impact": {
+  "burst": "STARS"
+ },
+ "damage": {
+  "kind": "STING",
+  "where": [
+   {
+    "x": 0.5,
+    "y": 0.6
+   },
+   {
+    "x": 0.32,
+    "y": 0.38
+   },
+   {
+    "x": 0.68,
+    "y": 0.36
+   }
+  ],
+  "color": "#f08a9a",
+  "size": 0.15,
+  "swells": true,
+  "redness": true
+ },
+ "stays": {
+  "mode": "NONE",
+  "at": null,
+  "size": 0.2,
+  "cap": 24
+ },
+ "idle": {
+  "move": "WAG",
+  "speed": 1.3,
+  "effect": "NONE",
+  "at": null
+ },
+ "hurt": {
+  "from": 0.4,
+  "move": "PANT",
+  "effect": "TEARS",
+  "at": null
+ },
+ "dead": "TWITCH",
+ "perReel": {
+  "body": "NONE",
+  "amount": 0.5,
+  "at": null,
+  "colour": "NONE",
+  "smokeFrom": null
+ },
+ "finale": {
+  "transition": "TIP_OVER",
+  "then": "STARS",
+  "at": {
+   "x": 0.5,
+   "y": 0.3
+  }
+ },
+ "needsFrames": []
+}

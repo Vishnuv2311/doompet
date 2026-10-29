@@ -9,25 +9,45 @@ import android.view.Choreographer
 class FrameClock(
     private val frameDelayMs: () -> Long = { FAST_FRAME_DELAY_MS },
     private val onFrame: (nowMs: Long) -> Boolean,
+    private val frames: Frames = ChoreographerFrames,
 ) : Choreographer.FrameCallback {
-    private val choreographer = Choreographer.getInstance()
+    // Where frames come from: Choreographer on the device, a fake in tests
+    interface Frames {
+        fun post(clock: FrameClock, delayMs: Long)
+        fun remove(clock: FrameClock)
+    }
+
+    private object ChoreographerFrames : Frames {
+        override fun post(clock: FrameClock, delayMs: Long) =
+            if (delayMs > 0) Choreographer.getInstance().postFrameCallbackDelayed(clock, delayMs) else Choreographer.getInstance().postFrameCallback(clock)
+
+        override fun remove(clock: FrameClock) = Choreographer.getInstance().removeFrameCallback(clock)
+    }
+
     var running = false
         private set
 
     fun start() {
         if (running) return
         running = true
-        choreographer.postFrameCallback(this)
+        frames.post(this, 0)
+    }
+
+    // Something new must show now: a frame already waiting a slow idle delay is replaced by one at the next vsync
+    fun startNow() {
+        if (running) frames.remove(this)
+        running = true
+        frames.post(this, 0)
     }
 
     fun stop() {
         running = false
-        choreographer.removeFrameCallback(this)
+        frames.remove(this)
     }
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!running) return
-        if (onFrame(frameTimeNanos / 1_000_000)) choreographer.postFrameCallbackDelayed(this, frameDelayMs())
+        if (onFrame(frameTimeNanos / 1_000_000)) frames.post(this, frameDelayMs())
         else running = false
     }
 
