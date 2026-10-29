@@ -1,0 +1,133 @@
+{
+ "label": "Sleeping cat · pellets",
+ "desc": "My cat asleep on the sofa. Someone shoots airsoft pellets at it.",
+ "recipe": {
+  "story": {
+   "before": "A white cat sleeps curled up, breathing slowly, Zzz rising.",
+   "hit": "A pellet stings its side; it jolts awake with a yowl.",
+   "after": "It looks around for the shooter, then dozes off again while it can.",
+   "day": "Pink welts with ruffled fur; from halfway it is too sore to sleep and glares, grumpy.",
+   "end": "Knocked out, it goes limp where it lies, stars circling."
+  },
+  "checks": [
+   "A hit wakes it: it does not sleep through it.",
+   "Asleep, it does not see the first shot, so no flinch.",
+   "Pellets bounce off; none stay."
+  ],
+  "inferred": [
+   "A toy airsoft gun fired from the edge.",
+   "Small yellow plastic pellets that sting but don't break the skin.",
+   "White fur, so pink welts show."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "ASLEEP",
+   "dozesOff": true,
+   "zzzFrom": [
+    0.75,
+    0.25
+   ]
+  },
+  "thrower": {
+   "emoji": "🔫",
+   "prompt": "A small cartoon orange toy airsoft pistol, side view, barrel pointing left",
+   "action": "SHOOT",
+   "faces": "LEFT",
+   "size": 0.36
+  },
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "STARS"
+  },
+  "stays": {
+   "mode": "NONE",
+   "at": null,
+   "size": 0.2,
+   "cap": 24
+  },
+  "damage": {
+   "kind": "BUMP",
+   "cause": "A pellet stings without breaking the skin: a small round pink welt with ruffled fur around it.",
+   "where": [
+    [
+     0.62,
+     0.5
+    ],
+    [
+     0.42,
+     0.58
+    ]
+   ],
+   "color": "#e5768a",
+   "size": 0.15,
+   "swells": true,
+   "redness": true,
+   "prompt": "A small round pink welt with a dimple, white fur ruffled up around it"
+  },
+  "idle": {
+   "move": "BREATHE",
+   "speed": 0.7,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "SAG",
+   "effect": "DIZZY",
+   "at": null
+  },
+  "dead": {
+   "move": "FAINT"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "my cat",
+  "art": {
+   "victim": {
+    "emoji": "🐈",
+    "prompt": "A fluffy white cat curled up asleep, eyes shut, side view"
+   },
+   "thrown": {
+    "emoji": "🟡",
+    "prompt": "A small round yellow plastic airsoft pellet"
+   },
+   "stays": {
+    "emoji": null,
+    "prompt": null
+   },
+   "hurt": {
+    "prompt": "The same white cat awake and grumpy, two small pink welts on its side with ruffled fur, glaring"
+   },
+   "final": {
+    "prompt": "The same white cat knocked out, lying limp and flat, X_X eyes, tongue out, pink welts"
+   },
+   "awake": {
+    "prompt": "The same white cat jolted awake, eyes wide open, ears up, startled"
+   }
+  },
+  "thrown": {
+   "arrives": "SHOOT",
+   "spin": false,
+   "size": 0.12,
+   "target": null,
+   "then": "BOUNCE"
+  },
+  "atLimit": {
+   "transition": "SLUMP",
+   "then": "STARS",
+   "at": [
+    0.5,
+    0.35
+   ]
+  },
+  "notes": "A sleeping cat jolted awake by pellets until it's knocked out."
+ }
+}

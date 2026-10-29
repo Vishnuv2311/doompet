@@ -1,0 +1,118 @@
+{
+ "label": "Cat · water balloons",
+ "desc": "My cat. Water balloons.",
+ "recipe": {
+  "story": {
+   "before": "A tabby cat sits grooming.",
+   "hit": "A water balloon bursts on it with a splash.",
+   "after": "It shakes off, furious.",
+   "day": "Its fur goes soaked and clumped, dripping, it shivers and glares.",
+   "end": "Drenched, it slumps into a soggy heap."
+  },
+  "checks": [
+   "A balloon bursts: no pile, just water.",
+   "Water wets the fur where it hits; no bruises.",
+   "A wet cat is grumpy, never happy."
+  ],
+  "inferred": [
+   "Kids throw blue water balloons from the side.",
+   "Each one bursts and soaks a patch of fur.",
+   "It ends drenched and miserable, not injured."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": {
+   "emoji": "🤚",
+   "prompt": "A small cartoon kid's hand, open palm, just letting go of a throw",
+   "action": "THROW",
+   "faces": "FRONT",
+   "size": 0.4
+  },
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "SWEAT"
+  },
+  "stays": {
+   "mode": "NONE",
+   "at": null,
+   "size": 0.2,
+   "cap": 24
+  },
+  "damage": {
+   "kind": "WET",
+   "cause": "A water balloon bursts and soaks the fur into dark wet clumps that drip.",
+   "where": null,
+   "color": "#2d5f8a",
+   "size": 0.24,
+   "swells": false,
+   "redness": false,
+   "prompt": "A patch of soaked dark wet fur clumps with water drops"
+  },
+  "idle": {
+   "move": "BREATHE",
+   "speed": 1,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "SHIVER",
+   "effect": "NONE",
+   "at": null
+  },
+  "dead": {
+   "move": "STILL"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "my cat",
+  "art": {
+   "victim": {
+    "emoji": "🐈",
+    "prompt": "A tabby cat sitting, side view facing left"
+   },
+   "thrown": {
+    "emoji": "🎈",
+    "prompt": "A round blue water balloon"
+   },
+   "stays": {
+    "emoji": null,
+    "prompt": null
+   },
+   "hurt": {
+    "prompt": "The same tabby cat soaked, fur clumped and dripping, shivering, furious"
+   },
+   "final": {
+    "prompt": "The same tabby cat slumped into a soggy heap, drenched, X_X eyes, puddle of water"
+   }
+  },
+  "thrown": {
+   "arrives": "THROW_ARC",
+   "spin": true,
+   "size": 0.16,
+   "target": null,
+   "then": "AUTO"
+  },
+  "atLimit": {
+   "transition": "SLUMP",
+   "then": "NONE",
+   "at": [
+    0.5,
+    0.4
+   ]
+  },
+  "notes": "Water balloons soak the cat until it's a soggy heap."
+ }
+}

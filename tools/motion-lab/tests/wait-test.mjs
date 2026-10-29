@@ -1,0 +1,31 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+const OUT = process.argv[2]; mkdirSync(OUT, { recursive: true });
+const PAGE = 'file://' + join(OUT, '..', 'test.html');
+const PORT = 9364, sleep = ms => new Promise(r => setTimeout(r, ms));
+const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'lab-'))}`, '--window-size=1280,900', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+let targets; for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); if (targets.some(t => t.type === 'page')) break; } catch { } await sleep(200); }
+const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
+await new Promise(r => ws.addEventListener('open', r, { once: true }));
+let seq = 0; const pending = new Map(); const problems = [];
+ws.addEventListener('message', ev => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+  if (m.method === 'Runtime.exceptionThrown') problems.push('EXC ' + JSON.stringify(m.params.exceptionDetails).slice(0, 500));
+  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push('CONSOLE ' + JSON.stringify(m.params.args).slice(0, 300)); });
+const send = (method, params = {}) => new Promise(res => { const id = ++seq; pending.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
+const ev = async e => { const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) problems.push('EVAL ' + JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
+await send('Runtime.enable'); await send('Page.enable');
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+await send('Page.navigate', { url: PAGE }); await sleep(1800);
+const status0 = await ev('document.querySelector("#askStatus").textContent');
+const out = {};
+out.waiting = await ev(`({ cls: document.querySelector('#phone').className, note: getComputedStyle(document.querySelector('#emptyNote')).visibility, canvas: getComputedStyle(document.querySelector('#overlay')).visibility, recipeHidden: document.querySelector('#recipeBox').hidden, presetsHidden: document.querySelector('#presetGroup').hidden, chips: [...document.querySelectorAll('#askExamples .chip')].map(b => b.textContent).length, count: __lab.state.count })`);
+await ev('__lab.countReel(); 1'); out.countAfterSwipe = await ev('__lab.state.count');
+await ev(`document.querySelector('#askExamples .chip').click(); 1`); out.boxText = await ev(`document.querySelector('#askText').value`);
+const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(OUT, 'waiting.png'), Buffer.from(r.result.data, 'base64'));
+await ev(`__lab.useAiRecipe({"subject":"x","art":{"victim":{"emoji":"🐶"}}}); 1`); await sleep(400);
+out.after = await ev(`({ cls: document.querySelector('#phone').className, canvas: getComputedStyle(document.querySelector('#overlay')).visibility, recipeHidden: document.querySelector('#recipeBox').hidden })`);
+out.problems = problems;
+console.log(JSON.stringify(out, null, 1));
+chrome.kill(); process.exit(0);

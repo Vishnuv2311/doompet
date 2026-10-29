@@ -1,0 +1,133 @@
+{
+ "label": "Plunger arrow",
+ "desc": "My dog. Gets hit on the head by a toy plunger arrow.",
+ "recipe": {
+  "story": {
+   "before": "A beagle puppy sits wagging its tail.",
+   "hit": "A toy bow at the edge fires a plunger arrow; it thwacks onto the puppy's forehead and sticks there.",
+   "after": "It shakes its head, cross-eyed, trying to see the arrow.",
+   "day": "More arrows stick on its head, red suction rings where they pulled off, it gets grumpy and dizzy.",
+   "end": "It keels over onto its side, arrows still stuck, stars circling."
+  },
+  "checks": [
+   "Suction cups stick, so the arrows stay on its head.",
+   "It sees the bow, so it flinches.",
+   "Nothing breaks the skin: just red rings."
+  ],
+  "inferred": [
+   "A kid's toy bow, fired from the edge of the screen.",
+   "Arrows with red rubber suction cups that stick where they land.",
+   "They go for the head, as the user said."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": {
+   "emoji": "🏹",
+   "prompt": "A small cartoon toy bow, bright plastic, aimed sideways with its string pulled",
+   "action": "SHOOT",
+   "faces": "UP_RIGHT",
+   "size": 0.42
+  },
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "STARS"
+  },
+  "stays": {
+   "mode": "STICK",
+   "at": null,
+   "size": 0.2,
+   "cap": 6
+  },
+  "damage": {
+   "kind": "BUMP",
+   "cause": "A suction cup grabs the fur and leaves a round red ring where it sticks.",
+   "where": [
+    [
+     0.42,
+     0.22
+    ],
+    [
+     0.58,
+     0.2
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "color": "#e0606a",
+   "size": 0.12,
+   "swells": false,
+   "redness": true,
+   "prompt": "A small round red ring mark left by a rubber suction cup, on light fur"
+  },
+  "idle": {
+   "move": "WAG",
+   "speed": 1.2,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "WOBBLE",
+   "effect": "DIZZY",
+   "at": null
+  },
+  "dead": {
+   "move": "STILL"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "my dog",
+  "art": {
+   "victim": {
+    "emoji": "🐶",
+    "prompt": "A cute cartoon beagle puppy sitting, front view"
+   },
+   "thrown": {
+    "emoji": "🏹",
+    "prompt": "A toy arrow with a red rubber suction cup on its tip, yellow shaft, the suction cup at the top"
+   },
+   "stays": {
+    "emoji": "🏹",
+    "prompt": "A toy arrow with a red suction cup, stuck cup first, the shaft sticking out"
+   },
+   "hurt": {
+    "prompt": "The same puppy, two round red suction-cup marks on its forehead, annoyed cross eyes, ears drooping"
+   },
+   "final": {
+    "prompt": "The same puppy knocked out, lying on its side, X_X eyes, three toy suction-cup arrows stuck on its forehead"
+   }
+  },
+  "thrown": {
+   "arrives": "SHOOT",
+   "spin": false,
+   "pointFirst": true,
+   "tip": "UP",
+   "size": 0.3,
+   "target": null,
+   "then": "VANISH"
+  },
+  "atLimit": {
+   "transition": "TIP_OVER",
+   "then": "STARS",
+   "at": [
+    0.5,
+    0.3
+   ]
+  },
+  "notes": "Toy plunger arrows stick on the puppy's head until it keels over."
+ }
+}

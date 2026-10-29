@@ -1,0 +1,2549 @@
+<title>DoomPet Motion Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: the phone is the specimen on the left, the bench of controls runs down the right.
+   On phones the stage comes first, edge to edge, at real dp size, with the bench below. */
+:root {
+  --bg: #eceef2;
+  --surface: #f7f8fa;
+  --ink: #17191e;
+  --muted: #5b616d;
+  --line: #d3d7de;
+  --chip: #e1e4ea;
+  --accent: #c93b24;
+  --accent-ink: #ffffff;
+  --good: #1d7f47;
+  --warn: #a2650f;
+  --bad: #c22f2f;
+  --frame: #15171b;
+  --shadow: rgba(20, 24, 32, .28);
+  --font-display: "Bricolage Grotesque", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111317; --surface: #181b21; --ink: #e9ebef; --muted: #9aa0ac; --line: #2a2f38; --chip: #22262e;
+    --accent: #ff6a4f; --accent-ink: #1a0d09; --good: #46c07f; --warn: #e3ab45; --bad: #ff6b6b;
+    --frame: #000000; --shadow: rgba(0, 0, 0, .6); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111317; --surface: #181b21; --ink: #e9ebef; --muted: #9aa0ac; --line: #2a2f38; --chip: #22262e;
+  --accent: #ff6a4f; --accent-ink: #1a0d09; --good: #46c07f; --warn: #e3ab45; --bad: #ff6b6b;
+  --frame: #000000; --shadow: rgba(0, 0, 0, .6); color-scheme: dark;
+}
+html, body { overflow-x: clip; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 18px 48px;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.top { max-width: 1180px; margin: 0 auto 16px; display: grid; gap: 4px; }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(24px, 3.4vw, 34px); letter-spacing: -.015em; line-height: 1.05; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); margin: 0; max-width: 72ch; }
+.lab { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; align-items: start; }
+.stage-col { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 14px); display: grid; gap: 10px; justify-items: center; }
+.phone {
+  position: relative; overflow: hidden; background: #000;
+  width: min(412px, calc((100svh - 150px) * 412 / 915)); aspect-ratio: 412 / 915; max-width: 100%;
+  border-radius: 34px; box-shadow: 0 0 0 9px var(--frame), 0 22px 60px var(--shadow);
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
+  container-type: inline-size;
+}
+.reel { position: absolute; inset: 0; color: #fff; will-change: transform; }
+.reel-big { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: min(30cqw, 140px); line-height: 1; filter: drop-shadow(0 8px 24px rgba(0,0,0,.25)); }
+.reel-rail { position: absolute; right: 10px; bottom: 22%; display: grid; gap: 16px; justify-items: center; font-size: 22px; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.reel-rail span { display: grid; justify-items: center; gap: 2px; }
+.reel-rail b { font: 600 11px/1 var(--font-body); }
+.reel-cap { position: absolute; left: 14px; right: 64px; bottom: 7%; display: grid; gap: 4px; text-shadow: 0 1px 3px rgba(0,0,0,.6); font-size: 13px; }
+.reel-user { font-weight: 600; font-size: 14px; }
+.reel-audio { font-size: 12px; opacity: .9; }
+#overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.hud { position: absolute; z-index: 3; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; font: 600 11px/1 var(--font-mono); }
+.hud span { background: rgba(0,0,0,.55); color: #fff; padding: 6px 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; backdrop-filter: blur(4px); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: #8a8f99; display: inline-block; }
+.dot.good { background: #4cd18a; } .dot.warn { background: #f2b544; } .dot.bad { background: #ff6b6b; }
+.swipe-hint { position: absolute; z-index: 3; left: 50%; bottom: 18%; transform: translateX(-50%); background: rgba(0,0,0,.6); color: #fff; padding: 9px 14px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; pointer-events: none; }
+.stage-note { margin: 0; color: var(--muted); font-size: 13px; text-align: center; max-width: 412px; }
+.to-controls { display: none; }
+
+.bench { display: grid; gap: 0; min-width: 0; }
+.group { display: grid; gap: 10px; padding-block: 16px; border-top: 1px solid var(--line); min-width: 0; }
+.group:first-child { border-top: 0; padding-top: 0; }
+.group h2 { margin: 0; font: 600 12px/1.2 var(--font-body); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.hint { margin: 0; color: var(--muted); font-size: 13px; max-width: 70ch; }
+.warn-note { margin: 0; color: var(--warn); font-size: 13px; font-weight: 500; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 24px; }
+.cols > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip { border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 999px; padding: 7px 12px; font: 500 14px/1.1 var(--font-body); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.seg { display: inline-flex; flex-wrap: wrap; justify-self: start; width: fit-content; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--chip); max-width: 100%; }
+.seg button { border: 0; background: transparent; color: var(--ink); padding: 8px 12px; font: 500 14px/1.1 var(--font-body); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.seg.small button { padding: 6px 10px; font-size: 13px; font-family: var(--font-mono); }
+.btn { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 9px 14px; font: 600 14px/1.1 var(--font-body); cursor: pointer; }
+.btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.label { font-size: 13px; color: var(--muted); }
+input[type="range"] { accent-color: var(--accent); width: min(260px, 100%); }
+output, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.meter { display: grid; gap: 8px; }
+.meter-line { font-size: 14px; }
+.meter-line b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+#ticks { width: 100%; height: 34px; display: block; background: var(--chip); border-radius: 6px; }
+.bar { position: relative; height: 8px; background: var(--chip); border-radius: 999px; overflow: visible; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 999px; background: var(--good); }
+.bar .gate { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); left: 58.8%; }
+.scale { display: flex; justify-content: space-between; font: 500 11px/1 var(--font-mono); color: var(--muted); }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset:disabled { opacity: .45; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field > span { font-size: 12px; color: var(--muted); }
+select, input[type="text"] { width: 100%; min-width: 0; font: 500 14px/1.2 var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.toggles label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.toggles input { accent-color: var(--accent); }
+.art { display: grid; gap: 8px; }
+.art-row { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.art-row > span { font-size: 13px; color: var(--muted); }
+.upload { position: relative; overflow: hidden; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer; background: var(--chip); white-space: nowrap; }
+.upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.badge { font: 600 11px/1 var(--font-mono); padding: 4px 7px; border-radius: 999px; background: var(--chip); color: var(--warn); margin-left: 8px; vertical-align: middle; }
+details.group { display: block; }
+details.group > * + * { margin-top: 10px; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary h2 { display: inline; }
+summary::after { content: " ▾"; color: var(--muted); }
+details:not([open]) summary::after { content: " ▸"; }
+pre { margin: 0; font: 400 12px/1.5 var(--font-mono); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow: auto; max-height: 340px; }
+.foot { color: var(--muted); font-size: 13px; margin: 0; max-width: 72ch; }
+textarea { width: 100%; min-width: 0; resize: vertical; font: 400 15px/1.4 var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.chips.small .chip { font-size: 13px; padding: 5px 10px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.ai-notes { display: grid; gap: 8px; font-size: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.ai-notes h3 { margin: 0; font: 600 12px/1.2 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ai-notes ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.ai-notes .flip { color: var(--warn); }
+.ai-notes .fixed li::marker { content: '✓  '; color: var(--good, #2e7d32); }
+.ai-notes .muted { margin: 0; color: var(--muted); font-size: 13px; }
+.ai-notes .drawn { margin: 0; display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 13px; }
+.ai-notes .drawn img { flex: none; border-radius: 6px; background: repeating-conic-gradient(#0000 0 25%, #8882 0 50%) 0 0 / 10px 10px; }
+
+@media (max-width: 760px) {
+  .lab { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .stage-col { position: relative; top: 0; justify-items: stretch; }
+  .phone {
+    width: auto; aspect-ratio: auto; height: min(80svh, 860px); max-width: none;
+    margin-left: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+    margin-right: calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+    border-radius: 0; box-shadow: none;
+  }
+  .stage-note { max-width: none; }
+  .to-controls { display: block; justify-self: center; }
+  .art-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .art-row > span { grid-column: 1 / -1; }
+}
+.empty-note { position: absolute; left: 12%; right: 12%; top: 40%; margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.55); color: #fff; font-size: 14px; line-height: 1.4; text-align: center; pointer-events: none; }
+.phone.waiting #overlay, .phone:not(.waiting) .empty-note { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .reel { transition-duration: 1ms !important; } }
+</style>
+
+<header class="top">
+  <h1>DoomPet Motion Lab</h1>
+  <p class="lede">Throwaway prototype of the motion primitives. Pick a test scene with real AI images, or describe your own. Swipe the reel to count one.</p>
+</header>
+
+<main class="lab">
+  <div class="stage-col">
+    <div class="phone" id="phone" role="region" aria-label="Fake Reels feed with the DoomPet overlay. Swipe up to scroll a reel.">
+      <canvas id="overlay" aria-hidden="true"></canvas>
+      <p class="empty-note" id="emptyNote">Your scene shows up here. Describe it under “Describe your scene” and press Make my scene.</p>
+      <div class="hud" aria-hidden="true"><span id="hudCount">0 / 10 reels</span><span><i class="dot" id="hudDot"></i><b id="hudCost">asleep</b></span></div>
+      <div class="swipe-hint" id="swipeHint">Swipe up for the next reel</div>
+    </div>
+    <p class="stage-note">Swipe up, use the mouse wheel, or press ↓. Like the app, a reel counts 0.4 s after the swipe settles.</p>
+    <button class="btn quiet to-controls" id="toControls" type="button">Controls ↓</button>
+  </div>
+
+  <section class="bench" id="bench" aria-label="Controls">
+    <div class="group" id="realGroup">
+      <h2>Test scenes, real images</h2>
+      <p class="hint">Tap one, then swipe the reel. Claude wrote each recipe and image prompts; OpenAI gpt-image-2.5 made the images ahead of time with the Our AI server's settings.</p>
+      <div class="chips" id="realScenes" aria-label="Test scenes with real images"></div>
+    </div>
+
+    <div class="group" id="askGroup">
+      <h2>Or describe your own</h2>
+      <p class="hint">Say what gets hurt and what gets thrown at it. Claude predicts everything else: how it arrives, what stays after a hit, how the body changes, how it ends. You can change any of it afterwards in the recipe.</p>
+      <textarea id="askText" rows="3" maxlength="400" placeholder="My red car. People throw stones at it until it's a smoking wreck."></textarea>
+      <p class="hint">A scene you describe here uses emoji in place of images, because this page can't make images itself. The app would make them from Claude's prompts.</p>
+      <div class="chips" id="askExamples" aria-label="Test prompts" hidden></div>
+      <div class="row">
+        <label class="upload" for="askPhoto">Add a photo (optional)<input type="file" id="askPhoto" accept="image/png,image/jpeg,image/webp"></label>
+        <span class="label" id="askPhotoName"></span>
+      </div>
+      <div class="row">
+        <button class="btn" id="askGo" type="button">Make my scene</button>
+        <button class="btn quiet" id="askStop" type="button" hidden>Stop</button>
+        <span class="label" id="askStatus" role="status"></span>
+      </div>
+      <div class="ai-notes" id="askNotes" hidden></div>
+    </div>
+
+    <div class="group" id="presetGroup" hidden>
+      <h2>Or pick an example</h2>
+      <div class="chips" id="presets"></div>
+      <p class="hint" id="presetNote"></p>
+    </div>
+
+    <div class="group">
+      <div class="cols">
+        <div><h2>Engine</h2><div class="seg" id="engineSeg"><button type="button" data-v="TODAY">Today</button><button type="button" data-v="NEW">New primitives</button></div></div>
+        <div><h2>Widget size</h2><div class="seg" id="sizeSeg"><button type="button" data-v="80">80 dp</button><button type="button" data-v="96">96 dp</button><button type="button" data-v="132">132 dp (today)</button></div></div>
+      </div>
+      <p class="hint" id="engineNote"></p>
+    </div>
+
+    <div class="group">
+      <h2>Between reels</h2>
+      <div class="seg" id="idleSeg"><button type="button" data-v="OFF">Sleep</button><button type="button" data-v="WINDOW">Move 10 s after each reel</button><button type="button" data-v="ALWAYS">Always on</button></div>
+      <div class="row"><span class="label">Idle frame rate</span><div class="seg small" id="fpsSeg"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="4">4</button><button type="button" data-v="8">8</button><button type="button" data-v="12">12 fps</button></div></div>
+      <p class="warn-note" id="alwaysWarn" hidden>Always on keeps drawing all day, even while one reel plays. At 2 fps that is about 0.18 s of CPU every 10 s, 18 times what watching costs today. The app would offer it as a setting with this warning.</p>
+      <p class="hint" id="idleNote"></p>
+    </div>
+
+    <div class="group">
+      <h2>Battery estimate</h2>
+      <div class="meter">
+        <div class="meter-line"><b id="mFrames">0</b> frames drawn in the last 10 s, about <b id="mCpu">0.00 s</b> of CPU. <span id="mState">Asleep.</span></div>
+        <canvas id="ticks" aria-label="Frames drawn over the last 10 seconds"></canvas>
+        <div class="bar" aria-hidden="true"><i id="mBar"></i><span class="gate" title="0.5 s budget"></span></div>
+        <div class="scale"><span>0 s</span><span>0.5 s budget</span><span>0.85 s ceiling</span></div>
+      </div>
+      <p class="hint">Estimate: frames drawn × 9 ms, the per-frame cost measured on a Pixel 8 (from the app's code). The budget is 0.5 s per 10 s while scrolling fast; the car measures 0.50 s today. Watching one reel today costs about 0.01 s.</p>
+    </div>
+
+    <div class="group">
+      <h2>Reels</h2>
+      <div class="row">
+        <button class="btn" id="btnOne" type="button">Scroll one reel</button>
+        <button class="btn quiet" id="btnFive" type="button">Scroll 5 fast</button>
+        <button class="btn quiet" id="btnReset" type="button">Start a new day</button>
+      </div>
+      <label class="row" for="limit"><span class="label">Daily limit</span><input type="range" id="limit" min="3" max="30" value="10"><output id="limitOut" for="limit">10</output><span class="label">reels</span></label>
+    </div>
+
+    <details class="group" id="recipeBox">
+      <summary><h2>Recipe: change what Claude picked</h2><span class="badge" id="editedBadge" hidden>edited</span></summary>
+      <p class="hint">What a scene pack would carry. Claude fills these in from the description; the app does all the animation. You only need this to change something.</p>
+      <fieldset id="recipeSet">
+        <div class="fields" id="fields"></div>
+        <div class="toggles" id="toggles"></div>
+        <div class="art" id="art"></div>
+      </fieldset>
+      <pre id="recipeJson" aria-label="Recipe as data"></pre>
+    </details>
+
+    <p class="foot">Timing follows the app's frame clock: about 24 fps while something flies, 15 fps for reactions, your chosen rate while idle, and nothing at rest. A browser is not a phone, so treat the CPU figure as a guide.</p>
+  </section>
+</main>
+
+<script>
+(async () => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+
+// ---------- constants mirroring the app ----------
+const FRAME_COST_MS = 9;                          // CPU per drawn overlay frame, Pixel 8 (scene/Life.kt)
+const FAST_MS = 34, REACT_MS = 58, SLOW_MS = 75;  // FrameClock delays
+const SWIPE_MS = 300, SETTLE_MS = 400;            // reel swipe, ReadPacer settle
+const TARGET_Y = 0.52, LEFT_DP = 14, PHONE_DP = 412;
+const SPAWN_DP = 36, HITSTOP_MS = 90, MAX_IN_FLIGHT = 3, WINDOW_MS = 10000;
+const DOZE_AFTER_MS = 1800, DOZE_MS = 2600;      // a sleeping victim nods off again this long after a hit
+const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
+
+// ---------- small math ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const easeIn = t => t * t;
+const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOutBack = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const bounceOut = t => {
+  const n = 7.5625, d = 2.75;
+  if (t < 1 / d) return n * t * t;
+  if (t < 2 / d) return n * (t -= 1.5 / d) * t + .75;
+  if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + .9375;
+  return n * (t -= 2.625 / d) * t + .984375;
+};
+const toward = (cur, target, dt, tau) => target + (cur - target) * Math.exp(-dt / tau);
+const stepTo = (cur, target, step) => cur < target ? Math.min(target, cur + step) : Math.max(target, cur - step);
+const noise = (t, k) => Math.sin(t * 13.1 + k * 1.7) * .5 + Math.sin(t * 29.7 + k * 3.1) * .3 + Math.sin(t * 47.3 + k * 5.3) * .2;
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const hashStr = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
+const clone = o => JSON.parse(JSON.stringify(o));
+function merge(base, over) {
+  for (const [k, v] of Object.entries(over)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    if (v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) merge(base[k], v);
+    else base[k] = v;
+  }
+  return base;
+}
+
+// ---------- sprites: every image is decoded once into a square canvas, like a bitmap at a fixed size ----------
+const SPR = new Map();
+function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function analyse(c) {
+  const m = 64, mc = makeCanvas(m, m), g = mc.getContext('2d', { willReadFrequently: true });
+  g.drawImage(c, 0, 0, m, m);
+  let d = null;
+  try { d = g.getImageData(0, 0, m, m).data; } catch (e) { d = null; }
+  const alpha = new Uint8Array(m * m);
+  let l = m, t = m, r = -1, b = -1;
+  if (d) {
+    for (let i = 0; i < m * m; i++) {
+      const a = d[i * 4 + 3]; alpha[i] = a;
+      if (a > 90) { const x = i % m, y = (i / m) | 0; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+    }
+  }
+  if (r < 0) { alpha.fill(255); l = 0; t = 0; r = m - 1; b = m - 1; }
+  c.mask = { m, alpha };
+  c.bbox = { l: l / m, t: t / m, r: (r + 1) / m, b: (b + 1) / m };
+  return c;
+}
+function loadImage(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+function fromImage(img, px = 256) {
+  const c = makeCanvas(px, px), g = c.getContext('2d');
+  const s = Math.min(px / img.naturalWidth, px / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (px - w) / 2, (px - h) / 2, w, h);
+  return analyse(c);
+}
+function fromText(text, px = 256) {
+  const c = makeCanvas(px, px), g = c.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  let size = px * .78;
+  g.font = `${size}px ${EMOJI_FONT}`;
+  const w = g.measureText(text).width;
+  if (w > px * .92) { size *= px * .92 / w; g.font = `${size}px ${EMOJI_FONT}`; }
+  g.fillText(text, px / 2, px / 2 + size * .05);
+  return analyse(c);
+}
+function sprite(id) {
+  if (!id) return null;
+  let s = SPR.get(id);
+  if (s) return s;
+  if (id.startsWith('emoji:')) { s = fromText(id.slice(6)); SPR.set(id, s); return s; }
+  return null;
+}
+function proc(name, px, draw) { const c = makeCanvas(px, px); draw(c.getContext('2d'), px); SPR.set('proc:' + name, analyse(c)); }
+function makeProcs() {
+  const puff = col => (g, p) => {
+    for (const [x, y, r] of [[.5, .56, .34], [.36, .5, .24], [.64, .48, .26], [.5, .38, .24]]) {
+      const gr = g.createRadialGradient(x * p, y * p, 0, x * p, y * p, r * p);
+      gr.addColorStop(0, `rgba(${col},.95)`); gr.addColorStop(.6, `rgba(${col},.55)`); gr.addColorStop(1, `rgba(${col},0)`);
+      g.fillStyle = gr; g.beginPath(); g.arc(x * p, y * p, r * p, 0, Math.PI * 2); g.fill();
+    }
+  };
+  proc('smokeW', 128, puff('245,245,245'));
+  proc('smokeG', 128, puff('140,140,146'));
+  proc('smokeB', 128, puff('36,34,34'));
+  proc('dust', 128, puff('214,200,178'));
+  proc('spark', 96, (g, p) => {
+    g.translate(p / 2, p / 2); g.fillStyle = '#fff6c8'; g.strokeStyle = '#ffb300'; g.lineWidth = p * .04;
+    g.beginPath();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? p * .12 : p * .44; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    g.closePath(); g.fill(); g.stroke();
+  });
+  proc('star', 96, (g, p) => {
+    g.translate(p / 2, p / 2); g.fillStyle = '#ffd23f'; g.strokeStyle = '#8a5a00'; g.lineWidth = p * .05; g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? p * .18 : p * .42; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    g.closePath(); g.fill(); g.stroke();
+  });
+  proc('z', 96, (g, p) => {
+    g.font = `900 ${p * .72}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = p * .09; g.strokeStyle = '#1f2a44'; g.fillStyle = '#d6e4ff';
+    g.strokeText('Z', p / 2, p / 2); g.fillText('Z', p / 2, p / 2);
+  });
+  proc('bump', 128, (g, p) => {
+    const gr = g.createRadialGradient(p * .42, p * .4, p * .04, p * .5, p * .52, p * .44);
+    gr.addColorStop(0, '#ffb3a7'); gr.addColorStop(.45, '#ef5b4c'); gr.addColorStop(1, '#a3261b');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(p * .5, p * .55, p * .42, p * .36, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(90,20,15,.7)'; g.lineWidth = p * .04; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(p * .38, p * .4, p * .1, p * .06, -.5, 0, Math.PI * 2); g.fill();
+  });
+  proc('scorch', 128, (g, p) => {
+    const rr = rng(7); g.translate(p / 2, p / 2);
+    for (let i = 0; i < 9; i++) {
+      const a = rr() * Math.PI * 2, d = rr() * p * .18, r = p * (.12 + rr() * .16), x = Math.cos(a) * d, y = Math.sin(a) * d;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(25,18,12,.85)'); gr.addColorStop(1, 'rgba(25,18,12,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = 'rgba(255,140,40,.6)'; g.beginPath(); g.arc(0, 0, p * .05, 0, Math.PI * 2); g.fill();
+  });
+  proc('splat', 128, (g, p) => {
+    const rr = rng(21); g.fillStyle = '#d7261e'; g.translate(p / 2, p / 2);
+    g.beginPath(); g.arc(0, 0, p * .22, 0, Math.PI * 2); g.fill();
+    for (let i = 0; i < 9; i++) { const a = rr() * Math.PI * 2, d = p * (.2 + rr() * .2), r = p * (.03 + rr() * .07); g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, r, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(-p * .07, -p * .07, p * .07, p * .04, -.6, 0, Math.PI * 2); g.fill();
+  });
+}
+
+// Stand-in marks per damage kind, coloured; cached per kind and colour
+function shade(hex, k) { const v = parseInt(hex.slice(1), 16), c = x => Math.round(clamp(x * k, 0, 255)); return `rgb(${c(v >> 16)},${c((v >> 8) & 255)},${c(v & 255)})`; }
+const SKIN_KINDS = ['STING', 'BUMP', 'BRUISE', 'SCRATCH'];
+function hexRgb(hex) { const v = parseInt(hex.slice(1), 16); return `${v >> 16},${(v >> 8) & 255},${v & 255}`; }
+function rgba(hex, a) { const v = parseInt(hex.slice(1), 16); return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},${a})`; }
+function woundProc(kind, col) {
+  if (kind === 'CRACK') return sprite('app:crack');
+  if (kind === 'SCORCH') return sprite('proc:scorch');
+  const id = `wound:${kind}:${col}`;
+  if (SPR.has(id)) return SPR.get(id);
+  const p = 128, c = makeCanvas(p, p), g = c.getContext('2d'), rr = rng(hashStr(id));
+  const blob = (x, y, r, inner, outer) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, inner); gr.addColorStop(1, outer); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  switch (kind) {
+    case 'STING': {
+      const gr = g.createRadialGradient(p * .44, p * .42, p * .02, p * .5, p * .5, p * .4);
+      gr.addColorStop(0, '#ffc2b8'); gr.addColorStop(.35, col); gr.addColorStop(.75, shade(col, .8)); gr.addColorStop(1, rgba(col, 0));
+      g.fillStyle = gr; g.beginPath(); g.arc(p * .5, p * .5, p * .4, 0, Math.PI * 2); g.fill();
+      blob(p * .5, p * .5, p * .07, shade(col, .45), rgba(col, 0));
+      g.strokeStyle = '#1b1414'; g.lineWidth = p * .035; g.beginPath(); g.moveTo(p * .5, p * .5); g.lineTo(p * .36, p * .3); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(p * .4, p * .38, p * .08, p * .045, -.6, 0, Math.PI * 2); g.fill();
+      break;
+    }
+    case 'BUMP': {
+      const gr = g.createRadialGradient(p * .42, p * .4, p * .04, p * .5, p * .52, p * .42);
+      gr.addColorStop(0, '#ffb3a7'); gr.addColorStop(.5, col); gr.addColorStop(.85, shade(col, .7)); gr.addColorStop(1, rgba(col, 0));
+      g.fillStyle = gr; g.beginPath(); g.ellipse(p * .5, p * .52, p * .42, p * .38, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.ellipse(p * .39, p * .4, p * .1, p * .06, -.5, 0, Math.PI * 2); g.fill();
+      break;
+    }
+    case 'BRUISE':
+      for (let i = 0; i < 7; i++) { const a = rr() * 6.28, d = rr() * p * .14; blob(p * .5 + Math.cos(a) * d, p * .5 + Math.sin(a) * d, p * (.16 + rr() * .14), rgba(col, .7), rgba(col, 0)); }
+      break;
+    case 'SCRATCH':
+      for (let i = 0; i < 3; i++) {
+        const o = (i - 1) * p * .14;
+        g.strokeStyle = 'rgba(255,200,190,.8)'; g.lineWidth = p * .075;
+        g.beginPath(); g.moveTo(p * .2 + o, p * .2); g.quadraticCurveTo(p * .5 + o, p * .45, p * .72 + o, p * .82); g.stroke();
+        g.strokeStyle = col; g.lineWidth = p * .035; g.stroke();
+      }
+      break;
+    case 'DENT':
+      blob(p * .5, p * .5, p * .4, rgba(col, .38), rgba(col, 0));
+      g.strokeStyle = rgba(col, .75); g.lineWidth = p * .06; g.beginPath(); g.arc(p * .5, p * .5, p * .26, Math.PI * .8, Math.PI * 1.7); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = p * .04; g.beginPath(); g.arc(p * .5, p * .5, p * .26, -.2, Math.PI * .6); g.stroke();
+      break;
+    case 'SPLAT':
+      g.fillStyle = col; g.translate(p / 2, p / 2);
+      g.beginPath(); g.arc(0, 0, p * .22, 0, Math.PI * 2); g.fill();
+      for (let i = 0; i < 9; i++) { const a = rr() * 6.28, d = p * (.2 + rr() * .2), r = p * (.03 + rr() * .07); g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, r, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(-p * .07, -p * .07, p * .07, p * .04, -.6, 0, Math.PI * 2); g.fill();
+      break;
+    case 'WET':
+      blob(p * .5, p * .42, p * .32, rgba(col, .55), rgba(col, 0));
+      g.fillStyle = rgba(col, .55);
+      for (const x of [.4, .58]) { g.beginPath(); g.ellipse(p * x, p * .7, p * .04, p * .12, 0, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.ellipse(p * .42, p * .34, p * .06, p * .03, -.5, 0, Math.PI * 2); g.fill();
+      break;
+    case 'STAIN':
+      blob(p * .5, p * .5, p * .38, rgba(col, .35), rgba(col, .2));
+      g.strokeStyle = rgba(col, .65); g.lineWidth = p * .04; g.beginPath(); g.arc(p * .5, p * .5, p * .34, 0, Math.PI * 2); g.stroke();
+      break;
+    case 'HOLE':
+      g.strokeStyle = 'rgba(40,40,40,.8)'; g.lineWidth = p * .025;
+      for (let i = 0; i < 5; i++) { const a = rr() * 6.28; g.beginPath(); g.moveTo(p * .5, p * .5); g.lineTo(p * .5 + Math.cos(a) * p * .36, p * .5 + Math.sin(a) * p * .36); g.stroke(); }
+      blob(p * .5, p * .5, p * .2, 'rgba(160,160,160,.9)', 'rgba(160,160,160,0)');
+      g.fillStyle = col; g.beginPath(); g.arc(p * .5, p * .5, p * .12, 0, Math.PI * 2); g.fill();
+      break;
+  }
+  const spr = analyse(c);
+  SPR.set(id, spr);
+  return spr;
+}
+function woundSprite() {
+  const R = state.R, art = R.woundArt && sprite(R.woundArt);
+  return art || woundProc(R.wound.kind, R.wound.color || (WOUND[R.wound.kind] || {}).color || '#d7261e');
+}
+
+// ---------- the app's own art ----------
+const APP_ART = {
+  carIntact: '%%carIntact%%',
+  carFinal: '%%carFinal%%',
+  stone: '%%stone%%',
+  crack: '%%crack%%',
+  pellet: '%%pellet%%',
+  puff: '%%puff%%',
+  cat1: '%%cat1%%',
+  cat2: '%%cat2%%',
+};
+const APP_FILE = { carIntact: 'scene_car_intact.png', carFinal: 'scene_car_final.png', stone: 'scene_stone.png', crack: 'scene_crack.png', pellet: 'projectile_pellet.png', puff: 'effect_puff.png', cat1: 'behaviour_cat_1.png', cat2: 'behaviour_cat_2.png' };
+
+// ---------- scene recipes: data only, the shape a pack would carry ----------
+const BASE = {
+  life: 'OBJECT',
+  // What it is doing before the first hit. A sleeping victim wakes when hit and, until it is hurt, dozes off again
+  mood: { start: 'AWAKE', dozes: true, at: null },
+  // Three ways of moving: alive (idle), hurt (from a fraction of the day's limit) and dead (after the limit)
+  idle: { move: 'NONE', emitter: 'NONE', at: [.5, .5], speed: 1 },
+  hurt: { from: .5, move: 'NONE', effect: 'NONE', at: [.5, .3] },
+  dead: { move: 'STILL' },
+  // Eye centres and radius as fractions of the art: they blink while alive, droop as it gets hurt, and go X_X at the end.
+  // closed: the art shows them shut (a sleeping photo), so open eyes are painted over them when it wakes
+  eyes: null,
+  // A mouth the art shows, such as a smile: it gasps on a hit, frowns once hurt and goes wavy at the end
+  mouth: null,
+  // tip: where the thrown art's front points, for things that fly point first (arrows, darts)
+  projectile: { template: 'THROW_ARC', spin: true, along: false, size: .2, angle: 0, target: null, after: null, tip: 'UP' },
+  // Who or what sends it, shown at the edge: a kid's hand winds up and throws, a toy bow fires. faces: where the art points
+  launcher: { art: null, action: 'NONE', faces: 'FRONT', size: .45 },
+  impact: { afraid: true, hitStop: true, flash: true, shake: true, squash: true, burst: 'DUST' },
+  // What one hit does to the body itself, at the spots hits of that kind land (zones); repeat hits on a spot add up
+  // cause: what this thrown thing does to this body, in words; the mark's look follows it
+  wound: { kind: 'NONE', zones: null, color: null, size: .18, swell: false, glow: false, cap: 24, cause: null },
+  woundArt: null,
+  // Things that physically stay (shells, luggage, arrows), separate from the damage
+  residue: { mode: 'STICK', size: .2, cap: 24, at: [.5, .6] },
+  grow: null,
+  // amount: how far the body has changed by the limit; at: the part that swells (null: the whole body)
+  progress: { deform: 'NONE', tint: 'NONE', smokeAt: null, amount: .5, at: null },
+  finale: { transition: 'COLLAPSE', ambient: 'NONE', at: [.5, .4] },
+};
+const P = o => merge(clone(BASE), o);
+const PRESETS = [
+  P({ id: 'car', label: 'Car · stones', subject: 'my red car', note: 'The app\'s own car art: intact and final stills, stone and crack. Idle: engine shake and exhaust. Damage: cracks where the stones hit the glass and doors, the car sits lower, smoke from the bonnet. At the limit it collapses into the wreck with a flame.',
+    victim: ['app:carIntact'], final: 'app:carFinal', thrown: 'app:stone', mark: 'app:crack', woundArt: 'app:crack',
+    idle: { move: 'VIBRATE', emitter: 'EXHAUST', at: [.05, .79] },
+    hurt: { from: .5, move: 'SPUTTER', effect: 'NONE' }, dead: { move: 'SPUTTER' },
+    wound: { kind: 'CRACK', zones: [[.42, .42], [.66, .44], [.3, .62], [.62, .64]], size: .22, cause: 'A stone cracks the glass into a star or dents the door where it lands.' },
+    projectile: { size: .2 }, residue: { mode: 'NONE' },
+    progress: { deform: 'SINK', smokeAt: [.86, .6] },
+    finale: { transition: 'COLLAPSE', ambient: 'FLAME', at: [.84, .5] } }),
+  P({ id: 'cat', label: 'Sleeping cat · pellets', subject: 'my sleeping cat', life: 'CREATURE', note: 'It sleeps until the first pellet: slow breathing, Zzz, and no flinch, because it can\'t see the pellet coming. A hit jolts it awake: eyes open, a gasp, it looks around for who did it, then dozes off again. From half the limit it is too sore to sleep: it stays awake, frowning, with red bumps where the pellets hit. At the limit it is knocked out and goes limp where it lies, X_X, breathing faintly. The two frames are the app\'s own art (the tail moves); the open eyes and mouth are drawn stand-ins for AI images.',
+    victim: ['app:cat1', 'app:cat2'], final: null, thrown: 'app:pellet', mark: 'emoji:🩹',
+    mood: { start: 'ASLEEP', dozes: true, at: [.8, .36] },
+    eyes: { pts: [[.466, .6], [.713, .54]], r: .065, closed: true }, mouth: { pt: [.605, .647], w: .045, ang: -.25 },
+    idle: { move: 'BREATHE', speed: .7 }, hurt: { from: .5, move: 'SAG', effect: 'DIZZY' }, dead: { move: 'FAINT' },
+    woundArt: 'svg:catPellet',
+    wound: { kind: 'BUMP', zones: [[.66, .4], [.4, .5]], size: .17, swell: true, glow: true, color: '#e5768a', cause: 'A pellet stings without breaking the skin: a small round pink welt with a dimple where it struck, and the fur around it ruffled up.' },
+    projectile: { spin: false, along: true, size: .2 },
+    impact: { burst: 'STARS' }, residue: { mode: 'NONE' },
+    finale: { transition: 'SLUMP', ambient: 'STARS', at: [.5, .45] } }),
+  P({ id: 'hamster', label: 'Hamster · peanuts', subject: 'a greedy hamster', life: 'CREATURE', note: 'Your Greedy Hamster. Peanuts fly into its mouth; its cheeks swell more every reel and the shells pile up. Once hurt it pants and sweats and its eyes droop. At the limit it keels over onto its side, X_X, and rocks there, too stuffed to get up.',
+    victim: ['emoji:🐹'], thrown: 'emoji:🥜', mark: 'emoji:🥜',
+    idle: { move: 'TALK', speed: 1.8 }, hurt: { from: .5, move: 'PANT', effect: 'SWEAT', at: [.2, .35] }, dead: { move: 'ROCK' }, eyes: { pts: [[.37, .47], [.63, .47]], r: .05 },
+    projectile: { size: .18, target: [.5, .62], after: 'SWALLOW' },
+    impact: { burst: 'NONE' }, residue: { mode: 'PILE', size: .16, cap: 24 },
+    progress: { deform: 'INFLATE', amount: .8, at: [.5, .6] }, finale: { transition: 'TIP_OVER', ambient: 'STARS', at: [.5, .3] } }),
+  P({ id: 'panda', label: 'Panda · bamboo', subject: 'a panda', life: 'CREATURE', note: 'Bamboo drops on its head, falls, and piles up. The bump on its head grows with every hit. At the limit it slumps down, dizzy, with stars circling.',
+    victim: ['emoji:🐼'], thrown: 'emoji:🎋', mark: 'emoji:🎋',
+    idle: { move: 'TALK' }, hurt: { from: .5, move: 'WOBBLE', effect: 'DIZZY' }, dead: { move: 'ROCK' }, eyes: { pts: [[.36, .45], [.64, .45]], r: .06 },
+    woundArt: 'svg:pandaStalk',
+    wound: { kind: 'BUMP', zones: [[.5, .2]], size: .2, swell: true, glow: true, color: '#e25466', cause: 'A falling stalk leaves a sore red stripe across the top of its head, with the print of the joint, on a lump that keeps rising.' },
+    projectile: { template: 'DROP', spin: false, size: .32, angle: 18 },
+    impact: { burst: 'STARS' }, residue: { mode: 'PILE', size: .32, cap: 20 },
+    finale: { transition: 'SLUMP', ambient: 'STARS', at: [.5, .35] } }),
+  P({ id: 'dog', label: 'Dog · bees', subject: 'my dog', life: 'CREATURE', note: 'A bee flies in, stings and leaves. Each sting is a red welt on its nose or around its eyes; a spot stung again swells more. Nothing else changes colour. At the limit it falls onto its side, twitching.',
+    victim: ['emoji:🐶'], thrown: 'emoji:🐝', mark: 'emoji:🩹',
+    idle: { move: 'WAG', speed: 1.3 }, hurt: { from: .4, move: 'PANT', effect: 'TEARS' }, dead: { move: 'TWITCH' }, eyes: { pts: [[.37, .44], [.63, .44]], r: .05 },
+    woundArt: 'svg:dogSting',
+    wound: { kind: 'STING', zones: [[.5, .64], [.3, .36], [.72, .3]], size: .21, swell: true, glow: true, color: '#f08a9a', cause: 'Bee venom puffs the skin into a pale pink welt with the stinger left in; stings on the same spot swell it more, so the nose puffs up.' },
+    projectile: { template: 'FLY_IN', spin: false, size: .2 },
+    impact: { burst: 'STARS' }, residue: { mode: 'NONE' }, finale: { transition: 'TIP_OVER', ambient: 'STARS', at: [.5, .3] } }),
+  P({ id: 'pigeon', label: 'Pigeon · pebbles', subject: 'a pigeon', life: 'CREATURE', note: 'Feathers burst on each hit and stay on the ground. At the limit it slumps down and a white flag goes up.',
+    victim: ['emoji:🐦'], thrown: 'app:stone', mark: 'emoji:🪶',
+    idle: { move: 'BOB' }, hurt: { from: .5, move: 'SHIVER', effect: 'NONE' }, dead: { move: 'TWITCH' }, eyes: { pts: [[.43, .38]], r: .04 },
+    projectile: { size: .15 },
+    impact: { burst: 'FEATHERS' }, residue: { mode: 'SCATTER', size: .18, cap: 30 },
+    finale: { transition: 'SLUMP', ambient: 'FLAG', at: [1.12, .58] } }),
+  P({ id: 'auto', label: 'Auto · luggage', subject: 'an auto rickshaw', note: 'Bags drop onto the roof and stay; the suspension sinks lower each reel. At the limit it collapses under the load and smokes.',
+    victim: ['emoji:🛺'], thrown: 'emoji:🧳', mark: 'emoji:🧳',
+    idle: { move: 'VIBRATE', emitter: 'EXHAUST', at: [.12, .78] }, hurt: { from: .5, move: 'SPUTTER' }, dead: { move: 'SPUTTER' },
+    projectile: { template: 'DROP', spin: false, size: .24 },
+    residue: { mode: 'STACK_TOP', size: .24, cap: 12 },
+    progress: { deform: 'SINK', smokeAt: [.5, .35] }, finale: { transition: 'COLLAPSE', ambient: 'SMOKE', at: [.5, .3] } }),
+  P({ id: 'speaker', label: 'Speaker · chai', subject: 'a speaker at a mic', life: 'CREATURE', note: 'A generic speaker, no real person. Chai glasses slide in and stack into a tower in front until only the top shows.',
+    victim: ['emoji:🧑‍💼'], thrown: 'emoji:🍵', mark: 'emoji:🍵',
+    idle: { move: 'TALK' }, hurt: { from: .5, move: 'SAG', effect: 'SWEAT', at: [.3, .3] }, dead: { move: 'STILL' },
+    projectile: { template: 'SLIDE_IN', spin: false, size: .2 },
+    residue: { mode: 'STACK_SIDE', size: .2, cap: 24 },
+    finale: { transition: 'BURY', ambient: 'SPARK', at: [.55, .3] } }),
+  P({ id: 'brain', label: 'Brain · lightning', subject: 'my brain', note: 'Floats and glows. Each zap leaves a burn and the brain shrinks and greys. At the limit it melts flat next to a tombstone.',
+    victim: ['emoji:🧠'], thrown: 'emoji:⚡', mark: 'proc:scorch', woundArt: 'proc:scorch', wound: { kind: 'SCORCH', size: .2, glow: true, cause: 'Each bolt leaves a black scorch mark that glows at the edge.' },
+    idle: { move: 'FLOAT', emitter: 'GLOW' }, hurt: { from: .4, move: 'SHIVER', effect: 'SMOKE', at: [.5, .2] }, dead: { move: 'STILL' },
+    projectile: { template: 'ZAP', spin: false, size: .2 },
+    impact: { burst: 'SPARKS' }, residue: { mode: 'NONE' },
+    progress: { deform: 'SHRINK', tint: 'GREY' }, finale: { transition: 'FLATTEN', ambient: 'TOMBSTONE', at: [1.1, .64] } }),
+  P({ id: 'boxer', label: 'Face · boxing glove', subject: 'my face', life: 'CREATURE', note: 'A glove punches in and pulls back. Bruises land on the eye and the cheek and swell with each punch. At the limit the knocked-out face tips over with stars.',
+    victim: ['emoji:😐'], final: 'emoji:😵', thrown: 'emoji:🥊', mark: 'emoji:🩹',
+    wound: { kind: 'BRUISE', zones: [[.33, .42], [.72, .62]], size: .17, swell: true, glow: true, cause: 'Each punch leaves a purple bruise that swells, and the eye puffs shut.' },
+    idle: { move: 'LOOK' }, hurt: { from: .5, move: 'WOBBLE', effect: 'DIZZY' }, dead: { move: 'TWITCH' },
+    projectile: { template: 'PUNCH_IN', spin: false, size: .3 },
+    impact: { burst: 'STARS' }, residue: { mode: 'NONE' },
+    finale: { transition: 'TIP_OVER', ambient: 'STARS', at: [.5, .25] } }),
+  P({ id: 'smoker', label: 'Face · cigarettes', subject: 'my face', life: 'CREATURE', note: 'Every reel adds a cigarette at the mouth and the face gets sootier. At the limit it pops.',
+    victim: ['emoji:🙂'], final: 'emoji:😵', thrown: 'emoji:🚬', mark: 'emoji:🚬',
+    idle: { move: 'NOD', emitter: 'WISP', at: [.86, .66] }, hurt: { from: .5, move: 'PANT', effect: 'NONE' }, dead: { move: 'STILL' },
+    projectile: { template: 'SLIDE_IN', spin: false, size: .26 },
+    residue: { mode: 'ANCHOR', size: .26, cap: 16, at: [.68, .7] },
+    progress: { tint: 'SOOT' }, finale: { transition: 'POP', ambient: 'SMOKE', at: [.5, .2] } }),
+  P({ id: 'samosa', label: 'Girl · samosas', subject: 'a girl', life: 'CREATURE', note: 'Samosas fly into her mouth; plates stack up, she swells and sweats. At the limit she passes out.',
+    victim: ['emoji:👧'], final: 'emoji:😵', thrown: 'emoji:🥟', mark: 'emoji:🍽️',
+    idle: { move: 'TALK', speed: 1.5, emitter: 'SWEAT', at: [.2, .3] }, hurt: { from: .5, move: 'PANT' }, dead: { move: 'FAINT' },
+    projectile: { size: .18, target: [.5, .72], after: 'SWALLOW' },
+    impact: { burst: 'NONE' }, residue: { mode: 'STACK_SIDE', size: .2, cap: 16 },
+    progress: { deform: 'INFLATE', amount: .6, at: [.5, .6] }, finale: { transition: 'TIP_OVER', ambient: 'STARS', at: [.5, .3] } }),
+  P({ id: 'own', label: 'Your own', subject: 'anything', note: 'Type any emoji below, or upload your own images (transparent PNGs work best), then mix the primitives.',
+    victim: ['emoji:🪴'], thrown: 'emoji:🍅', mark: 'proc:splat', wound: { kind: 'SPLAT', color: '#d7261e', size: .22, cause: 'A tomato bursts into a red splat where it lands.' },
+    idle: { move: 'WAG' }, hurt: { move: 'SAG' }, dead: { move: 'STILL' }, impact: { burst: 'DUST' }, residue: { mode: 'NONE' },
+    progress: { deform: 'TILT' }, finale: { transition: 'TIP_OVER', ambient: 'NONE' } }),
+];
+
+// Damage kinds: the lab draws a stand-in for each; the app's image model draws the real mark from Claude's prompt
+const WOUND = {
+  STING: { color: '#e0473b', glow: '228,70,60' }, BUMP: { color: '#d9483f', glow: '215,60,70' }, BRUISE: { color: '#5b3a86', glow: '120,60,150' },
+  SCRATCH: { color: '#c8322b', glow: '225,80,70' }, DENT: { color: '#2e2e34', glow: null }, CRACK: { color: '#ffffff', glow: null },
+  SCORCH: { color: '#1a120c', glow: '255,120,40' }, SPLAT: { color: '#d7261e', glow: null }, WET: { color: '#2d5f8a', glow: '40,90,150' },
+  STAIN: { color: '#7a4a1e', glow: null }, HOLE: { color: '#141414', glow: null },
+};
+const WOUND_KINDS = ['NONE', ...Object.keys(WOUND)];
+const KIND_ART = { CRACK: 'app:crack', SCORCH: 'proc:scorch' };
+// The examples' damage marks, drawn the way Claude draws one for a new scene: for that thrower on that victim
+const MARK_SVG = {
+  catPellet: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><defs><radialGradient id=\"w\" cx=\"46%\" cy=\"44%\" r=\"56%\"><stop offset=\"0\" stop-color=\"#ffd6d8\"/><stop offset=\".6\" stop-color=\"#f3949f\"/><stop offset=\"1\" stop-color=\"#e5768a\"/></radialGradient><radialGradient id=\"d\" cx=\"40%\" cy=\"38%\" r=\"60%\"><stop offset=\"0\" stop-color=\"#d2697a\"/><stop offset=\"1\" stop-color=\"#9b3348\"/></radialGradient></defs><path d=\"M68.1 44.4 81.7 47.7 68.8 52.9ZM68.1 55.9 77.6 66.6 63.7 63.2ZM63.3 63.6 67.9 79.2 56 68ZM49.4 69 40.4 86.2 41.1 66.8ZM39.9 66.1 26.8 73.1 33.9 60ZM33.3 59.1 18 59 31 50.9ZM31 50.6 18.7 43.9 32.7 42.2ZM33.8 40.1 22.6 23.1 39.8 34ZM44.8 31.7 48.1 12.6 53.3 31.3ZM55.3 31.8 66 21.6 62.8 36ZM62.5 35.7 79.2 28.9 67.5 42.6Z\" fill=\"#fffaf2\" stroke=\"#c7b6a6\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"50\" cy=\"50\" r=\"22\" fill=\"url(#w)\"/><circle cx=\"50\" cy=\"50\" r=\"22\" fill=\"none\" stroke=\"#d65f72\" stroke-width=\"1.8\" opacity=\".55\"/><circle cx=\"51\" cy=\"52\" r=\"6.5\" fill=\"url(#d)\"/><ellipse cx=\"43\" cy=\"42\" rx=\"6\" ry=\"3.4\" fill=\"#fff\" opacity=\".6\" transform=\"rotate(-30 43 42)\"/></svg>",
+  dogSting: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><defs><radialGradient id=\"h\"><stop offset=\"0\" stop-color=\"#ff9fb0\" stop-opacity=\".75\"/><stop offset=\".55\" stop-color=\"#ffb3bf\" stop-opacity=\".35\"/><stop offset=\"1\" stop-color=\"#ffc0cb\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"w\" cx=\"44%\" cy=\"40%\" r=\"62%\"><stop offset=\"0\" stop-color=\"#ffe3e3\"/><stop offset=\".55\" stop-color=\"#f9a7b0\"/><stop offset=\"1\" stop-color=\"#e57b8c\"/></radialGradient></defs><circle cx=\"50\" cy=\"52\" r=\"44\" fill=\"url(#h)\"/><ellipse cx=\"50\" cy=\"52\" rx=\"21\" ry=\"19\" fill=\"url(#w)\"/><ellipse cx=\"44\" cy=\"45\" rx=\"7\" ry=\"4\" fill=\"#fff\" opacity=\".7\" transform=\"rotate(-25 44 45)\"/><circle cx=\"51\" cy=\"53\" r=\"3.2\" fill=\"#c42f4b\"/><path d=\"M51 53L63 31\" stroke=\"#1d1515\" stroke-width=\"2.6\" stroke-linecap=\"round\"/><path d=\"M55.5 45l-3.4-1.2M58.5 39.5l-3.4-1.2\" stroke=\"#1d1515\" stroke-width=\"1.4\" stroke-linecap=\"round\"/><ellipse cx=\"64.5\" cy=\"28.5\" rx=\"4.2\" ry=\"3.2\" fill=\"#4a3517\" stroke=\"#1d1515\" stroke-width=\"1.2\" transform=\"rotate(-60 64.5 28.5)\"/><ellipse cx=\"63.6\" cy=\"27.6\" rx=\"1.4\" ry=\"1\" fill=\"#e2b13c\"/></svg>",
+  pandaStalk: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><defs><radialGradient id=\"h\"><stop offset=\"0\" stop-color=\"#ff8f9c\" stop-opacity=\".7\"/><stop offset=\"1\" stop-color=\"#ff9aa6\" stop-opacity=\"0\"/></radialGradient><linearGradient id=\"s\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#f57d8a\"/><stop offset=\".5\" stop-color=\"#e25466\"/><stop offset=\"1\" stop-color=\"#c63c50\"/></linearGradient></defs><ellipse cx=\"50\" cy=\"52\" rx=\"42\" ry=\"26\" fill=\"url(#h)\"/><rect x=\"14\" y=\"44\" width=\"72\" height=\"14\" rx=\"7\" fill=\"url(#s)\" transform=\"rotate(-12 50 51)\"/><path d=\"M47 44.5v14M58 42v14\" stroke=\"#a8323f\" stroke-width=\"2.4\" stroke-linecap=\"round\" opacity=\".75\" transform=\"rotate(-12 50 51)\"/><ellipse cx=\"36\" cy=\"44\" rx=\"10\" ry=\"3\" fill=\"#fff\" opacity=\".55\" transform=\"rotate(-12 36 44)\"/></svg>",
+};
+const LABEL = {
+  THROW_ARC: 'Thrown in an arc', SHOOT: 'Shot straight', DROP: 'Dropped from above', SLIDE_IN: 'Slides in', FLY_IN: 'Flies in', PUNCH_IN: 'Punches in', ZAP: 'Zaps',
+  STING: 'Sting welt', BUMP: 'Bump', BRUISE: 'Bruise', SCRATCH: 'Scratch', DENT: 'Dent', CRACK: 'Crack', SCORCH: 'Burn', SPLAT: 'Splat', WET: 'Wet patch', STAIN: 'Stain', HOLE: 'Hole',
+  STICK: 'Sticks where it lands', ANCHOR: 'Collects at one spot', STACK_TOP: 'Stacks on top', STACK_SIDE: 'Stacks up in front', PILE: 'Falls into a pile', SCATTER: 'Scatters on the ground',
+  NONE: 'None', DUST: 'Dust', SPARKS: 'Sparks', FEATHERS: 'Feathers', STARS: 'Stars', SWEAT: 'Sweat',
+  SINK: 'Sinks lower', INFLATE: 'Swells up', SHRINK: 'Shrinks', TILT: 'Tilts',
+  SOOT: 'Soot', BRUISE: 'Bruise', GREY: 'Turns grey',
+  VIBRATE: 'Engine shake', BREATHE: 'Breathes', BOB: 'Pecks', FLOAT: 'Floats', TALK: 'Talks or chews', WAG: 'Wags or sways', LOOK: 'Looks around', NOD: 'Nods',
+  PANT: 'Pants', WOBBLE: 'Dizzy wobble', SHIVER: 'Shivers', SAG: 'Sags', SPUTTER: 'Sputters',
+  AWAKE: 'Awake', ASLEEP: 'Asleep (a hit wakes it)',
+  THROW: 'Throws it', FLICK: 'Flicks it', SWING: 'Swings at it',
+  STILL: 'Lies still', ROCK: 'Rocks where it lies, can\'t get up', TWITCH: 'Twitches', FAINT: 'Breathes faintly',
+  EXHAUST: 'Exhaust puffs', WISP: 'Smoke wisps', GLOW: 'Glow', DIZZY: 'Dizzy stars', STEAM: 'Steam', TEARS: 'Tears', GHOST: 'Ghost rises',
+  COLLAPSE: 'Collapses', FLIP: 'Turns upside down', TIP_OVER: 'Falls on its side', SLUMP: 'Slumps or goes limp', FLATTEN: 'Melts flat', POP: 'Pops', BURY: 'Gets buried',
+  FLAME: 'Flame', SMOKE: 'Black smoke', FLAG: 'White flag', SPARK: 'Spark', TOMBSTONE: 'Tombstone',
+};
+const FIELDS = [
+  ['projectile.template', 'How it arrives', ['THROW_ARC', 'SHOOT', 'DROP', 'SLIDE_IN', 'FLY_IN', 'PUNCH_IN', 'ZAP']],
+  ['launcher.action', 'Thrower', ['NONE', 'THROW', 'SHOOT', 'DROP', 'FLICK', 'SWING']],
+  ['wound.kind', 'Damage each hit leaves', WOUND_KINDS],
+  ['residue.mode', 'What stays around it', ['STICK', 'ANCHOR', 'STACK_TOP', 'STACK_SIDE', 'PILE', 'SCATTER', 'NONE']],
+  ['impact.burst', 'Burst on impact', ['NONE', 'DUST', 'SPARKS', 'FEATHERS', 'STARS', 'SWEAT']],
+  ['progress.deform', 'Body change per reel', ['NONE', 'SINK', 'INFLATE', 'SHRINK', 'TILT']],
+  ['progress.amount', 'Body change by the limit', [.2, .4, .6, .8, 1]],
+  ['progress.tint', 'Colour change per reel', ['NONE', 'SOOT', 'BRUISE', 'GREY']],
+  ['mood.start', 'Before the first hit', ['AWAKE', 'ASLEEP']],
+  ['idle.move', 'Move while alive', ['NONE', 'VIBRATE', 'BREATHE', 'BOB', 'FLOAT', 'TALK', 'WAG', 'LOOK', 'NOD']],
+  ['idle.emitter', 'Effect while alive', ['NONE', 'EXHAUST', 'WISP', 'SWEAT', 'GLOW']],
+  ['hurt.from', 'Looks hurt from', [.3, .4, .5, .6, .7, .8]],
+  ['hurt.move', 'Move once hurt', ['NONE', 'PANT', 'WOBBLE', 'SHIVER', 'SAG', 'SPUTTER']],
+  ['hurt.effect', 'Effect once hurt', ['NONE', 'SWEAT', 'DIZZY', 'SMOKE', 'STEAM', 'TEARS']],
+  ['finale.transition', 'At the limit', ['TIP_OVER', 'SLUMP', 'COLLAPSE', 'FLATTEN', 'POP', 'BURY', 'FLIP']],
+  ['dead.move', 'Move after the limit', ['STILL', 'ROCK', 'TWITCH', 'FAINT', 'SPUTTER']],
+  ['finale.ambient', 'Effect after the limit', ['NONE', 'FLAME', 'STARS', 'SMOKE', 'FLAG', 'SPARK', 'TOMBSTONE', 'GHOST']],
+];
+const TOGGLES = [['mood.dozes', 'Dozes off again until hurt'], ['wound.swell', 'Damage swells'], ['wound.glow', 'Redness around damage'], ['impact.afraid', 'Flinch before the hit'], ['impact.hitStop', 'Hit stop'], ['impact.flash', 'White flash'], ['impact.shake', 'Shake'], ['impact.squash', 'Squash and spring']];
+const ART_SLOTS = [['victim', 'Victim (1-2 images)'], ['thrown', 'Thrown thing'], ['woundArt', 'Damage mark'], ['mark', 'What stays'], ['final', 'Final look']];
+const getK = (o, k) => k.split('.').reduce((a, p) => a && a[p], o);
+const setK = (o, k, v) => { const ps = k.split('.'); const last = ps.pop(); ps.reduce((a, p) => a[p], o)[last] = v; };
+
+const REELS = [
+  { bg: 'linear-gradient(165deg,#0f2027,#203a43 55%,#2c5364)', big: '🏄', user: '@tidewatch', text: 'Third wave was the one', likes: '48.2K' },
+  { bg: 'linear-gradient(160deg,#fdfbfb,#e3e7ea)', big: '🍰', user: '@bakelab', text: 'Tres leches, no oven', likes: '12.9K' },
+  { bg: 'linear-gradient(170deg,#ff7e5f,#feb47b)', big: '🐕', user: '@corgi.daily', text: 'He heard the treat bag', likes: '201K' },
+  { bg: 'radial-gradient(circle at 30% 30%,#3a1c71,#d76d77 60%,#ffaf7b)', big: '🎧', user: '@nightset', text: 'Drop at 0:42', likes: '7,804' },
+  { bg: 'linear-gradient(160deg,#e3f6ea,#b7e4c7)', big: '🌱', user: '@balconyfarm', text: 'Day 30 of chillies', likes: '3,115' },
+  { bg: 'linear-gradient(165deg,#000,#434343)', big: '🏏', user: '@cricclips', text: 'Last ball, six needed', likes: '1.1M' },
+  { bg: 'linear-gradient(160deg,#f6d365,#fda085)', big: '🍛', user: '@streetbites', text: '₹40 thali in Pune', likes: '88.4K' },
+  { bg: 'linear-gradient(170deg,#141e30,#243b55)', big: '🚀', user: '@spacefacts', text: 'Number 7 is wild', likes: '19.3K' },
+  { bg: 'linear-gradient(160deg,#ffffff,#dfe9f3)', big: '💄', user: '@glowroutine', text: 'Five-minute look', likes: '52.0K' },
+  { bg: 'linear-gradient(165deg,#1d4350,#a43931)', big: '🎮', user: '@speedrunz', text: 'World record, frame perfect', likes: '240K' },
+];
+
+// ---------- state ----------
+const state = { mode: 'NEW', presetId: 'car', R: null, sizeDp: 96, idleMode: 'WINDOW', idleFps: 4, limit: 10, count: 0, ghost: true, edited: false };
+let sim = null;
+let hitStopUntil = 0;
+const frameLog = [];
+
+const phone = $('#phone'), cv = $('#overlay'), ctx = cv.getContext('2d');
+const body = makeCanvas(64, 64), bctx = body.getContext('2d');
+// A swelling body is warped strip by strip here at full opacity, then drawn once, so strips never double up
+const warpC = makeCanvas(64, 64), wctx = warpC.getContext('2d');
+const geo = { w: 1, h: 1, S: 1, dpr: 1, W: 96, box: { x: 0, y: 0 } };
+
+function damage() { return clamp(sim.vis / state.limit); }
+// A sleeping victim sleeps until the first hit and, while it can still doze off, again between hits
+function canDoze() { const R = state.R; return R.mood.start === 'ASLEEP' && R.mood.dozes && sim.vis / state.limit < R.hurt.from; }
+function sleepsNow() { return state.mode === 'NEW' && state.R.mood.start === 'ASLEEP' && (sim.vis === 0 || canDoze()); }
+// Right after a hit the alive move stops, then eases back in, weaker as the damage grows
+function shock() { return clamp((sim.gt - sim.hitAt - 500) / 1500) * (1 - .45 * sim.dmg); }
+function victimSprites() { const v = state.R.victim.map(sprite).filter(Boolean); return v.length ? v : [sprite('emoji:❓')]; }
+function finalSprite() { return state.R.final ? sprite(state.R.final) : null; }
+
+function newSim() {
+  sim = {
+    gt: 0, fno: 0, vis: state.count, shots: [], parts: [], residues: [], puffs: [], emit: {},
+    trauma: 0, flashT0: -1e9, springT0: -1e9, brace: 0, braceSide: 1, lastSide: 1,
+    alpha: state.mode === 'NEW' && state.ghost ? .7 : 1, fullUntil: -1e9, dmg: 0, final: null,
+    moment: null, reaction: null, idleUntil: 0, amp: 0, M: new DOMMatrix(), spr: null, shx: 0, shy: 0, warp: 0,
+    ph: 0, hw: 0, pumpT0: -1e9, blinkAt: 1500, blinkUntil: 0, eyes: null,
+    wake: 1, wokeAt: -1e9, hitAt: -1e9, look: 0, mouth: null,
+  };
+  sim.dmg = damage();
+  sim.eyes = state.mode === 'NEW' ? prepEyes() : null;
+  sim.mouth = state.mode === 'NEW' ? prepMouth() : null;
+  sim.wake = sleepsNow() ? 0 : 1;
+  rebuildResidues();
+  rebuildWounds();
+  if (sim.vis >= state.limit) startFinal(true);
+}
+function rebuildWounds() {
+  const R = state.R, n = state.mode === 'NEW' && R.wound.kind !== 'NONE' ? Math.min(sim.vis, R.wound.cap) : 0;
+  sim.wounds = [];
+  for (let i = 0; i < n; i++) sim.wounds.push(woundAt(i));
+}
+function onBody(x, y) {
+  const { m, alpha } = victimSprites()[0].mask;
+  return x >= 0 && y >= 0 && x < 1 && y < 1 && alpha[Math.min(m - 1, (y * m) | 0) * m + Math.min(m - 1, (x * m) | 0)] > 160;
+}
+// Hit i lands on zone i mod zones, spreading out a little as that spot fills up; only the scene and the count decide
+function woundAt(i) {
+  const R = state.R, W = R.wound, zs = W.zones && W.zones.length ? W.zones : null;
+  const r = rng(hashStr(R.id + W.kind) + i * 7919 + 33), rot = (r() - .5) * 1.4, size = W.size * (.85 + r() * .3);
+  if (zs) {
+    const z = i % zs.length, c = zs[z], k = Math.floor(i / zs.length), a = r() * Math.PI * 2, d = (.015 + .012 * Math.min(k, 5)) * Math.sqrt(r());
+    const x = c[0] + Math.cos(a) * d, y = c[1] + Math.sin(a) * d;
+    if (onBody(x, y)) return { i, z, nx: x, ny: y, rot, size };
+  }
+  const p = stickPoint(r);
+  return { i, z: -1 - i, nx: p.x, ny: p.y, rot, size };
+}
+function rebuildResidues() {
+  const R = state.R, n = state.mode === 'NEW' ? (R.residue.mode === 'NONE' ? 0 : Math.min(sim.vis, R.residue.cap)) : Math.min(sim.vis, 24);
+  sim.residues = [];
+  for (let i = 0; i < n; i++) sim.residues.push(residueAt(i, state.mode === 'NEW' ? null : 'STICK'));
+}
+
+// ---------- layout ----------
+function layout() {
+  const r = phone.getBoundingClientRect();
+  const narrow = matchMedia('(max-width: 760px)').matches;
+  geo.w = Math.max(1, r.width); geo.h = Math.max(1, r.height);
+  geo.S = narrow ? 1 : geo.w / PHONE_DP;
+  geo.dpr = Math.min(3, window.devicePixelRatio || 1);
+  // Resizing a canvas clears it, so only when the size really changed
+  const cw = Math.round(geo.w * geo.dpr), ch = Math.round(geo.h * geo.dpr);
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  geo.W = state.sizeDp * geo.S;
+  geo.box = { x: LEFT_DP * geo.S, y: Math.round(geo.h * TARGET_Y) };
+  const bp = Math.max(32, Math.round(geo.W * geo.dpr));
+  if (body.width !== bp) { body.width = bp; body.height = bp; }
+  redraw(true);
+}
+
+// ---------- residue: what stays after each hit. Placement depends only on the scene and the count ----------
+function stickPoint(r) {
+  const s = victimSprites()[0], { m, alpha } = s.mask, bb = s.bbox;
+  for (let k = 0; k < 14; k++) {
+    const x = bb.l + (.15 + r() * .7) * (bb.r - bb.l), y = bb.t + (.15 + r() * .7) * (bb.b - bb.t);
+    if (alpha[Math.min(m - 1, (y * m) | 0) * m + Math.min(m - 1, (x * m) | 0)] > 160) return { x, y };
+  }
+  return { x: (bb.l + bb.r) / 2, y: (bb.t + bb.b) / 2 };
+}
+function residueAt(i, force) {
+  const R = state.R, mode = force || R.residue.mode, size = R.residue.size, bb = victimSprites()[0].bbox;
+  const r = rng(hashStr(R.id + R.mark) + i * 7919 + 101);
+  // Stacked items sit on each other by the art's real height, not its square
+  const mb = (sprite(R.mark) || { bbox: { t: 0, b: 1 } }).bbox, h = size * (mb.b - mb.t) * .94, off = ((mb.t + mb.b) / 2 - .5) * size;
+  switch (mode) {
+    case 'STICK': { const p = R.wound.kind !== 'NONE' && !force ? (w => ({ x: w.nx, y: w.ny }))(woundAt(i)) : stickPoint(r); return { i, mode, nx: p.x, ny: p.y, rot: (r() - .5) * .9, size }; }
+    case 'ANCHOR': { const a = R.residue.at, k = i % 9; return { i, mode, nx: a[0] + (k - 4) * .006, ny: a[1] + (k - 4) * .012, rot: (k - 4) * .1, size }; }
+    case 'STACK_TOP': return { i, mode, nx: (bb.l + bb.r) / 2 + (r() - .5) * .06, ny: bb.t + h * .08 - (i + .5) * h - off, rot: (r() - .5) * .16, size };
+    case 'STACK_SIDE': { const col = Math.floor(i / 7), row = i % 7, xs = [.74, .5, .94, .28]; return { i, mode, rx: xs[col % 4] + (r() - .5) * .03, ry: bb.b - (row + .5) * h - off, rot: (r() - .5) * .1, size }; }
+    case 'PILE': return { i, mode, rx: .5 + (r() - .5) * 1.0, ry: bb.b - size * .16 - r() * (.04 + .2 * Math.min(1, i / 14)), rot: (r() < .5 ? -1 : 1) * (Math.PI / 2 + (r() - .5) * .9), size };
+    case 'SCATTER': { const p = stickPoint(r); return { i, mode, rx: .05 + r() * 1.25, ry: bb.b - r() * .05, rot: r() * Math.PI * 2, size, hx: p.x, hy: p.y }; }
+  }
+  return { i, mode: 'NONE', size };
+}
+function residueAnim(r) {
+  if (r.born == null) return 1;
+  const te = sim.gt - r.born;
+  if (r.anim === 'pop') return lerp(1.7, 1, easeOutBack(clamp(te / 200)));
+  if (r.anim === 'decal') return lerp(1.8, 1, clamp(te / 220));
+  if (r.anim === 'settle') return lerp(1.12, 1, clamp(te / 160));
+  return 1;
+}
+function residueWorld(r) {
+  const W = geo.W, b = geo.box;
+  let rx = r.rx, ry = r.ry, rot = r.rot;
+  if (r.from && r.born != null) {
+    const pile = r.mode === 'PILE', q = clamp((sim.gt - r.born) / (pile ? 340 : 760));
+    if (q < 1) {
+      if (pile) { rx = lerp(r.from.x, r.rx, q); ry = lerp(r.from.y, r.ry, easeIn(q)); rot = lerp(r.fromRot || 0, r.rot, q); }
+      else { rx = lerp(r.from.x, r.rx, q) + Math.sin(q * 9) * .08 * (1 - q); ry = lerp(r.from.y, r.ry, easeInOut(q)); rot = r.rot + Math.sin(q * 7) * .6; }
+    }
+  }
+  return { x: b.x + rx * W, y: b.y + ry * W, rot };
+}
+const relOf = p => ({ x: (p.x - geo.box.x) / geo.W, y: (p.y - geo.box.y) / geo.W });
+
+// ---------- body pose ----------
+function bodyPoint(at, dyW = 0) {
+  return sim.M.transformPoint(new DOMPoint(geo.box.x + at[0] * geo.W, geo.box.y + (at[1] + dyW) * geo.W));
+}
+// The top centre of the victim as drawn now, whichever way up it is
+function bodyTop() {
+  const bb = victimSprites()[0].bbox;
+  const pts = [[bb.l, bb.t], [bb.r, bb.t], [bb.l, bb.b], [bb.r, bb.b]].map(p => bodyPoint(p));
+  return { x: pts.reduce((s, p) => s + p.x, 0) / 4, y: Math.min(...pts.map(p => p.y)) };
+}
+function idleAmp(now) {
+  if (state.mode !== 'NEW' || document.hidden) return 0;
+  if (state.idleMode === 'ALWAYS') return 1;
+  if (state.idleMode === 'WINDOW') return clamp((sim.idleUntil - now) / 600);
+  return 0;
+}
+// How far into the hurt look it is: 0 until hurt.from, 1 a reel or so after
+function hurtWeight() { return clamp((sim.dmg - state.R.hurt.from + .05) / .15); }
+function hurtMove(move, t, e, W) {
+  const o = { sx: 1, sy: 1, rot: 0, dx: 0, dy: 0 }, TAU = Math.PI * 2;
+  switch (move) {
+    case 'PANT': { const s = Math.abs(Math.sin(TAU * t / .9)); o.sy = 1 - .03 * e + .04 * s * e; o.sx = 1 - .015 * s * e; break; }
+    case 'WOBBLE': o.rot = 8 * Math.sin(TAU * t / 1.7) * e; o.dx = .03 * W * Math.sin(TAU * t / 3.4) * e; break;
+    case 'SHIVER': { const k = sim.fno % 2 ? 1 : -1; o.dx = .012 * W * k * e; o.rot = 1.5 * k * e; break; }
+    case 'SAG': o.sy = 1 - (.06 + .025 * Math.sin(TAU * t / 3)) * e; o.sx = 1 + .03 * e; o.rot = (5 + 1.5 * Math.sin(TAU * t / 3)) * e; break;
+    case 'SPUTTER': Object.assign(o, sputter(t, e, W)); break;
+  }
+  return o;
+}
+// A dying engine: a cough every 1.7 s (emit() puffs smoke on the same beat)
+function sputter(t, e, W) {
+  const q = (t % 1.7) / .26;
+  if (q >= 1) return {};
+  const s = Math.sin(Math.PI * q);
+  return { dy: -.035 * W * s * e, rot: 2.5 * s * e * (Math.floor(t / 1.7) % 2 ? 1 : -1), sy: 1 + .03 * s * e };
+}
+// After the limit: turned about the ground point, so a body on its back rocks like a turtle
+function deadMove(move, t, e, W) {
+  const o = { sx: 1, sy: 1, rot: 0, dx: 0, dy: 0 }, TAU = Math.PI * 2;
+  switch (move) {
+    case 'ROCK': o.rot = 9 * Math.sin(TAU * t / 1.4) * e; o.dx = .015 * W * Math.sin(TAU * t / 1.4) * e; break;
+    case 'TWITCH': {
+      const k = Math.floor(t / 2.3), q = (t - k * 2.3) / .32;
+      if (q < 1 && hashStr('tw' + k) % 3) { const s = Math.sin(Math.PI * q); o.rot = 5 * s * e * (k % 2 ? 1 : -1); o.dy = -.025 * W * s * e; }
+      break;
+    }
+    case 'FAINT': { const s = Math.sin(TAU * t / 3.4); o.sy = 1 + .025 * s * e; o.sx = 1 - .01 * s * e; break; }
+    case 'SPUTTER': Object.assign(o, sputter(t, e * .7, W)); break;
+  }
+  return o;
+}
+function idleMove(move, t, e, W) {
+  const o = { sx: 1, sy: 1, rot: 0, dx: 0, dy: 0 }, TAU = Math.PI * 2;
+  switch (move) {
+    case 'VIBRATE': { const k = sim.fno % 2 ? 1 : -1; o.dy = k * .012 * W * e; o.rot = k * .5 * e; break; }
+    case 'BREATHE': { const s = Math.sin(TAU * t / 2.6); o.sy = 1 + .045 * s * e; o.sx = 1 - .02 * s * e; break; }
+    case 'BOB': { const ph = (t % 1.1) / 1.1, down = ph < .3 ? Math.sin(Math.PI * ph / .3) : 0; o.rot = 12 * down * e; o.dy = .02 * W * down * e; break; }
+    case 'FLOAT': o.dy = -.06 * W * Math.sin(TAU * t / 2.8) * e; o.rot = 3 * Math.sin(TAU * t / 3.7) * e; break;
+    case 'TALK': { const s = Math.abs(Math.sin(TAU * t / .7)); o.sy = 1 + .03 * s * e; o.sx = 1 - .012 * s * e; o.rot = 2.5 * Math.sin(TAU * t / 1.6) * e; break; }
+    case 'WAG': o.rot = 6 * Math.sin(TAU * t / .55) * e; break;
+    case 'LOOK': { const side = Math.sin(TAU * t / 3.2) >= 0 ? 1 : -1; o.dx = .03 * W * side * e; o.rot = 5 * side * e; break; }
+    case 'NOD': { const s = Math.max(0, Math.sin(TAU * t / 1.8)); o.rot = 8 * s * e; o.dy = .015 * W * s * e; break; }
+  }
+  return o;
+}
+// A face or an upright body is about as wide as tall; one lying down, or seen from the side on its legs, is wider
+const LYING_ASPECT = 1.18;
+// Knees give first, then it leans over and stays there, pivoting on the ground; lying down, it only goes limp
+function slump(p, lean) {
+  const k = easeIn(clamp(p / .35)), q = bounceOut(clamp((p - .25) / .75)), dir = -(sim.lastSide || 1);
+  return { sx: 1 + .04 * k + .06 * q, sy: 1 - .1 * k - .16 * q, rot: 0, dy: 0, rotB: lean * dir * q };
+}
+// Width over height as drawn at the end of the day, swelling included
+function endAspect(bb, R) {
+  const a = R.progress.amount, d = R.progress.deform;
+  const sx = d === 'SINK' ? 1 + .08 * a : d === 'INFLATE' ? 1 + .7 * a : 1, sy = d === 'SINK' ? 1 - .45 * a : d === 'INFLATE' ? 1 + .08 * a : 1;
+  return (bb.r - bb.l) * sx / Math.max(.01, (bb.b - bb.t) * sy);
+}
+const FINAL_MS = { COLLAPSE: 800, FLIP: 700, TIP_OVER: 650, SLUMP: 900, FLATTEN: 1000, POP: 600, BURY: 300, TODAY: 760 };
+function startFinal(instant) {
+  const kind = state.mode === 'NEW' ? state.R.finale.transition : 'TODAY';
+  sim.final = { kind, t0: instant ? -1e9 : sim.gt + 180, dur: FINAL_MS[kind], swapped: !!instant, done: !!instant };
+  if (state.mode === 'TODAY' && !instant) { sim.final.t0 = sim.gt; sim.reaction = { kind: 'COLLAPSE', t0: sim.gt }; sim.moment = null; }
+}
+function finalPose(bb, aspect) {
+  const f = sim.final, id = { sx: 1, sy: 1, rot: 0, dy: 0 };
+  if (!f) return id;
+  if (f.lying == null) f.lying = aspect >= LYING_ASPECT;
+  const p = clamp((sim.gt - f.t0) / f.dur);
+  if (!f.swapped && p >= .4) { f.swapped = true; finalBurst(f.kind); }
+  if (p >= 1) f.done = true;
+  const hasFinal = !!finalSprite();
+  // The final image is drawn in its end pose, so the body only gives way and the image takes over
+  switch (hasFinal && !['POP', 'BURY', 'COLLAPSE'].includes(f.kind) ? 'COLLAPSE' : f.kind) {
+    case 'COLLAPSE': {
+      if (p < .45) { const q = easeIn(p / .45); return { sx: 1 + .12 * q, sy: 1 - .3 * q, rot: 0, dy: 0 }; }
+      const q = easeOutBack((p - .45) / .55);
+      return { sx: lerp(1.12, hasFinal ? 1 : 1.08, q), sy: lerp(.7, hasFinal ? 1 : .8, q), rot: 0, dy: 0 };
+    }
+    case 'FLIP': return { sx: 1, sy: 1, rot: 180 * easeInOut(p), dy: -.3 * Math.sin(Math.PI * p) };
+    case 'TIP_OVER': {
+      if (f.lying) return slump(p, 6);
+      const q = bounceOut(p), dir = -(sim.lastSide || 1), rest = bb.b - (bb.t + bb.b) / 2 - (bb.r - bb.l) / 2;
+      return { sx: 1, sy: 1, rot: 90 * dir * q, dy: rest * q };
+    }
+    case 'SLUMP': return slump(p, f.lying ? 6 : 22);
+    case 'FLATTEN': { const q = easeOut(p); return { sx: lerp(1, 1.45, q), sy: lerp(1, .3, q), rot: 0, dy: 0 }; }
+    case 'POP': {
+      if (p < .5) { const q = easeIn(p / .5); return { sx: 1 + .2 * q, sy: 1 + .2 * q, rot: 0, dy: 0 }; }
+      const q = easeOutBack((p - .5) / .5);
+      return { sx: lerp(1.2, 1, q), sy: lerp(1.2, 1, q), rot: 0, dy: 0 };
+    }
+  }
+  return id;
+}
+function finalBurst(kind) {
+  const c = bodyPoint([.5, .55]);
+  if (kind === 'COLLAPSE') { burstAt('DUST', c, 9, 1.4); sim.trauma = Math.min(1, sim.trauma + .7); }
+  else if (kind === 'POP') { burstAt('SPARKS', c, 10, 2); burstAt('DUST', c, 6, 1.2); skull(c); sim.trauma = 1; }
+  else if (kind === 'FLIP') burstAt('STARS', c, 5, 1.2);
+  else if (kind === 'TIP_OVER' || kind === 'SLUMP') { burstAt('DUST', bodyPoint([.5, .9]), 6, 1); sim.trauma = Math.min(1, sim.trauma + .4); }
+  else if (kind === 'BURY') sim.trauma = Math.min(1, sim.trauma + .3);
+}
+function poseNew(now) {
+  const R = state.R, W = geo.W, b = geo.box, frames = victimSprites(), bb = frames[0].bbox;
+  const amp = idleAmp(now);
+  let spr = frames[0];
+  if (!sim.final && frames.length > 1 && amp > .5) spr = frames[Math.floor(sim.gt / 700) % frames.length];
+  if (!sim.final && R.hurtArt && sim.vis / state.limit >= R.hurt.from && sprite(R.hurtArt)) spr = sprite(R.hurtArt);
+  else if (!sim.final && R.wokenArt && R.mood.start === 'ASLEEP' && sim.wake > .5 && sprite(R.wokenArt)) spr = sprite(R.wokenArt);
+  if (sim.final && sim.final.swapped && finalSprite()) spr = finalSprite();
+  const px = b.x + W * (bb.l + bb.r) / 2, py = b.y + W * bb.b, cy = b.y + W * (bb.t + bb.b) / 2;
+  let sx = 1, sy = 1, rot = 0, dx = 0, dy = 0, warp = 0;
+  rot += -sim.braceSide * 6 * sim.brace; sx *= 1 + .03 * sim.brace; sy *= 1 - .06 * sim.brace;
+  if (R.impact.squash) {
+    const te = sim.gt - sim.springT0;
+    if (te >= 0 && te < 700) { const x = -Math.exp(-te / 120) * Math.cos(te * .022); sy *= 1 + .24 * x; sx *= 1 - .14 * x; }
+  }
+  const h = sim.hw = hurtWeight();
+  if (!sim.final && amp > 0) {
+    // Alive moves give way to the hurt move; with no hurt move they only slow down
+    const hurtOn = R.hurt.move !== 'NONE';
+    const m = idleMove(sim.wake < .5 ? 'BREATHE' : R.idle.move, sim.ph, amp * (hurtOn ? 1 - h : 1 - .6 * h) * shock(), W);
+    sx *= m.sx; sy *= m.sy; rot += m.rot; dx += m.dx; dy += m.dy;
+    if (hurtOn && h > 0) { const k = hurtMove(R.hurt.move, sim.gt / 1000, amp * h, W); sx *= k.sx; sy *= k.sy; rot += k.rot; dx += k.dx; dy += k.dy; }
+  }
+  // Jolted awake: it jumps, then looks around for whoever did it
+  const tw = sim.gt - sim.wokeAt;
+  if (tw >= 0 && tw < 400) { const s = Math.sin(Math.PI * tw / 400); dy -= .09 * W * s; sy *= 1 + .05 * s; }
+  sim.look = !sim.final && tw >= 400 && tw < 1800 ? (Math.floor((tw - 400) / 350) % 2 ? -1 : 1) : 0;
+  dx += .02 * W * sim.look; rot += 3 * sim.look;
+  // A made final image already shows how the body ended up, so the day's change stops at the swap
+  const madeFinal = !!(sim.final && sim.final.swapped && R.final && R.final.startsWith('real:'));
+  const d = madeFinal ? 0 : sim.dmg, a = R.progress.amount;
+  switch (madeFinal ? 'NONE' : R.progress.deform) {
+    case 'SINK': sy *= 1 - .45 * a * d; sx *= 1 + .08 * a * d; break;
+    case 'INFLATE': { const te = sim.gt - sim.pumpT0; warp = a * d + (te >= 0 && te < 600 ? .12 * Math.exp(-te / 150) : 0); sy *= 1 + .08 * a * d; break; }
+    case 'SHRINK': sx *= 1 - a * d; sy *= 1 - a * d; break;
+    case 'TILT': rot += -40 * a * d; break;
+  }
+  const fp = finalPose(bb, endAspect(bb, R));
+  sx *= fp.sx; sy *= fp.sy; dy += fp.dy * W; rot += fp.rotB || 0;
+  const dm = sim.final && sim.final.done && amp > 0 ? deadMove(R.dead.move, sim.gt / 1000, amp, W) : null;
+  const s = sim.trauma * sim.trauma, t = sim.gt / 1000;
+  sim.shx = .07 * W * s * noise(t, 1); sim.shy = .05 * W * s * noise(t, 2);
+  const shr = 5 * s * noise(t, 3);
+  sim.M = new DOMMatrix().translate(sim.shx, sim.shy).translate(dx, dy);
+  if (dm) sim.M = sim.M.translate(dm.dx, dm.dy).translate(px, py).rotate(dm.rot).scale(dm.sx, dm.sy).translate(-px, -py);
+  sim.M = sim.M.translate(px, cy).rotate(fp.rot + shr).translate(-px, -cy)
+    .translate(px, py).rotate(rot).scale(sx, sy).translate(-px, -py);
+  sim.warp = warp; sim.spr = spr; sim.amp = amp;
+}
+
+// Today's engine (scene/Life.kt), ported line for line
+const MOVE_MS = { BREATHE: 900, BOB: 600, HOP: 560, WIGGLE: 700, LEAN: 800, ROCK: 800, SHUDDER: 450, SETTLE: 600, BLINK: 260 };
+function moveT(move, t, e) {
+  const env = Math.sin(Math.PI * t), wave = c => Math.sin(Math.PI * c * t);
+  switch (move) {
+    case 'BREATHE': return { sx: 1 - .02 * e * env, sy: 1 + .04 * e * env };
+    case 'BOB': return { dy: -.03 * e * env };
+    case 'HOP': return { dy: -.08 * e * env, sx: 1 - .02 * e * env, sy: 1 + .04 * e * env };
+    case 'WIGGLE': return { rot: 6 * e * wave(5) * env };
+    case 'LEAN': return { rot: 5 * e * env };
+    case 'ROCK': return { rot: 3 * e * wave(3) * env };
+    case 'SHUDDER': return { dx: .012 * e * wave(9) * env };
+    case 'SETTLE': return { sx: 1 + .015 * e * env, sy: 1 - .03 * e * env };
+    case 'BLINK': return { alt: t >= .15 && t <= .85 };
+  }
+  return {};
+}
+function reactionT(kind, el) {
+  const dur = { IMPACT: 380, STAGE_CHANGE: 560, COLLAPSE: 760 }[kind];
+  if (el > dur) return null;
+  const p = clamp(el / dur), fade = 1 - p, env = Math.sin(Math.PI * p), wave = c => Math.sin(Math.PI * c * p);
+  if (kind === 'IMPACT') return { dx: .02 * wave(6) * fade, sx: 1 + .06 * env * fade, sy: 1 - .12 * env * fade };
+  if (kind === 'STAGE_CHANGE') return { dx: .03 * wave(8) * fade, rot: 4 * wave(6) * fade, sy: 1 + .05 * env };
+  return { dx: .015 * wave(10) * fade, dy: .04 * env, sx: 1 + .08 * env, sy: 1 - .18 * env };
+}
+const braceT = p => p <= 0 ? {} : { dx: -.01 * p, rot: -6 * p, sx: 1 + .03 * p, sy: 1 - .06 * p };
+const plusT = (a, o) => ({ dx: a.dx + (o.dx || 0), dy: a.dy + (o.dy || 0), rot: a.rot + (o.rot || 0), sx: a.sx * (o.sx ?? 1), sy: a.sy * (o.sy ?? 1), alt: a.alt || !!o.alt });
+function poseToday() {
+  const W = geo.W, b = geo.box;
+  let T = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, alt: false };
+  T = plusT(T, braceT(sim.brace));
+  if (sim.reaction) { const r = reactionT(sim.reaction.kind, sim.gt - sim.reaction.t0); if (r) T = plusT(T, r); else sim.reaction = null; }
+  if (sim.moment) {
+    const el = sim.gt - sim.moment.t0;
+    if (el <= sim.moment.dur) T = plusT(T, moveT(sim.moment.move, el / sim.moment.dur, 1 - .6 * damage()));
+    else sim.moment = null;
+  }
+  const px = b.x + W / 2, py = b.y + W;
+  sim.M = new DOMMatrix().translate(T.dx * W, T.dy * W).translate(px, py).rotate(T.rot).scale(T.sx, T.sy).translate(-px, -py);
+  const frames = victimSprites();
+  sim.spr = T.alt && frames[1] ? frames[1] : frames[0];
+  sim.shx = 0; sim.shy = 0; sim.warp = 0;
+}
+
+// ---------- particles ----------
+const BURST = {
+  DUST: { spr: 'proc:dust', sp: .9, s: [.12, .3], life: 420, g: 0, a: .85 },
+  SPARKS: { spr: 'proc:spark', sp: 1.9, s: [.13, .05], life: 300, g: 3, a: 1 },
+  FEATHERS: { spr: 'emoji:🪶', sp: .8, s: [.17, .17], life: 900, g: .5, a: 1, spin: true },
+  STARS: { spr: 'proc:star', sp: 1.3, s: [.13, .07], life: 520, g: 0, a: 1, spin: true },
+  SWEAT: { spr: 'emoji:💦', sp: .9, s: [.14, .1], life: 480, g: 2.5, a: 1 },
+};
+function burstAt(kind, at, n, mul = 1, from = null) {
+  const c = BURST[kind]; if (!c) return;
+  const W = geo.W, base = from ? Math.atan2(from.y - at.y, from.x - at.x) : null;
+  for (let k = 0; k < n; k++) {
+    const a = base == null ? Math.random() * Math.PI * 2 : base + (Math.random() - .5) * 2.4;
+    const v = W * c.sp * mul * (.6 + Math.random() * .6) / 1000;
+    sim.parts.push({ spr: c.spr, x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: c.g * W / 1e6, age: 0, life: c.life * (.8 + Math.random() * .4),
+      s0: c.s[0] * W, s1: c.s[1] * W, rot: Math.random() * 6.28, vr: c.spin ? (Math.random() - .5) * .02 : 0, a0: c.a, amb: false, sway: 0, ph: 0 });
+  }
+}
+function smoke(spr, at, vx, vy, life, s0, s1, a0, sway) {
+  const W = geo.W;
+  sim.parts.push({ spr, x: at.x, y: at.y, vx: vx * W / 1000, vy: vy * W / 1000, g: 0, age: 0, life, s0: s0 * W, s1: s1 * W, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .002,
+    a0, amb: true, sway: sway * W / 1000, ph: Math.random() * 6 });
+}
+function skull(at) {
+  const W = geo.W;
+  sim.parts.push({ spr: 'emoji:💀', x: at.x, y: at.y - W * .3, vx: 0, vy: -W * .12 / 1000, g: 0, age: 0, life: 1300, s0: W * .22, s1: W * .34, rot: 0, vr: 0, a0: .95, amb: false, sway: 0, ph: 0 });
+}
+function stepParticles(dt) {
+  for (const p of sim.parts) {
+    p.age += dt; p.vy += p.g * dt;
+    p.x += p.vx * dt + (p.sway ? Math.sin(p.age / 260 + p.ph) * p.sway * dt : 0);
+    p.y += p.vy * dt; p.rot += p.vr * dt;
+  }
+  sim.parts = sim.parts.filter(p => p.age < p.life);
+}
+function emit(dt) {
+  const R = state.R, d = damage(), E = sim.emit;
+  const every = (key, interval, fn) => { E[key] = (E[key] || 0) + dt; let n = 0; while (E[key] >= interval && n < 3) { E[key] -= interval; fn(); n++; } if (E[key] > interval) E[key] = 0; };
+  if (!sim.final) {
+    if (R.mood.start === 'ASLEEP' && sim.wake < .3) every('zz', 1100, () => {
+      const p = bodyPoint(R.mood.at || [.72, .28]), W = geo.W;
+      sim.parts.push({ spr: 'proc:z', x: p.x, y: p.y, vx: W * .12 / 1000, vy: -W * .16 / 1000, g: 0, age: 0, life: 2000, s0: W * .13, s1: W * .27, rot: -.25, vr: 0, a0: .95, amb: true, sway: W * .04 / 1000, ph: Math.random() * 6 });
+    });
+    if (R.idle.emitter === 'EXHAUST') every('ex', 700, () => smoke('proc:smokeW', bodyPoint(R.idle.at), R.idle.at[0] < .5 ? -.3 : .3, -.06, 1300, .1, .3, .7, .04));
+    if (R.idle.emitter === 'WISP') every('wi', 900, () => smoke('proc:smokeG', bodyPoint(R.idle.at), .04, -.32, 1500, .06, .22, .6, .08));
+    if (R.idle.emitter === 'SWEAT' && d > .15) every('sw', lerp(1500, 450, d), () => {
+      const p = bodyPoint(R.idle.at), W = geo.W;
+      sim.parts.push({ spr: 'emoji:💧', x: p.x + (Math.random() - .5) * W * .1, y: p.y, vx: -W * .1 / 1000, vy: 0, g: 1.4 * W / 1e6, age: 0, life: 700, s0: W * .12, s1: W * .1, rot: 0, vr: 0, a0: 1, amb: true, sway: 0, ph: 0 });
+    });
+    if (R.progress.smokeAt && d >= .3) every('sm', lerp(1100, 380, d), () => {
+      const spr = d < .55 ? 'proc:smokeW' : d < .8 ? 'proc:smokeG' : 'proc:smokeB';
+      smoke(spr, bodyPoint(R.progress.smokeAt), (Math.random() - .5) * .08, -.34, 1500, .1, .3 + .15 * d, .8, .05);
+    });
+    if (sim.hw > .5) hurtEffect(R, d, every);
+    if (R.hurt.move === 'SPUTTER' && sim.hw > .5) sputterPuff(R);
+  } else if (sim.final.done) {
+    if (R.finale.ambient === 'FLAME' || R.finale.ambient === 'SMOKE')
+      every('fs', R.finale.ambient === 'FLAME' ? 520 : 420, () => smoke('proc:smokeB', bodyPoint(R.finale.at, -.14), (Math.random() - .5) * .06, -.36, 1600, .1, .34, .75, .05));
+    if (R.dead.move === 'SPUTTER') sputterPuff(R);
+  }
+}
+function exclaim() {
+  const c = bodyTop(), W = geo.W;
+  sim.parts.push({ spr: 'emoji:❗', x: c.x + W * .24, y: c.y + W * .02, vx: 0, vy: -W * .09 / 1000, g: 0, age: 0, life: 850, s0: W * .2, s1: W * .24, rot: .2, vr: 0, a0: 1, amb: false, sway: 0, ph: 0 });
+}
+function drop(spr, p, vx, size, life) {
+  const W = geo.W;
+  sim.parts.push({ spr, x: p.x, y: p.y, vx: vx * W / 1000, vy: 0, g: 1.4 * W / 1e6, age: 0, life, s0: W * size, s1: W * size * .85, rot: 0, vr: 0, a0: 1, amb: true, sway: 0, ph: 0 });
+}
+function hurtEffect(R, d, every) {
+  const at = R.hurt.at, W = geo.W;
+  switch (R.hurt.effect) {
+    case 'SWEAT': every('hs', lerp(1300, 450, d), () => { const p = bodyPoint(at); p.x += (Math.random() - .5) * W * .1; drop('emoji:💦', p, at[0] < .5 ? -.12 : .12, .12, 700); }); break;
+    case 'SMOKE': every('hm', lerp(1000, 380, d), () => smoke(d < .75 ? 'proc:smokeG' : 'proc:smokeB', bodyPoint(at), (Math.random() - .5) * .08, -.34, 1500, .08, .28 + .12 * d, .8, .05)); break;
+    case 'STEAM': every('ht', 800, () => { const k = sim.emit.side = -(sim.emit.side || 1); smoke('proc:smokeW', bodyPoint([at[0] + .12 * k, at[1]]), .22 * k, -.3, 900, .06, .2, .85, .02); }); break;
+    case 'TEARS': every('hr', lerp(1500, 600, d), () => {
+      const e = sim.eyes ? sim.eyes.pts[Math.random() < .5 ? 0 : 1] : null;
+      drop('emoji:💧', bodyPoint(e ? [e.x, e.y + e.r * 1.4] : at), (Math.random() - .5) * .06, .09, 650);
+    }); break;
+  }
+}
+// One puff per cough, on the beat sputter() moves to
+function sputterPuff(R) {
+  const k = Math.floor(sim.gt / 1700);
+  if (k === sim.emit.cough) return;
+  sim.emit.cough = k;
+  const at = R.progress.smokeAt || R.idle.at;
+  smoke(sim.final ? 'proc:smokeB' : 'proc:smokeG', bodyPoint(at), (Math.random() - .5) * .1, -.3, 1100, .1, .3, .85, .03);
+}
+
+// ---------- shots ----------
+const AFTER_MS = { BOUNCE: 320, FLY_OFF: 320, RETRACT: 170, SWALLOW: 110, FLASH: 130, VANISH: 0, TO_RESIDUE: 0, NONE: 0 };
+function afterOf(R) {
+  if (R.projectile.after) return R.projectile.after;
+  const same = R.thrown === R.mark, m = R.residue.mode;
+  if (same && m === 'PILE') return 'TO_RESIDUE';
+  if (same && ['STICK', 'ANCHOR', 'STACK_TOP', 'STACK_SIDE'].includes(m)) return 'VANISH';
+  return { THROW_ARC: 'BOUNCE', SHOOT: 'BOUNCE', DROP: 'BOUNCE', SLIDE_IN: 'VANISH', FLY_IN: 'FLY_OFF', PUNCH_IN: 'RETRACT', ZAP: 'FLASH' }[R.projectile.template] || 'BOUNCE';
+}
+function shotTarget(index, r) {
+  const R = state.R, W = geo.W, b = geo.box, bb = victimSprites()[0].bbox;
+  if (R.projectile.target) return bodyPoint(R.projectile.target);
+  if (R.wound.kind !== 'NONE') { const w = woundAt(index); return bodyPoint([w.nx, w.ny]); }
+  if (index < R.residue.cap && R.residue.mode !== 'NONE') {
+    const res = residueAt(index);
+    switch (res.mode) {
+      case 'STICK': case 'ANCHOR': case 'STACK_TOP': return bodyPoint([res.nx, res.ny]);
+      case 'STACK_SIDE': return { x: b.x + res.rx * W, y: b.y + res.ry * W };
+      case 'PILE': return bodyPoint([(bb.l + bb.r) / 2 + (r() - .5) * .1, bb.t + .06]);
+      case 'SCATTER': return bodyPoint([res.hx, res.hy]);
+    }
+  }
+  const p = stickPoint(r);
+  return bodyPoint([p.x, p.y]);
+}
+function launch() {
+  const R = state.R, W = geo.W, b = geo.box, S = geo.S;
+  const inFlight = sim.shots.filter(s => s.phase === 'fly').length;
+  const index = sim.vis + inFlight;
+  const r = rng(hashStr(R.id) + index * 7919 + 13);
+  const to = shotTarget(index, r);
+  const sp = SPAWN_DP * S, tpl = R.projectile.template;
+  // Small while it crosses the reel; what stays on the body keeps its own size
+  const size = (EDGE_TPL.includes(tpl) ? Math.min(R.projectile.size, FLY_MAX) : R.projectile.size) * W;
+  const right = b.x + W + sp + size / 2, top = b.y - sp - size / 2;
+  let from;
+  const L = launcherArt(R);
+  switch (tpl) {
+    case 'SHOOT': from = r() < .5 ? { x: right + sp, y: to.y - W * .12 } : { x: right, y: top - sp * .4 }; break;
+    case 'THROW_ARC': from = r() < .55 ? { x: right, y: b.y + W * (.15 + r() * .4) } : { x: b.x + W * (.7 + r() * .45), y: top }; break;
+    case 'DROP': from = { x: to.x + (r() - .5) * W * .12, y: Math.min(top, to.y - W * .7) }; break;
+    case 'SLIDE_IN': from = { x: right, y: to.y }; break;
+    case 'FLY_IN': from = r() < .6 ? { x: right, y: b.y + W * (.05 + r() * .4) } : { x: b.x + W * (.55 + r() * .5), y: top }; break;
+    case 'PUNCH_IN': from = { x: right + size * .2, y: to.y }; break;
+    default: from = { x: b.x + W + sp * .6, y: b.y - sp };
+  }
+  let t0 = sim.gt + inFlight * 110, edge = null;
+  // It comes in from a random edge of the screen, not from beside the widget
+  if (EDGE_TPL.includes(tpl)) { edge = edgeFrom(tpl, to, r, L ? -launcherSize(R) * .45 : size); from = edge; }
+  if (L) {
+    // It winds up first, then lets go; quick reels queue behind the last throw
+    const lw = sim.launcher && sim.gt < sim.launcher.tOut ? sim.launcher : null;
+    if (lw) { from = lw.from; edge = lw.edge; } else if (!edge) from = launcherSpot(R, tpl);
+    t0 = Math.max(sim.gt + LAUNCH_LEAD_MS, lw ? lw.rel[lw.rel.length - 1] + 300 : 0);
+    sim.launcher = lw || { from, edge, tIn: sim.gt, rel: [] };
+    sim.launcher.rel.push(t0); sim.launcher.tOut = t0 + 650;
+  }
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  // From the edge it travels further, so its time follows the distance at a steady speed
+  const dur = edge ? clamp(dist / (EDGE_SPEED[tpl] * geo.w / 1000), 220, 900) : { THROW_ARC: 280, SHOOT: 170, DROP: 300, SLIDE_IN: 300, FLY_IN: 440, PUNCH_IN: 150, ZAP: 110 }[tpl] || 280;
+  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  const away = from.x >= to.x ? 1 : -1;
+  sim.shots.push({
+    tpl, from, to, ctrl: { x: mid.x, y: mid.y - (edge ? Math.max(W * .5, dist * .35) : W * .7) }, t0, dur, size, sprId: R.thrown, held: !!L, tip: TIP[R.projectile.tip] ?? -Math.PI / 2,
+    spin: R.projectile.spin && tpl === 'THROW_ARC', along: R.projectile.along || tpl === 'SHOOT', angle: (R.projectile.angle || 0) * Math.PI / 180,
+    after: afterOf(R), phase: 'fly', seed: index, flip: tpl === 'FLY_IN' ? to.x > from.x : false,
+    bvx: away * W * .45 / 1000 * (.7 + r() * .6), bvy: -W * .9 / 1000, bg: W * 5 / 1e6, ux: away,
+  });
+  sim.braceSide = away;
+}
+const LAUNCH_LEAD_MS = 380;
+// Thrown things that cross the screen, their top size in flight (of the widget), and their speed in screen widths a second
+const EDGE_TPL = ['THROW_ARC', 'SHOOT', 'DROP', 'FLY_IN'], FLY_MAX = .16, EDGE_SPEED = { THROW_ARC: 1.3, SHOOT: 2.6, DROP: 1.5, FLY_IN: .9 };
+// A point on a random screen edge far enough from the target; drops come from the top. off > 0 is outside the screen, < 0 inside
+function edgeFrom(tpl, to, r, off) {
+  const w = geo.w, h = geo.h, W = geo.W;
+  const all = [['LEFT', to.x], ['RIGHT', w - to.x], ['TOP', to.y], ['BOTTOM', h - to.y]];
+  let ok = all.filter(([e, d]) => d > W * .9 && (tpl === 'DROP' ? e === 'TOP' : true));
+  if (!ok.length) ok = [all.reduce((a, c) => c[1] > a[1] ? c : a)];
+  const e = ok[Math.floor(r() * ok.length) % ok.length][0];
+  const ay = clamp(to.y + (r() - .5) * h * .5, h * .1, h * .9), ax = clamp(to.x + (r() - .5) * w * .6, w * .08, w * .92);
+  switch (e) {
+    case 'LEFT': return { x: -off, y: ay, nx: 1, ny: 0 };
+    case 'RIGHT': return { x: w + off, y: ay, nx: -1, ny: 0 };
+    case 'TOP': return { x: ax, y: -off, nx: 0, ny: 1 };
+  }
+  return { x: ax, y: h + off, nx: 0, ny: -1 };
+}
+function launcherSize(R) { return Math.min(R.launcher.size, .34) * geo.W; }
+const TIP = { UP: -Math.PI / 2, DOWN: Math.PI / 2, LEFT: Math.PI, RIGHT: 0, UP_RIGHT: -Math.PI / 4, UP_LEFT: -3 * Math.PI / 4, DOWN_RIGHT: Math.PI / 4, DOWN_LEFT: 3 * Math.PI / 4 };
+function launcherArt(R) { return state.mode === 'NEW' && R.launcher && R.launcher.art && R.launcher.action !== 'NONE' ? sprite(R.launcher.art) : null; }
+function launcherOn() { return !!sim.launcher && sim.gt < sim.launcher.tOut + 260; }
+// Just outside the widget, the side the thrower stands on: above for drops, the right edge otherwise
+function launcherSpot(R, tpl) {
+  const W = geo.W, b = geo.box, sp = SPAWN_DP * geo.S, sz = R.launcher.size * W;
+  if (R.launcher.action === 'DROP' || tpl === 'DROP') return { x: b.x + W * .55, y: b.y - sp - sz * .2 };
+  return { x: b.x + W + sp + sz * .1, y: b.y + W * (tpl === 'SHOOT' ? .18 : .3) };
+}
+// Where the thrower is drawn and how it moves: it slides in, winds up, lets go, follows through, then slides out
+function launcherPose() {
+  const R = state.R, L = sim.launcher, W = geo.W, sz = launcherSize(R), act = R.launcher.action;
+  const n = L.edge || { nx: L.from.x >= geo.box.x + W / 2 ? -1 : 1, ny: 0 }, away = n.nx ? -n.nx : 1;
+  const inQ = easeOut(clamp((sim.gt - L.tIn) / 200)), outQ = easeIn(clamp((sim.gt - L.tOut) / 260)), slide = (1 - inQ + outQ) * W * .45;
+  let rot = 0, kick = 0;
+  const rel = L.rel.reduce((a, t) => Math.abs(sim.gt - t) < Math.abs(sim.gt - a) ? t : a, L.rel[0]), d = sim.gt - rel;
+  switch (act) {
+    case 'THROW': case 'SWING': {
+      const back = act === 'SWING' ? 55 : 35, fwd = act === 'SWING' ? 45 : 28;
+      rot = d < 0 ? back * easeOut(clamp((d + LAUNCH_LEAD_MS) / LAUNCH_LEAD_MS)) : d < 110 ? lerp(back, -fwd, easeOut(d / 110)) : -fwd * clamp(1 - (d - 110) / 300);
+      rot *= away; break;
+    }
+    case 'FLICK': rot = (d < 0 ? 10 * clamp((d + 200) / 200) : d < 90 ? lerp(10, -25, d / 90) : -25 * clamp(1 - (d - 90) / 250)) * away; break;
+    case 'SHOOT': kick = d >= 0 && d < 200 ? Math.sin(Math.PI * clamp(d / 200)) : 0; rot = 10 * kick * away; break;
+    case 'DROP': rot = d >= 0 && d < 300 ? 28 * Math.sin(Math.PI * d / 300) * away : 0; break;
+  }
+  // Art that points one way turns to aim at the widget; a front view only tilts
+  let aim = 0, flip = false;
+  const faces = TIP[R.launcher.faces];
+  if (faces !== undefined) {
+    const want = Math.atan2(geo.box.y + W * .5 - L.from.y, geo.box.x + W * .5 - L.from.x);
+    let f = faces;
+    if (Math.cos(want) * Math.cos(f) < 0) { flip = true; f = Math.PI - f; }
+    aim = clamp(Math.atan2(Math.sin(want - f), Math.cos(want - f)), -.9, .9);
+  }
+  // Behind the point it lets go from, along the edge's inward direction, sliding in from off screen
+  const back = sz * .3 + slide + kick * W * .05;
+  const cx = L.from.x - n.nx * back, cy = L.from.y - n.ny * back + (n.ny ? 0 : sz * .12);
+  return { x: cx, y: cy, size: sz, rot: aim + rot * Math.PI / 180, flip, alpha: Math.min(inQ, 1 - outQ) };
+}
+function launcherHand() { const p = launcherPose(); return { x: sim.launcher.from.x + (p.x - sim.launcher.from.x) * .15, y: sim.launcher.from.y }; }
+function drawLauncher(g) {
+  if (!launcherOn()) return;
+  const p = launcherPose();
+  drawImg(g, sprite(state.R.launcher.art), p.x, p.y, p.size, p.rot, p.alpha, p.flip);
+}
+function launchToday() {
+  const R = state.R, W = geo.W, b = geo.box;
+  const inFlight = sim.shots.length, index = sim.vis + inFlight;
+  const res = residueAt(index, 'STICK'), to = bodyPoint([res.nx, res.ny]);
+  const size = R.projectile.size * W, from = { x: geo.w + size, y: b.y + .2 * W };
+  const mid = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) };
+  sim.shots.push({ tpl: 'THROW_ARC', from, to, ctrl: { x: mid.x, y: mid.y - .9 * W }, t0: sim.gt + inFlight * 120, dur: 520, size, sprId: R.thrown,
+    spin: !R.projectile.along, along: R.projectile.along, angle: 0, after: 'NONE', phase: 'fly', seed: index, flip: false });
+}
+function flyPos(s, p) {
+  const f = s.from, t = s.to;
+  switch (s.tpl) {
+    case 'THROW_ARC': { const u = 1 - p; return { x: u * u * f.x + 2 * u * p * s.ctrl.x + p * p * t.x, y: u * u * f.y + 2 * u * p * s.ctrl.y + p * p * t.y }; }
+    case 'DROP': return { x: lerp(f.x, t.x, p), y: lerp(f.y, t.y, easeIn(p)) };
+    case 'SLIDE_IN': return { x: lerp(f.x, t.x, easeOut(p)), y: lerp(f.y, t.y, p) - Math.sin(Math.PI * p) * geo.W * .04 };
+    case 'FLY_IN': {
+      const x = lerp(f.x, t.x, p), y = lerp(f.y, t.y, p), dx = t.x - f.x, dy = t.y - f.y, L = Math.hypot(dx, dy) || 1;
+      const w = Math.sin(p * Math.PI * 6) * geo.W * .09 * (1 - p);
+      return { x: x - dy / L * w, y: y + dx / L * w };
+    }
+    case 'PUNCH_IN': return { x: lerp(f.x, t.x, easeOut(p)), y: lerp(f.y, t.y, easeOut(p)) };
+    case 'SHOOT': return { x: lerp(f.x, t.x, p), y: lerp(f.y, t.y, p) - Math.sin(Math.PI * p) * geo.W * .03 };
+  }
+  return { x: t.x, y: t.y };
+}
+function flyAngle(s, p) {
+  const a = flyPos(s, Math.max(0, p - .02)), c = flyPos(s, Math.min(1, p + .02));
+  return Math.atan2(c.y - a.y, c.x - a.x);
+}
+function shotState(s) {
+  const W = geo.W;
+  if (s.phase === 'fly') {
+    // In the thrower's hand while it winds up
+    if (sim.gt < s.t0) return s.held && s.t0 - sim.gt < LAUNCH_LEAD_MS - 120 ? { ...launcherHand(), rot: s.along ? flyAngle(s, 0) - s.tip : s.angle, alpha: 1, scale: 1, flip: false } : null;
+    const p = clamp((sim.gt - s.t0) / s.dur), pos = flyPos(s, p);
+    let rot = s.angle;
+    if (s.spin) rot = -3 * Math.PI * p;
+    else if (s.along) rot = flyAngle(s, p) - (s.tip ?? -Math.PI / 2);
+    return { x: pos.x, y: pos.y, rot, alpha: state.mode === 'NEW' && !s.held ? clamp(p / .3) : 1, scale: 1, flip: s.flip };
+  }
+  const te = sim.gt - s.afterT0, to = s.to;
+  switch (s.after) {
+    case 'BOUNCE': return { x: to.x + s.bvx * te, y: to.y + s.bvy * te + .5 * s.bg * te * te, rot: (s.spin ? -3 * Math.PI : s.angle) - te * .012, alpha: clamp(1 - te / 320), scale: 1, flip: s.flip };
+    case 'FLY_OFF': { const q = clamp(te / 320); return { x: to.x + s.ux * W * .9 * q, y: to.y - W * .5 * q, rot: 0, alpha: 1 - q, scale: 1, flip: s.ux < 0 ? !s.flip : s.flip }; }
+    case 'RETRACT': { const q = clamp(te / 170); return { x: lerp(to.x, s.from.x, easeIn(q)), y: lerp(to.y, s.from.y, easeIn(q)), rot: s.angle, alpha: 1 - q * .3, scale: 1, flip: s.flip }; }
+    case 'SWALLOW': { const q = clamp(te / 110); return { x: to.x, y: to.y, rot: 0, alpha: 1 - q, scale: 1 - q, flip: false }; }
+  }
+  return null;
+}
+function land(s) {
+  const R = state.R;
+  s.phase = 'after'; s.afterT0 = sim.gt;
+  if (R.impact.hitStop) hitStopUntil = performance.now() + HITSTOP_MS;
+  sim.flashT0 = R.impact.flash ? sim.gt : -1e9;
+  if (R.impact.squash) sim.springT0 = sim.gt;
+  if (R.impact.shake) sim.trauma = Math.min(1, sim.trauma + .45);
+  sim.lastSide = s.from.x >= s.to.x ? 1 : -1;
+  if (s.after !== 'SWALLOW') burstAt(R.impact.burst, s.to, R.impact.burst === 'FEATHERS' ? 3 : 5, 1, s.from);
+  sim.fullUntil = sim.gt + 500;
+  addHit(s);
+}
+function addHit(s) {
+  const R = state.R, i = sim.vis;
+  sim.vis++;
+  sim.pumpT0 = sim.gt;
+  sim.hitAt = sim.gt;
+  // Nothing sleeps through a hit: it jolts awake and its Zzz pop
+  if (R.mood.start === 'ASLEEP' && sim.wake < .5) { sim.wokeAt = sim.gt; sim.parts = sim.parts.filter(p => p.spr !== 'proc:z'); exclaim(); }
+  sim.wake = 1;
+  if (R.wound.kind !== 'NONE' && i < R.wound.cap) { const w = woundAt(i); w.born = sim.gt; sim.wounds.push(w); }
+  if (i / state.limit < R.hurt.from && sim.vis / state.limit >= R.hurt.from && sim.vis < state.limit) {
+    sim.trauma = Math.min(1, sim.trauma + .35);
+    burstAt({ SWEAT: 'SWEAT', TEARS: 'SWEAT', SMOKE: 'DUST', STEAM: 'DUST' }[R.hurt.effect] || 'STARS', bodyTop(), 6, 1.2);
+  }
+  if (i < R.residue.cap && R.residue.mode !== 'NONE') {
+    const res = residueAt(i);
+    res.born = sim.gt;
+    if (res.mode === 'PILE' || res.mode === 'SCATTER') {
+      if (s && (res.mode === 'SCATTER' || s.after === 'TO_RESIDUE')) { res.from = relOf(s.to); res.fromRot = s.angle || 0; }
+      else res.anim = 'pop';
+    } else res.anim = s && s.after === 'VANISH' ? 'settle' : 'pop';
+    sim.residues.push(res);
+  }
+  if (sim.vis >= state.limit && !sim.final) startFinal(false);
+}
+function landToday(s) {
+  s.phase = 'after'; s.afterT0 = sim.gt;
+  sim.reaction = { kind: 'IMPACT', t0: sim.gt }; sim.moment = null;
+  sim.puffs.push({ x: s.to.x, y: s.to.y, t0: sim.gt });
+  countToday();
+}
+function countToday() {
+  const i = sim.vis;
+  sim.vis++;
+  if (i < 24) { const res = residueAt(i, 'STICK'); res.born = sim.gt; res.anim = 'decal'; sim.residues.push(res); }
+  if (sim.vis >= state.limit && !sim.final) startFinal(false);
+}
+
+// ---------- frame clock: draws only while something moves, then stops scheduling ----------
+let clockOn = false, lastNow = null, framesTotal = 0;
+function wake() { if (clockOn) return; clockOn = true; lastNow = null; requestAnimationFrame(frame); }
+function frame() {
+  const now = performance.now();
+  framesTotal++;
+  const dt = lastNow == null ? 0 : Math.min(1100, now - lastNow);
+  lastNow = now;
+  const gdt = now < hitStopUntil ? 0 : dt;
+  const delay = state.mode === 'NEW' ? stepNew(now, gdt) : stepToday(gdt);
+  draw();
+  frameLog.push(now);
+  if (delay > 0 && !document.hidden) setTimeout(() => requestAnimationFrame(frame), delay);
+  else { clockOn = false; lastNow = null; }
+}
+function flashAmount(now) {
+  if (sim.flashT0 < -1e8) return 0;
+  if (now < hitStopUntil) return .55;
+  return .55 * clamp(1 - (sim.gt - sim.flashT0) / 70);
+}
+function stepNew(now, dt) {
+  sim.gt += dt; sim.fno++;
+  const R = state.R;
+  for (const s of sim.shots) if (s.phase === 'fly' && sim.gt - s.t0 >= s.dur) land(s);
+  sim.shots = sim.shots.filter(s => s.phase === 'fly' || sim.gt - s.afterT0 <= (AFTER_MS[s.after] || 0));
+  const flying = sim.shots.some(s => s.phase === 'fly' && sim.gt >= s.t0);
+  // Only a victim that is awake sees it coming
+  const bt = flying && R.impact.afraid && sim.wake > .5 ? 1 : 0;
+  sim.brace = stepTo(sim.brace, bt, dt / (bt > sim.brace ? 140 : 220));
+  sim.trauma = Math.max(0, sim.trauma - dt * .0019);
+  sim.dmg = toward(sim.dmg, damage(), dt, 110);
+  sim.ph += dt * R.idle.speed * (1 - .4 * sim.dmg) / 1000;
+  // It nods off again a while after the last hit, unless it is hurt by now
+  const dozing = !sim.final && sim.wake > 0 && canDoze();
+  if (dozing && sim.gt - sim.hitAt > DOZE_AFTER_MS) sim.wake = Math.max(0, sim.wake - dt / DOZE_MS);
+  if (sim.eyes && !sim.final && sim.wake > .9 && idleAmp(now) > .5 && sim.gt >= sim.blinkAt) {
+    // A blink lasts at least one idle frame, so it is never skipped at a low frame rate
+    sim.blinkUntil = sim.gt + Math.max(150, 1100 / state.idleFps);
+    sim.blinkAt = sim.gt + 2200 + Math.random() * 2800;
+  }
+  const hold = sim.shots.length > 0 || sim.gt < sim.fullUntil;
+  const ta = state.ghost ? (hold ? 1 : .7) : 1;
+  sim.alpha = toward(sim.alpha, ta, dt, hold ? 30 : 90);
+  if (sim.final && state.limit > sim.vis) sim.final = null;
+  stepParticles(dt);
+  if (idleAmp(now) > 0) emit(dt);
+  poseNew(now);
+  if (sim.shots.length || launcherOn()) return FAST_MS;
+  const reacting = now < hitStopUntil || flashAmount(now) > .01 || (sim.gt - sim.springT0 < 650) || sim.trauma > .01 || sim.brace > 0
+    || Math.abs(sim.alpha - ta) > .01 || Math.abs(sim.dmg - damage()) > .003 || (sim.final && !sim.final.done) || sim.gt - sim.wokeAt < 420
+    || sim.residues.some(r => r.born != null && sim.gt - r.born < 800) || sim.parts.some(p => !p.amb);
+  if (reacting) return REACT_MS;
+  if (sim.amp > 0 || sim.parts.length || dozing) return Math.max(8, 1000 / state.idleFps - 10);
+  return 0;
+}
+function stepToday(dt) {
+  sim.gt += dt; sim.fno++;
+  for (const s of sim.shots) if (s.phase === 'fly' && sim.gt - s.t0 >= s.dur) landToday(s);
+  sim.shots = sim.shots.filter(s => s.phase === 'fly');
+  const flying = sim.shots.some(s => sim.gt >= s.t0);
+  sim.brace = stepTo(sim.brace, flying ? 1 : 0, dt / (flying ? 140 : 220));
+  sim.puffs = sim.puffs.filter(p => sim.gt - p.t0 <= 420);
+  if (sim.final && state.limit > sim.vis) sim.final = null;
+  if (sim.final && sim.gt - sim.final.t0 >= 760) sim.final.done = true;
+  poseToday();
+  if (sim.shots.length) return FAST_MS;
+  const popping = sim.residues.some(r => r.born != null && sim.gt - r.born < 220);
+  if (sim.reaction || sim.puffs.length || popping || sim.brace > 0 || (sim.final && !sim.final.done)) return REACT_MS;
+  if (sim.moment) return SLOW_MS;
+  return 0;
+}
+
+// Today's life moments: rare, short, timed by a delayed callback while nothing draws
+let lifeTimer = 0;
+function scheduleLife() {
+  clearTimeout(lifeTimer);
+  if (state.mode !== 'TODAY') return;
+  const h = damage(), lo = 4500 + 6000 * h, hi = 9000 + 6000 * h;
+  lifeTimer = setTimeout(liveMoment, lo + Math.random() * (hi - lo));
+}
+function liveMoment() {
+  if (state.mode !== 'TODAY') return;
+  const R = state.R, h = damage();
+  if (!sim.final && !sim.reaction && !document.hidden) {
+    const lively = h < .5, creature = R.life === 'CREATURE';
+    const pool = creature ? (lively ? ['BREATHE', 'BREATHE', 'BOB', 'HOP', 'WIGGLE', 'LEAN'] : ['BREATHE', 'BREATHE', 'LEAN', 'BOB'])
+      : (lively ? ['ROCK', 'ROCK', 'SHUDDER', 'SETTLE', 'BOB'] : ['SHUDDER', 'SETTLE', 'ROCK']);
+    const blinks = victimSprites().length > 1 ? (creature ? 3 : 2) : 0;
+    const moves = pool.concat(Array(blinks).fill('BLINK'));
+    const move = moves[Math.floor(Math.random() * moves.length)];
+    sim.moment = { move, t0: sim.gt, dur: MOVE_MS[move] };
+    wake();
+  }
+  scheduleLife();
+}
+
+// ---------- drawing ----------
+function drawImg(g, spr, x, y, size, rot = 0, alpha = 1, flip = false) {
+  if (!spr || size <= 0) return;
+  g.save(); g.globalAlpha *= alpha; g.translate(x, y);
+  if (rot) g.rotate(rot);
+  if (flip) g.scale(-1, 1);
+  g.drawImage(spr, -size / 2, -size / 2, size, size);
+  g.restore();
+}
+function applyM(g, M) { g.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0); g.transform(M.a, M.b, M.c, M.d, M.e, M.f); }
+function composeBody(spr, now) {
+  const R = state.R, g = bctx, n = body.width;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, n, n);
+  g.drawImage(spr, 0, 0, n, n);
+  let kind = R.progress.tint, tint = sim.dmg;
+  if (sim.final && sim.final.kind === 'FLATTEN') { kind = 'GREY'; tint = Math.max(kind === R.progress.tint ? tint : 0, clamp((sim.gt - sim.final.t0) / sim.final.dur)); }
+  if (tint > .01 && kind !== 'NONE') {
+    if (kind === 'GREY') {
+      g.globalCompositeOperation = 'saturation'; g.fillStyle = `rgba(128,128,128,${tint.toFixed(3)})`; g.fillRect(0, 0, n, n);
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(spr, 0, 0, n, n);
+    } else {
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = kind === 'SOOT' ? `rgba(30,24,20,${(.45 * tint).toFixed(3)})` : `rgba(128,30,90,${(.36 * tint).toFixed(3)})`;
+      g.fillRect(0, 0, n, n);
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+  if (!(sim.final && sim.final.swapped && finalSprite())) {
+    if (sim.eyes) (sim.eyes.closed ? drawOpenEyes : drawLids)(g, n, eyeState());
+    if (sim.mouth) drawMouth(g, n);
+  }
+  // A made final image already shows the damage in its end pose, so the marks stop at the swap
+  const madeEnd = !!(sim.final && sim.final.swapped && R.final && R.final.startsWith('real:'));
+  if (sim.wounds.length && !madeEnd) drawWounds(g, n);
+  const mark = sprite(R.mark);
+  if (!madeEnd) for (const r of sim.residues) if (r.mode === 'STICK' || r.mode === 'ANCHOR') drawImg(g, mark, r.nx * n, r.ny * n, r.size * n * residueAnim(r), r.rot);
+  if (R.grow && sim.dmg > .02) drawImg(g, sprite(R.grow.sprite), R.grow.at[0] * n, R.grow.at[1] * n, (.35 + .65 * sim.dmg) * R.grow.max * n);
+  const fl = flashAmount(now);
+  if (fl > .01) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(255,255,255,${fl.toFixed(3)})`; g.fillRect(0, 0, n, n); g.globalCompositeOperation = 'source-over'; }
+}
+// Damage on the body: hits on one spot add up, so it swells and reddens more there; nothing else changes colour
+function drawWounds(g, n) {
+  const R = state.R, K = WOUND[R.wound.kind] || {}, mark = woundSprite(), sz = R.wound.size / .18, groups = new Map();
+  const glow = R.wound.color && SKIN_KINDS.includes(R.wound.kind) ? hexRgb(R.wound.color) : K.glow;
+  for (const w of sim.wounds) {
+    const k = w.born == null ? 1 : clamp((sim.gt - w.born) / 500);
+    const c = groups.get(w.z) || { x: 0, y: 0, n: 0, w: 0 };
+    c.x += w.nx; c.y += w.ny; c.n++; c.w += k; groups.set(w.z, c);
+  }
+  const spots = [...groups.values()].map(c => ({ x: c.x / c.n * n, y: c.y / c.n * n, w: c.w })).sort((a, b) => b.w - a.w).slice(0, 8);
+  if (R.wound.swell) for (const c of spots) bulge(c.x, c.y, n * (.07 + .03 * Math.min(c.w, 4)) * sz, 1 + .07 * Math.min(c.w, 5));
+  g.globalCompositeOperation = 'source-atop';
+  if (R.wound.glow && glow) for (const c of spots) {
+    const r = n * (.09 + .035 * Math.min(c.w, 4)) * sz, gr = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
+    gr.addColorStop(0, `rgba(${glow},${(.42 * Math.min(1, c.w / 1.5)).toFixed(3)})`); gr.addColorStop(1, `rgba(${glow},0)`);
+    g.fillStyle = gr; g.fillRect(c.x - r, c.y - r, 2 * r, 2 * r);
+  }
+  // Marks stay on the body: clipped to its outline
+  for (const w of sim.wounds) {
+    const te = w.born == null ? 1e9 : sim.gt - w.born;
+    drawImg(g, mark, w.nx * n, w.ny * n, w.size * n * lerp(.3, 1, easeOutBack(clamp(te / 420))), w.rot);
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+// Puffs up the body around a point: the area is drawn back a little larger, fading out at the edge
+const bulgeC = makeCanvas(8, 8), bulgeCtx = bulgeC.getContext('2d');
+function bulge(cx, cy, rr, k) {
+  const s = Math.max(4, Math.ceil(2 * rr)), t = bulgeCtx;
+  if (bulgeC.width !== s) { bulgeC.width = s; bulgeC.height = s; }
+  t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, s, s);
+  const src = rr / k;
+  t.drawImage(body, cx - src, cy - src, 2 * src, 2 * src, 0, 0, s, s);
+  t.globalCompositeOperation = 'destination-in';
+  const gr = t.createRadialGradient(s / 2, s / 2, rr * .45, s / 2, s / 2, rr);
+  gr.addColorStop(0, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  t.fillStyle = gr; t.fillRect(0, 0, s, s);
+  bctx.drawImage(bulgeC, cx - rr, cy - rr);
+}
+// The victim's pixels on a small grid, to find its eyes and mouth
+function victimPixels() {
+  const m = 128, c = makeCanvas(m, m), g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(victimSprites()[0], 0, 0, m, m);
+  let d;
+  try { d = g.getImageData(0, 0, m, m).data; } catch (e) { return null; }
+  const px = (x, y) => { x = Math.round(x * m); y = Math.round(y * m); if (x < 0 || y < 0 || x >= m || y >= m) return null; const i = (y * m + x) * 4; return [d[i], d[i + 1], d[i + 2], d[i + 3]]; };
+  return { m, px };
+}
+const lumOf = p => .3 * p[0] + .59 * p[1] + .11 * p[2];
+// The dark stroke near a point (a shut eye, a mouth): its middle, slant and half-length
+function strokeNear(P, ex, ey, win, thr) {
+  let k = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+  for (let y = ey - win; y <= ey + win; y += 1 / P.m) for (let x = ex - win; x <= ex + win; x += 1 / P.m) {
+    const p = P.px(x, y);
+    if (p && p[3] > 180 && lumOf(p) < thr && Math.hypot(x - ex, y - ey) <= win) { k++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; }
+  }
+  if (k < 4) return null;
+  const x = sx / k, y = sy / k, cxx = sxx / k - x * x, cyy = syy / k - y * y, cxy = sxy / k - x * y;
+  const l1 = (cxx + cyy) / 2 + Math.sqrt(((cxx - cyy) / 2) ** 2 + cxy * cxy);
+  return { x, y, ang: .5 * Math.atan2(2 * cxy, cxx - cyy), hl: Math.sqrt(3 * l1) };
+}
+// The skin or fur beside a stroke (both sides, or only below it), to paint over it
+function skinNear(P, s, reach, sides = [-1, 1]) {
+  let r = 0, g = 0, b = 0, n = 0;
+  const ca = Math.cos(s.ang), sa = Math.sin(s.ang);
+  for (let u = -1; u <= 1.01; u += .25) for (const v of sides) {
+    const p = P.px(s.x + ca * u * s.hl - sa * v * reach, s.y + sa * u * s.hl + ca * v * reach);
+    if (p && p[3] > 200 && lumOf(p) > 120) { r += p[0]; g += p[1]; b += p[2]; n++; }
+  }
+  return n ? `rgb(${r / n | 0},${g / n | 0},${b / n | 0})` : null;
+}
+// Eyes: Claude's points are snapped to the darkest blob nearby (the pupil), and the lid takes the colour just above it.
+// Eyes the art shows shut are dark strokes instead: each one's middle, slant and length are measured
+function prepEyes() {
+  const E = state.R.eyes;
+  if (!E || !Array.isArray(E.pts) || !E.pts.length || E.pts.length > 2) return null;
+  const P = victimPixels();
+  if (!P) return null;
+  const { m, px } = P;
+  const gap = E.pts.length > 1 ? Math.hypot(E.pts[0][0] - E.pts[1][0], E.pts[0][1] - E.pts[1][1]) : 1;
+  const win = Math.min(.1, gap / 2.2);
+  if (E.closed) {
+    const pts = E.pts.map(([ex, ey]) => {
+      const st = strokeNear(P, ex, ey, win, 100);
+      const e = st ? { x: st.x, y: st.y, r: clamp(st.hl, .025, .1), ang: clamp(st.ang, -.6, .6), found: true }
+        : { x: ex, y: ey, r: clamp(E.r || .05, .02, .1), ang: 0, found: false };
+      e.lid = skinNear(P, { x: e.x, y: e.y, ang: e.ang, hl: e.r }, e.r * .55) || '#d9b48f';
+      return e;
+    });
+    return { pts, closed: true };
+  }
+  const pts = E.pts.map(([ex, ey]) => {
+      let sx = 0, sy = 0, k = 0;
+      for (let y = ey - win; y <= ey + win; y += 1 / m) for (let x = ex - win; x <= ex + win; x += 1 / m) {
+        const p = px(x, y);
+        if (p && p[3] > 180 && lumOf(p) < 75 && Math.hypot(x - ex, y - ey) <= win) { sx += x; sy += y; k++; }
+      }
+      const x = k >= 4 ? sx / k : ex, y = k >= 4 ? sy / k : ey;
+      const r = k >= 4 ? clamp(Math.sqrt(k / Math.PI) / m * 1.3, .025, .09) : clamp(E.r || .05, .02, .1);
+      // Lid colour: the skin or fur just above the eye
+      let cr = 0, cg = 0, cb = 0, n = 0;
+      for (let a = -2.6; a <= -.5; a += .3) {
+        const p = px(x + Math.cos(a) * r * 2.1, y + Math.sin(a) * r * 2.1);
+        if (p && p[3] > 200 && lumOf(p) > 70) { cr += p[0]; cg += p[1]; cb += p[2]; n++; }
+      }
+      return { x, y, r, ang: 0, found: k >= 4, lid: n ? `rgb(${cr / n | 0},${cg / n | 0},${cb / n | 0})` : '#d9b48f' };
+  });
+  // A point with no pupil under it would put a lid on bare skin (seen from the side only one eye shows)
+  const found = pts.filter(e => e.found);
+  return found.length ? { pts: found } : null;
+}
+// The mouth Claude placed: covered with the skin just below it whenever it has to change shape
+function prepMouth() {
+  const M = state.R.mouth;
+  if (!M || !Array.isArray(M.pt)) return null;
+  const P = victimPixels(), m = { x: M.pt[0], y: M.pt[1], hl: clamp(M.w || .045, .02, .07), ang: clamp(M.ang || 0, -.5, .5) };
+  m.skin = (P && skinNear(P, m, m.hl * .9, [1])) || '#d9b48f';
+  return m;
+}
+// How open the eyes are: shut while asleep or blinking, wide for a moment when jolted awake, drooping a little more every reel
+function eyeState() {
+  const ko = !!(sim.final && sim.final.swapped);
+  const blink = !sim.final && sim.amp > 0 && sim.gt < sim.blinkUntil;
+  const wide = sim.final ? 0 : clamp(1 - (sim.gt - sim.wokeAt) / 900);
+  return { ko, wide, open: Math.max(blink ? 0 : sim.wake * (1 - .62 * clamp((sim.dmg - .1) / .9)), wide) };
+}
+function drawX(g, cx, cy, k, n) {
+  for (const [w, c] of [[.04 * n, 'rgba(255,255,255,.9)'], [.022 * n, '#1d1a1a']]) {
+    g.lineWidth = w; g.strokeStyle = c;
+    g.beginPath(); g.moveTo(cx - k, cy - k); g.lineTo(cx + k, cy + k); g.moveTo(cx + k, cy - k); g.lineTo(cx - k, cy + k); g.stroke();
+  }
+}
+// Open eyes in the art: lids close in a blink or in sleep, droop further with every reel, and shut with X_X once it is knocked out
+function drawLids(g, n, st) {
+  const ko = st.ko, cover = ko ? 1 : 1 - st.open;
+  if (cover < .03) return;
+  g.save(); g.lineCap = 'round';
+  for (const e of sim.eyes.pts) {
+    const cx = e.x * n, cy = e.y * n, r = e.r * n, R = r * 1.35, shut = cover > .95;
+    const ly = shut ? cy + R : cy - R + 2 * R * cover;
+    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
+    g.fillStyle = e.lid; g.fillRect(cx - R, cy - R, 2 * R, ly - cy + R);
+    g.restore();
+    const lineY = shut ? cy : ly, hw = shut ? R * .9 : Math.sqrt(Math.max(0, R * R - (ly - cy) ** 2)) * .95;
+    g.strokeStyle = 'rgba(45,30,25,.9)'; g.lineWidth = Math.max(1, r * .4);
+    g.beginPath(); g.moveTo(cx - hw, lineY); g.quadraticCurveTo(cx, lineY + (shut ? r * .55 : r * .18), cx + hw, lineY); g.stroke();
+    if (ko) drawX(g, cx, cy, Math.max(r * 1.05, .045 * n), n);
+  }
+  g.restore();
+}
+// Shut eyes in the art (a sleeping photo): painted open when it wakes, X_X once it is knocked out
+function drawOpenEyes(g, n, st) {
+  if (!st.ko && st.open < .08) return;
+  g.save(); g.lineCap = 'round';
+  for (const e of sim.eyes.pts) {
+    const r = e.r * n;
+    g.save(); g.translate(e.x * n, e.y * n); g.rotate(e.ang);
+    g.fillStyle = e.lid; g.beginPath(); g.ellipse(0, 0, r * 1.2, r * .5, 0, 0, Math.PI * 2); g.fill();
+    if (st.ko) drawX(g, 0, 0, Math.max(r * .7, .04 * n), n);
+    else {
+      const rx = r * .78, ry = r * (.16 + .46 * st.open + .1 * st.wide);
+      g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = '#fffaf2'; g.fill();
+      g.save(); g.clip();
+      const pr = r * (.5 - .22 * st.wide), lx = sim.look * r * .32;
+      g.fillStyle = '#2a1d17'; g.beginPath(); g.arc(lx, ry * .15, pr, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(lx - pr * .35, ry * .15 - pr * .35, pr * .32, 0, Math.PI * 2); g.fill();
+      g.restore();
+      g.strokeStyle = 'rgba(60,38,30,.95)'; g.lineWidth = Math.max(1, r * .16);
+      g.beginPath(); g.ellipse(0, 0, rx, ry, 0, Math.PI, Math.PI * 2); g.stroke();
+    }
+    g.restore();
+  }
+  g.restore();
+}
+// Nothing smiles while it is being hurt: a gasp on each hit, a frown once hurt, a wavy line at the end
+function drawMouth(g, n) {
+  const m = sim.mouth, ko = !!(sim.final && sim.final.swapped), awake = sim.wake > .5;
+  const shape = ko ? 'WAVY' : !awake ? null : sim.gt - sim.hitAt < 1100 ? 'O' : sim.hw > .3 ? 'FROWN' : state.R.mood.start === 'ASLEEP' ? 'FLAT' : null;
+  if (!shape) return;
+  const L = m.hl * n;
+  g.save(); g.translate(m.x * n, m.y * n); g.rotate(m.ang); g.lineCap = 'round';
+  g.fillStyle = m.skin; g.beginPath(); g.ellipse(0, 0, L * 1.25, L * .55, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(60,38,30,.95)'; g.lineWidth = Math.max(1, L * .2);
+  g.beginPath();
+  switch (shape) {
+    case 'O': g.ellipse(0, 0, L * .3, L * .4, 0, 0, Math.PI * 2); g.fillStyle = '#6b2b2b'; g.fill(); break;
+    case 'FROWN': g.moveTo(-L * .6, L * .22); g.quadraticCurveTo(0, -L * .32, L * .6, L * .22); break;
+    case 'FLAT': g.moveTo(-L * .45, 0); g.lineTo(L * .45, 0); break;
+    case 'WAVY': g.moveTo(-L * .65, 0); g.bezierCurveTo(-L * .4, -L * .32, -L * .2, L * .32, 0, 0); g.bezierCurveTo(L * .2, -L * .32, L * .4, L * .32, L * .65, 0); break;
+  }
+  g.stroke();
+  g.restore();
+}
+function drawBody(g) {
+  const W = geo.W, b = geo.box, n = body.width;
+  if (sim.warp > .001) {
+    // Swells around progress.at (cheeks, belly) when given, else over the whole body
+    const N = 32, bb = victimSprites()[0].bbox, at = state.R.progress.at, off = n / 2;
+    const pc = n * (at ? at[0] : (bb.l + bb.r) / 2), top = at ? at[1] - .3 : bb.t, bot = at ? at[1] + .3 : bb.b;
+    if (warpC.width !== 2 * n || warpC.height !== n) { warpC.width = 2 * n; warpC.height = n; }
+    wctx.setTransform(1, 0, 0, 1, 0, 0); wctx.clearRect(0, 0, 2 * n, n);
+    for (let i = 0; i < N; i++) {
+      const y0 = Math.round(i * n / N), y1 = Math.round((i + 1) * n / N);
+      if (y1 <= y0) continue;
+      const u = clamp(((y0 + y1) / 2 / n - top) / (bot - top)), f = 1 + sim.warp * Math.sin(Math.PI * u);
+      wctx.drawImage(body, 0, y0, n, y1 - y0, off + pc - pc * f, y0, n * f, y1 - y0);
+    }
+    g.drawImage(warpC, b.x - W / 2, b.y, 2 * W, W);
+  } else g.drawImage(body, b.x, b.y, W, W);
+}
+function drawShadow(g, bb) {
+  const W = geo.W, b = geo.box, cx = b.x + W * (bb.l + bb.r) / 2, y = b.y + W * bb.b, rx = W * (bb.r - bb.l) * .42, ry = W * .045;
+  const gr = g.createRadialGradient(cx, y, 0, cx, y, rx);
+  gr.addColorStop(0, 'rgba(0,0,0,.32)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.save(); g.translate(cx, y); g.scale(1, ry / rx); g.translate(-cx, -y);
+  g.fillStyle = gr; g.beginPath(); g.arc(cx, y, rx, 0, Math.PI * 2); g.fill(); g.restore();
+}
+function drawGlow(g) {
+  const W = geo.W, c = bodyPoint([.5, .5]);
+  const a = (.6 + .25 * Math.sin(sim.gt / 1000 * Math.PI * 2 / 2.2) * sim.amp) * (1 - sim.dmg), r = W * .62;
+  const gr = g.createRadialGradient(c.x, c.y, r * .2, c.x, c.y, r);
+  gr.addColorStop(0, `rgba(255,120,190,${(.55 * a).toFixed(3)})`); gr.addColorStop(1, 'rgba(255,120,190,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(c.x, c.y, r, 0, Math.PI * 2); g.fill();
+}
+function drawPuddle(g, bb) {
+  const W = geo.W, b = geo.box, q = clamp((sim.gt - sim.final.t0) / sim.final.dur);
+  if (q <= 0) return;
+  const cx = b.x + W * (bb.l + bb.r) / 2, y = b.y + W * bb.b;
+  g.save(); g.globalAlpha *= .75 * q; g.fillStyle = 'rgb(150,150,162)';
+  g.beginPath(); g.ellipse(cx, y - W * .01, W * .5 * q + W * .1, W * .07, 0, 0, Math.PI * 2); g.fill(); g.restore();
+}
+function drawFinalAmbient(g) {
+  const f = sim.final, R = state.R, W = geo.W, b = geo.box;
+  if (!f || !f.swapped) return;
+  const at = R.finale.at, t = sim.gt / 1000;
+  switch (R.finale.ambient) {
+    case 'FLAME': { const c = bodyPoint(at), fl = sim.fno % 2; drawImg(g, sprite('emoji:🔥'), c.x + (fl ? 1 : -1) * W * .012, c.y - W * .1, W * .3 * (fl ? 1 : .86)); break; }
+    case 'STARS': { const c = bodyTop(); for (let k = 0; k < 3; k++) { const a = t * Math.PI * 2 / 1.3 + k * Math.PI * 2 / 3; drawImg(g, sprite('proc:star'), c.x + Math.cos(a) * W * .28, c.y - W * .07 + Math.sin(a) * W * .07, W * .14, a); } break; }
+    case 'FLAG': drawImg(g, sprite('emoji:🏳️'), b.x + at[0] * W, b.y + at[1] * W, W * .34, .18 * Math.sin(t * Math.PI * 2 / .9)); break;
+    case 'SPARK': if (sim.fno % 3) { const c = bodyPoint(at); drawImg(g, sprite('emoji:⚡'), c.x, c.y, W * .2, (sim.fno % 2) * .4 - .2); } break;
+    case 'GHOST': {
+      // A pale copy of the victim rises out of it and fades, again and again
+      const q = (sim.gt % 2600) / 2600, c = bodyTop();
+      drawImg(g, ghostOf(victimSprites()[0]), c.x + Math.sin(q * Math.PI * 2) * W * .06, c.y - q * W * .5, W * .6, Math.sin(q * Math.PI * 2) * .12, .6 * Math.sin(Math.PI * q));
+      break;
+    }
+    case 'TOMBSTONE': { const q = f.t0 < -1e8 ? 1 : clamp((sim.gt - f.t0 - .4 * f.dur) / 300); drawImg(g, sprite('emoji:🪦'), b.x + at[0] * W, b.y + at[1] * W, W * .4 * easeOutBack(q)); break; }
+  }
+}
+const ghosts = new Map();
+function ghostOf(spr) {
+  let c = ghosts.get(spr);
+  if (c) return c;
+  c = makeCanvas(spr.width, spr.height);
+  const g = c.getContext('2d');
+  g.drawImage(spr, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(236,244,255,.82)'; g.fillRect(0, 0, c.width, c.height);
+  ghosts.set(spr, c);
+  return c;
+}
+function drawDizzy(g) {
+  const c = bodyTop(), W = geo.W, t = sim.gt / 1000, a = clamp(sim.hw * 2 - 1);
+  for (let k = 0; k < 2; k++) {
+    const ang = t * Math.PI * 2 / 1.6 + k * Math.PI;
+    drawImg(g, sprite('proc:star'), c.x + Math.cos(ang) * W * .22, c.y - W * .04 + Math.sin(ang) * W * .05, W * .11, ang, a);
+  }
+}
+function drawParticles(g) {
+  for (const p of sim.parts) {
+    const q = p.age / p.life, a = p.a0 * (p.amb ? Math.min(1, p.age / 200) : 1) * (1 - q);
+    drawImg(g, sprite(p.spr), p.x, p.y, lerp(p.s0, p.s1, q), p.rot, a);
+  }
+}
+function drawZap(g, s) {
+  const W = geo.W;
+  if (s.phase === 'fly') { const p = clamp((sim.gt - s.t0) / s.dur); drawImg(g, sprite(s.sprId), s.from.x, s.from.y, s.size * (.6 + .4 * p), 0, p); return; }
+  const te = sim.gt - s.afterT0;
+  if (te > 130) return;
+  const r = rng(s.seed * 31 + 7), pts = [], N = 7, dx = s.to.x - s.from.x, dy = s.to.y - s.from.y, L = Math.hypot(dx, dy) || 1;
+  for (let i = 0; i <= N; i++) { const t = i / N, j = i === 0 || i === N ? 0 : (r() - .5) * W * .18; pts.push([lerp(s.from.x, s.to.x, t) - dy / L * j, lerp(s.from.y, s.to.y, t) + dx / L * j]); }
+  g.save(); g.globalAlpha = 1 - te / 130; g.lineJoin = 'round'; g.lineCap = 'round';
+  for (const [w, c] of [[W * .07, 'rgba(255,220,90,.45)'], [W * .025, '#fff7cf']]) {
+    g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+    for (const p of pts.slice(1)) g.lineTo(p[0], p[1]);
+    g.stroke();
+  }
+  g.restore();
+  drawImg(g, sprite(s.sprId), s.from.x, s.from.y, s.size, 0, 1 - te / 130);
+}
+function drawShots(g) {
+  for (const s of sim.shots) {
+    if (s.tpl === 'ZAP' && state.mode === 'NEW') { drawZap(g, s); continue; }
+    const st = shotState(s);
+    if (st) drawImg(g, sprite(s.sprId), st.x, st.y, s.size * st.scale, st.rot, st.alpha, st.flip);
+  }
+}
+function draw(now = performance.now()) {
+  const g = ctx;
+  g.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, geo.w, geo.h);
+  if (!sim.spr) return;
+  if (state.mode === 'TODAY') return drawToday(g);
+  const R = state.R, bb = victimSprites()[0].bbox, W = geo.W, b = geo.box;
+  g.globalAlpha = sim.alpha;
+  g.save(); g.translate(sim.shx, sim.shy);
+  if (R.idle.emitter === 'GLOW' && !sim.final) drawGlow(g);
+  drawShadow(g, bb);
+  if (sim.final && sim.final.kind === 'FLATTEN') drawPuddle(g, bb);
+  const mark = sprite(R.mark);
+  for (const r of sim.residues) if (r.mode === 'SCATTER') { const p = residueWorld(r); drawImg(g, mark, p.x, p.y, r.size * W * residueAnim(r), p.rot); }
+  g.restore();
+  composeBody(sim.spr, now);
+  applyM(g, sim.M);
+  drawBody(g);
+  for (const r of sim.residues) if (r.mode === 'STACK_TOP') drawImg(g, mark, b.x + r.nx * W, b.y + r.ny * W, r.size * W * residueAnim(r), r.rot);
+  g.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
+  g.save(); g.translate(sim.shx, sim.shy);
+  for (const r of sim.residues) if (r.mode === 'PILE' || r.mode === 'STACK_SIDE') { const p = residueWorld(r); drawImg(g, mark, p.x, p.y, r.size * W * residueAnim(r), p.rot); }
+  drawFinalAmbient(g);
+  if (!sim.final && R.hurt.effect === 'DIZZY' && sim.hw > .5) drawDizzy(g);
+  g.restore();
+  drawParticles(g);
+  g.globalAlpha = 1;
+  drawLauncher(g);
+  drawShots(g);
+}
+function drawToday(g) {
+  const W = geo.W, b = geo.box, n = body.width, bc = bctx;
+  bc.setTransform(1, 0, 0, 1, 0, 0); bc.globalCompositeOperation = 'source-over'; bc.globalAlpha = 1; bc.clearRect(0, 0, n, n);
+  const fin = finalSprite(), mix = sim.final && fin ? clamp((sim.gt - sim.final.t0) / 560) : 0;
+  if (mix < 1) { bc.globalAlpha = 1 - mix; bc.drawImage(sim.spr, 0, 0, n, n); }
+  if (mix > 0) { bc.globalAlpha = mix; bc.drawImage(fin, 0, 0, n, n); }
+  bc.globalAlpha = 1;
+  const mark = sprite(state.R.mark);
+  for (const r of sim.residues) drawImg(bc, mark, r.nx * n, r.ny * n, r.size * n * residueAnim(r), r.rot);
+  applyM(g, sim.M);
+  g.drawImage(body, b.x, b.y, W, W);
+  g.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
+  const puff = sprite('app:puff');
+  for (const p of sim.puffs) { const q = clamp((sim.gt - p.t0) / 420), s = W * .5 * (.6 + .6 * q); drawImg(g, puff, p.x, p.y, s, 0, 1 - q); }
+  drawShots(g);
+}
+// A redraw caused by a settings change or a resize, not by the scene. It is not counted as a frame.
+// force: draw even while the clock runs (a resize cleared the canvas and the next frame may be a second away)
+function redraw(force = false) {
+  if (!sim || (clockOn && !force)) return;
+  const now = performance.now();
+  if (state.mode === 'NEW') { sim.amp = idleAmp(now); poseNew(now); } else poseToday();
+  draw(now);
+}
+
+// ---------- reels ----------
+const reelEls = [0, 1].map(() => {
+  const el = document.createElement('div');
+  el.className = 'reel';
+  el.innerHTML = '<div class="reel-big"></div><div class="reel-rail"><span>♡<b class="reel-likes"></b></span><span>💬<b>1,204</b></span><span>↗<b>Share</b></span></div><div class="reel-cap"><span class="reel-user"></span><span class="reel-text"></span><span class="reel-audio">♫ Original audio</span></div>';
+  phone.prepend(el);
+  return el;
+});
+let reelIdx = 0, front = 0, swiping = false, swipeQueue = 0;
+function paintReel(el, i) {
+  const d = REELS[i % REELS.length];
+  el.style.background = d.bg;
+  el.querySelector('.reel-big').textContent = d.big;
+  el.querySelector('.reel-user').textContent = d.user;
+  el.querySelector('.reel-text').textContent = d.text;
+  el.querySelector('.reel-likes').textContent = d.likes;
+}
+function nextReel() {
+  if (swiping) { swipeQueue = Math.min(swipeQueue + 1, 8); return; }
+  swiping = true;
+  const cur = reelEls[front], nxt = reelEls[1 - front];
+  paintReel(nxt, reelIdx + 1);
+  nxt.style.transition = 'none'; nxt.style.transform = 'translateY(100%)';
+  void nxt.offsetHeight;
+  const tr = `transform ${SWIPE_MS}ms cubic-bezier(.22,.8,.24,1)`;
+  cur.style.transition = tr; nxt.style.transition = tr;
+  cur.style.transform = 'translateY(-100%)'; nxt.style.transform = 'translateY(0)';
+  setTimeout(() => {
+    reelIdx++; front = 1 - front; swiping = false;
+    setTimeout(countReel, SETTLE_MS);
+    if (swipeQueue > 0) { swipeQueue--; setTimeout(nextReel, 40); }
+  }, SWIPE_MS);
+  $('#swipeHint').hidden = true;
+}
+function countReel() {
+  if (state.waiting) return;
+  state.count++;
+  sim.idleUntil = performance.now() + WINDOW_MS;
+  if (state.mode === 'NEW') {
+    if (!clockOn) { sim.amp = idleAmp(performance.now()); poseNew(performance.now()); }
+    if (sim.shots.filter(s => s.phase === 'fly').length >= MAX_IN_FLIGHT) { addHit(null); sim.trauma = Math.min(1, sim.trauma + .2); sim.fullUntil = sim.gt + 500; }
+    else launch();
+  } else {
+    if (!clockOn) poseToday();
+    if (sim.shots.length >= MAX_IN_FLIGHT) countToday();
+    else launchToday();
+  }
+  updateHud();
+  wake();
+}
+
+// ---------- HUD and battery meter ----------
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function updateHud() {
+  $('#hudCount').textContent = `${state.count} / ${state.limit} reels`;
+  const now = performance.now();
+  while (frameLog.length && frameLog[0] < now - 10000) frameLog.shift();
+  const n = frameLog.length, cpu = n * FRAME_COST_MS / 1000;
+  const recent = frameLog.filter(t => t > now - 1000).length;
+  const level = cpu <= .15 ? 'good' : cpu <= .5 ? 'warn' : 'bad';
+  $('#hudCost').textContent = `${cpu.toFixed(2)} s / 10 s`;
+  $('#hudDot').className = 'dot ' + level;
+  $('#mFrames').textContent = n;
+  $('#mCpu').textContent = `${cpu.toFixed(2)} s`;
+  $('#mState').textContent = recent ? `Drawing about ${recent} fps now.` : 'Asleep: nothing is drawn.';
+  const bar = $('#mBar');
+  bar.style.width = `${Math.min(100, cpu / .85 * 100)}%`;
+  bar.style.background = cssVar('--' + level);
+  const tc = $('#ticks'), dpr = Math.min(3, window.devicePixelRatio || 1), w = tc.clientWidth, h = tc.clientHeight;
+  if (w > 0) {
+    if (tc.width !== Math.round(w * dpr)) { tc.width = Math.round(w * dpr); tc.height = Math.round(h * dpr); }
+    const g = tc.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    g.fillStyle = cssVar('--ink');
+    for (const t of frameLog) { const x = (t - (now - 10000)) / 10000 * w; g.fillRect(x, 6, 1.2, h - 12); }
+  }
+}
+setInterval(updateHud, 250);
+
+// ---------- controls ----------
+function pressed(seg, v) { for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === String(v))); }
+function seg(id, onPick) { const el = $(id); el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) onPick(b.dataset.v); }); return el; }
+const presetBox = $('#presets');
+function renderChips() {
+  presetBox.textContent = '';
+  for (const p of PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.dataset.v = p.id; b.textContent = p.label;
+    presetBox.append(b);
+  }
+}
+renderChips();
+presetBox.addEventListener('click', e => { const b = e.target.closest('button'); if (b) applyPreset(b.dataset.v); });
+const engineSeg = seg('#engineSeg', v => { state.mode = v; restart(); syncUi(); });
+const sizeSeg = seg('#sizeSeg', v => { state.sizeDp = +v; layout(); syncUi(); });
+const idleSeg = seg('#idleSeg', v => { state.idleMode = v; state.idleFps = v === 'ALWAYS' ? 2 : v === 'WINDOW' ? 4 : state.idleFps; if (v !== 'OFF') sim.idleUntil = Math.max(sim.idleUntil, performance.now() + (v === 'WINDOW' ? WINDOW_MS : 0)); wake(); syncUi(); });
+const fpsSeg = seg('#fpsSeg', v => { state.idleFps = +v; syncUi(); wake(); });
+$('#btnOne').addEventListener('click', nextReel);
+$('#btnFive').addEventListener('click', () => { for (let k = 0; k < 5; k++) setTimeout(nextReel, k * 420); });
+$('#btnReset').addEventListener('click', () => { state.count = 0; restart(); updateHud(); });
+$('#limit').addEventListener('input', e => {
+  state.limit = +e.target.value; $('#limitOut').textContent = state.limit;
+  if (sim.final && state.limit > sim.vis) sim.final = null;
+  else if (!sim.final && sim.vis >= state.limit) startFinal(false);
+  updateHud(); wake();
+});
+$('#toControls').addEventListener('click', () => $('#bench').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+
+const fieldsBox = $('#fields');
+for (const [key, label, opts] of FIELDS) {
+  const wrap = document.createElement('label');
+  wrap.className = 'field';
+  const id = 'f-' + key.replace('.', '-');
+  wrap.htmlFor = id;
+  wrap.innerHTML = `<span>${label}</span>`;
+  const sel = document.createElement('select');
+  sel.id = id;
+  for (const o of opts) { const op = document.createElement('option'); op.value = o; op.textContent = typeof o === 'number' ? `${Math.round(o * 100)}%` : LABEL[o] || o; sel.append(op); }
+  sel.addEventListener('change', () => {
+    setK(state.R, key, typeof opts[0] === 'number' ? +sel.value : sel.value);
+    // A mark drawn for the old kind would not match the new one
+    if (key === 'wound.kind') { state.R.woundArt = KIND_ART[sel.value] || null; state.R.wound.color = null; }
+    edited();
+  });
+  wrap.append(sel);
+  fieldsBox.append(wrap);
+}
+const togglesBox = $('#toggles');
+for (const [key, label] of TOGGLES) {
+  const l = document.createElement('label'), id = 't-' + key.replace('.', '-');
+  l.htmlFor = id;
+  l.innerHTML = `<input type="checkbox" id="${id}"> ${label}`;
+  l.querySelector('input').addEventListener('change', e => { setK(state.R, key, e.target.checked); edited(); });
+  togglesBox.append(l);
+}
+const artBox = $('#art');
+let uploads = 0;
+for (const [slot, label] of ART_SLOTS) {
+  const row = document.createElement('div');
+  row.className = 'art-row';
+  row.innerHTML = `<span>${label}</span><input type="text" id="a-${slot}" maxlength="16" autocomplete="off" aria-label="${label}: type an emoji"><label class="upload" for="u-${slot}">Upload<input type="file" id="u-${slot}" accept="image/*"${slot === 'victim' ? ' multiple' : ''}></label>`;
+  const text = row.querySelector('input[type=text]');
+  let timer = 0;
+  text.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const v = text.value.trim();
+      if (!v) { if (slot === 'final') { state.R.final = null; edited(); } return; }
+      const id = 'emoji:' + v;
+      // Eye points belong to the old art
+      if (slot === 'victim') { state.R.victim = [id]; state.R.eyes = null; } else state.R[slot] = id;
+      edited();
+    }, 350);
+  });
+  row.querySelector('input[type=file]').addEventListener('change', async e => {
+    const files = [...e.target.files].slice(0, slot === 'victim' ? 2 : 1);
+    if (!files.length) return;
+    const ids = [];
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      try { const img = await loadImage(url); const id = `user:${slot}:${++uploads}`; SPR.set(id, fromImage(img, 320)); ids.push(id); }
+      catch (err) { /* not an image the browser can read */ }
+      finally { URL.revokeObjectURL(url); }
+    }
+    if (!ids.length) return;
+    if (slot === 'victim') { state.R.victim = ids; state.R.eyes = null; } else state.R[slot] = ids[0];
+    e.target.value = '';
+    edited();
+  });
+  artBox.append(row);
+}
+// ---------- describe a scene: Claude predicts the recipe ----------
+const EXAMPLES = [
+  ['Car · stones', 'My red car. People throw stones at it.'],
+  ['Sleeping cat · pellets', 'My cat asleep on the sofa. Someone shoots airsoft pellets at it.'],
+  ['Hamster · peanuts', 'A greedy hamster. Peanuts keep flying into its mouth.'],
+  ['Panda · bamboo', 'A panda. Bamboo falls on its head.'],
+  ['Dog · bees', 'My dog. Bees.'],
+  ['Pigeon · pebbles', 'A pigeon on a ledge. Kids throw pebbles at it.'],
+  ['Plunger arrow', 'My dog. Gets hit on the head by a toy plunger arrow.'],
+  ['Auto · luggage', 'An auto rickshaw. Luggage keeps dropping onto its roof.'],
+  ['Speaker · chai', 'A speaker at a mic. Glasses of chai slide in and pile up in front of him.'],
+  ['Brain · lightning', 'My brain. Lightning strikes it.'],
+  ['Face · boxing glove', 'A face. A boxing glove punches it.'],
+  ['Face · cigarettes', 'A face. Every reel it gets one more cigarette.'],
+  ['Girl · samosas', 'A girl. Samosas fly into her mouth.'],
+  ['Plant · tomatoes', 'A potted plant. People throw tomatoes at it.'],
+  ['Cat · bees', 'My white cat. Bees.'],
+  ['Cat · water balloons', 'My cat. Water balloons.'],
+  ['Sleeping cat · books', 'A cat asleep on the sofa. Books fall off the shelf onto it.'],
+  ['Snowman · sun', 'A snowman. The sun beats down on it.'],
+];
+const BUILTIN_ART = { crack: 'app:crack', scorch: 'proc:scorch', splat: 'proc:splat', bump: 'proc:bump' };
+const AFTER_CHOICES = { BOUNCE: 'BOUNCE', SWALLOW: 'SWALLOW', FLY_OFF: 'FLY_OFF', RETRACT: 'RETRACT', VANISH: 'VANISH' };
+function aiPrompt(desc, hasPhoto, seesPhoto) {
+  const where = !hasPhoto
+    ? 'The victim is drawn as one emoji filling about 80% of a square. Give every point [x, y] as fractions of that square: [0, 0] top-left, [1, 1] bottom-right; the emoji spans roughly 0.1 to 0.9.'
+    : seesPhoto
+      ? 'The attached image is the user\'s photo of the victim, fitted into a square exactly as the app will draw it. Give every point [x, y] as fractions of that square: [0, 0] top-left, [1, 1] bottom-right, placed on the real features in the image (mouth, roof, exhaust).'
+      : 'The user added a photo of the victim that you cannot see; it is fitted into a square. Give every point [x, y] as fractions of that square for a typical photo of that subject.';
+  return [
+    'You design a scene for DoomPet, an Android app. A small "victim" sits in the corner of the screen over Reels. Every reel the user scrolls, something is thrown or shot at the victim and it gets a little more hurt; at the daily limit it reaches a clear, defeated final state. The app animates everything itself from a small recipe of fixed options. Turn the user\'s description into that recipe, choosing what makes the scene funniest and clearest at a small size.',
+    '',
+    'USER\'S DESCRIPTION: ' + desc,
+    '',
+    where,
+    '',
+    'First picture the scene as a short film and write it down in story, one short sentence each: what the victim is doing before any hit (story.before), what one hit does to it (story.hit), what it does right after a hit (story.after), how it changes over the day (story.day), and how it ends (story.end). Then list in checks the 3 to 5 logic mistakes most likely for THIS scene, each as one short sentence saying how you avoid it. Then choose every option below so the app shows exactly that story.',
+    '',
+    'WORK OUT WHAT THE USER LEFT OUT. Users usually name only the victim and what is thrown. Decide the rest the way it would really be for THIS victim and THIS thrown thing, never a stock answer: how big, heavy, fast, sharp, hot, wet, sticky or stinging the thrown thing is; what the victim is made of and its colours (white fur, red paint, glass, skin); where such a throw lands; what one hit does to that body and what many hits on one spot do; what stays; how it ends. List the 2 to 5 most important things you decided this way in inferred, one short sentence each.',
+    '',
+    'Use only these options:',
+    '- art: emoji stand-ins (the real app generates images from your prompts). victim.emoji: one emoji for the victim. thrown.emoji: one emoji for what is thrown. stays.emoji: one emoji for things that physically stay (see stays). final: no emoji; the victim stays the SAME character to the end, and the app generates its defeated look as an edit of the victim image from final.prompt. Each art entry gets "prompt": one short sentence for the image the app would generate (cartoon sticker, transparent background).',
+    '- art.hurt.prompt: the same victim halfway to the end, with the damage you chose at the same spots, grown (the app shows it from hurt.from).',
+    '- damage: what ONE hit does to the victim\'s own body, the way it really would for this thrower and this victim. Write it first in damage.cause, one sentence on what this thrown thing physically does to this body and how the spot looks after (an airsoft pellet on a white cat: a small round pink welt with a dimple, the fur around it ruffled up; a bee on a dog: a puffy pale pink welt with the stinger left in; a book on a sleeping cat: a lump on its head and squashed fur). damage.kind only tells the app how marks behave (whether they swell, redden, add up); the look comes from damage.prompt and damage.svg, so design both from damage.cause for this exact pair, in the victim\'s own colours and material. Two different thrown things must never leave the same mark, even on the same victim. Think it through: a bee sting is a small red welt that swells, and more stings on the nose make the nose puff up; a stone on a car leaves a dent or cracks the glass; a punch leaves a bruise and a swollen eye; a tomato leaves a splat; a water balloon leaves a wet patch; lightning leaves a burn.',
+    '  damage.kind: NONE, STING, BUMP, BRUISE, SCRATCH, DENT, CRACK, SCORCH, SPLAT, WET, STAIN, HOLE. damage.where: 1 to 4 points on the body where hits like this land (a bee goes for the nose and around the eyes; stones hit the glass and the doors); repeat hits gather there. damage.color: the mark\'s colour as #rrggbb (the thrown thing\'s colour for SPLAT or STAIN), or null. damage.size: 0.1 to 0.3. damage.swells: true if the spot puffs up more with each hit. damage.redness: true if the skin around it reddens. damage.prompt: one sentence for the image of one mark the app generates, in the victim\'s style. damage.svg (required unless damage.kind is NONE): draw that one mark yourself, the way damage.cause describes it, as a small SVG: viewBox="0 0 100 100", centred, transparent background, shapes and gradients only (no text, images or scripts), under 2500 characters.',
+    '  NEVER tint the whole body for hits that land in one place: a stung dog is not red all over, its stings are. perReel.colour is only for causes that change all of it (soot from fire, grey for a fried brain).',
+    '- life: CREATURE (alive) or OBJECT (a thing).',
+    '- state: what the victim is doing before the first hit. state.start: AWAKE, or ASLEEP (sleeping, napping, dozing). state.dozesOff: for ASLEEP, true if it can fall back asleep after a hit while it is not hurt yet. state.zzzFrom: for ASLEEP, the point just above its head where Zzz rise. For ASLEEP the app shows the rest itself: eyes shut, slow breathing, Zzz; it never sees the first throw coming; every hit jolts it awake (eyes snap open, a gasp, it looks around); once hurt it stays awake. art.awake.prompt (ASLEEP only): the same victim jolted awake, eyes wide open.',
+    '- It must MOVE differently alive, hurt and dead. Pick each to suit this victim:',
+    '  - idle (alive): idle.move: NONE, VIBRATE (engine shake), BREATHE, BOB (pecking), FLOAT, TALK (talks or chews), WAG (wags or sways), LOOK (looks left and right), NOD. idle.speed: 0.5 (slow) to 2 (fast, like nibbling). idle.effect: NONE, EXHAUST (puffs from a point), WISP (smoke wisps from a point), SWEAT (drops from a point once hurt), GLOW (soft glow). idle.at: the point for EXHAUST, WISP or SWEAT.',
+    '  - hurt: hurt.from: 0.3 to 0.8, the fraction of the day\'s limit where it starts to look hurt. hurt.move: NONE (alive move slows), PANT, WOBBLE (dizzy), SHIVER, SAG (droops), SPUTTER (a dying engine coughing smoke). hurt.effect: NONE, SWEAT, DIZZY (stars circle its head), SMOKE, STEAM (angry), TEARS (from its eyes). hurt.at: the point for SWEAT, SMOKE or STEAM.',
+    '  - dead (after the limit): dead.move: STILL, ROCK (rocks where it lies, unable to get up), TWITCH (twitches now and then), FAINT (breathes faintly, passed out), SPUTTER (coughs smoke now and then).',
+    '- eyes: for a creature or a face, {"points": [[x, y], [x, y]] at the centres of its two eyes (only the one that shows for a side view), "size": 0.02 to 0.1 eye radius, "closed": true if the picture shows them shut, as in a sleeping photo or 😴}; null for things. The app blinks them while alive, droops the lids a little more every reel, and shuts them X_X at the end.',
+    '- mouth: null, or {"point": [x, y]} on a mouth that shows in the picture, such as a smile. The app turns it into a gasp on each hit, a frown once hurt and a wavy line at the end, so nothing smiles while it is hurt.',
+    '- thrower: who or what sends the thrown thing, shown at the edge of the widget doing it, because a viewer must see where each hit comes from. Work it out when the user does not say: "kids throw pebbles" is a kid\'s hand throwing (or a kid); "a toy plunger arrow" is a toy bow or dart gun firing; "darts" a hand; "water balloons" a hand; "eggs" a hand; "bamboo falls" nobody (null), it drops by itself. null when it comes on its own: insects fly, rain or snow falls, lightning strikes, the sun shines. thrower.emoji: one emoji for it (✋ 🤚 🫳 🧒 🏹 🔫 🏏 🪃, anything). thrower.prompt: one sentence for the image the app would generate. thrower.action: THROW (winds back, throws), SHOOT (fires, small recoil), DROP (lets go from above), FLICK (a quick flick), SWING (swings a bat or racket). thrower.faces: the way that emoji\'s art points: LEFT, RIGHT, UP_RIGHT, UP_LEFT, or FRONT for a hand or a person seen from the front. thrower.size: 0.3 to 0.6 of the victim.',
+    '- thrown.arrives: THROW_ARC (tossed in an arc), SHOOT (fired in a fast, almost straight line, point first: arrows, darts, pellets, plunger arrows), DROP (falls from above), SLIDE_IN (slides in from the side), FLY_IN (flies in wobbling, like an insect), PUNCH_IN (punches in and pulls back), ZAP (lightning bolt). thrown.spin: true if it tumbles. thrown.pointFirst: true if it flies point first (arrows, darts, rockets). thrown.tip: for pointFirst, the way the emoji\'s front points: UP, DOWN, LEFT, RIGHT, UP_RIGHT, UP_LEFT, DOWN_RIGHT, DOWN_LEFT (🏹 and 🗡️ point UP_RIGHT, ➡️ RIGHT, 🪠 its cup DOWN). thrown.size: 0.12 to 0.35 of the victim. thrown.target: null, or a point it always hits (a mouth). thrown.then: AUTO, BOUNCE (falls off), SWALLOW (eaten), FLY_OFF, RETRACT, VANISH (it becomes what stays).',
+    '- impact.burst: NONE, DUST, SPARKS, FEATHERS, STARS, SWEAT.',
+    '- stays: things that physically stay after a hit, apart from the damage (shells pile up, luggage stacks, arrows stick, feathers scatter); NONE when nothing stays, as when a bee flies off. stays.mode: STICK (sticks where it lands on the body), ANCHOR (collects at one point, fanned, like cigarettes in a mouth), STACK_TOP (piles on top, like luggage on a roof), STACK_SIDE (stacks into a tower in front, burying it), PILE (falls to the ground around it), SCATTER (scatters on the ground beside it), NONE. stays.at: the point for ANCHOR, else null. stays.size: 0.12 to 0.35. stays.cap: 6 to 30.',
+    '- grows: null, or {"what": an emoji or "builtin:bump", "at": point, "max": 0.1 to 0.4}: one thing that grows as it gets hurt, like a bump on the head.',
+    '- perReel.body: NONE, SINK (sits lower), INFLATE (swells), SHRINK, TILT. perReel.amount: 0.2 to 1, how far the body has changed by the limit (INFLATE 1 = twice as wide). perReel.at: for INFLATE, the centre of the part that swells (cheeks, belly), or null for the whole body. perReel.colour: NONE, SOOT, BRUISE, GREY. perReel.smokeFrom: null, or a point where smoke rises more and more as it gets hurt.',
+    '- atLimit.transition: how it gets to the end. TIP_OVER (falls over onto its side, the way a knocked-out or dead animal or person lies), SLUMP (sinks down and goes limp where it is: leans over if it sits or stands, stays down if it already lies, like a sleeping cat), COLLAPSE (crumples down, like a wrecked car), FLATTEN (melts flat), POP (bursts), BURY (stays, buried by what stacked up), FLIP (the whole picture turns upside down, face and all: only for a belly-up gag the user asks for). atLimit.then: NONE, FLAME, STARS (circling), SMOKE, FLAG (white flag), SPARK, TOMBSTONE, GHOST (its ghost rises). atLimit.at: the point for FLAME, SMOKE or SPARK, or for FLAG or TOMBSTONE a spot beside it such as [1.1, 0.6].',
+    '',
+    'Damage must be visible after EVERY reel and grow steadily with the count until the limit, so one glance tells how far through the day the user is: every hit adds a mark from damage, or a thing that stays, or both; perReel.body and smokeFrom can add to it. The final state is the extreme of those same changes plus the transition, never a surprise.',
+    '',
+    'COMMON SENSE. Check the story and every option against these rules and change whatever breaks one:',
+    '1. A hit always changes what the victim was doing, the way it would in life. Nothing sleeps, eats, smiles or carries on happily through being hit: a sleeping victim wakes up (state.start ASLEEP does this), and the hurt and final prompts never smile.',
+    '2. Only a victim that is awake and can see the throw flinches before it lands.',
+    '3. Dead or broken at the end means no living moves: no breathing, wagging, talking, chewing, blinking, sweating or Zzz. Use FAINT only if the story says it is knocked out, not dead.',
+    '4. Things have no eyes, tears, sweat or breath unless the user asks for a face.',
+    '5. Hits land where they can: dropped things on top, an insect goes for the face, a punch hits the face, a throw hits the side facing the thrower.',
+    '6. What stays follows physics: eaten things are gone, things that bounce off end up on the ground (PILE or SCATTER), sharp or sticky things stick, splashes leave a mark and no pile, a bee flies off.',
+    '7. Damage follows the thrown thing and what the victim is made of: fur and skin swell or bruise, glass cracks, metal dents, paper tears, snow melts.',
+    '8. The end is where these hits would really lead. Where the description says otherwise, the description wins.',
+    '9. The end pose is a real fall for this picture: a creature that stands or sits upright and is knocked out or dead falls onto its side (TIP_OVER) or slumps (SLUMP); one that already lies down goes limp where it lies (SLUMP), because tipping a lying body over would stand it on end; nothing turns upside down unless the user asks for it. art.final.prompt shows that same pose: the same character lying on its side or slumped, eyes shut or X_X, with the damage at its worst.',
+    '',
+    '- needsFrames: things in the description these options cannot show (a new motion, like "the fish jumps out of the bowl"). The app would draw those as an AI frame sequence for extra credits. Empty list if everything fits.',
+    '- notes: one short sentence on what you chose and why.',
+    '',
+    'Keep it cartoonish, no blood or gore. If the description names a real, identifiable person, use a generic stand-in instead.',
+    '',
+    'Reply with only this JSON (values here are an example):',
+    '{"story":{"before":"The car stands parked with its engine idling.","hit":"A stone cracks the glass or dents a door where it lands, then falls away.","after":"The engine coughs.","day":"More cracks and dents; it sinks on its springs and smoke rises.","end":"It collapses into a burning wreck."},"checks":["A car has no face, so no tears, sweat or blinking.","Stones bounce off, so none stay stuck to it.","A broken car does not breathe: it sputters at the end."],"inferred":["Fist-sized stones, thrown hard from the street side.","Glass cracks into stars and the red door panels dent; nothing on a car swells.","Stones fall away to the road, so nothing stays on the car."],"subject":"my red car","life":"OBJECT","state":{"start":"AWAKE","dozesOff":false,"zzzFrom":null},"thrower":{"emoji":"🤚","prompt":"A cartoon hand, mid-throw","action":"THROW","faces":"FRONT","size":0.45},"art":{"victim":{"emoji":"🚗","prompt":"A red hatchback, side view"},"thrown":{"emoji":"🪨","prompt":"A small grey stone"},"stays":{"emoji":null,"prompt":null},"hurt":{"prompt":"The same car with cracked windows and dented doors"},"final":{"prompt":"The same car wrecked and smoking"}},"damage":{"kind":"CRACK","cause":"A stone cracks the glass into a white star or dents the red door where it lands.","where":[[0.42,0.4],[0.66,0.42],[0.3,0.62]],"color":null,"size":0.22,"swells":false,"redness":false,"prompt":"A star-shaped crack in glass","svg":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 100 100\\"><path d=\\"M50 50L18 30M50 50L84 26M50 50L62 88M50 50L20 70\\" stroke=\\"#fff\\" stroke-width=\\"3\\" fill=\\"none\\"/></svg>"},"idle":{"move":"VIBRATE","speed":1,"effect":"EXHAUST","at":[0.1,0.75]},"hurt":{"from":0.5,"move":"SPUTTER","effect":"NONE","at":null},"dead":{"move":"SPUTTER"},"eyes":null,"mouth":null,"thrown":{"arrives":"THROW_ARC","spin":true,"size":0.2,"target":null,"then":"AUTO"},"impact":{"burst":"DUST"},"stays":{"mode":"NONE","at":null,"size":0.2,"cap":24},"grows":null,"perReel":{"body":"SINK","amount":0.5,"at":null,"colour":"NONE","smokeFrom":[0.85,0.55]},"atLimit":{"transition":"COLLAPSE","then":"FLAME","at":[0.8,0.5]},"needsFrames":[],"notes":"Stones crack the bodywork; it sinks, sputters and smokes, and ends up burning."}',
+  ].join('\n');
+}
+// Claude's answer is checked like any untrusted input: only known options, clamped numbers, short text
+function fromAi(o, photoId) {
+  o = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  const g = path => { const v = getK(o, path); return v === undefined ? null : v; };
+  const opts = Object.fromEntries(FIELDS.map(([k, , list]) => [k, list]));
+  const pick = (v, list, d) => list.includes(v) ? v : d;
+  const num = (v, a, b, d) => { const n = Number(v); return v !== null && v !== '' && Number.isFinite(n) ? clamp(n, a, b) : d; };
+  const pt = (v, d) => Array.isArray(v) && v.length === 2 && v.every(x => x !== null && Number.isFinite(Number(x))) ? [clamp(+v[0], -.3, 1.4), clamp(+v[1], -.3, 1.4)] : d;
+  const text = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
+  const art = (v, d) => {
+    const s = text(v, 40);
+    if (!s) return d;
+    if (s.startsWith('builtin:')) return BUILTIN_ART[s.slice(8)] || d;
+    return 'emoji:' + [...s].slice(0, 8).join('');
+  };
+  const twoPts = v => Array.isArray(v) && v.length >= 1 && v.length <= 2 && v.every(e => pt(e, null)) ? v.map(e => pt(e, null)) : null;
+  const eyePts = twoPts(g('eyes.points')) || twoPts(g('atLimit.eyes'));
+  const dk = pick(g('damage.kind'), WOUND_KINDS, 'NONE');
+  const where = Array.isArray(g('damage.where')) ? g('damage.where').slice(0, 4).map(e => pt(e, null)).filter(Boolean) : [];
+  const hex = typeof g('damage.color') === 'string' && /^#[0-9a-f]{6}$/i.test(g('damage.color')) ? g('damage.color') : null;
+  const grows = o.grows && typeof o.grows === 'object' ? { sprite: art(o.grows.what, 'proc:bump'), at: pt(o.grows.at, [.5, .2]), max: num(o.grows.max, .1, .4, .25) } : null;
+  return P({
+    id: 'ai', label: 'From your description', subject: text(o.subject, 60) || 'your scene',
+    note: text(o.notes, 300) || 'Claude picked these from your description.',
+    life: pick(o.life, ['CREATURE', 'OBJECT'], 'OBJECT'),
+    mood: { start: pick(g('state.start'), ['AWAKE', 'ASLEEP'], 'AWAKE'), dozes: g('state.dozesOff') !== false, at: pt(g('state.zzzFrom'), null) },
+    victim: [photoId || art(g('art.victim.emoji'), 'emoji:❓')],
+    // The victim stays itself to the end: its defeated look is an AI edit of it in the app, never another emoji here
+    final: null,
+    thrown: art(g('art.thrown.emoji'), 'app:stone'),
+    mark: art(g('art.stays.emoji'), 'proc:splat'),
+    idle: { move: pick(g('idle.move'), opts['idle.move'], 'NONE'), emitter: pick(g('idle.effect'), opts['idle.emitter'], 'NONE'), at: pt(g('idle.at'), [.5, .5]), speed: num(g('idle.speed'), .5, 2, 1) },
+    hurt: { from: num(g('hurt.from'), .2, .9, .5), move: pick(g('hurt.move'), opts['hurt.move'], 'NONE'), effect: pick(g('hurt.effect'), opts['hurt.effect'], 'NONE'), at: pt(g('hurt.at'), [.5, .3]) },
+    dead: { move: pick(g('dead.move'), opts['dead.move'], 'STILL') },
+    eyes: eyePts ? { pts: eyePts, r: num(g('eyes.size'), .02, .1, .05), closed: g('eyes.closed') === true } : null,
+    mouth: pt(g('mouth.point'), null) ? { pt: pt(g('mouth.point'), null) } : null,
+    projectile: { template: pick(g('thrown.arrives'), opts['projectile.template'], 'THROW_ARC'), spin: g('thrown.spin') === true, size: num(g('thrown.size'), .12, .35, .2),
+      target: pt(g('thrown.target'), null), after: AFTER_CHOICES[g('thrown.then')] || null, tip: pick(g('thrown.tip'), Object.keys(TIP), 'UP'), along: g('thrown.pointFirst') === true },
+    launcher: { art: g('thrower.emoji') ? art(g('thrower.emoji'), null) : null, action: pick(g('thrower.action'), ['NONE', 'THROW', 'SHOOT', 'DROP', 'FLICK', 'SWING'], 'NONE'), faces: pick(g('thrower.faces'), [...Object.keys(TIP), 'FRONT'], 'FRONT'), size: num(g('thrower.size'), .25, .7, .45) },
+    impact: { burst: pick(g('impact.burst'), opts['impact.burst'], 'DUST') },
+    wound: { kind: dk, zones: where.length ? where : null, color: hex, size: num(g('damage.size'), .1, .3, .18), swell: g('damage.swells') === true, glow: g('damage.redness') === true, cap: 24, cause: text(g('damage.cause'), 220) || null },
+    woundArt: KIND_ART[dk] || null,
+    residue: { mode: pick(g('stays.mode'), opts['residue.mode'], dk === 'NONE' ? 'STICK' : 'NONE'), at: pt(g('stays.at'), [.5, .6]), size: num(g('stays.size'), .12, .35, .2), cap: Math.round(num(g('stays.cap'), 6, 30, 24)) },
+    grow: grows,
+    progress: { deform: pick(g('perReel.body'), opts['progress.deform'], 'NONE'), amount: num(g('perReel.amount'), .1, 1, .5), at: pt(g('perReel.at'), null),
+      tint: pick(g('perReel.colour'), opts['progress.tint'], 'NONE'), smokeAt: pt(g('perReel.smokeFrom'), null) },
+    finale: { transition: pick(g('atLimit.transition'), opts['finale.transition'], 'COLLAPSE'), ambient: pick(g('atLimit.then'), opts['finale.ambient'], 'NONE'), at: pt(g('atLimit.at'), [.5, .4]) },
+  });
+}
+// Common sense every recipe from Claude keeps, whatever it answered. Each fix is shown to the user
+const DOING = { VIBRATE: 'shake', BOB: 'peck', TALK: 'talk or chew', WAG: 'wag', LOOK: 'look around', NOD: 'nod' };
+const UPSIDE = /upside|belly[- ]?up|on (?:its|his|her|their) back|legs (?:up|in the air)|flip/i;
+const UPSIDE_POSE = /(?:(?:flipped|flips|rolled|rolls|turned|turns)(?: over)? )?(?:onto |on )?(?:upside[- ]down|belly[- ]?up|(?:its|his|her|their) back|with (?:its |his |her |their )?legs (?:up|in the air))/gi;
+function logicGuard(R, said = '') {
+  const fixes = [], who = R.subject || 'it', Who = who[0].toUpperCase() + who.slice(1), face = !!R.eyes, same = R.mark === R.thrown, after = afterOf(R);
+  if (R.life === 'OBJECT' && !face && R.mood.start === 'ASLEEP') { R.mood.start = 'AWAKE'; fixes.push(`${Who} has no face to sleep with, so it starts awake.`); }
+  if (R.mood.start === 'ASLEEP' && !['BREATHE', 'FLOAT', 'NONE'].includes(R.idle.move)) { fixes.push(`Asleep, it can't ${DOING[R.idle.move] || 'move'}, so it breathes slowly until a hit wakes it.`); R.idle.move = 'BREATHE'; }
+  if (R.life === 'OBJECT' && !face) {
+    if (['TEARS', 'SWEAT'].includes(R.hurt.effect)) { fixes.push(`${Who} has no face, so no ${R.hurt.effect === 'TEARS' ? 'tears' : 'sweat'}.`); R.hurt.effect = 'NONE'; }
+    if (R.idle.emitter === 'SWEAT') { fixes.push(`${Who} has no face, so no sweat.`); R.idle.emitter = 'NONE'; }
+    if (['BREATHE', 'TALK'].includes(R.idle.move)) { fixes.push(`${Who} doesn't breathe or talk, so it stays still between hits.`); R.idle.move = 'NONE'; }
+    if (R.hurt.move === 'PANT') { fixes.push(`${Who} doesn't breathe, so it sags instead of panting.`); R.hurt.move = 'SAG'; }
+    if (R.dead.move === 'FAINT') { fixes.push('A broken thing doesn\'t breathe, so it lies still at the end.'); R.dead.move = 'STILL'; }
+  }
+  const vb = (sprite(R.victim[0]) || {}).bbox, wide = !!vb && endAspect(vb, R) >= LYING_ASPECT;
+  if (R.life === 'CREATURE' && R.finale.transition === 'FLIP' && !UPSIDE.test(said)) {
+    R.finale.transition = wide ? 'SLUMP' : 'TIP_OVER';
+    fixes.push(`Nothing lands upside down when it falls, so it ${wide ? 'slumps down where it is' : 'keels over onto its side'}.`);
+  } else if (R.finale.transition === 'TIP_OVER' && wide) {
+    fixes.push(`${Who} is lying down or seen from the side, so tipping it over would stand it on end; it slumps down where it is instead.`); R.finale.transition = 'SLUMP';
+  }
+  if (R.wound.kind !== 'NONE' && (R.progress.tint === 'BRUISE' || (R.progress.tint === 'SOOT' && R.wound.kind !== 'SCORCH'))) {
+    fixes.push('Hits land in spots, so only those spots change colour, not the whole body.'); R.progress.tint = 'NONE';
+  }
+  const onBody = ['STICK', 'ANCHOR', 'STACK_TOP', 'STACK_SIDE'].includes(R.residue.mode);
+  if (same && onBody && (after === 'FLY_OFF' || after === 'RETRACT')) { fixes.push(`It ${after === 'FLY_OFF' ? 'flies off' : 'pulls back'} after a hit, so it can't also stay.`); R.residue.mode = 'NONE'; }
+  if (same && ['STICK', 'ANCHOR', 'STACK_TOP'].includes(R.residue.mode) && after === 'BOUNCE') { fixes.push('It bounces off, so it ends up on the ground, not stuck to the body.'); R.residue.mode = 'PILE'; }
+  if (after === 'SWALLOW' && !R.projectile.target) {
+    if (R.mouth) R.projectile.target = R.mouth.pt.slice();
+    else { R.projectile.after = null; fixes.push('With no mouth to aim at, it bounces off instead of being swallowed.'); }
+  }
+  const mask = (sprite(R.victim[0]) || {}).mask;
+  if (R.projectile.template === 'DROP' && !R.projectile.target && R.wound.zones && mask) {
+    // A dropped thing lands on the first part of the body under it
+    const { m, alpha } = mask, c = x => Math.min(m - 1, Math.max(0, Math.round(x * m)));
+    const topAt = x => { for (let y = 0; y < m; y++) if (alpha[y * m + c(x)] > 160) return y / m; return null; };
+    let moved = false;
+    R.wound.zones = R.wound.zones.map(z => { const t = topAt(z[0]); if (t == null || z[1] <= t + .12) return z; moved = true; return [z[0], t + .05]; });
+    if (moved) fixes.push('Dropped things land on the first part of the body below them, so the damage moved up there.');
+  }
+  return fixes;
+}
+// What the app will actually show, in plain words, so a second look can catch what doesn't make sense
+function describe(R, o) {
+  const L = k => (LABEL[k] || String(k)).toLowerCase(), pct = v => Math.round(v * 100) + '%', asleep = R.mood.start === 'ASLEEP';
+  const thrown = getK(o, 'art.thrown.prompt') || artText(R.thrown) || 'something';
+  const then = { BOUNCE: 'bounces off and falls away', SWALLOW: 'is swallowed', FLY_OFF: 'flies off', RETRACT: 'pulls back', VANISH: 'turns into what stays', TO_RESIDUE: 'falls to the ground and stays there', FLASH: 'flashes and is gone' }[afterOf(R)] || 'is gone';
+  const zones = R.wound.zones ? ' at ' + R.wound.zones.map(z => `[${z[0].toFixed(2)}, ${z[1].toFixed(2)}]`).join(', ') : '';
+  const body = [R.progress.deform !== 'NONE' && `${L(R.progress.deform)} (${pct(R.progress.amount)} by the limit)`, R.progress.tint !== 'NONE' && `the whole body: ${L(R.progress.tint)}`, R.progress.smokeAt && 'smoke rises more and more'].filter(Boolean);
+  return [
+    `Victim: ${R.subject} (${R.life === 'OBJECT' ? 'a thing' : 'alive'}${R.eyes ? ', with eyes' : ''}${R.mouth ? ' and a mouth' : ''}). Thrown at it: ${thrown}.`,
+    asleep ? 'Before the first reel: asleep. Eyes shut, slow breathing, Zzz rising.' : `Before the first reel: awake. Moves: ${L(R.idle.move)}${R.idle.emitter !== 'NONE' ? '; ' + L(R.idle.emitter) : ''}${R.eyes ? '; blinks' : ''}.`,
+    `Every reel: ${launcherArt(R) || R.launcher.art ? `${getK(o, 'thrower.prompt') || artText(R.launcher.art)} ${L(R.launcher.action).toLowerCase()} from the edge; ` : 'nobody throws it; '}${thrown} arrives (${L(R.projectile.template)})${R.projectile.target ? ', always at one fixed point' : ''}. ${!R.impact.afraid ? 'It does not flinch.' : asleep ? 'Asleep, it does not see the first one coming; once awake it flinches before each one.' : 'It sees it coming and flinches.'} Impact burst: ${L(R.impact.burst)}. Then the thrown thing ${then}.`,
+    R.wound.kind === 'NONE' ? 'Damage on the body: none.' : `Damage on the body (${L(R.wound.kind)}): ${R.wound.cause ? R.wound.cause.replace(/\.$/, '') : 'a ' + L(R.wound.kind)}; where it hits${zones}; ${R.wound.swell ? 'a spot hit again swells more' : 'marks add up'}${R.wound.glow ? ', reddening around it' : ''}.`,
+    R.residue.mode === 'NONE' ? 'Nothing else stays.' : `What stays: ${getK(o, 'art.stays.prompt') || artText(R.mark) || 'a mark'}; ${L(R.residue.mode)}.`,
+    `Right after a hit: ${asleep ? (R.mood.dozes ? `it jolts awake, gasps and looks around, then dozes off again about 4 s later, until ${pct(R.hurt.from)} of the limit; from then on it stays awake.` : 'it jolts awake and stays awake for the rest of the day.') : 'its move stops for a moment, then comes back weaker as the damage grows.'}`,
+    `From ${pct(R.hurt.from)} of the limit: ${R.hurt.move === 'NONE' ? 'its move slows' : L(R.hurt.move)}${R.hurt.effect !== 'NONE' ? '; ' + L(R.hurt.effect) : ''}${R.eyes ? '; eyes droop' : ''}${R.mouth ? '; frowns' : ''}.`,
+    `Body over the day: ${body.length ? body.join('; ') : 'unchanged apart from the damage'}.`,
+    `At the limit: ${L(R.finale.transition)}${R.eyes ? ', eyes X_X' : ''}. After that: ${L(R.dead.move)}${R.finale.ambient !== 'NONE' ? '; ' + L(R.finale.ambient) : ''}.`,
+  ].join('\n');
+}
+function reviewPrompt(desc, o, R) {
+  const recipe = clone(o);
+  if (recipe.damage && typeof recipe.damage === 'object') delete recipe.damage.svg;
+  const opts = Object.fromEntries(FIELDS.map(([k, , list]) => [k, list.join(', ')]));
+  return [
+    'You check scenes for DoomPet for logic mistakes. A small victim sits in the corner of a phone screen over Reels; every reel the user scrolls, something is thrown at it and it gets a little more hurt, until it reaches a defeated end at the daily limit.',
+    '',
+    'USER\'S DESCRIPTION: ' + desc,
+    '',
+    'WHAT THE APP WILL SHOW:',
+    describe(R, o),
+    '',
+    'THE RECIPE: ' + JSON.stringify(recipe),
+    '',
+    'Watch this scene in your head and list every logic mistake a viewer would notice: a sleeping animal that sleeps on through hits (state.start ASLEEP makes it wake), something flinching at a throw it cannot see, a dead or broken thing that still breathes, wags or blinks, a face that smiles while it is hurt, a thing with tears or sweat, damage that does not fit the thrown thing or lands where it could not, damage that is generic instead of what this exact thrown thing does to this exact victim (a pellet, a bee and a book must not leave the same mark), hurt or final prompts that forget the damage, a thing that flies off and also stays, an end that does not follow from the hits, or anything that contradicts the description.',
+    `Values you may use: state.start AWAKE, ASLEEP; idle.move ${opts['idle.move']}; hurt.move ${opts['hurt.move']}; hurt.effect ${opts['hurt.effect']}; dead.move ${opts['dead.move']}; damage.kind ${opts['wound.kind']}; stays.mode ${opts['residue.mode']}; thrown.arrives ${opts['projectile.template']}; thrown.then AUTO, BOUNCE, SWALLOW, FLY_OFF, RETRACT, VANISH; impact.burst ${opts['impact.burst']}; perReel.body ${opts['progress.deform']}; perReel.colour ${opts['progress.tint']}; atLimit.transition ${opts['finale.transition']}; atLimit.then ${opts['finale.ambient']}. Image prompts are free text.`,
+    'Reply with only this JSON: {"problems": ["one short sentence per mistake"], "fix": {only the parts of THE RECIPE that change, in the same shape, including the story where it is wrong; if you change the damage, include a new damage.svg drawn the same way}}. If nothing is wrong: {"problems": [], "fix": {}}.',
+  ].join('\n');
+}
+const FIX_KEYS = ['story', 'thrower', 'life', 'state', 'art', 'damage', 'idle', 'hurt', 'dead', 'eyes', 'mouth', 'thrown', 'impact', 'stays', 'grows', 'perReel', 'atLimit'];
+function applyFix(o, fix) {
+  const out = clone(o);
+  for (const k of FIX_KEYS) {
+    if (!Object.hasOwn(fix, k)) continue;
+    const v = fix[k];
+    if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) merge(out[k], v);
+    else out[k] = v;
+  }
+  return out;
+}
+function showAiNotes(o, p, check = {}) {
+  const box = $('#askNotes');
+  box.textContent = '';
+  const add = (tag, txt, cls) => { const el = document.createElement(tag); el.textContent = txt; if (cls) el.className = cls; box.append(el); return el; };
+  add('p', p.note).style.margin = '0';
+  const st = o && o.story && typeof o.story === 'object' ? o.story : {};
+  const story = [['Before', st.before], ['A hit', st.hit], ['Right after', st.after], ['Over the day', st.day], ['At the end', st.end]].filter(([, t]) => typeof t === 'string' && t.trim());
+  if (story.length) {
+    add('h3', 'What happens');
+    const ul = add('ul', '');
+    for (const [k, t] of story) { const li = document.createElement('li'); li.textContent = `${k}: ${t.trim().slice(0, 160)}`; ul.append(li); }
+  }
+  const inferred = Array.isArray(o && o.inferred) ? o.inferred.filter(t => typeof t === 'string' && t.trim()).slice(0, 5) : [];
+  if (inferred.length) {
+    add('h3', 'What Claude worked out that you didn\'t say');
+    const ul = add('ul', '');
+    for (const t of inferred) { const li = document.createElement('li'); li.textContent = t.trim().slice(0, 160); ul.append(li); }
+  }
+  if (p.wound.kind !== 'NONE') {
+    add('h3', 'What one hit does');
+    const drawn = p.woundArt && /^(svg|real):/.test(p.woundArt) ? sprite(p.woundArt) : null, fig = add('p', '', 'drawn');
+    if (drawn) { const img = document.createElement('img'); img.src = drawn.toDataURL(); img.width = 44; img.height = 44; img.alt = 'The damage mark Claude drew'; fig.append(img, ' '); }
+    fig.append(p.wound.cause || `A ${(LABEL[p.wound.kind] || p.wound.kind).toLowerCase()}.`);
+    add('p', check.made ? 'Made by gpt-image-2.5 from the damage prompt below.' : drawn ? 'Claude drew this mark for the lab; the app makes it with the image model from the damage prompt below.' : 'Claude\'s drawing of the mark did not come through, so the lab shows a stock stand-in; the app makes the mark from the damage prompt below.', 'muted');
+  }
+  const fixed = [...(check.problems || []).map(t => 'Found on a second look: ' + t), ...(check.fixes || [])];
+  add('h3', 'Logic check');
+  if (fixed.length) {
+    const ul = add('ul', '', 'fixed');
+    for (const t of fixed) { const li = document.createElement('li'); li.textContent = t.slice(0, 220); ul.append(li); }
+  }
+  add('p', check.skipped ? 'The second look did not run this time; the built-in rules still applied.'
+    : fixed.length ? 'Fixed in the recipe above.'
+    : check.reviewed ? 'Nothing out of place: Claude looked at the scene a second time and the built-in rules found nothing.' : 'The built-in rules found nothing out of place.', 'muted');
+  const checks = Array.isArray(o && o.checks) ? o.checks.filter(t => typeof t === 'string' && t.trim()).slice(0, 5) : [];
+  if (checks.length) {
+    add('h3', 'Mistakes Claude watched for');
+    const ul = add('ul', '', 'muted');
+    for (const t of checks) { const li = document.createElement('li'); li.textContent = t.trim().slice(0, 160); ul.append(li); }
+  }
+  const prompts = [['Victim', getK(o, 'art.victim.prompt')], ['Thrower', getK(o, 'thrower.prompt')], ['Thrown', getK(o, 'art.thrown.prompt')], ['Damage mark', getK(o, 'damage.prompt')], ['What stays', getK(o, 'art.stays.prompt')], ['Woken look', p.mood.start === 'ASLEEP' ? getK(o, 'art.awake.prompt') : null], ['Hurt look', getK(o, 'art.hurt.prompt')], ['Final look', getK(o, 'art.final.prompt')]]
+    .filter(([, t]) => typeof t === 'string' && t.trim());
+  if (prompts.length) {
+    add('h3', 'Images the app would generate');
+    const ul = add('ul', '');
+    for (const [k, t] of prompts) { const li = document.createElement('li'); li.textContent = `${k}: ${t.trim().slice(0, 160)}`; ul.append(li); }
+  }
+  const frames = Array.isArray(o && o.needsFrames) ? o.needsFrames.filter(x => typeof x === 'string' && x.trim()).slice(0, 4) : [];
+  if (frames.length) {
+    add('h3', 'Needs AI-drawn frames (extra credits in the app)');
+    const ul = add('ul', '', 'flip');
+    for (const t of frames) { const li = document.createElement('li'); li.textContent = t.trim().slice(0, 160); ul.append(li); }
+  }
+  box.hidden = false;
+}
+// Claude's SVG is only ever loaded as an image, where scripts never run and nothing outside it loads; it is still checked first
+async function svgSprite(svg) {
+  if (typeof svg !== 'string') return null;
+  svg = svg.trim();
+  if (!/^<svg[\s>]/i.test(svg) || svg.length > 8000 || /<script|<foreignObject|<image|\bon\w+\s*=|href\s*=\s*["']?(?!#)/i.test(svg)) return null;
+  const head = svg.slice(0, svg.indexOf('>'));
+  if (!/xmlns=/.test(head)) svg = svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  if (!/\swidth=/.test(head)) svg = svg.replace(/^<svg/i, '<svg width="160" height="160"');
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try { return fromImage(await loadImage(url), 160); } catch (e) { return null; } finally { URL.revokeObjectURL(url); }
+}
+async function useAiRecipe(o, photoId = null, check = {}, art = null) {
+  const p = fromAi(o, photoId);
+  if (art) {
+    p.victim = [art.victim]; p.final = art.final || null; p.hurtArt = art.hurt || null; p.wokenArt = art.woken || null;
+    if (art.thrown) p.thrown = art.thrown;
+    if (art.stays) p.mark = art.stays;
+    if (art.mark) p.woundArt = art.mark;
+    if (art.thrower) p.launcher.art = art.thrower;
+    // The images show the eyes and mouth themselves
+    p.eyes = null; p.mouth = null;
+  }
+  const fixes = logicGuard(p, check.said);
+  // The final image shows the pose the app animates into
+  const fin = getK(o || {}, 'art.final.prompt');
+  if (typeof fin === 'string' && p.finale.transition !== 'FLIP' && fin.search(UPSIDE_POSE) >= 0) o.art.final.prompt = fin.replace(UPSIDE_POSE, p.finale.transition === 'SLUMP' ? 'slumped down' : 'lying on its side');
+  if (p.wound.kind !== 'NONE' && !(art && art.mark)) {
+    const spr = await svgSprite(getK(o || {}, 'damage.svg'));
+    if (spr) { const id = `svg:mark:${++uploads}`; SPR.set(id, spr); p.woundArt = id; }
+  }
+  const i = PRESETS.findIndex(x => x.id === 'ai');
+  if (i >= 0) PRESETS[i] = p; else PRESETS.unshift(p);
+  renderChips();
+  applyPreset('ai');
+  showAiNotes(o, p, { ...check, fixes });
+}
+let samplerP = window.claude && window.claude.use ? window.claude.use('sample').catch(() => null) : Promise.resolve(null);
+const UNAVAILABLE = 'Making a scene from a description works when this page is open in Claude.';
+const askStatus = t => { $('#askStatus').textContent = t; };
+const ASK_ERRORS = {
+  not_granted: UNAVAILABLE, sampling_disabled: UNAVAILABLE, not_declared: UNAVAILABLE, capability_disabled: UNAVAILABLE, capability_removed: UNAVAILABLE,
+  rate_limited: 'Too many requests just now. Try again in a minute.',
+  refused: 'Claude would not make that one. Try describing it differently.',
+  invalid_json: 'That answer did not come back as a recipe. Try again.',
+  empty_completion: 'That answer did not come back as a recipe. Try again.',
+  image_rejected: 'That photo could not be used. Try a JPEG or PNG.',
+  images_unavailable: 'Photos cannot be sent from here. Remove the photo and try again.',
+  session_expired: 'Sign in to Claude again, then try.',
+  cancelled: 'Stopped.',
+};
+let askPhotoId = null, askPhotoBlob = null, askCtl = null;
+// Made by real/gen.mjs and embedded by build.py: per scene its description, Claude's recipe and the images
+const REAL_SCENES = %%REAL_SCENES%%;
+const BIG_SLOTS = ['victim', 'woken', 'hurt', 'final'];
+async function useRealScene(sc, quiet = false) {
+  const art = {};
+  await Promise.all(Object.entries(sc.images).map(async ([slot, src]) => {
+    const id = `real:${sc.id}:${slot}`;
+    if (!SPR.has(id)) { try { SPR.set(id, fromImage(await loadImage(src), BIG_SLOTS.includes(slot) ? 384 : 160)); } catch (e) { return; } }
+    art[slot] = id;
+  }));
+  if (!art.victim) return;
+  $('#askText').value = sc.desc;
+  await useAiRecipe(clone(sc.recipe), null, { said: sc.desc, made: true }, art);
+  askStatus('');
+  if (!quiet) setTimeout(nextReel, 500);
+}
+const realBox = $('#realScenes');
+realBox.classList.add('small');
+for (const sc of REAL_SCENES) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip'; b.textContent = sc.label; b.title = sc.desc;
+  b.dataset.v = sc.id;
+  b.addEventListener('click', () => { for (const c of realBox.children) c.setAttribute('aria-pressed', String(c === b)); useRealScene(sc); });
+  realBox.append(b);
+}
+$('#realGroup').hidden = !REAL_SCENES.length;
+// Start on the first real scene rather than an empty widget
+const firstReal = REAL_SCENES[0];
+const exBox = $('#askExamples');
+exBox.classList.add('small');
+for (const [label, t] of EXAMPLES) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip'; b.textContent = label; b.title = t;
+  b.addEventListener('click', () => { $('#askText').value = t; $('#askText').focus(); });
+  exBox.append(b);
+}
+$('#askPhoto').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  try {
+    const spr = fromImage(await loadImage(url), 320), id = `user:photo:${++uploads}`;
+    SPR.set(id, spr);
+    askPhotoId = id;
+    askPhotoBlob = await new Promise(res => spr.toBlob(res, 'image/png'));
+    $('#askPhotoName').textContent = `${f.name}. It becomes the victim; the app would also cut out its background.`;
+  } catch (err) {
+    askPhotoId = null; askPhotoBlob = null;
+    $('#askPhotoName').textContent = 'That file could not be read as an image.';
+  } finally { URL.revokeObjectURL(url); e.target.value = ''; }
+});
+$('#askStop').addEventListener('click', () => askCtl && askCtl.abort());
+$('#askGo').addEventListener('click', async () => {
+  const desc = $('#askText').value.trim();
+  if (!desc) { askStatus('Describe the scene first.'); $('#askText').focus(); return; }
+  const sample = await samplerP;
+  if (!sample) { askStatus(UNAVAILABLE); return; }
+  askCtl = new AbortController();
+  $('#askGo').disabled = true; $('#askStop').hidden = false;
+  askStatus('Thinking…');
+  try {
+    const lim = await sample.limits().catch(() => null);
+    const seesPhoto = !!(askPhotoBlob && lim && lim.images);
+    const opts = { signal: askCtl.signal, onText: () => askStatus('Writing the recipe…') };
+    if (seesPhoto) opts.images = [askPhotoBlob];
+    let o = await sample.json(aiPrompt(desc, !!askPhotoId, seesPhoto), opts);
+    if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
+    // A second look at what the app will really show catches what doesn't make sense
+    askStatus('Checking the logic…');
+    const check = { problems: [], skipped: false, reviewed: false, said: desc };
+    try {
+      const first = fromAi(o, askPhotoId);
+      logicGuard(first, desc);
+      const rv = await sample.json(reviewPrompt(desc, o, first), { signal: askCtl.signal });
+      check.reviewed = true;
+      check.problems = Array.isArray(rv && rv.problems) ? rv.problems.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 200)).slice(0, 6) : [];
+      if (check.problems.length && rv.fix && typeof rv.fix === 'object' && !Array.isArray(rv.fix)) o = applyFix(o, rv.fix);
+    } catch (e) {
+      if (e && e.code === 'cancelled') throw e;
+      check.skipped = true;
+    }
+    await useAiRecipe(o, askPhotoId, check);
+    askStatus('Done. Watch the first hit, swipe for more, or open the recipe to change anything.');
+    setTimeout(nextReel, 500);
+  } catch (e) {
+    askStatus(ASK_ERRORS[e && e.code] || 'Something went wrong. Try again.');
+  } finally {
+    $('#askGo').disabled = false; $('#askStop').hidden = true;
+  }
+});
+samplerP.then(s => { if (!s) askStatus(UNAVAILABLE); });
+
+function artText(id) { return id && id.startsWith('emoji:') ? id.slice(6) : ''; }
+function artPlaceholder(id, slot) { return !id ? (slot === 'woundArt' ? 'drawn from the damage kind' : 'none') : id.startsWith('svg:') ? 'drawn by Claude' : id.startsWith('app:') ? 'app art' : id.startsWith('user:') ? 'your image' : id.startsWith('proc:') ? 'built-in' : ''; }
+function syncUi() {
+  for (const b of presetBox.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === state.presetId));
+  phone.classList.toggle('waiting', !!state.waiting); $('#recipeBox').hidden = !!state.waiting;
+  pressed(engineSeg, state.mode); pressed(sizeSeg, state.sizeDp); pressed(idleSeg, state.idleMode); pressed(fpsSeg, state.idleFps);
+  const R = state.R;
+  $('#presetNote').textContent = R.note;
+  $('#engineNote').textContent = state.mode === 'TODAY'
+    ? 'Today: the stone flies in from the screen edge, the still shakes a little, a crack stays, rare small moves between reels. The recipe below is ignored.'
+    : 'New: thrown from just outside the widget, flinch, hit stop, flash, spring, residue that stays, change per reel, a real ending. Widget at 70% opacity, 100% for half a second per hit.';
+  $('#idleNote').textContent = state.mode === 'TODAY' ? 'Today\'s engine uses its own rare moves between reels; these settings apply to the new primitives.'
+    : state.idleMode === 'OFF' ? 'Nothing moves between reels: zero frames at rest, like today.'
+    : state.idleMode === 'WINDOW' ? `After each reel the scene moves at ${state.idleFps} fps for 10 s, then sleeps.`
+    : `The scene keeps moving at ${state.idleFps} fps all the time.`;
+  $('#alwaysWarn').hidden = !(state.mode === 'NEW' && state.idleMode === 'ALWAYS');
+  $('#recipeSet').disabled = state.mode === 'TODAY';
+  for (const [key, , opts] of FIELDS) {
+    const v = getK(R, key);
+    // A number Claude picked between two options shows as the nearest one
+    $('#f-' + key.replace('.', '-')).value = typeof opts[0] === 'number' ? opts.reduce((a, o) => Math.abs(o - v) < Math.abs(a - v) ? o : a) : v;
+  }
+  for (const [key] of TOGGLES) $('#t-' + key.replace('.', '-')).checked = !!getK(R, key);
+  for (const [slot] of ART_SLOTS) {
+    const id = slot === 'victim' ? R.victim[0] : R[slot], el = $('#a-' + slot);
+    el.value = artText(id); el.placeholder = artPlaceholder(id, slot);
+  }
+  $('#editedBadge').hidden = !state.edited;
+  $('#recipeJson').textContent = packJson();
+  updateHud();
+}
+function packJson() {
+  const R = state.R;
+  const name = id => !id ? null : id.startsWith('app:') ? APP_FILE[id.slice(4)] : id.startsWith('emoji:') ? `AI image (stand-in ${id.slice(6)})` : id.startsWith('user:') ? 'your image' : id.startsWith('svg:') ? 'AI image (stand-in drawn by Claude)' : `built-in ${id.slice(5)}`;
+  return JSON.stringify({
+    subject: R.subject,
+    art: { idleFrames: R.victim.map(name), woken: R.mood.start === 'ASLEEP' ? 'AI image (woken look)' : undefined, final: name(R.final), thrown: name(R.thrown), stays: name(R.mark) },
+    state: { start: R.mood.start, dozesOff: R.mood.start === 'ASLEEP' ? R.mood.dozes : undefined, zzzFrom: R.mood.start === 'ASLEEP' ? R.mood.at : undefined },
+    alive: { move: R.idle.move, speed: R.idle.speed, effect: R.idle.emitter, at: R.idle.emitter === 'NONE' ? undefined : R.idle.at },
+    hurt: { from: R.hurt.from, move: R.hurt.move, effect: R.hurt.effect, at: ['SWEAT', 'SMOKE', 'STEAM'].includes(R.hurt.effect) ? R.hurt.at : undefined },
+    dead: { move: R.dead.move },
+    eyes: sim && sim.eyes ? { points: sim.eyes.pts.map(e => [+e.x.toFixed(3), +e.y.toFixed(3)]), size: +sim.eyes.pts[0].r.toFixed(3), closed: sim.eyes.closed || undefined } : null,
+    mouth: sim && sim.mouth ? { point: [+sim.mouth.x.toFixed(3), +sim.mouth.y.toFixed(3)] } : null,
+    thrown: { arrives: R.projectile.template, spin: R.projectile.spin, size: R.projectile.size, then: afterOf(R) },
+    thrower: R.launcher.art && R.launcher.action !== 'NONE' ? { art: name(R.launcher.art), action: R.launcher.action } : null,
+    impact: { burst: R.impact.burst, flinch: R.impact.afraid, hitStop: R.impact.hitStop, flash: R.impact.flash, shake: R.impact.shake, squash: R.impact.squash },
+    damage: R.wound.kind === 'NONE' ? null : { kind: R.wound.kind, cause: R.wound.cause, where: R.wound.zones, color: R.wound.color, size: R.wound.size, swells: R.wound.swell, redness: R.wound.glow, art: name(R.woundArt) || `built-in ${R.wound.kind.toLowerCase()}` },
+    stays: { mode: R.residue.mode, cap: R.residue.cap, size: R.residue.size },
+    grows: R.grow ? { art: name(R.grow.sprite), at: R.grow.at, max: R.grow.max } : null,
+    perReel: { body: R.progress.deform, amount: R.progress.deform === 'NONE' ? undefined : R.progress.amount, at: R.progress.at || undefined, colour: R.progress.tint, smokeFrom: R.progress.smokeAt },
+    atLimit: { transition: R.finale.transition, then: R.finale.ambient, at: R.finale.at },
+  }, null, 2);
+}
+function edited() { state.edited = true; restart(); syncUi(); }
+function restart() {
+  clearTimeout(lifeTimer);
+  newSim();
+  sim.idleUntil = performance.now() + (state.idleMode === 'WINDOW' ? 4000 : 0);
+  if (state.mode === 'TODAY') scheduleLife();
+  if (!clockOn) redraw();
+  wake();
+}
+function applyPreset(id) {
+  state.waiting = false;
+  state.presetId = id;
+  state.R = clone(PRESETS.find(p => p.id === id));
+  state.edited = false;
+  restart(); syncUi();
+}
+
+// ---------- input on the phone ----------
+let down = null, wheelAcc = 0, wheelLock = 0;
+phone.addEventListener('pointerdown', e => { down = { y: e.clientY, t: performance.now() }; phone.setPointerCapture?.(e.pointerId); });
+phone.addEventListener('pointerup', e => { if (down && down.y - e.clientY > 30 && performance.now() - down.t < 900) nextReel(); down = null; });
+phone.addEventListener('pointercancel', () => { down = null; });
+phone.addEventListener('wheel', e => {
+  e.preventDefault();
+  const now = performance.now();
+  if (now < wheelLock) return;
+  wheelAcc += e.deltaY;
+  if (wheelAcc > 50) { wheelAcc = 0; wheelLock = now + 380; nextReel(); }
+  else if (wheelAcc < -50) wheelAcc = 0;
+}, { passive: false });
+document.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input, select, textarea')) return;
+  if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'j') { e.preventDefault(); nextReel(); }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+new ResizeObserver(() => layout()).observe(phone);
+
+// ---------- boot ----------
+makeProcs();
+await Promise.all(Object.entries(APP_ART).map(async ([k, src]) => {
+  try { SPR.set('app:' + k, fromImage(await loadImage(src), /^(car|cat)/.test(k) ? 384 : 160)); }
+  catch (e) { SPR.set('app:' + k, fromText('❓')); }
+}));
+await Promise.all(Object.entries(MARK_SVG).map(async ([k, svg]) => { const spr = await svgSprite(svg); if (spr) SPR.set('svg:' + k, spr); }));
+paintReel(reelEls[front], 0);
+reelEls[1 - front].style.transform = 'translateY(100%)';
+state.R = clone(PRESETS[0]);
+state.waiting = true;
+newSim();
+layout();
+syncUi();
+if (firstReal) { await useRealScene(firstReal, true); realBox.firstElementChild.setAttribute('aria-pressed', 'true'); }
+window.__lab = { state, sprite, useRealScene, REAL_SCENES, get sim() { return sim; }, setSampler: s => { samplerP = Promise.resolve(s); }, logicGuard, describe: R => describe(R, {}), get frames() { return framesTotal; }, nextReel, countReel, applyPreset, useAiRecipe, setMode: v => { state.mode = v; restart(); syncUi(); }, frameLog };
+})();
+</script>

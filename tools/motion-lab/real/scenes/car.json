@@ -1,0 +1,141 @@
+{
+ "label": "Car · stones",
+ "desc": "My red car. People throw stones at it.",
+ "recipe": {
+  "story": {
+   "before": "A red car stands with its engine idling.",
+   "hit": "A stone from a hand cracks the glass or dents a door, then falls away.",
+   "after": "The engine coughs.",
+   "day": "More cracks and dents; it sinks on its springs and smoke rises from the bonnet.",
+   "end": "It collapses into a burning wreck."
+  },
+  "checks": [
+   "A car has no face: no tears or blinking.",
+   "Stones bounce off, so none stay on it.",
+   "A wreck doesn't idle: it sputters."
+  ],
+  "inferred": [
+   "Fist-sized grey stones thrown from the street.",
+   "Glass cracks into stars, red panels dent.",
+   "The car sits lower as it is battered."
+  ],
+  "life": "OBJECT",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": {
+   "emoji": "🤚",
+   "prompt": "A small cartoon kid's hand, open palm, just letting go of a throw",
+   "action": "THROW",
+   "faces": "FRONT",
+   "size": 0.4
+  },
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "DUST"
+  },
+  "stays": {
+   "mode": "NONE",
+   "at": null,
+   "size": 0.2,
+   "cap": 24
+  },
+  "damage": {
+   "kind": "CRACK",
+   "cause": "A stone cracks the glass into a white star or dents the red door where it lands.",
+   "where": [
+    [
+     0.42,
+     0.38
+    ],
+    [
+     0.62,
+     0.4
+    ],
+    [
+     0.3,
+     0.6
+    ],
+    [
+     0.6,
+     0.62
+    ]
+   ],
+   "color": null,
+   "size": 0.2,
+   "swells": false,
+   "redness": false,
+   "prompt": "A white star-shaped crack in glass with little radiating lines"
+  },
+  "idle": {
+   "move": "VIBRATE",
+   "speed": 1,
+   "effect": "EXHAUST",
+   "at": [
+    0.06,
+    0.75
+   ]
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "SPUTTER",
+   "effect": "NONE",
+   "at": null
+  },
+  "dead": {
+   "move": "SPUTTER"
+  },
+  "perReel": {
+   "body": "SINK",
+   "amount": 0.4,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": [
+    0.85,
+    0.5
+   ]
+  },
+  "needsFrames": [],
+  "subject": "my red car",
+  "art": {
+   "victim": {
+    "emoji": "🚗",
+    "prompt": "A shiny red hatchback car, side view facing left"
+   },
+   "thrown": {
+    "emoji": "🪨",
+    "prompt": "A rough grey stone"
+   },
+   "stays": {
+    "emoji": null,
+    "prompt": null
+   },
+   "hurt": {
+    "prompt": "The same red car with a cracked windscreen, dented doors and a scuffed bumper"
+   },
+   "final": {
+    "prompt": "The same red car completely wrecked, smashed windows, flat tyres, crumpled roof, smoking"
+   }
+  },
+  "thrown": {
+   "arrives": "THROW_ARC",
+   "spin": true,
+   "size": 0.16,
+   "target": null,
+   "then": "BOUNCE"
+  },
+  "atLimit": {
+   "transition": "COLLAPSE",
+   "then": "FLAME",
+   "at": [
+    0.8,
+    0.45
+   ]
+  },
+  "notes": "Stones crack and dent the car until it burns."
+ }
+}

@@ -1,0 +1,115 @@
+{
+ "label": "Brain · lightning",
+ "desc": "My brain. Lightning strikes it.",
+ "recipe": {
+  "story": {
+   "before": "A pink brain floats, glowing softly.",
+   "hit": "A lightning bolt zaps it and leaves a scorch mark.",
+   "after": "It sizzles and twitches.",
+   "day": "Burn marks spread, it shrinks and turns grey, smoke rises.",
+   "end": "Fried, it melts flat next to a tombstone."
+  },
+  "checks": [
+   "A brain has no face: no tears or sweat.",
+   "Lightning leaves burns, not bruises.",
+   "Nobody throws lightning: it strikes."
+  ],
+  "inferred": [
+   "Lightning comes from above.",
+   "Each bolt leaves a black scorch mark.",
+   "It fries: shrinks and greys."
+  ],
+  "life": "OBJECT",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": null,
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "SPARKS"
+  },
+  "stays": {
+   "mode": "NONE",
+   "at": null,
+   "size": 0.2,
+   "cap": 24
+  },
+  "damage": {
+   "kind": "SCORCH",
+   "cause": "Each bolt leaves a black scorch mark with a glowing orange edge.",
+   "where": null,
+   "color": null,
+   "size": 0.2,
+   "swells": false,
+   "redness": false,
+   "prompt": "A black scorch burn mark with a glowing orange edge"
+  },
+  "idle": {
+   "move": "FLOAT",
+   "speed": 1,
+   "effect": "GLOW",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.4,
+   "move": "SHIVER",
+   "effect": "SMOKE",
+   "at": [
+    0.5,
+    0.2
+   ]
+  },
+  "dead": {
+   "move": "STILL"
+  },
+  "perReel": {
+   "body": "SHRINK",
+   "amount": 0.4,
+   "at": null,
+   "colour": "GREY",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "my brain",
+  "art": {
+   "victim": {
+    "emoji": "🧠",
+    "prompt": "A pink cartoon brain, side view"
+   },
+   "thrown": {
+    "emoji": "⚡",
+    "prompt": "A small yellow lightning bolt"
+   },
+   "stays": {
+    "emoji": null,
+    "prompt": null
+   },
+   "hurt": {
+    "prompt": "The same brain with black scorch marks, slightly shrivelled and greyish, smoking"
+   },
+   "final": {
+    "prompt": "The same brain completely fried, grey, shrivelled and flat, smoking"
+   }
+  },
+  "thrown": {
+   "arrives": "ZAP",
+   "spin": false,
+   "size": 0.2,
+   "target": null,
+   "then": "AUTO"
+  },
+  "atLimit": {
+   "transition": "FLATTEN",
+   "then": "TOMBSTONE",
+   "at": [
+    1.1,
+    0.64
+   ]
+  },
+  "notes": "Lightning fries the brain until it melts flat."
+ }
+}

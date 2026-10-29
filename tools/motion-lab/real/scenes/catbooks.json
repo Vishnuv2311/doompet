@@ -1,0 +1,123 @@
+{
+ "label": "Sleeping cat · books",
+ "desc": "A cat asleep on the sofa. Books fall off the shelf onto it.",
+ "recipe": {
+  "story": {
+   "before": "An orange cat sleeps curled up, Zzz rising.",
+   "hit": "A book falls off the shelf onto its head and thuds beside it.",
+   "after": "It jolts awake, glares around, then dozes again while it can.",
+   "day": "A lump rises on its head, books pile up, from halfway it stays awake, grumpy and dizzy.",
+   "end": "Bonked out, it goes limp under the pile."
+  },
+  "checks": [
+   "A falling book wakes it.",
+   "Asleep, it can't see the first one coming.",
+   "Books end up in a pile, not stuck on it."
+  ],
+  "inferred": [
+   "Hardback books fall from a shelf above.",
+   "They hit the top of its head.",
+   "They pile up around it."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "ASLEEP",
+   "dozesOff": true,
+   "zzzFrom": [
+    0.7,
+    0.2
+   ]
+  },
+  "thrower": null,
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "STARS"
+  },
+  "stays": {
+   "mode": "PILE",
+   "at": null,
+   "size": 0.24,
+   "cap": 14
+  },
+  "damage": {
+   "kind": "BUMP",
+   "cause": "A book bonks its head: a lump rises and the fur gets squashed flat.",
+   "where": [
+    [
+     0.3,
+     0.3
+    ]
+   ],
+   "color": "#e25466",
+   "size": 0.18,
+   "swells": true,
+   "redness": true,
+   "prompt": "A sore pink lump with squashed fur around it"
+  },
+  "idle": {
+   "move": "BREATHE",
+   "speed": 0.7,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "WOBBLE",
+   "effect": "DIZZY",
+   "at": null
+  },
+  "dead": {
+   "move": "FAINT"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "a cat asleep on the sofa",
+  "art": {
+   "victim": {
+    "emoji": "🐈",
+    "prompt": "An orange tabby cat curled up asleep, eyes shut, side view"
+   },
+   "thrown": {
+    "emoji": "📕",
+    "prompt": "A small red hardback book"
+   },
+   "stays": {
+    "emoji": "📕",
+    "prompt": "A small red hardback book lying flat"
+   },
+   "hurt": {
+    "prompt": "The same orange cat awake and grumpy, a lump on its head, dizzy"
+   },
+   "final": {
+    "prompt": "The same orange cat knocked out, lying limp, X_X eyes, a big lump on its head"
+   },
+   "awake": {
+    "prompt": "The same orange cat jolted awake, eyes wide, ears up"
+   }
+  },
+  "thrown": {
+   "arrives": "DROP",
+   "spin": true,
+   "size": 0.24,
+   "target": null,
+   "then": "BOUNCE"
+  },
+  "atLimit": {
+   "transition": "SLUMP",
+   "then": "STARS",
+   "at": [
+    0.4,
+    0.3
+   ]
+  },
+  "notes": "Books wake the sleeping cat until it's bonked out under the pile."
+ }
+}

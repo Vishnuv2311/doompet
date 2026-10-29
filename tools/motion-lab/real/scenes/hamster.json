@@ -1,0 +1,120 @@
+{
+ "label": "Hamster · peanuts",
+ "desc": "A greedy hamster. Peanuts keep flying into its mouth.",
+ "recipe": {
+  "story": {
+   "before": "A chubby hamster sits up, nibbling.",
+   "hit": "A peanut flicked from a hand flies straight into its mouth; it chomps it and drops the shell.",
+   "after": "Its cheeks bulge a little more.",
+   "day": "Cheeks and belly swell bigger and bigger, shells pile up, it pants and sweats.",
+   "end": "Too stuffed to stay up, it flops over, X_X, rocking."
+  },
+  "checks": [
+   "Eaten peanuts are gone; only the shells pile up.",
+   "Nothing smiles once it is stuffed.",
+   "It ends stuffed, not hurt."
+  ],
+  "inferred": [
+   "Someone flicks peanuts at its mouth.",
+   "It shells them and the shells drop to the ground.",
+   "Its cheeks swell first, then its belly."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": {
+   "emoji": "🤚",
+   "prompt": "A small cartoon hand flicking a peanut with its thumb",
+   "action": "FLICK",
+   "faces": "FRONT",
+   "size": 0.4
+  },
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "NONE"
+  },
+  "stays": {
+   "mode": "PILE",
+   "at": null,
+   "size": 0.16,
+   "cap": 20
+  },
+  "damage": {
+   "kind": "NONE"
+  },
+  "idle": {
+   "move": "TALK",
+   "speed": 1.8,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "PANT",
+   "effect": "SWEAT",
+   "at": [
+    0.25,
+    0.3
+   ]
+  },
+  "dead": {
+   "move": "ROCK"
+  },
+  "perReel": {
+   "body": "INFLATE",
+   "amount": 0.6,
+   "at": [
+    0.5,
+    0.6
+   ],
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "a greedy hamster",
+  "art": {
+   "victim": {
+    "emoji": "🐹",
+    "prompt": "A chubby golden cartoon hamster sitting up, front view, paws together"
+   },
+   "thrown": {
+    "emoji": "🥜",
+    "prompt": "A single peanut in its shell"
+   },
+   "stays": {
+    "emoji": "🥜",
+    "prompt": "A broken empty peanut shell"
+   },
+   "hurt": {
+    "prompt": "The same hamster with huge stuffed cheeks and a round belly, sweating, droopy eyes"
+   },
+   "final": {
+    "prompt": "The same hamster flopped onto its side, belly huge and round, X_X eyes"
+   }
+  },
+  "thrown": {
+   "arrives": "THROW_ARC",
+   "spin": true,
+   "size": 0.15,
+   "target": [
+    0.5,
+    0.6
+   ],
+   "then": "SWALLOW"
+  },
+  "atLimit": {
+   "transition": "SLUMP",
+   "then": "STARS",
+   "at": [
+    0.5,
+    0.3
+   ]
+  },
+  "notes": "Peanuts go in, shells pile up, and the hamster swells until it flops."
+ }
+}

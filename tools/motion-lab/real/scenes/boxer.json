@@ -1,0 +1,121 @@
+{
+ "label": "Face · boxing glove",
+ "desc": "A face. A boxing glove punches it.",
+ "recipe": {
+  "story": {
+   "before": "A face looks around, unbothered.",
+   "hit": "A boxing glove punches in and pulls back.",
+   "after": "Its head snaps back, dazed.",
+   "day": "Bruises on the eye and cheek swell, a black eye, dizzy stars.",
+   "end": "Knocked out, it falls onto its side."
+  },
+  "checks": [
+   "The glove pulls back; it doesn't stay.",
+   "Bruises land on the eye and cheek, where a punch hits.",
+   "Nobody smiles while hurt."
+  ],
+  "inferred": [
+   "A red boxing glove on a spring, from the side.",
+   "Punches land on the eye and cheek.",
+   "Bruises go purple and swell."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": null,
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "STARS"
+  },
+  "stays": {
+   "mode": "NONE",
+   "at": null,
+   "size": 0.2,
+   "cap": 24
+  },
+  "damage": {
+   "kind": "BRUISE",
+   "cause": "A punch leaves a purple bruise that swells; the eye puffs shut.",
+   "where": [
+    [
+     0.33,
+     0.42
+    ],
+    [
+     0.7,
+     0.6
+    ]
+   ],
+   "color": null,
+   "size": 0.18,
+   "swells": true,
+   "redness": true,
+   "prompt": "A purple bruise with a yellow-green edge"
+  },
+  "idle": {
+   "move": "LOOK",
+   "speed": 1,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "WOBBLE",
+   "effect": "DIZZY",
+   "at": null
+  },
+  "dead": {
+   "move": "TWITCH"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "a face",
+  "art": {
+   "victim": {
+    "emoji": "😐",
+    "prompt": "A generic cartoon man's head, front view, neutral expression"
+   },
+   "thrown": {
+    "emoji": "🥊",
+    "prompt": "A red boxing glove, side view, punching left"
+   },
+   "stays": {
+    "emoji": null,
+    "prompt": null
+   },
+   "hurt": {
+    "prompt": "The same head with a purple black eye, a swollen cheek, a bandage, dazed"
+   },
+   "final": {
+    "prompt": "The same head knocked out, lying on its side, X_X eyes, both eyes swollen and bruised"
+   }
+  },
+  "thrown": {
+   "arrives": "PUNCH_IN",
+   "spin": false,
+   "size": 0.3,
+   "target": null,
+   "then": "RETRACT"
+  },
+  "atLimit": {
+   "transition": "TIP_OVER",
+   "then": "STARS",
+   "at": [
+    0.5,
+    0.25
+   ]
+  },
+  "notes": "A boxing glove punches the face until it's knocked out."
+ }
+}

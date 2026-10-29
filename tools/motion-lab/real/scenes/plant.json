@@ -1,0 +1,118 @@
+{
+ "label": "Plant · tomatoes",
+ "desc": "A potted plant. People throw tomatoes at it.",
+ "recipe": {
+  "story": {
+   "before": "A potted plant sways gently.",
+   "hit": "A tomato splats on its leaves or pot.",
+   "after": "It wobbles.",
+   "day": "Red splats cover it, it droops and tilts.",
+   "end": "The pot tips over on its side."
+  },
+  "checks": [
+   "A tomato bursts: a splat, no pile.",
+   "A plant has no face.",
+   "Splats are where they land, not all over."
+  ],
+  "inferred": [
+   "Ripe tomatoes thrown from the street.",
+   "Each bursts into a red splat on the leaves or pot.",
+   "The weight makes it droop and tilt."
+  ],
+  "life": "OBJECT",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": {
+   "emoji": "🤚",
+   "prompt": "A small cartoon kid's hand, open palm, just letting go of a throw",
+   "action": "THROW",
+   "faces": "FRONT",
+   "size": 0.4
+  },
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "DUST"
+  },
+  "stays": {
+   "mode": "NONE",
+   "at": null,
+   "size": 0.2,
+   "cap": 24
+  },
+  "damage": {
+   "kind": "SPLAT",
+   "cause": "A tomato bursts into a red splat with seeds where it lands.",
+   "where": null,
+   "color": "#d7261e",
+   "size": 0.22,
+   "swells": false,
+   "redness": false,
+   "prompt": "A red tomato splat with seeds and drips"
+  },
+  "idle": {
+   "move": "WAG",
+   "speed": 0.8,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "SAG",
+   "effect": "NONE",
+   "at": null
+  },
+  "dead": {
+   "move": "STILL"
+  },
+  "perReel": {
+   "body": "TILT",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "a potted plant",
+  "art": {
+   "victim": {
+    "emoji": "🪴",
+    "prompt": "A leafy green plant in a terracotta pot, front view"
+   },
+   "thrown": {
+    "emoji": "🍅",
+    "prompt": "A ripe red tomato"
+   },
+   "stays": {
+    "emoji": null,
+    "prompt": null
+   },
+   "hurt": {
+    "prompt": "The same plant drooping, leaves splattered with red tomato pulp, tilted"
+   },
+   "final": {
+    "prompt": "The same pot knocked over on its side, leaves drooping, covered in tomato splats"
+   }
+  },
+  "thrown": {
+   "arrives": "THROW_ARC",
+   "spin": true,
+   "size": 0.16,
+   "target": null,
+   "then": "AUTO"
+  },
+  "atLimit": {
+   "transition": "TIP_OVER",
+   "then": "NONE",
+   "at": [
+    0.5,
+    0.4
+   ]
+  },
+  "notes": "Tomatoes splat the plant until its pot tips over."
+ }
+}

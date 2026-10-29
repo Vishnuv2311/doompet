@@ -1,0 +1,125 @@
+{
+ "label": "Dog · bees",
+ "desc": "My dog. Bees.",
+ "recipe": {
+  "story": {
+   "before": "A beagle puppy sits wagging its tail.",
+   "hit": "A bee buzzes in, stings its nose or cheek and flies off.",
+   "after": "It yelps and paws at its face.",
+   "day": "Stings swell into puffy pink welts; its nose puffs up and one eye swells half shut; it cries.",
+   "end": "Its face swollen, it falls onto its side, twitching."
+  },
+  "checks": [
+   "A bee flies off after stinging, so nothing stays.",
+   "Only the stung spots swell; the dog isn't red all over.",
+   "Bees fly in by themselves: nobody throws them."
+  ],
+  "inferred": [
+   "Honeybees go for the face: nose and around the eyes.",
+   "A sting puffs up and leaves the stinger in.",
+   "Stings on the same spot make it swell more."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": null,
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "STARS"
+  },
+  "stays": {
+   "mode": "NONE",
+   "at": null,
+   "size": 0.2,
+   "cap": 24
+  },
+  "damage": {
+   "kind": "STING",
+   "cause": "Bee venom puffs the skin into a pale pink welt with the stinger left in.",
+   "where": [
+    [
+     0.5,
+     0.6
+    ],
+    [
+     0.32,
+     0.38
+    ],
+    [
+     0.68,
+     0.36
+    ]
+   ],
+   "color": "#f08a9a",
+   "size": 0.15,
+   "swells": true,
+   "redness": true,
+   "prompt": "A puffy pale pink sting welt with a tiny black stinger sticking out"
+  },
+  "idle": {
+   "move": "WAG",
+   "speed": 1.3,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.4,
+   "move": "PANT",
+   "effect": "TEARS",
+   "at": null
+  },
+  "dead": {
+   "move": "TWITCH"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "my dog",
+  "art": {
+   "victim": {
+    "emoji": "🐶",
+    "prompt": "A cute cartoon beagle puppy sitting, front view"
+   },
+   "thrown": {
+    "emoji": "🐝",
+    "prompt": "A small cartoon honeybee flying, side view"
+   },
+   "stays": {
+    "emoji": null,
+    "prompt": null
+   },
+   "hurt": {
+    "prompt": "The same puppy with a puffy pink swollen nose, one eye swollen half shut, tears, sad"
+   },
+   "final": {
+    "prompt": "The same puppy knocked out, lying on its side, face puffy with stings, X_X eyes"
+   }
+  },
+  "thrown": {
+   "arrives": "FLY_IN",
+   "spin": false,
+   "size": 0.18,
+   "target": null,
+   "then": "FLY_OFF"
+  },
+  "atLimit": {
+   "transition": "TIP_OVER",
+   "then": "STARS",
+   "at": [
+    0.5,
+    0.3
+   ]
+  },
+  "notes": "Bees sting the puppy's face until it swells up and keels over."
+ }
+}

@@ -1,0 +1,117 @@
+{
+ "label": "Panda · bamboo",
+ "desc": "A panda. Bamboo falls on its head.",
+ "recipe": {
+  "story": {
+   "before": "A panda sits munching.",
+   "hit": "A bamboo stalk drops from above, bonks its head and falls beside it.",
+   "after": "It rubs its head, dazed.",
+   "day": "A lump grows on its head, stalks pile up around it, it gets dizzy.",
+   "end": "It slumps over under the pile, stars circling."
+  },
+  "checks": [
+   "Dropped things land on its head first.",
+   "Stalks fall to the ground and pile up.",
+   "Nobody throws them: they fall."
+  ],
+  "inferred": [
+   "Bamboo falls from a tree above it.",
+   "Each hit raises a sore lump on top of its head.",
+   "The stalks pile up around it."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": null,
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "STARS"
+  },
+  "stays": {
+   "mode": "PILE",
+   "at": null,
+   "size": 0.3,
+   "cap": 16
+  },
+  "damage": {
+   "kind": "BUMP",
+   "cause": "A stalk bonks the top of its head: a sore lump that rises more with each hit.",
+   "where": [
+    [
+     0.5,
+     0.14
+    ]
+   ],
+   "color": "#e25466",
+   "size": 0.2,
+   "swells": true,
+   "redness": true,
+   "prompt": "A sore pink-red lump with a red stripe across it"
+  },
+  "idle": {
+   "move": "TALK",
+   "speed": 1,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "WOBBLE",
+   "effect": "DIZZY",
+   "at": null
+  },
+  "dead": {
+   "move": "STILL"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "a panda",
+  "art": {
+   "victim": {
+    "emoji": "🐼",
+    "prompt": "A round cute cartoon panda sitting, front view"
+   },
+   "thrown": {
+    "emoji": "🎋",
+    "prompt": "A single green bamboo stalk with two leaves"
+   },
+   "stays": {
+    "emoji": "🎋",
+    "prompt": "A single green bamboo stalk lying down"
+   },
+   "hurt": {
+    "prompt": "The same panda with a big pink lump on top of its head, dizzy swirly eyes"
+   },
+   "final": {
+    "prompt": "The same panda slumped over, X_X eyes, a huge lump on its head with a bandage"
+   }
+  },
+  "thrown": {
+   "arrives": "DROP",
+   "spin": false,
+   "size": 0.3,
+   "target": null,
+   "then": "BOUNCE"
+  },
+  "atLimit": {
+   "transition": "SLUMP",
+   "then": "STARS",
+   "at": [
+    0.5,
+    0.3
+   ]
+  },
+  "notes": "Bamboo bonks the panda until it slumps under the pile."
+ }
+}

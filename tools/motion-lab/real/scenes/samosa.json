@@ -1,0 +1,120 @@
+{
+ "label": "Girl · samosas",
+ "desc": "A girl. Samosas fly into her mouth.",
+ "recipe": {
+  "story": {
+   "before": "A girl sits, chatting.",
+   "hit": "A samosa tossed by a hand flies into her mouth; the plate stacks beside her.",
+   "after": "She chews, cheeks full.",
+   "day": "Her belly swells, plates stack up, she sweats and pants.",
+   "end": "Stuffed, she slumps back and passes out."
+  },
+  "checks": [
+   "Eaten samosas are gone; plates stack.",
+   "She ends stuffed, not hurt.",
+   "A generic girl, not a real person."
+  ],
+  "inferred": [
+   "Someone tosses samosas from the side.",
+   "Each one comes on a small plate that stacks beside her.",
+   "Her belly grows each reel."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": {
+   "emoji": "🤚",
+   "prompt": "A small cartoon kid's hand, open palm, just letting go of a throw",
+   "action": "THROW",
+   "faces": "FRONT",
+   "size": 0.4
+  },
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "NONE"
+  },
+  "stays": {
+   "mode": "STACK_SIDE",
+   "at": null,
+   "size": 0.2,
+   "cap": 16
+  },
+  "damage": {
+   "kind": "NONE"
+  },
+  "idle": {
+   "move": "TALK",
+   "speed": 1.5,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "PANT",
+   "effect": "SWEAT",
+   "at": [
+    0.25,
+    0.25
+   ]
+  },
+  "dead": {
+   "move": "FAINT"
+  },
+  "perReel": {
+   "body": "INFLATE",
+   "amount": 0.5,
+   "at": [
+    0.5,
+    0.7
+   ],
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "a girl",
+  "art": {
+   "victim": {
+    "emoji": "👧",
+    "prompt": "A generic cartoon girl sitting cross-legged, front view, happy"
+   },
+   "thrown": {
+    "emoji": "🥟",
+    "prompt": "A single golden fried samosa"
+   },
+   "stays": {
+    "emoji": "🍽️",
+    "prompt": "A small empty steel plate"
+   },
+   "hurt": {
+    "prompt": "The same girl with a round stuffed belly, sweating, puffed cheeks"
+   },
+   "final": {
+    "prompt": "The same girl slumped back, belly huge, passed out, X_X eyes"
+   }
+  },
+  "thrown": {
+   "arrives": "THROW_ARC",
+   "spin": true,
+   "size": 0.16,
+   "target": [
+    0.5,
+    0.42
+   ],
+   "then": "SWALLOW"
+  },
+  "atLimit": {
+   "transition": "SLUMP",
+   "then": "STARS",
+   "at": [
+    0.5,
+    0.3
+   ]
+  },
+  "notes": "Samosas fly in until she's stuffed and passes out."
+ }
+}

@@ -1,0 +1,108 @@
+{
+ "label": "Speaker · chai",
+ "desc": "A speaker at a mic. Glasses of chai slide in and pile up in front of him.",
+ "recipe": {
+  "story": {
+   "before": "A man in a suit talks into a microphone.",
+   "hit": "A glass of chai slides in and lands in front of him on the stack.",
+   "after": "He glances at it and keeps talking, flustered.",
+   "day": "The tower of glasses grows in front of him; he sweats and sags.",
+   "end": "Buried behind the tower, he gives up."
+  },
+  "checks": [
+   "The glasses stack in front of him; they don't hit him.",
+   "A generic speaker, not a real person.",
+   "He stops talking at the end."
+  ],
+  "inferred": [
+   "Small glass tumblers of milky chai, as served at a tea stall.",
+   "They slide in along the table and stack up.",
+   "The stack grows until only his head shows."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": null,
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "NONE"
+  },
+  "stays": {
+   "mode": "STACK_SIDE",
+   "at": null,
+   "size": 0.2,
+   "cap": 20
+  },
+  "damage": {
+   "kind": "NONE"
+  },
+  "idle": {
+   "move": "TALK",
+   "speed": 1.2,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "SAG",
+   "effect": "SWEAT",
+   "at": [
+    0.3,
+    0.25
+   ]
+  },
+  "dead": {
+   "move": "STILL"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "a speaker at a mic",
+  "art": {
+   "victim": {
+    "emoji": "🧑‍💼",
+    "prompt": "A generic cartoon man in a suit speaking at a microphone stand, front view, upper body"
+   },
+   "thrown": {
+    "emoji": "🍵",
+    "prompt": "A small glass tumbler of milky chai"
+   },
+   "stays": {
+    "emoji": "🍵",
+    "prompt": "A small glass tumbler of milky chai"
+   },
+   "hurt": {
+    "prompt": "The same man sweating, tie loose, tired and flustered"
+   },
+   "final": {
+    "prompt": "The same man slumped over the microphone, exhausted, X_X eyes"
+   }
+  },
+  "thrown": {
+   "arrives": "SLIDE_IN",
+   "spin": false,
+   "size": 0.2,
+   "target": null,
+   "then": "VANISH"
+  },
+  "atLimit": {
+   "transition": "BURY",
+   "then": "SPARK",
+   "at": [
+    0.55,
+    0.3
+   ]
+  },
+  "notes": "Chai glasses stack up in front of a speaker until he is buried."
+ }
+}

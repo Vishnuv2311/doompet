@@ -1,0 +1,117 @@
+{
+ "label": "Face · cigarettes",
+ "desc": "A face. Every reel it gets one more cigarette.",
+ "recipe": {
+  "story": {
+   "before": "A face nods along, a cigarette wisping smoke.",
+   "hit": "A hand pokes one more cigarette into its mouth.",
+   "after": "It coughs.",
+   "day": "The cigarettes fan out from its mouth, its skin goes grey and sooty, it pants.",
+   "end": "It collapses, sick, in a cloud of smoke."
+  },
+  "checks": [
+   "The cigarettes stay in its mouth.",
+   "Soot covers all of it, so a whole-face tint fits.",
+   "Nothing smiles at the end."
+  ],
+  "inferred": [
+   "A hand pushes each cigarette in from the side.",
+   "They collect at the mouth.",
+   "The smoke turns it grey and sick."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": {
+   "emoji": "🤚",
+   "prompt": "A small cartoon hand holding out a cigarette between two fingers",
+   "action": "FLICK",
+   "faces": "FRONT",
+   "size": 0.4
+  },
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "NONE"
+  },
+  "stays": {
+   "mode": "ANCHOR",
+   "at": [
+    0.66,
+    0.7
+   ],
+   "size": 0.26,
+   "cap": 16
+  },
+  "damage": {
+   "kind": "NONE"
+  },
+  "idle": {
+   "move": "NOD",
+   "speed": 1,
+   "effect": "WISP",
+   "at": [
+    0.7,
+    0.68
+   ]
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "PANT",
+   "effect": "NONE",
+   "at": null
+  },
+  "dead": {
+   "move": "STILL"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "SOOT",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "a face",
+  "art": {
+   "victim": {
+    "emoji": "🙂",
+    "prompt": "A generic cartoon man's head, front view, neutral"
+   },
+   "thrown": {
+    "emoji": "🚬",
+    "prompt": "A single white cigarette, lit"
+   },
+   "stays": {
+    "emoji": "🚬",
+    "prompt": "A single lit white cigarette"
+   },
+   "hurt": {
+    "prompt": "The same head, greyish skin, bags under the eyes, coughing"
+   },
+   "final": {
+    "prompt": "The same head, sick green-grey, X_X eyes, collapsed, smoke around it"
+   }
+  },
+  "thrown": {
+   "arrives": "SLIDE_IN",
+   "spin": false,
+   "size": 0.26,
+   "target": null,
+   "then": "VANISH"
+  },
+  "atLimit": {
+   "transition": "COLLAPSE",
+   "then": "SMOKE",
+   "at": [
+    0.5,
+    0.2
+   ]
+  },
+  "notes": "Every reel adds a cigarette until the face collapses."
+ }
+}

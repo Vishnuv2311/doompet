@@ -1,0 +1,125 @@
+{
+ "label": "Cat · bees",
+ "desc": "My white cat. Bees.",
+ "recipe": {
+  "story": {
+   "before": "A white cat sits, tail swishing.",
+   "hit": "A bee flies in, stings its nose or cheek, and flies off.",
+   "after": "It hisses and paws its face.",
+   "day": "Its nose and cheeks puff up pink, one eye swells, it cries.",
+   "end": "Face swollen, it falls onto its side."
+  },
+  "checks": [
+   "Bees fly off; nothing stays.",
+   "Only the stung spots swell.",
+   "Bees come by themselves."
+  ],
+  "inferred": [
+   "Bees go for its face.",
+   "White fur, so pink swellings show clearly.",
+   "Repeat stings on the nose make it puff up."
+  ],
+  "life": "CREATURE",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": null,
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "STARS"
+  },
+  "stays": {
+   "mode": "NONE",
+   "at": null,
+   "size": 0.2,
+   "cap": 24
+  },
+  "damage": {
+   "kind": "STING",
+   "cause": "Bee venom puffs the skin into a pale pink welt with the stinger left in.",
+   "where": [
+    [
+     0.5,
+     0.58
+    ],
+    [
+     0.34,
+     0.45
+    ],
+    [
+     0.66,
+     0.45
+    ]
+   ],
+   "color": "#f08a9a",
+   "size": 0.15,
+   "swells": true,
+   "redness": true,
+   "prompt": "A puffy pale pink sting welt with a tiny black stinger, on white fur"
+  },
+  "idle": {
+   "move": "BREATHE",
+   "speed": 1,
+   "effect": "NONE",
+   "at": null
+  },
+  "hurt": {
+   "from": 0.4,
+   "move": "PANT",
+   "effect": "TEARS",
+   "at": null
+  },
+  "dead": {
+   "move": "TWITCH"
+  },
+  "perReel": {
+   "body": "NONE",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": null
+  },
+  "needsFrames": [],
+  "subject": "my white cat",
+  "art": {
+   "victim": {
+    "emoji": "🐈",
+    "prompt": "A fluffy white cat sitting, front view"
+   },
+   "thrown": {
+    "emoji": "🐝",
+    "prompt": "A small cartoon honeybee flying, side view"
+   },
+   "stays": {
+    "emoji": null,
+    "prompt": null
+   },
+   "hurt": {
+    "prompt": "The same white cat with a puffy pink swollen nose and cheek, one eye swollen half shut, tears"
+   },
+   "final": {
+    "prompt": "The same white cat knocked out, lying on its side, puffy swollen face, X_X eyes"
+   }
+  },
+  "thrown": {
+   "arrives": "FLY_IN",
+   "spin": false,
+   "size": 0.18,
+   "target": null,
+   "then": "FLY_OFF"
+  },
+  "atLimit": {
+   "transition": "TIP_OVER",
+   "then": "STARS",
+   "at": [
+    0.5,
+    0.3
+   ]
+  },
+  "notes": "Bees sting the white cat's face until it swells and keels over."
+ }
+}

@@ -1,0 +1,111 @@
+{
+ "label": "Auto · luggage",
+ "desc": "An auto rickshaw. Luggage keeps dropping onto its roof.",
+ "recipe": {
+  "story": {
+   "before": "An auto rickshaw idles, puttering.",
+   "hit": "A suitcase drops onto its roof and stays there.",
+   "after": "The suspension creaks.",
+   "day": "The bags stack up, it sinks lower and lower, smoke from the engine.",
+   "end": "It collapses under the load, smoking."
+  },
+  "checks": [
+   "Bags dropped on the roof stay stacked there.",
+   "A vehicle has no face.",
+   "It sinks as the weight grows."
+  ],
+  "inferred": [
+   "Bags fall from above.",
+   "They stack on the roof.",
+   "The springs give way under the weight."
+  ],
+  "life": "OBJECT",
+  "state": {
+   "start": "AWAKE",
+   "dozesOff": false,
+   "zzzFrom": null
+  },
+  "thrower": null,
+  "eyes": null,
+  "mouth": null,
+  "grows": null,
+  "impact": {
+   "burst": "DUST"
+  },
+  "stays": {
+   "mode": "STACK_TOP",
+   "at": null,
+   "size": 0.24,
+   "cap": 12
+  },
+  "damage": {
+   "kind": "NONE"
+  },
+  "idle": {
+   "move": "VIBRATE",
+   "speed": 1,
+   "effect": "EXHAUST",
+   "at": [
+    0.9,
+    0.78
+   ]
+  },
+  "hurt": {
+   "from": 0.5,
+   "move": "SPUTTER",
+   "effect": "NONE",
+   "at": null
+  },
+  "dead": {
+   "move": "SPUTTER"
+  },
+  "perReel": {
+   "body": "SINK",
+   "amount": 0.5,
+   "at": null,
+   "colour": "NONE",
+   "smokeFrom": [
+    0.8,
+    0.45
+   ]
+  },
+  "needsFrames": [],
+  "subject": "an auto rickshaw",
+  "art": {
+   "victim": {
+    "emoji": "🛺",
+    "prompt": "A yellow and green Indian auto rickshaw, side view facing left"
+   },
+   "thrown": {
+    "emoji": "🧳",
+    "prompt": "A small brown suitcase"
+   },
+   "stays": {
+    "emoji": "🧳",
+    "prompt": "A small brown suitcase"
+   },
+   "hurt": {
+    "prompt": "The same auto rickshaw sagging low, tilted, roof dented, smoke from the engine"
+   },
+   "final": {
+    "prompt": "The same auto rickshaw crushed flat, flat tyres, bent frame, smoking"
+   }
+  },
+  "thrown": {
+   "arrives": "DROP",
+   "spin": false,
+   "size": 0.24,
+   "target": null,
+   "then": "VANISH"
+  },
+  "atLimit": {
+   "transition": "COLLAPSE",
+   "then": "SMOKE",
+   "at": [
+    0.5,
+    0.3
+   ]
+  },
+  "notes": "Luggage stacks on the roof until the auto collapses."
+ }
+}
