@@ -11,6 +11,7 @@ import dev.vishnuv.realitycheck.scene.SceneRef
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.settings by preferencesDataStore("settings")
@@ -20,6 +21,18 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     val dailyLimit: Flow<Int> = context.settings.data.map { it[DAILY_LIMIT] ?: DEFAULT_LIMIT }
 
     val scene: Flow<SceneRef> = context.settings.data.map { SceneRef.decode(it[SCENE]) }
+
+    // The picked scene and how many of its frames show ("Frames shown", saved per scene; null: all of them)
+    val sceneAndFrames: Flow<Pair<SceneRef, Int?>> = context.settings.data.map {
+        val ref = SceneRef.decode(it[SCENE])
+        ref to it[framesShownKey(ref)]
+    }
+
+    suspend fun framesShown(ref: SceneRef): Int? = context.settings.data.first()[framesShownKey(ref)]
+
+    suspend fun setFramesShown(ref: SceneRef, frames: Int?) {
+        context.settings.edit { if (frames == null) it.remove(framesShownKey(ref)) else it[framesShownKey(ref)] = frames }
+    }
 
     // Living scenes keep moving all the time (about 2 fps), not only for 10 s after each reel
     val livingAlwaysOn: Flow<Boolean> = context.settings.data.map { it[LIVING_ALWAYS_ON] ?: false }
@@ -43,5 +56,6 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         private val DAILY_LIMIT = intPreferencesKey("daily_limit")
         private val SCENE = stringPreferencesKey("scene")
         private val LIVING_ALWAYS_ON = booleanPreferencesKey("living_always_on")
+        private fun framesShownKey(ref: SceneRef) = intPreferencesKey("frames_shown:${ref.encode()}")
     }
 }

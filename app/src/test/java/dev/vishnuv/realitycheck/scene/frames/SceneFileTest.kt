@@ -66,6 +66,16 @@ class SceneFileTest {
         hasProblem(testScene(testThrow(edges = listOf(Side.LEFT, Side.LEFT))), "edges")
     }
 
+    @Test fun `weights are one per frame, 1 to 100`() {
+        val s = testScene()
+        val ok = s.copy(weights = List(12) { 50 })
+        assertEquals(emptyList<String>(), ok.problems())
+        assertEquals(ParsedScene.Ok(ok), parseScene(sceneJson.encodeToString(SceneFile.serializer(), ok)))
+        hasProblem(s.copy(weights = List(11) { 50 }), "weights", "12")
+        hasProblem(s.copy(weights = List(11) { 50 } + 0), "weights", "0")
+        hasProblem(s.copy(weights = List(11) { 50 } + 101), "weights", "101")
+    }
+
     @Test fun `only format 1 is played`() {
         hasProblem(testScene().copy(format = 2), "format")
     }

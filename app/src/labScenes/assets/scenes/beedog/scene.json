@@ -191,5 +191,31 @@
  "about": {
   "description": "A puppy stung by bees",
   "madeBy": "gpt-image-2.5-flare, frame by frame"
- }
+ },
+ "weights": [
+  100,
+  30,
+  40,
+  45,
+  30,
+  100,
+  55,
+  100,
+  25,
+  35,
+  100,
+  50,
+  100,
+  40,
+  40,
+  100,
+  70,
+  100,
+  100,
+  50,
+  100,
+  60,
+  30,
+  60
+ ]
 }

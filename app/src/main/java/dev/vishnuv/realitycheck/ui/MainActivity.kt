@@ -30,6 +30,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.pack.InstalledPack
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,24 +63,32 @@ class MainViewModel @Inject constructor(
     val limit = settings.dailyLimit.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_LIMIT)
     val scene = settings.scene.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SceneRef.DEFAULT)
     val livingAlwaysOn = settings.livingAlwaysOn.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    // The picked scene's "Frames shown" (null: all of them)
+    val framesShown = settings.sceneAndFrames.map { it.second }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _packs = MutableStateFlow<List<InstalledPack>>(emptyList())
     val packs = _packs.asStateFlow()
     private val _pending = MutableStateFlow<PendingPack?>(null)
     val pending = _pending.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
-    // The frame test scenes in this build (none in release): id and label
-    private val _labScenes = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    // The frame test scenes in this build (none in release)
+    private val _labScenes = MutableStateFlow<List<LabScene>>(emptyList())
     val labScenes = _labScenes.asStateFlow()
 
     init {
         refreshPacks()
-        viewModelScope.launch { _labScenes.value = withContext(Dispatchers.IO) { Scenes.labIds(context) } }
+        viewModelScope.launch { _labScenes.value = withContext(Dispatchers.IO) { Scenes.labScenes(context) } }
     }
 
-    // A scene ready to play in the preview dialog
-    suspend fun preview(ref: SceneRef, sizePx: Int): PreparedScene =
-        withContext(Dispatchers.IO) { Scenes.prepare(context, ref, sizePx, store) }
+    // A scene ready to play in the preview dialog, showing the frames it shows over the reel apps
+    suspend fun preview(ref: SceneRef, sizePx: Int): PreparedScene {
+        val framesShown = settings.framesShown(ref)
+        return withContext(Dispatchers.IO) { Scenes.prepare(context, ref, sizePx, store, framesShown) }
+    }
+
+    fun setFramesShown(frames: Int?) {
+        viewModelScope.launch { settings.setFramesShown(settings.scene.first(), frames) }
+    }
 
     fun refreshPacks() {
         viewModelScope.launch { _packs.value = withContext(Dispatchers.IO) { store.list() } }
@@ -185,6 +195,7 @@ class MainActivity : ComponentActivity() {
                         val pending by model.pending.collectAsState()
                         val labScenes by model.labScenes.collectAsState()
                         val alwaysOn by model.livingAlwaysOn.collectAsState()
+                        val framesShown by model.framesShown.collectAsState()
                         HomeScreen(
                             trackingOn = trackingOn.value,
                             today = today,
@@ -195,6 +206,8 @@ class MainActivity : ComponentActivity() {
                             preview = model::preview,
                             livingAlwaysOn = alwaysOn,
                             onLivingAlwaysOn = model::setLivingAlwaysOn,
+                            framesShown = framesShown,
+                            onFramesShown = model::setFramesShown,
                             message = message,
                             pending = pending,
                             onConfirmImport = model::confirmImport,

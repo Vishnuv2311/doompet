@@ -12,6 +12,7 @@ import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.pack.ProjectileSpec
 import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.scene.frames.showing
 
 // The scenes that ship with the app; user-made scenes come from installed packs
 enum class SceneChoice(val label: String, @RawRes val petRes: Int?) {
@@ -40,21 +41,21 @@ fun interface PreparedScene {
 
 object Scenes {
     // Decodes off the main thread. A pack that is gone or unreadable falls back to the default scene
-    // rather than leaving no overlay.
+    // rather than leaving no overlay. framesShown: how many of a frame scene's frames show (null: all).
     @WorkerThread
-    fun prepare(context: Context, ref: SceneRef, sizePx: Int, packs: PackStore): PreparedScene = when (ref) {
+    fun prepare(context: Context, ref: SceneRef, sizePx: Int, packs: PackStore, framesShown: Int? = null): PreparedScene = when (ref) {
         is SceneRef.BuiltIn -> builtIn(context, SceneChoice.from(ref), sizePx)
         is SceneRef.Installed -> packs.get(ref.localId)
             ?.let { runCatching { fromPack(context, packs, it, sizePx) }.getOrNull() }
             ?: builtIn(context, SceneChoice.CAT, sizePx)
-        is SceneRef.Lab -> runCatching { lab(context, ref.id) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
+        is SceneRef.Lab -> runCatching { lab(context, ref.id, framesShown) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
     }
 
-    // The frame test scenes in this build (none in release): id and chip label
-    fun labIds(context: Context): List<Pair<String, String>> = FrameScenes.labIds(context)
+    // The frame test scenes in this build (none in release)
+    fun labScenes(context: Context): List<LabScene> = FrameScenes.labScenes(context)
 
-    private fun lab(context: Context, id: String): PreparedScene {
-        val scene = FrameScenes.lab(context, id)
+    private fun lab(context: Context, id: String, framesShown: Int?): PreparedScene {
+        val scene = FrameScenes.lab(context, id).let { s -> framesShown?.let { FrameScene(s.id, s.file.showing(it), s.art) } ?: s }
         return PreparedScene { ctx, host, px, canAnimate, alwaysOn -> FrameOverlay(ctx, host, scene, px, canAnimate, alwaysOn) }
     }
 

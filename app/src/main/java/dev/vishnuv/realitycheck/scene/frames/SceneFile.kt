@@ -9,12 +9,14 @@ import kotlinx.serialization.json.Json
 // what shows when comes from here, today's count and the limit. Frames are pictures in the same folder or
 // pack, named in `frames`; a frame's id is its index there. Clips are runs of frame ids at a frame rate;
 // repeating an id holds that picture. Whether a clip loops comes from its role: idle and in-flight clips
-// loop, everything else plays once.
+// loop, everything else plays once. weights: how much each frame matters, 1 to 100, for showing fewer
+// frames (FramesShown.kt); none means every frame is 100.
 @Serializable
 data class SceneFile(
     val format: Int,
     val name: String,
     val frames: List<String>,
+    val weights: List<Int>? = null,
     val clips: Map<String, Clip>,
     val stages: List<Stage>,
     val box: StageBox = StageBox(),
@@ -96,6 +98,10 @@ fun SceneFile.problems(): List<String> {
     if (frames.size !in 1..MAX_FRAMES) out += "frames: 1 to $MAX_FRAMES, not ${frames.size}"
     frames.forEach { if (!FRAME_NAME.matches(it)) out += "frame \"$it\": not a flat .webp name (a-z, 0-9, _ and -)" }
     frames.groupBy { it }.filter { it.value.size > 1 }.keys.forEach { out += "frame \"$it\": listed more than once" }
+    weights?.let { w ->
+        if (w.size != frames.size) out += "weights: one per frame (${frames.size}), not ${w.size}"
+        w.withIndex().filter { it.value !in 1..MAX_WEIGHT }.forEach { out += "weights: frame ${it.index}'s weight ${it.value} is not 1 to $MAX_WEIGHT" }
+    }
 
     for ((name, clip) in clips) {
         if (!CLIP_NAME.matches(name)) out += "clip \"$name\": names use A-Z, a-z, 0-9, _ and -"

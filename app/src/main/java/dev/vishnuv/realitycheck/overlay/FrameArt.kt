@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import androidx.annotation.WorkerThread
 import dev.vishnuv.realitycheck.scene.frames.ParsedScene
 import dev.vishnuv.realitycheck.scene.frames.SceneFile
+import dev.vishnuv.realitycheck.scene.frames.fewestFrames
 import dev.vishnuv.realitycheck.scene.frames.parseScene
+import dev.vishnuv.realitycheck.scene.frames.shownFrames
 
 // A frame scene's pictures: kept compressed, decoded at the size they are drawn when first shown, and
 // held while they fit DECODED_CACHE_BYTES (the least recently drawn go first). A scene draws each frame at
@@ -76,16 +78,19 @@ class FrameArt(
 
 class FrameScene(val id: String, val file: SceneFile, val art: FrameArt)
 
+// A bundled test scene: its id, name, and the frames it can show, from all down to the fewest
+class LabScene(val id: String, val name: String, val frames: Int, val fewest: Int)
+
 object FrameScenes {
     private const val DIR = "scenes"
     private const val CHECK_PX = 32
 
-    // The test scenes bundled in this build (none in release): id and the scene's name
-    fun labIds(context: Context): List<Pair<String, String>> =
+    // The test scenes bundled in this build (none in release)
+    fun labScenes(context: Context): List<LabScene> =
         (context.assets.list(DIR) ?: emptyArray()).sorted().mapNotNull { id ->
             runCatching {
                 val parsed = parseScene(context.assets.open("$DIR/$id/scene.json").bufferedReader().use { it.readText() })
-                (parsed as? ParsedScene.Ok)?.let { id to it.scene.name }
+                (parsed as? ParsedScene.Ok)?.scene?.let { LabScene(id, it.name, it.shownFrames(), it.fewestFrames()) }
             }.getOrNull()
         }
 

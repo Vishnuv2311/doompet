@@ -17,22 +17,26 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.ScenePreviewDialog
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -42,11 +46,14 @@ fun HomeScreen(
     limit: Int,
     scene: SceneRef,
     packs: List<InstalledPack>,
-    // Test scenes (id, label), only in debug and profile builds
-    labScenes: List<Pair<String, String>>,
+    // Test scenes, only in debug and profile builds
+    labScenes: List<LabScene>,
     preview: suspend (SceneRef, Int) -> PreparedScene,
     livingAlwaysOn: Boolean,
     onLivingAlwaysOn: (Boolean) -> Unit,
+    // The picked scene's frames shown (null: all of them)
+    framesShown: Int?,
+    onFramesShown: (Int?) -> Unit,
     message: String?,
     pending: PendingPack?,
     onConfirmImport: (Boolean) -> Unit,
@@ -107,9 +114,9 @@ fun HomeScreen(
                 if (labScenes.isNotEmpty()) {
                     Text("Test scenes", style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        labScenes.forEach { (id, label) ->
-                            val ref = SceneRef.Lab(id)
-                            FilterChip(selected = ref == scene, onClick = { onPickScene(ref) }, label = { Text(label) })
+                        labScenes.forEach { lab ->
+                            val ref = SceneRef.Lab(lab.id)
+                            FilterChip(selected = ref == scene, onClick = { onPickScene(ref) }, label = { Text(lab.name) })
                         }
                     }
                     if (scene is SceneRef.Lab) {
@@ -124,6 +131,9 @@ fun HomeScreen(
                                 )
                             }
                             Switch(checked = livingAlwaysOn, onCheckedChange = onLivingAlwaysOn)
+                        }
+                        labScenes.firstOrNull { SceneRef.Lab(it.id) == scene }?.takeIf { it.fewest < it.frames }?.let {
+                            FramesShown(it, framesShown, onFramesShown)
                         }
                     }
                 }
@@ -157,6 +167,24 @@ fun HomeScreen(
             onDismissRequest = onDismissMessage,
             confirmButton = { TextButton(onClick = onDismissMessage) { Text("OK") } },
             text = { Text(message) },
+        )
+    }
+}
+
+// How many of a frame scene's frames show, from all down to the fewest that keep every clip. Saved when
+// the slider is let go; all of them is saved as none, so the scene plays as made.
+@Composable
+private fun FramesShown(lab: LabScene, framesShown: Int?, onFramesShown: (Int?) -> Unit) {
+    var value by remember(lab.id, framesShown) { mutableFloatStateOf((framesShown ?: lab.frames).coerceIn(lab.fewest, lab.frames).toFloat()) }
+    Column {
+        Text("Frames shown: ${value.roundToInt()} of ${lab.frames}")
+        Text("Fewer frames move less smoothly and draw less, which saves battery.", style = MaterialTheme.typography.bodySmall)
+        Slider(
+            value = value,
+            onValueChange = { value = it },
+            valueRange = lab.fewest.toFloat()..lab.frames.toFloat(),
+            steps = (lab.frames - lab.fewest - 1).coerceAtLeast(0),
+            onValueChangeFinished = { value.roundToInt().let { onFramesShown(if (it >= lab.frames) null else it) } },
         )
     }
 }
