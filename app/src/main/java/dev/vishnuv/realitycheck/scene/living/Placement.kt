@@ -68,7 +68,7 @@ fun residueAt(seed: Int, i: Int, stays: StaysSpec, staysArtHeight: Float, damage
             Residue(i, stays.mode, at.x + k * 0.006f, at.y + k * 0.012f, k * 0.1f, size, onBody = true)
         }
         // Stacked up from the top of the body. The lab also shifted each piece by its art's empty margin; that
-        // is left out here, so the renderer draws stays art centred on its visible box, not its square.
+        // is left out here: LivingSim.residueY subtracts it (LivingInfo.staysArtOffsetY).
         StaysMode.STACK_TOP -> Residue(
             i, stays.mode, (b.left + b.right) / 2 + (r.nextFloat() - 0.5f) * 0.06f, b.top + h * 0.08f - (i + 0.5f) * h,
             (r.nextFloat() - 0.5f) * 0.16f, size, onBody = true,

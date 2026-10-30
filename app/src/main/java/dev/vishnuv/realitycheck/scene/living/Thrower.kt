@@ -38,18 +38,24 @@ class ThrowerRun(val edge: Edge, val shownAt: Long) {
     fun showing(now: Long): Boolean = now < leavesAt + THROWER_OUT_MS
 }
 
-// rotation in degrees; flip mirrors the art so it faces the victim
-data class ThrowerPose(val x: Float, val y: Float, val rotation: Float, val flip: Boolean, val alpha: Float)
+// rotation in degrees; flip mirrors the art so it faces the victim. Written in place each frame.
+class ThrowerPose(var x: Float = 0f, var y: Float = 0f, var rotation: Float = 0f, var flip: Boolean = false, var alpha: Float = 0f)
 
 // aimX, aimY: the centre of the widget it throws at
-fun throwerPose(run: ThrowerRun, spec: ThrowerSpec, now: Long, sizePx: Float, widgetPx: Float, aimX: Float, aimY: Float): ThrowerPose {
+fun throwerPose(run: ThrowerRun, spec: ThrowerSpec, now: Long, sizePx: Float, widgetPx: Float, aimX: Float, aimY: Float): ThrowerPose =
+    throwerPose(run, spec, now, sizePx, widgetPx, aimX, aimY, ThrowerPose())
+
+fun throwerPose(run: ThrowerRun, spec: ThrowerSpec, now: Long, sizePx: Float, widgetPx: Float, aimX: Float, aimY: Float, out: ThrowerPose): ThrowerPose {
     val e = run.edge
     val away = if (e.nx != 0f) -e.nx else 1f
     val inQ = easeOut(((now - run.shownAt) / THROWER_IN_MS.toFloat()).coerceIn(0f, 1f))
     val outQ = easeIn(((now - run.leavesAt) / THROWER_OUT_MS.toFloat()).coerceIn(0f, 1f))
     val slide = (1 - inQ + outQ) * widgetPx * 0.45f
 
-    val release = run.releases.minByOrNull { abs(now - it) } ?: Long.MAX_VALUE / 2
+    // The nearest release (an index loop: no iterator per frame)
+    val releases = run.releases
+    var release = Long.MAX_VALUE / 2
+    for (i in releases.indices) if (abs(now - releases[i]) < abs(now - release)) release = releases[i]
     val d = (now - release).toFloat()
     var kick = 0f
     val rot = when (spec.action) {
@@ -87,13 +93,12 @@ fun throwerPose(run: ThrowerRun, spec: ThrowerSpec, now: Long, sizePx: Float, wi
 
     // It stands behind the point it lets go from, along the edge's inward direction
     val behind = sizePx * 0.3f + slide + kick * widgetPx * 0.05f
-    return ThrowerPose(
-        x = e.x - e.nx * behind,
-        y = e.y - e.ny * behind + if (e.ny == 0f) sizePx * 0.12f else 0f,
-        rotation = Math.toDegrees(aim.toDouble()).toFloat() + rot,
-        flip = flip,
-        alpha = minOf(inQ, 1 - outQ),
-    )
+    out.x = e.x - e.nx * behind
+    out.y = e.y - e.ny * behind + if (e.ny == 0f) sizePx * 0.12f else 0f
+    out.rotation = Math.toDegrees(aim.toDouble()).toFloat() + rot
+    out.flip = flip
+    out.alpha = minOf(inQ, 1 - outQ)
+    return out
 }
 
 // The thrown thing shows in the hand for the end of the wind-up

@@ -6,6 +6,7 @@ import dev.vishnuv.realitycheck.scene.living.Geometry
 import dev.vishnuv.realitycheck.scene.living.LivingSim
 import dev.vishnuv.realitycheck.scene.living.arcLift
 import dev.vishnuv.realitycheck.scene.living.flightSizeDp
+import dev.vishnuv.realitycheck.scene.living.targetWindow
 import dev.vishnuv.realitycheck.scene.living.throwerSizeDp
 import kotlin.math.hypot
 
@@ -22,7 +23,6 @@ class LivingOverlay(
     private val alwaysOn: Boolean = false,
 ) : ScenePlayer {
     private val density = context.resources.displayMetrics.density
-    private val effects = EffectArt.create()
     private val clock = FrameClock(frameDelayMs = { sim?.frameDelayMs(now()) ?: 0L }, onFrame = ::onFrame)
 
     private var sim: LivingSim? = null
@@ -95,7 +95,7 @@ class LivingOverlay(
         val s = LivingSim(scene.recipe, scene.body, scene.info, g, seed = scene.id.hashCode()).also { it.alwaysOn = alwaysOn }
         geo = g
         sim = s
-        target = LivingTargetView(context, scene, s, g, effects, winLeft(g), winTop(g))
+        target = LivingTargetView(context, scene, s, g, scene.effects, winLeft(g), winTop(g))
         volley = LivingVolleyView(context, scene.art, s, widgetPx.toFloat(), throwerSizeDp(widgetPx / density) * density)
     }
 
@@ -147,12 +147,11 @@ class LivingOverlay(
         volleyEdge = null
     }
 
-    // The target window around the widget: room for what falls off, piles up or rises from it
-    // (whole pixels, so the view's origin matches the window's)
-    private fun winLeft(g: Geometry) = (g.boxX - 0.5f * g.widgetPx).coerceAtLeast(0f).toInt().toFloat()
-    private fun winRight(g: Geometry) = (g.boxX + 1.5f * g.widgetPx).toInt().toFloat()
-    private fun winTop(g: Geometry) = (g.boxY - 0.7f * g.widgetPx).coerceAtLeast(0f).toInt().toFloat()
-    private fun winBottom(g: Geometry) = (g.boxY + 1.2f * g.widgetPx).toInt().toFloat()
+    // The target window around the widget (LivingSim's targetWindow)
+    private fun winLeft(g: Geometry) = targetWindow(g).left
+    private fun winRight(g: Geometry) = targetWindow(g).right
+    private fun winTop(g: Geometry) = targetWindow(g).top
+    private fun winBottom(g: Geometry) = targetWindow(g).bottom
 
     // Same time base as Choreographer's frame times
     private fun now() = System.nanoTime() / 1_000_000

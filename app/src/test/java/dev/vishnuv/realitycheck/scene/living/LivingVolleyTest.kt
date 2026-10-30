@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.scene.living
 
-import dev.vishnuv.realitycheck.overlay.FrameClock
+import dev.vishnuv.realitycheck.scene.FAST_FRAME_DELAY_MS
+import dev.vishnuv.realitycheck.scene.REACT_FRAME_DELAY_MS
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -115,10 +116,10 @@ class LivingVolleyTest {
         s.run(0, 5000)
         s.hit(1, 10, 5000, animate = true)
         s.run(5000, 5100)
-        assertEquals(FrameClock.FAST_FRAME_DELAY_MS, s.frameDelayMs(5100))
+        assertEquals(FAST_FRAME_DELAY_MS, s.frameDelayMs(5100))
         s.run(5100, 5420)
         assertEquals(1, s.markCount)
-        assertEquals(FrameClock.REACT_FRAME_DELAY_MS, s.frameDelayMs(5420))
+        assertEquals(REACT_FRAME_DELAY_MS, s.frameDelayMs(5420))
         s.run(5420, 9000)
         assertEquals(240L, s.frameDelayMs(9000))
         s.run(9000, 16_000)
@@ -158,5 +159,25 @@ class LivingVolleyTest {
         val s = LivingSim(lab("pigeon"), squareBody(), noStays, geo, seed = 3).also { it.start(0, 10, 0) }
         s.hit(1, 10, 0, animate = false)
         assertEquals(0, s.residueCount)
+    }
+
+    @Test fun `a thrower sliding out comes back for the next throw`() {
+        val s = sim(lab("pigeon"))
+        s.hit(1, 10, 0, animate = true)
+        val run = s.throwerRun!!
+        s.run(0, run.leavesAt + 100)
+        s.hit(2, 10, run.leavesAt + 100, animate = true)
+        assertTrue(run === s.throwerRun)
+        s.run(run.leavesAt, run.leavesAt + 150)
+        assertTrue(s.throwerPose(s.gameTime)!!.alpha > 0f)
+    }
+
+    @Test fun `the target window holds what flies off and what ends low`() {
+        val w = targetWindow(geo)
+        // Bursts sprayed back toward the thrower reach about 1.8 widths right of the widget
+        assertTrue(w.right >= geo.boxX + 1.8f * geo.widgetPx)
+        // A finale point at the 1.4 limit, with a flag 0.34 widths tall
+        assertTrue(w.bottom >= geo.boxY + (1.4f + 0.17f) * geo.widgetPx)
+        assertTrue(w.left >= 0f && w.top >= 0f)
     }
 }

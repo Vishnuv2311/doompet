@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.annotation.WorkerThread
 import dev.vishnuv.realitycheck.scene.living.Sprite
 import kotlin.math.PI
 import kotlin.math.cos
@@ -21,7 +22,13 @@ class EffectArt private constructor(private val bitmaps: Array<Bitmap>) {
     companion object {
         private const val PX = 96
 
-        fun create(): EffectArt = EffectArt(Array(Sprite.entries.size) { draw(Sprite.entries[it]) })
+        @Volatile private var made: EffectArt? = null
+
+        // Made once, on the first scene's background decode, and shared by every overlay after
+        @WorkerThread
+        fun shared(): EffectArt = made ?: synchronized(this) { made ?: create().also { made = it } }
+
+        private fun create(): EffectArt = EffectArt(Array(Sprite.entries.size) { draw(Sprite.entries[it]) })
 
         private fun draw(sprite: Sprite): Bitmap {
             val bitmap = Bitmap.createBitmap(PX, PX, Bitmap.Config.ARGB_8888)

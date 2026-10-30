@@ -1,7 +1,8 @@
 package dev.vishnuv.realitycheck.scene.living
 
-import dev.vishnuv.realitycheck.overlay.FrameClock
+import dev.vishnuv.realitycheck.scene.FAST_FRAME_DELAY_MS
 import dev.vishnuv.realitycheck.scene.MAX_DECALS
+import dev.vishnuv.realitycheck.scene.REACT_FRAME_DELAY_MS
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -28,6 +29,20 @@ class LivingInfo(
     val staysArtHeight: Float,
     val hasThrower: Boolean = true,
     val hasStays: Boolean = true,
+    // Where the stays art's visible box is centred, below (+) or above (-) its square's centre, of its square
+    val staysArtOffsetY: Float = 0f,
+)
+
+// The target window around the widget, in screen px (whole pixels): room for bursts sprayed back toward
+// the thrower (about 1.8 widths right), the Zzz and smoke rising, and a finale flag at the lowest point a
+// recipe may use (1.4 widths down)
+class Window(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+fun targetWindow(geo: Geometry): Window = Window(
+    (geo.boxX - 0.5f * geo.widgetPx).coerceAtLeast(0f).toInt().toFloat(),
+    (geo.boxY - 0.7f * geo.widgetPx).coerceAtLeast(0f).toInt().toFloat(),
+    (geo.boxX + 2f * geo.widgetPx).toInt().toFloat(),
+    (geo.boxY + 1.6f * geo.widgetPx).toInt().toFloat(),
 )
 
 enum class Look { VICTIM, WOKEN, HURT, FINAL }
@@ -85,7 +100,8 @@ class LivingSim(
 
     private var count = 0
     private var limit = 1
-    private var lastNow: Long? = null
+    // NEVER before the first step (a Long, not Long?: no boxing per frame)
+    private var lastNow = NEVER
     private var paused = 0L
     private var frameNo = 0
     private var phase = 0f
@@ -121,7 +137,15 @@ class LivingSim(
 
     // Shots: pooled, at most MAX_IN_FLIGHT in the air at once (more reels count at once)
     private val pool = Array(MAX_IN_FLIGHT) { Shot() }
-    val shots: List<ShotView> = List(MAX_IN_FLIGHT) { ShotView() }
+    val shots: Array<ShotView> = Array(MAX_IN_FLIGHT) { ShotView() }
+    // Reused each frame: moves, flight points and the thrower's pose
+    private val motion = Motion()
+    private val deadMotion = Motion()
+    private val finale = FinalePose()
+    private val flyA = XY()
+    private val flyB = XY()
+    private val thrower = ThrowerPose()
+    private var throwerShown = false
     var throwerRun: ThrowerRun? = null
         private set
     // The edge the current volley comes from; null between volleys
@@ -170,6 +194,18 @@ class LivingSim(
         return lerp(0.3f, 1f, easeOutBack(((now - paused - born) / MARK_GROW_MS).coerceIn(0f, 1f)))
     }
 
+    // False while marks or stuck things grow in or the flash shows: the view can reuse the body it drew last
+    // otherwise (the look, counts and tint are its own to compare)
+    fun bodySettled(now: Long): Boolean {
+        val g = now - paused
+        if (flash > 0.01f) return false
+        for (i in 0 until MAX_DECALS) {
+            if (markBorn[i] != NEVER && g - markBorn[i] < MARK_GROW_MS) return false
+            if (residueBorn[i] != NEVER && g - residueBorn[i] < 800) return false
+        }
+        return true
+    }
+
     val residueCount: Int get() = if (staysMode == StaysMode.NONE) 0 else minOf(count, recipe.stays.cap)
     fun residue(i: Int): Residue =
         residues[i] ?: residueAt(seed, i, recipe.stays, info.staysArtHeight, recipe.damage, body).also { residues[i] = it }
@@ -185,7 +221,12 @@ class LivingSim(
     // Where a thing that stays is now, in fractions of the widget square (body fractions when onBody): its
     // resting place, unless it is still falling into the pile or drifting down from where the shot landed
     fun residueX(i: Int, now: Long): Float = residueFly(i, now, 0)
-    fun residueY(i: Int, now: Long): Float = residueFly(i, now, 1)
+    // Stacked things sit on each other by the art's visible box, not its square (the lab's off)
+    fun residueY(i: Int, now: Long): Float {
+        val y = residueFly(i, now, 1)
+        val mode = residue(i).mode
+        return if (mode == StaysMode.STACK_TOP || mode == StaysMode.STACK_SIDE) y - info.staysArtOffsetY * residue(i).size else y
+    }
     fun residueRot(i: Int, now: Long): Float = residueFly(i, now, 2)
 
     private fun residueFly(i: Int, now: Long, part: Int): Float {
@@ -206,7 +247,7 @@ class LivingSim(
     fun start(count: Int, limit: Int, now: Long) {
         this.count = count.coerceAtLeast(0)
         this.limit = limit.coerceAtLeast(1)
-        lastNow = null
+        lastNow = NEVER
         paused = 0
         stopped = false
         resting = false
@@ -279,13 +320,18 @@ class LivingSim(
 
     fun volleyActive(now: Long): Boolean = pool.any { it.active } || throwerRun?.showing(now - paused) == true
 
-    // Null when the scene has no thrower or none is showing
+    // Null when the scene has no thrower or none is showing. The same object each frame: read it, don't keep it.
     fun throwerPose(now: Long): ThrowerPose? {
-        val run = throwerRun ?: return null
-        val spec = throwerSpec ?: return null
+        updateThrower(now)
+        return if (throwerShown) thrower else null
+    }
+
+    private fun updateThrower(now: Long) {
+        val run = throwerRun
+        val spec = throwerSpec
         val g = now - paused
-        if (!run.showing(g)) return null
-        return throwerPose(run, spec, g, throwerPx, W, geo.boxX + W / 2, geo.boxY + W / 2)
+        throwerShown = run != null && spec != null && run.showing(g)
+        if (throwerShown) throwerPose(run!!, spec!!, g, throwerPx, W, geo.boxX + W / 2, geo.boxY + W / 2, thrower)
     }
 
     private fun idle(g: Long): Float = if (resting) 0f else idleAmplitude(g, idleUntil, alwaysOn)
@@ -297,7 +343,7 @@ class LivingSim(
         if (stopped) return false
         val last = lastNow
         var dt = 0L
-        if (last != null) {
+        if (last != NEVER) {
             val stop = (minOf(now, hitStopUntil) - maxOf(last, hitStopFrom)).coerceAtLeast(0)
             paused += stop
             dt = (now - last - stop).coerceIn(0, MAX_DT_MS)
@@ -371,7 +417,9 @@ class LivingSim(
         }
         this.count = count
         this.limit = limit.coerceAtLeast(1)
-        if (wake.onHit(g)) { particles.clear(Sprite.Z); if (!quiet) exclaim() }
+        // With motion off a sleeper that would doze off again sleeps on: nothing would ever show it nodding off
+        val sleepsOn = quiet && wake.canDoze(count, this.limit)
+        if (!sleepsOn && wake.onHit(g)) { particles.clear(Sprite.Z); if (!quiet) exclaim() }
         if (quiet) {
             damage = damageFraction(count, this.limit)
         } else {
@@ -464,7 +512,8 @@ class LivingSim(
         val size = if (crosses) flightSizeDp(W / geo.density) * geo.density else r.thrown.size * W
         val sp = SPAWN_DP * geo.density
 
-        val run = throwerRun?.takeIf { throwerSpec != null && it.takesThrows(g) }
+        // A thrower still on screen, even sliding out, takes the next throw (it comes back instead of vanishing)
+        val run = throwerRun?.takeIf { throwerSpec != null && it.showing(g) }
         val edge = when {
             run != null -> run.edge
             crosses -> volleyEdge?.takeIf { pool.any { it.active } }
@@ -573,8 +622,8 @@ class LivingSim(
                     v.visible = true
                     continue
                 }
-                val (x, y) = flightPos(recipe.thrown.arrives, sh.fromX, sh.fromY, sh.toX, sh.toY, sh.lift, W, p)
-                v.x = x; v.y = y
+                flightPos(recipe.thrown.arrives, sh.fromX, sh.fromY, sh.toX, sh.toY, sh.lift, W, p, flyA)
+                v.x = flyA.x; v.y = flyA.y
                 v.rotation = when {
                     sh.spin -> degrees(-3 * PI.toFloat() * p)
                     sh.along -> degrees(flyAngle(sh, p) - sh.tip)
@@ -616,9 +665,9 @@ class LivingSim(
     }
 
     private fun flyAngle(sh: Shot, p: Float): Float {
-        val a = flightPos(recipe.thrown.arrives, sh.fromX, sh.fromY, sh.toX, sh.toY, sh.lift, W, maxOf(0f, p - 0.02f))
-        val c = flightPos(recipe.thrown.arrives, sh.fromX, sh.fromY, sh.toX, sh.toY, sh.lift, W, minOf(1f, p + 0.02f))
-        return atan2(c.second - a.second, c.first - a.first)
+        val a = flightPos(recipe.thrown.arrives, sh.fromX, sh.fromY, sh.toX, sh.toY, sh.lift, W, maxOf(0f, p - 0.02f), flyA)
+        val c = flightPos(recipe.thrown.arrives, sh.fromX, sh.fromY, sh.toX, sh.toY, sh.lift, W, minOf(1f, p + 0.02f), flyB)
+        return atan2(c.y - a.y, c.x - a.x)
     }
 
     // ---------- pose ----------
@@ -642,19 +691,19 @@ class LivingSim(
             // Alive moves give way to the hurt move; with no hurt move they only slow down
             val hurtOn = r.hurt.move != HurtMove.NONE
             val e = amplitude * (if (hurtOn) 1 - h else 1 - 0.6f * h) * shock(g - wake.hitAt, damage)
-            val m = idleMove(if (wake.level < 0.5f) IdleMove.BREATHE else r.idle.move, phase, e, frameNo)
+            val m = idleMove(if (wake.level < 0.5f) IdleMove.BREATHE else r.idle.move, phase, e, frameNo, motion)
             sx *= m.scaleX; sy *= m.scaleY; rot += m.rotation; dx += m.dx * W; dy += m.dy * W
             if (hurtOn && h > 0) {
-                val k = hurtMove(r.hurt.move, g / 1000f, amplitude * h, frameNo)
+                val k = hurtMove(r.hurt.move, g / 1000f, amplitude * h, frameNo, motion)
                 sx *= k.scaleX; sy *= k.scaleY; rot += k.rotation; dx += k.dx * W; dy += k.dy * W
             }
         }
         // Jolted awake: it jumps, then looks around for whoever did it
         val tw = g - wake.wokeAt
         if (!resting) {
-            val st = startle(tw)
+            val st = startle(tw, motion)
             dy += st.dy * W; sy *= st.scaleY
-            if (!finalActive) { val lk = lookAround(tw); dx += lk.dx * W; rot += lk.rotation }
+            if (!finalActive) { val lk = lookAround(tw, motion); dx += lk.dx * W; rot += lk.rotation }
         }
 
         // A made final image already shows how the body ended up, so the day's change stops at the swap
@@ -674,10 +723,10 @@ class LivingSim(
         }
         var finalRot = 0f
         if (finalActive) {
-            val fp = finalePose(r.finale.transition, finaleProgress, info.hasFinal, aspect, lastSide, bb)
+            val fp = finalePose(r.finale.transition, finaleProgress, info.hasFinal, aspect, lastSide, bb, finale)
             sx *= fp.scaleX; sy *= fp.scaleY; dy += fp.dy * W; rot += fp.baseRotation; finalRot = fp.rotation
         }
-        val dead = if (finalDone && amplitude > 0) deadMove(r.dead, g / 1000f, amplitude) else null
+        val dead = if (finalDone && amplitude > 0) deadMove(r.dead, g / 1000f, amplitude, deadMotion) else null
         val s = trauma * trauma
         val t = g / 1000f
         val shx = 0.07f * W * s * noise(t, 1)
@@ -838,11 +887,11 @@ class LivingSim(
     // ---------- frame rate ----------
 
     private fun delayFor(now: Long, g: Long): Long {
-        if (pool.any { it.active } || throwerRun?.showing(g) == true) return FrameClock.FAST_FRAME_DELAY_MS
+        if (pool.any { it.active } || throwerRun?.showing(g) == true) return FAST_FRAME_DELAY_MS
         val reacting = now < hitStopUntil || flash > 0.01f || g - springT0 < 650 || trauma > 0.01f || brace > 0 ||
             abs(damage - damageFraction(count, limit)) > 0.003f || (finalActive && !finalDone) || (!resting && g - wake.wokeAt < 420) ||
             residueBorn.any { it != NEVER && g - it < 800 } || particles.hasBursts
-        if (reacting) return FrameClock.REACT_FRAME_DELAY_MS
+        if (reacting) return REACT_FRAME_DELAY_MS
         val dozing = !finalActive && wake.level > 0 && wake.canDoze(count, limit)
         if (amplitude > 0 || particles.count > 0 || dozing) return if (alwaysOn) ALWAYS_ON_DELAY_MS else IDLE_DELAY_MS
         return 0

@@ -51,12 +51,10 @@ class FrameClock(
         else running = false
     }
 
+    // The rates live in scene/FrameRates.kt, where the pure-Kotlin scene logic can use them too
     companion object {
-        // Plus the wait for the next vsync: frames ~42 ms apart (about 24 fps), smooth enough for a throw
-        const val FAST_FRAME_DELAY_MS = 34L
-        // About 15 fps: short reactions (shake, puff) after a landing
-        const val REACT_FRAME_DELAY_MS = 58L
-        // About 12 fps: enough for slow, small moves
-        const val SLOW_FRAME_DELAY_MS = 75L
+        const val FAST_FRAME_DELAY_MS = dev.vishnuv.realitycheck.scene.FAST_FRAME_DELAY_MS
+        const val REACT_FRAME_DELAY_MS = dev.vishnuv.realitycheck.scene.REACT_FRAME_DELAY_MS
+        const val SLOW_FRAME_DELAY_MS = dev.vishnuv.realitycheck.scene.SLOW_FRAME_DELAY_MS
     }
 }

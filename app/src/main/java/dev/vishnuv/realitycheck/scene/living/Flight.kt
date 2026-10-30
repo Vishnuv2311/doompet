@@ -43,8 +43,16 @@ fun flightMs(arrives: Arrives, distancePx: Float, screenW: Float, crosses: Boole
     return ms.roundToLong().coerceIn(MIN_FLIGHT_MS, MAX_FLIGHT_MS)
 }
 
-// Where the thrown thing is at progress (0..1). lift: how far an arc rises above the straight line.
-fun flightPos(arrives: Arrives, fromX: Float, fromY: Float, toX: Float, toY: Float, lift: Float, widgetPx: Float, progress: Float): Pair<Float, Float> {
+// A point written in place, so a frame allocates nothing
+class XY {
+    var x = 0f
+    var y = 0f
+
+    fun set(x: Float, y: Float): XY { this.x = x; this.y = y; return this }
+}
+
+// Where the thrown thing is at progress (0..1), into out. lift: how far an arc rises above the straight line.
+fun flightPos(arrives: Arrives, fromX: Float, fromY: Float, toX: Float, toY: Float, lift: Float, widgetPx: Float, progress: Float, out: XY): XY {
     val p = progress.coerceIn(0f, 1f)
     val pi = PI.toFloat()
     return when (arrives) {
@@ -52,23 +60,27 @@ fun flightPos(arrives: Arrives, fromX: Float, fromY: Float, toX: Float, toY: Flo
             val cx = (fromX + toX) / 2
             val cy = (fromY + toY) / 2 - lift
             val u = 1 - p
-            (u * u * fromX + 2 * u * p * cx + p * p * toX) to (u * u * fromY + 2 * u * p * cy + p * p * toY)
+            out.set(u * u * fromX + 2 * u * p * cx + p * p * toX, u * u * fromY + 2 * u * p * cy + p * p * toY)
         }
-        Arrives.SHOOT -> lerp(fromX, toX, p) to lerp(fromY, toY, p) - sin(pi * p) * widgetPx * 0.03f
-        Arrives.DROP -> lerp(fromX, toX, p) to lerp(fromY, toY, easeIn(p))
-        Arrives.SLIDE_IN -> lerp(fromX, toX, easeOut(p)) to lerp(fromY, toY, p) - sin(pi * p) * widgetPx * 0.04f
+        Arrives.SHOOT -> out.set(lerp(fromX, toX, p), lerp(fromY, toY, p) - sin(pi * p) * widgetPx * 0.03f)
+        Arrives.DROP -> out.set(lerp(fromX, toX, p), lerp(fromY, toY, easeIn(p)))
+        Arrives.SLIDE_IN -> out.set(lerp(fromX, toX, easeOut(p)), lerp(fromY, toY, p) - sin(pi * p) * widgetPx * 0.04f)
         Arrives.FLY_IN -> {
             // An insect's wobble across the line, dying out as it arrives
             val dx = toX - fromX
             val dy = toY - fromY
             val len = hypot(dx, dy).coerceAtLeast(1f)
             val wob = sin(p * pi * 6) * widgetPx * 0.09f * (1 - p)
-            (lerp(fromX, toX, p) - dy / len * wob) to (lerp(fromY, toY, p) + dx / len * wob)
+            out.set(lerp(fromX, toX, p) - dy / len * wob, lerp(fromY, toY, p) + dx / len * wob)
         }
-        Arrives.PUNCH_IN -> lerp(fromX, toX, easeOut(p)) to lerp(fromY, toY, easeOut(p))
-        Arrives.ZAP -> lerp(fromX, toX, p) to lerp(fromY, toY, p)
+        Arrives.PUNCH_IN -> out.set(lerp(fromX, toX, easeOut(p)), lerp(fromY, toY, easeOut(p)))
+        Arrives.ZAP -> out.set(lerp(fromX, toX, p), lerp(fromY, toY, p))
     }
 }
+
+// The same as a pair, for tests and one-off use
+fun flightPos(arrives: Arrives, fromX: Float, fromY: Float, toX: Float, toY: Float, lift: Float, widgetPx: Float, progress: Float): Pair<Float, Float> =
+    flightPos(arrives, fromX, fromY, toX, toY, lift, widgetPx, progress, XY()).let { it.x to it.y }
 
 // The lift of an arc from the edge: high enough to read as a throw over a long trip
 fun arcLift(distancePx: Float, widgetPx: Float): Float = maxOf(0.5f * widgetPx, 0.35f * distancePx)

@@ -109,7 +109,7 @@ class LivingTargetView(
         drawResidues(canvas, StaysMode.SCATTER, onBody = false)
         canvas.restore()
 
-        composeBody()
+        if (bodyChanged()) composeBody()
         values[0] = sim.matrix.a; values[1] = sim.matrix.c; values[2] = sim.matrix.e
         values[3] = sim.matrix.b; values[4] = sim.matrix.d; values[5] = sim.matrix.f
         values[6] = 0f; values[7] = 0f; values[8] = 1f
@@ -139,6 +139,22 @@ class LivingTargetView(
         val parts = sim.particles
         for (i in 0 until parts.count) drawSquare(canvas, effects[parts.sprite(i)], parts.x(i), parts.y(i), parts.size(i), parts.rot(i), parts.alpha(i))
         canvas.restore()
+    }
+
+    // What the body square was last drawn from. Idle frames only move it, so it is drawn again only when one
+    // of these changes or something on it is still growing in (most frames then cost one bitmap draw).
+    private var drawnLook: Look? = null
+    private var drawnMarks = -1
+    private var drawnResidues = -1
+    private var drawnHidden = false
+    private var drawnTint = -1
+
+    private fun bodyChanged(): Boolean {
+        val tint = if (sim.final && recipe.finale.transition == Ending.FLATTEN) (sim.finaleProgress * 255).toInt() + 256 else (sim.damage * 255).toInt()
+        val changed = !sim.bodySettled(nowMs) || drawnLook != sim.look || drawnMarks != sim.markCount ||
+            drawnResidues != sim.residueCount || drawnHidden != sim.marksHidden || (recipe.perReel.colour != Colour.NONE || tint > 255) && drawnTint != tint
+        drawnLook = sim.look; drawnMarks = sim.markCount; drawnResidues = sim.residueCount; drawnHidden = sim.marksHidden; drawnTint = tint
+        return changed
     }
 
     // The body in its own square: the look, the day's colour, marks and stuck things, the flash

@@ -26,8 +26,8 @@ class LivingArt(
     val thrower: Bitmap?,
 )
 
-// id: steady across runs, so marks land in the same places after a restart
-class LivingScene(val id: String, val recipe: Recipe, val art: LivingArt, val body: BodyShape, val info: LivingInfo)
+// id: steady across runs, so marks land in the same places after a restart. effects: shared by every scene.
+class LivingScene(val id: String, val recipe: Recipe, val art: LivingArt, val body: BodyShape, val info: LivingInfo, val effects: EffectArt)
 
 object LivingScenes {
     private const val DIR = "living"
@@ -67,11 +67,12 @@ object LivingScenes {
         )
         val info = LivingInfo(
             hasWoken = art.woken != null, hasHurt = art.hurt != null, hasFinal = art.final != null,
-            staysArtHeight = stays?.let(::visibleHeight) ?: 1f,
+            staysArtHeight = stays?.let { visible(it).height } ?: 1f,
+            staysArtOffsetY = stays?.let { visible(it).offsetY } ?: 0f,
             hasThrower = art.thrower != null,
             hasStays = stays != null,
         )
-        return LivingScene("lab:$id", recipe, art, body, info)
+        return LivingScene("lab:$id", recipe, art, body, info, EffectArt.shared())
     }
 
     // The victim's alpha on a 64 px grid, like the lab's mask
@@ -83,8 +84,10 @@ object LivingScenes {
         return GridBody(MASK, IntArray(pixels.size) { pixels[it] ushr 24 })
     }
 
-    // The art's visible height as a fraction of its square, for stacking
-    private fun visibleHeight(art: Bitmap): Float {
+    private class Visible(val height: Float, val offsetY: Float)
+
+    // The art's visible height, and how far its centre sits below the square's, as fractions of its square
+    private fun visible(art: Bitmap): Visible {
         val w = art.width
         val h = art.height
         val row = IntArray(w)
@@ -94,6 +97,8 @@ object LivingScenes {
             art.getPixels(row, 0, w, 0, y, w, 1)
             if (row.any { it ushr 24 > 90 }) { if (top < 0) top = y; bottom = y }
         }
-        return if (top < 0) 1f else (bottom - top + 1f) / maxOf(w, h)
+        if (top < 0) return Visible(1f, 0f)
+        val side = maxOf(w, h).toFloat()
+        return Visible((bottom - top + 1f) / side, ((top + bottom + 1f) / 2 - h / 2f) / side)
     }
 }

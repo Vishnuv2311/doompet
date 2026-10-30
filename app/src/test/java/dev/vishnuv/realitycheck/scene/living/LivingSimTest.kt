@@ -143,4 +143,38 @@ class LivingSimTest {
         assertFalse(s.volleyActive(520))
         assertEquals(0, s.particles.count)
     }
+
+    @Test fun `the body square only needs redrawing while it changes`() {
+        val s = sim()
+        s.start(0, 10, 0)
+        s.run(0, 500)
+        assertTrue(s.bodySettled(500))
+        s.hitNow(1, 10, 500)
+        s.step(510)
+        assertFalse(s.bodySettled(510))
+        s.run(510, 1500)
+        assertTrue(s.bodySettled(1500))
+    }
+
+    @Test fun `stacked things sit on their visible box`() {
+        val offset = LivingInfo(hasWoken = true, hasHurt = true, hasFinal = true, staysArtHeight = 0.5f, staysArtOffsetY = 0.1f)
+        val s = LivingSim(bump.copy(stays = StaysSpec(StaysMode.STACK_TOP, size = 0.2f)), squareBody(), offset, geo, seed = 7)
+        s.start(2, 10, 0)
+        assertEquals(s.residue(0).y - 0.1f * 0.2f, s.residueY(0, 0), 0.0001f)
+    }
+
+    @Test fun `a sleeper hit with motion off sleeps on`() {
+        val s = sim(sleeper)
+        s.start(0, 10, 0)
+        s.hit(1, 10, 100, animate = false)
+        assertEquals(Look.VICTIM, s.look)
+        assertEquals(1, s.markCount)
+    }
+
+    @Test fun `past hurt_from a sleeper hit with motion off is awake`() {
+        val s = sim(sleeper)
+        s.start(4, 10, 0)
+        s.hit(5, 10, 100, animate = false)
+        assertEquals(Look.HURT, s.look)
+    }
 }
