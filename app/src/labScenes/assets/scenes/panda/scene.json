@@ -1,0 +1,93 @@
+{
+ "format": 1,
+ "name": "Panda \u00b7 bamboo",
+ "frames": [
+  "f000.webp",
+  "f001.webp",
+  "f002.webp",
+  "f003.webp"
+ ],
+ "clips": {
+  "idle0": {
+   "frames": [
+    0
+   ],
+   "fps": 1
+  },
+  "hit0": {
+   "frames": [
+    1,
+    1
+   ],
+   "fps": 4
+  },
+  "idle1": {
+   "frames": [
+    1
+   ],
+   "fps": 1
+  },
+  "hit1": {
+   "frames": [
+    2,
+    1
+   ],
+   "fps": 6
+  },
+  "death": {
+   "frames": [
+    1,
+    2
+   ],
+   "fps": 3
+  },
+  "dead": {
+   "frames": [
+    2
+   ],
+   "fps": 1
+  },
+  "thrown": {
+   "frames": [
+    3
+   ],
+   "fps": 1
+  }
+ },
+ "stages": [
+  {
+   "from": 0,
+   "idle": "idle0",
+   "hit": "hit0"
+  },
+  {
+   "from": 0.5,
+   "idle": "idle1",
+   "hit": "hit1"
+  },
+  {
+   "from": 1,
+   "idle": "dead",
+   "enter": "death"
+  }
+ ],
+ "throw": {
+  "edges": [
+   "TOP"
+  ],
+  "thrown": {
+   "clip": "thrown",
+   "size": 0.3,
+   "to": {
+    "x": 0.5,
+    "y": 0.14
+   },
+   "lift": 0,
+   "ms": 700,
+   "turns": false
+  }
+ },
+ "about": {
+  "madeBy": "Motion Lab pictures"
+ }
+}

@@ -52,6 +52,9 @@ class SceneArt(
         fun decode(res: Resources, @DrawableRes id: Int, maxPx: Int): Bitmap =
             decodeScaled(maxPx) { BitmapFactory.decodeResource(res, id, it) }
 
+        fun decodeBytes(bytes: ByteArray, maxPx: Int): Bitmap =
+            decodeScaled(maxPx) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
+
         fun decodeAsset(assets: AssetManager, path: String, maxPx: Int): Bitmap =
             decodeScaled(maxPx) { options -> assets.open(path).use { BitmapFactory.decodeStream(it, null, options) } }
 

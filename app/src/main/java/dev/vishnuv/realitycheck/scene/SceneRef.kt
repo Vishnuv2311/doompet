@@ -1,7 +1,7 @@
 package dev.vishnuv.realitycheck.scene
 
 // The picked scene as stored in settings: a built-in scene's name, "pack:<local id>", or "lab:<id>" for a
-// Motion Lab test scene (debug and profile builds only)
+// frame test scene (debug and profile builds only)
 sealed interface SceneRef {
     fun encode(): String
 

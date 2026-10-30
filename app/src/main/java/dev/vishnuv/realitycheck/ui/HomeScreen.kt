@@ -114,7 +114,7 @@ fun HomeScreen(
                     }
                     if (scene is SceneRef.Lab) {
                         OutlinedButton(onClick = { previewing = scene }) { Text("Preview") }
-                        // Only living scenes move between reels, so the switch shows with one picked
+                        // Only frame scenes move between reels, so the switch shows with one picked
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text("Keep scenes moving")

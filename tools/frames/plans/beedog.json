@@ -1,0 +1,55 @@
+{
+ "format": 1,
+ "name": "Puppy · bees (24 frames)",
+ "style": "Bold flat cartoon sticker style with clean dark outlines.",
+ "frames": [
+  {"prompt": "A cute cartoon beagle puppy sitting, facing the viewer, whole and centered, filling about 70% of a square image, leaving room around it"},
+  {"prompt": "The same puppy blinking, both eyes closed", "from": 0},
+  {"prompt": "The same puppy with its head tilted a little to its left, tongue out", "from": 0},
+  {"prompt": "The same puppy wagging its tail happily, tail swung to one side", "from": 0},
+  {"prompt": "The same puppy with its ears perked up, looking up curiously", "from": 0},
+  {"prompt": "The same puppy flinching, eyes squeezed shut, mouth open in a yelp, a small puffy pink welt with a tiny stinger on the tip of its nose", "from": 0},
+  {"prompt": "The same puppy shaking its head, ears flying out to the sides, a small puffy pink welt on the tip of its nose", "from": 5},
+  {"prompt": "The same puppy looking sad, with two puffy pink welts, one on its nose and one above its left eye, nose a little swollen", "from": 0},
+  {"prompt": "The same hurt puppy blinking slowly, eyes closed", "from": 7},
+  {"prompt": "The same hurt puppy sniffing the air with its swollen nose up", "from": 7},
+  {"prompt": "The same hurt puppy yelping with eyes squeezed shut, recoiling backwards", "from": 7},
+  {"prompt": "The same hurt puppy rubbing its nose with one front paw", "from": 7},
+  {"prompt": "The same puppy badly stung: a big swollen pink nose, puffy eyes, three pink welts on its face, droopy ears, looking dizzy", "from": 0},
+  {"prompt": "The same badly stung puppy swaying slightly to its right, eyes half closed", "from": 12},
+  {"prompt": "The same badly stung puppy swaying slightly to its left, eyes half closed", "from": 12},
+  {"prompt": "The same badly stung puppy yelping hard with tears in its eyes, recoiling", "from": 12},
+  {"prompt": "The same badly stung puppy wobbling, eyes rolling, about to fall over", "from": 12},
+  {"prompt": "The same badly stung puppy falling over onto its side, eyes turning into X shapes", "from": 12},
+  {"prompt": "The same badly stung puppy lying on its side on the ground, knocked out with X shaped eyes, tongue out, big swollen nose", "from": 12},
+  {"prompt": "The same knocked out puppy lying on its side, one back leg twitching in the air", "from": 18},
+  {"prompt": "A small cartoon honeybee flying, side view facing right, wings raised, whole and centered, filling most of a square image"},
+  {"prompt": "The same honeybee with its wings lowered", "from": 20},
+  {"prompt": "The same honeybee with its wings level and a tiny motion line behind it", "from": 20},
+  {"prompt": "The same puppy with a single small puffy pink welt on its nose, looking surprised", "from": 0}
+ ],
+ "clips": {
+  "idle0": {"frames": [0, 0, 0, 3, 0, 3, 0, 2, 2, 0, 0, 1, 0, 4, 4, 0], "fps": 4},
+  "hit0": {"frames": [5, 5, 6, 6, 5, 23, 23], "fps": 8},
+  "idle1": {"frames": [7, 7, 7, 8, 7, 9, 9, 7, 11, 11], "fps": 3},
+  "hit1": {"frames": [10, 10, 11, 11, 7], "fps": 8},
+  "idle2": {"frames": [12, 13, 13, 12, 14, 14], "fps": 3},
+  "hit2": {"frames": [15, 15, 15, 12], "fps": 8},
+  "death": {"frames": [16, 16, 17, 18], "fps": 4},
+  "dead": {"frames": [18, 18, 18, 19], "fps": 2},
+  "twitch": {"frames": [19, 18], "fps": 6},
+  "bee": {"frames": [20, 22, 21, 22], "fps": 16}
+ },
+ "stages": [
+  {"from": 0, "idle": "idle0", "hit": "hit0"},
+  {"from": 0.35, "idle": "idle1", "hit": "hit1"},
+  {"from": 0.7, "idle": "idle2", "hit": "hit2"},
+  {"from": 1, "idle": "dead", "hit": "twitch", "enter": "death"}
+ ],
+ "throw": {
+  "edges": ["LEFT", "RIGHT", "TOP", "BOTTOM"],
+  "thrown": {"clip": "bee", "size": 0.2, "to": {"x": 0.5, "y": 0.45}, "lift": 0.1, "ms": 900},
+  "after": {"dx": 0.8, "dy": -0.7, "lift": 0.2, "ms": 600}
+ },
+ "about": {"description": "A puppy stung by bees", "madeBy": "gpt-image-2.5-flare, frame by frame"}
+}

@@ -67,7 +67,7 @@ class MainViewModel @Inject constructor(
     val pending = _pending.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
-    // The Motion Lab's test scenes in this build (none in release): id and label
+    // The frame test scenes in this build (none in release): id and label
     private val _labScenes = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     val labScenes = _labScenes.asStateFlow()
 

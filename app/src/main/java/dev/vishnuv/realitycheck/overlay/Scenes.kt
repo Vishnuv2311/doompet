@@ -34,7 +34,7 @@ class Scene(val target: Target, val projectile: Projectile)
 // A scene with its images decoded (background work) whose views are not made yet: views, and the
 // frame clocks inside them, belong to the main thread
 fun interface PreparedScene {
-    // alwaysOn: a living scene keeps moving after its idle window (other scenes ignore it)
+    // alwaysOn: a frame scene keeps moving after its idle window (other scenes ignore it)
     fun player(context: Context, host: OverlayHost, sizePx: Int, canAnimate: () -> Boolean, alwaysOn: Boolean): ScenePlayer
 }
 
@@ -47,15 +47,15 @@ object Scenes {
         is SceneRef.Installed -> packs.get(ref.localId)
             ?.let { runCatching { fromPack(context, packs, it, sizePx) }.getOrNull() }
             ?: builtIn(context, SceneChoice.CAT, sizePx)
-        is SceneRef.Lab -> runCatching { lab(context, ref.id, sizePx) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
+        is SceneRef.Lab -> runCatching { lab(context, ref.id) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
     }
 
-    // The Motion Lab's test scenes in this build (none in release): id and chip label
-    fun labIds(context: Context): List<Pair<String, String>> = LivingScenes.labIds(context)
+    // The frame test scenes in this build (none in release): id and chip label
+    fun labIds(context: Context): List<Pair<String, String>> = FrameScenes.labIds(context)
 
-    private fun lab(context: Context, id: String, sizePx: Int): PreparedScene {
-        val scene = LivingScenes.lab(context, id, sizePx)
-        return PreparedScene { ctx, host, px, canAnimate, alwaysOn -> LivingOverlay(ctx, host, scene, px, canAnimate, alwaysOn) }
+    private fun lab(context: Context, id: String): PreparedScene {
+        val scene = FrameScenes.lab(context, id)
+        return PreparedScene { ctx, host, px, canAnimate, alwaysOn -> FrameOverlay(ctx, host, scene, px, canAnimate, alwaysOn) }
     }
 
     private fun fromPack(context: Context, packs: PackStore, pack: InstalledPack, sizePx: Int): PreparedScene {

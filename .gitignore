@@ -16,3 +16,4 @@ local.properties
 *.hprof
 .kotlin
 .scratch
+/tools/frames/out/
