@@ -31,7 +31,7 @@ class PetTargetView(
 ) : MotionTargetView(context, puff) {
     override val life = LifePreset.CREATURE
     override val health: Float get() = (count.toFloat() / limit).coerceIn(0f, 1f)
-    override val final: Boolean get() = deathStarted
+    override val final: Boolean get() = deathStarted || pose == DEAD
     override val hasAlt = false
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
