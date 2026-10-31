@@ -15,14 +15,20 @@ fun stageFor(count: Int, limit: Int, stages: Int): Int {
 enum class VolleyAction { START, ADD_SHOT, COUNT_ONLY }
 
 // One volley on screen at a time. Rapid scrolling adds shots to it up to a cap; past the cap (or with
-// motion off) a hit is only counted, so a fast flick never builds an animation backlog.
-class VolleyPlanner(private val maxShots: Int = 3) {
+// motion off) a hit is only counted, so a fast flick never builds an animation backlog. A new volley also
+// waits minGapMs after the last one began: at a reel a second, volleys would run nonstop and take the CPU over
+// its ceiling. A hit marked always plays regardless: the one that reaches the limit shows the death.
+class VolleyPlanner(private val maxShots: Int = 3, private val minGapMs: Long = 2500) {
     private var shots = 0
+    private var lastStart = Long.MIN_VALUE / 2
 
-    fun onHit(animate: Boolean = true): VolleyAction = when {
+    fun onHit(now: Long, animate: Boolean = true, always: Boolean = false): VolleyAction = when {
         !animate -> VolleyAction.COUNT_ONLY
-        shots == 0 -> VolleyAction.START.also { shots = 1 }
-        shots < maxShots -> VolleyAction.ADD_SHOT.also { shots++ }
+        shots == 0 && (always || now - lastStart >= minGapMs) -> VolleyAction.START.also {
+            shots = 1
+            lastStart = now
+        }
+        shots in 1 until maxShots -> VolleyAction.ADD_SHOT.also { shots++ }
         else -> VolleyAction.COUNT_ONLY
     }
 

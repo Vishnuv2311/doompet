@@ -11,7 +11,8 @@ interface ScenePlayer {
     fun hide()
 
     // A reel was counted; motion tells how much the phone can afford right now
-    fun hit(count: Int, limit: Int, motion: Motion)
+    // spaced: built-in and user scenes space out their volleys; the builder's Throw button plays every tap
+    fun hit(count: Int, limit: Int, motion: Motion, spaced: Boolean = true)
 
     // Another scene was picked, or the service stops: remove every window and stop every clock
     fun release()

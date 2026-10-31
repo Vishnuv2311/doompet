@@ -70,7 +70,7 @@ class FrameOverlay(
         volley = null
     }
 
-    override fun hit(count: Int, limit: Int, motion: Motion) {
+    override fun hit(count: Int, limit: Int, motion: Motion, spaced: Boolean) {
         val animate = motion != Motion.OFF
         val player = player
         if (!showing || player == null) return

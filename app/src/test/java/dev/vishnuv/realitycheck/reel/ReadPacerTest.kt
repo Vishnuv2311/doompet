@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReadPacerTest {
-    private val pacer = ReadPacer(settleMs = 400, steadyMs = 1500)
+    private val pacer = ReadPacer(settleMs = 400, steadyMs = 1500, maxWaitMs = 500)
 
     @Test fun `a swipe is read once it settles`() {
         assertEquals(1400L, pacer.onEvent(UiEvent.SWIPE, now = 1000))
@@ -13,7 +13,27 @@ class ReadPacerTest {
 
     @Test fun `each further swipe pushes the read back`() {
         pacer.onEvent(UiEvent.SWIPE, now = 1000)
-        assertEquals(1600L, pacer.onEvent(UiEvent.SWIPE, now = 1200))
+        assertEquals(1450L, pacer.onEvent(UiEvent.SWIPE, now = 1050))
+    }
+
+    // A reel flicked past counts too: scrolling that never settles is still read
+    @Test fun `scrolling that never settles is read after the longest wait`() {
+        pacer.onEvent(UiEvent.SWIPE, now = 1000)
+        assertEquals(1500L, pacer.onEvent(UiEvent.SWIPE, now = 1200))
+        assertEquals(1500L, pacer.onEvent(UiEvent.SWIPE, now = 1450))
+    }
+
+    @Test fun `the longest wait starts over after a read`() {
+        pacer.onEvent(UiEvent.SWIPE, now = 1000)
+        pacer.onRead(now = 1500)
+        assertEquals(1950L, pacer.onEvent(UiEvent.SWIPE, now = 1550))
+        assertEquals(2050L, pacer.onEvent(UiEvent.SWIPE, now = 1800))
+    }
+
+    @Test fun `the longest wait starts over after leaving the app`() {
+        pacer.onEvent(UiEvent.SWIPE, now = 1000)
+        pacer.cancel()
+        assertEquals(5400L, pacer.onEvent(UiEvent.SWIPE, now = 5000))
     }
 
     @Test fun `a playing video is read at most every steady interval`() {

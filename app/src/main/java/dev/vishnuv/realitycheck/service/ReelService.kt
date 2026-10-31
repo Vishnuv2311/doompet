@@ -120,6 +120,10 @@ class ReelService : AccessibilityService() {
     private var countsSince = 0L
 
     private fun countEvent(event: AccessibilityEvent) {
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            val age = SystemClock.uptimeMillis() - event.eventTime
+            Log.d(TAG, "scroll: from=${event.fromIndex} to=${event.toIndex} of ${event.itemCount} y=${event.scrollY} age=$age")
+        }
         val key = "${AccessibilityEvent.eventTypeToString(event.eventType)} ${event.className}"
         eventCounts[key] = (eventCounts[key] ?: 0) + 1
         val now = SystemClock.uptimeMillis()
@@ -157,8 +161,15 @@ class ReelService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: return
         val detector = Detectors.forPackage(pkg) ?: return
-        val fingerprint = detector.fingerprint(AndroidNode(root), screen()) ?: return
-        if (!counter.accept(LocalDate.now(), pkg, fingerprint)) return
+        val fingerprint = detector.fingerprint(AndroidNode(root), screen())
+        if (fingerprint == null) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "read: no reel on screen in $pkg")
+            return
+        }
+        if (!counter.accept(LocalDate.now(), pkg, fingerprint)) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "read: already counted in $pkg")
+            return
+        }
         // Never log the fingerprint: it holds the reel's caption
         if (BuildConfig.DEBUG) Log.d(TAG, "counted a reel in $pkg")
         scope.launch {

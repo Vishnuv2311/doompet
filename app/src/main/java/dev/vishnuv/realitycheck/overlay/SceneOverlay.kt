@@ -77,11 +77,11 @@ class SceneOverlay(
         target.release()
     }
 
-    override fun hit(count: Int, limit: Int, motion: Motion) {
+    override fun hit(count: Int, limit: Int, motion: Motion, spaced: Boolean) {
         // Built-in scenes have no fewer frames to fall back on: battery saver stops them, as before
         val animate = motion == Motion.FULL
         this.limit = limit
-        when (if (showing) planner.onHit(animate) else VolleyAction.COUNT_ONLY) {
+        when (if (showing) planner.onHit(now(), animate, always = !spaced || count == limit) else VolleyAction.COUNT_ONLY) {
             VolleyAction.COUNT_ONLY -> target.show(count, limit)
             VolleyAction.START -> {
                 addVolleyWindow()

@@ -125,7 +125,7 @@ private class PreviewPlayer(private val sizePx: Int) {
         val o = overlay ?: return count
         var n = count
         repeat(shots) {
-            if (n < PRACTICE_LIMIT) o.hit(++n, PRACTICE_LIMIT, Motion.FULL)
+            if (n < PRACTICE_LIMIT) o.hit(++n, PRACTICE_LIMIT, Motion.FULL, spaced = false)
         }
         return n
     }

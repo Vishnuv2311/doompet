@@ -28,31 +28,51 @@ class HealthTest {
 }
 
 class VolleyPlannerTest {
-    private val planner = VolleyPlanner(maxShots = 3)
+    private val planner = VolleyPlanner(maxShots = 3, minGapMs = 2500)
 
     @Test fun `a hit while idle starts a volley`() {
-        assertEquals(VolleyAction.START, planner.onHit())
+        assertEquals(VolleyAction.START, planner.onHit(now = 0))
     }
 
     @Test fun `hits during a volley join it as extra shots`() {
-        planner.onHit()
-        assertEquals(VolleyAction.ADD_SHOT, planner.onHit())
-        assertEquals(VolleyAction.ADD_SHOT, planner.onHit())
+        planner.onHit(now = 0)
+        assertEquals(VolleyAction.ADD_SHOT, planner.onHit(now = 100))
+        assertEquals(VolleyAction.ADD_SHOT, planner.onHit(now = 200))
     }
 
     @Test fun `beyond the shot cap a hit only counts, nothing more is drawn`() {
-        repeat(3) { planner.onHit() }
-        assertEquals(VolleyAction.COUNT_ONLY, planner.onHit())
+        repeat(3) { planner.onHit(now = 0) }
+        assertEquals(VolleyAction.COUNT_ONLY, planner.onHit(now = 100))
     }
 
-    @Test fun `after a volley ends the next hit starts a new one`() {
-        repeat(3) { planner.onHit() }
+    @Test fun `once the gap has passed the next hit starts a new volley`() {
+        repeat(3) { planner.onHit(now = 0) }
         planner.onVolleyEnd()
-        assertEquals(VolleyAction.START, planner.onHit())
+        assertEquals(VolleyAction.START, planner.onHit(now = 2500))
+    }
+
+    @Test fun `a hit soon after a volley only counts, so fast scrolling doesn't animate nonstop`() {
+        planner.onHit(now = 0)
+        planner.onVolleyEnd()
+        assertEquals(VolleyAction.COUNT_ONLY, planner.onHit(now = 2499))
+    }
+
+    @Test fun `a counted hit doesn't push the next volley back`() {
+        planner.onHit(now = 0)
+        planner.onVolleyEnd()
+        planner.onHit(now = 1000)
+        assertEquals(VolleyAction.START, planner.onHit(now = 2500))
+    }
+
+    @Test fun `a hit that must play does, even inside the gap`() {
+        planner.onHit(now = 0)
+        planner.onVolleyEnd()
+        assertEquals(VolleyAction.START, planner.onHit(now = 100, always = true))
     }
 
     @Test fun `while motion is off every hit only counts`() {
-        assertEquals(VolleyAction.COUNT_ONLY, planner.onHit(animate = false))
+        assertEquals(VolleyAction.COUNT_ONLY, planner.onHit(now = 0, animate = false))
+        assertEquals(VolleyAction.COUNT_ONLY, planner.onHit(now = 0, animate = false, always = true))
     }
 }
 
