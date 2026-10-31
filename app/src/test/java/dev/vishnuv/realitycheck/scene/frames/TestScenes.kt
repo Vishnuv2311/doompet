@@ -18,3 +18,6 @@ fun testThrow(edges: List<Side> = listOf(Side.LEFT, Side.RIGHT), faces: Faces = 
     thrower = if (thrower) Thrower("hand", 0.4f, faces, release = 2) else null,
     thrown = Thrown("stone", 0.2f, Point(0.5f, 0.5f), lift = 0.3f, ms = 600),
 )
+
+// The test scene with weights: at the fewest frames idle0 is [0, 0], hit0 [2, 2, 2] and stone [10, 10]
+fun weightedScene() = testScene().copy(weights = listOf(100, 10, 100, 40, 100, 100, 100, 30, 100, 100, 100, 20))

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.overlay
 
+import dev.vishnuv.realitycheck.scene.Motion
+
 // What the service and the builder's preview drive: a scene's overlay, whichever engine plays it. Main
 // thread only.
 interface ScenePlayer {
@@ -8,8 +10,8 @@ interface ScenePlayer {
 
     fun hide()
 
-    // A reel was counted; animate tells whether the phone can afford motion right now
-    fun hit(count: Int, limit: Int, animate: Boolean)
+    // A reel was counted; motion tells how much the phone can afford right now
+    fun hit(count: Int, limit: Int, motion: Motion)
 
     // Another scene was picked, or the service stops: remove every window and stop every clock
     fun release()

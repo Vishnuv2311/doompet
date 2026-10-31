@@ -24,6 +24,15 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
     // Keep scenes moving: the idle clip never stops
     var alwaysOn = false
 
+    // Battery saver: every clip plays from the fewest-frames copy of the scene. Its clips have the same
+    // lengths, so switching mid-clip or mid-volley keeps every time.
+    var fewest = false
+        set(value) {
+            field = value
+            clip = clipOf(clipName)
+        }
+    private val lean = scene.showing(scene.fewestFrames())
+
     var stage = 0
         private set
     var victimFrame = 0
@@ -39,20 +48,24 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
     // Where thrown things land, in screen px (the overlay sizes the volley window from it)
     val hitX = stageBox.left + (toss?.thrown?.to?.x ?: 0.5f) * side
     val hitY = stageBox.top + (toss?.thrown?.to?.y ?: 0.5f) * side
-    private val throwerClip = toss?.thrower?.let { scene.clips.getValue(it.clip) }
+    private val throwerName = toss?.thrower?.clip
+    private val throwerClip: Clip? get() = if (throwerName == null) null else clipOf(throwerName)
     private val throwerMs = throwerClip?.let(::clipMs) ?: 0L
     private val releaseMs = throwerClip?.let { ceil(toss!!.thrower!!.release * 1000.0 / it.fps).toLong() } ?: 0L
     private val throwerPx = (toss?.thrower?.size ?: 0f) * geo.widgetPx
-    private val thrownClip = toss?.let { scene.clips.getValue(it.thrown.clip) }
+    private val thrownName = toss?.thrown?.clip
+    private val thrownClip: Clip? get() = if (thrownName == null) null else clipOf(thrownName)
     private val thrownPx = (toss?.thrown?.size ?: 0f) * geo.widgetPx
     private val after = toss?.after
-    private val afterClip = after?.clip?.let { scene.clips.getValue(it) }
+    private val afterName = after?.clip
+    private val afterClip: Clip? get() = if (afterName == null) null else clipOf(afterName)
 
     private var count = 0
     private var limit = 1
 
     // The victim's clip: idle clips loop, hit and enter clips play once and then the stage's idle starts
-    private var clip: Clip = scene.clips.getValue(scene.stages[0].idle)
+    private var clipName = scene.stages[0].idle
+    private var clip: Clip = scene.clips.getValue(clipName)
     private var clipStart = 0L
     private var clipOnce = false
     // The clip playing is a stage's enter clip (the death, say): a later landing in that stage doesn't cut it
@@ -204,7 +217,8 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
             // An enter clip (the death, say) plays to its end; a later landing in the same stage waits it out
             !changed && playingEnter && clipOnce -> Unit
             name != null -> {
-                clip = scene.clips.getValue(name)
+                clipName = name
+                clip = clipOf(name)
                 clipStart = t
                 clipOnce = true
                 playingEnter = changed && s.enter != null
@@ -288,11 +302,14 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
     }
 
     private fun playIdle(t: Long) {
-        clip = scene.clips.getValue(scene.stages[stage].idle)
+        clipName = scene.stages[stage].idle
+        clip = clipOf(clipName)
         clipStart = t
         clipOnce = false
         playingEnter = false
     }
+
+    private fun clipOf(name: String): Clip = (if (fewest) lean else scene).clips.getValue(name)
 
     private fun victimMoving(now: Long) = clipOnce || now < idleUntil || (alwaysOn && !resting)
 

@@ -74,8 +74,8 @@ sealed interface ParsedScene {
     data class Bad(val problems: List<String>) : ParsedScene
 }
 
-// Provisional; the measuring plan sets the real caps
-const val MAX_FRAMES = 600
+// Measured 2026-10-30: a 300-frame scene held about 51 MB more than the car on the Pixel 8, 600 about 64 MB
+const val MAX_FRAMES = 300
 
 fun parseScene(text: String): ParsedScene {
     val scene = try {

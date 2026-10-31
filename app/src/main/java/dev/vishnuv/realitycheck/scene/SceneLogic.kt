@@ -89,19 +89,23 @@ private const val SOLID_ALPHA = 128
 // thermal is a PowerManager.THERMAL_STATUS_* value
 data class PowerState(val screenOn: Boolean, val powerSave: Boolean, val thermal: Int)
 
+// How much a scene may move right now. FEWEST: battery saver; frame scenes play their fewest frames, the
+// built-in scenes don't move.
+enum class Motion { FULL, FEWEST, OFF }
+
 // Motion only when the phone can afford it. After running hot, motion stays off for a cooldown so it
 // doesn't flip on and off around the threshold.
 class MotionPolicy(private val cooldownMs: Long = 60_000) {
     private var lastHot: Long? = null
 
-    fun animate(state: PowerState, now: Long): Boolean {
+    fun motion(state: PowerState, now: Long): Motion {
         if (state.thermal >= THERMAL_MODERATE) {
             lastHot = now
-            return false
+            return Motion.OFF
         }
-        if (!state.screenOn || state.powerSave) return false
-        val hot = lastHot ?: return true
-        return now - hot >= cooldownMs
+        if (!state.screenOn) return Motion.OFF
+        lastHot?.let { if (now - it < cooldownMs) return Motion.OFF }
+        return if (state.powerSave) Motion.FEWEST else Motion.FULL
     }
 
     private companion object {

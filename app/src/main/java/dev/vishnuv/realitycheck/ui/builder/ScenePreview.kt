@@ -42,6 +42,7 @@ import dev.vishnuv.realitycheck.overlay.LayoutHost
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
 import dev.vishnuv.realitycheck.overlay.ScenePlayer
+import dev.vishnuv.realitycheck.scene.Motion
 
 // What the preview plays over: reels can be bright or dark, and a dark background shows the edges a
 // background remover left behind
@@ -124,7 +125,7 @@ private class PreviewPlayer(private val sizePx: Int) {
         val o = overlay ?: return count
         var n = count
         repeat(shots) {
-            if (n < PRACTICE_LIMIT) o.hit(++n, PRACTICE_LIMIT, animate = true)
+            if (n < PRACTICE_LIMIT) o.hit(++n, PRACTICE_LIMIT, Motion.FULL)
         }
         return n
     }
@@ -143,7 +144,7 @@ private class PreviewPlayer(private val sizePx: Int) {
         val layout = layout ?: return
         val scene = scene ?: return
         release()
-        overlay = scene.player(layout.context, LayoutHost(layout), sizePx, canAnimate = { true }, alwaysOn = false)
+        overlay = scene.player(layout.context, LayoutHost(layout), sizePx, motion = { Motion.FULL }, alwaysOn = false)
             .also { it.show(0, PRACTICE_LIMIT) }
     }
 }

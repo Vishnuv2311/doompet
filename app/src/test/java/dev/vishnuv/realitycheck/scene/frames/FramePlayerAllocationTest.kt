@@ -38,4 +38,12 @@ class FramePlayerAllocationTest {
         val bytes = p.bytes(0, 3000)
         assertTrue("allocated $bytes bytes", bytes < 512)
     }
+
+    @Test fun `a frame at the fewest allocates nothing`() {
+        volley().also { it.fewest = true }.bytes(0, 1600)
+        val p = volley()
+        p.fewest = true
+        val bytes = p.bytes(300, 900)
+        assertTrue("allocated $bytes bytes", bytes < 512)
+    }
 }

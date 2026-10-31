@@ -93,24 +93,28 @@ class MotionPolicyTest {
     private val policy = MotionPolicy(cooldownMs = 60_000)
     private val calm = PowerState(screenOn = true, powerSave = false, thermal = 0)
 
-    @Test fun `animates when the phone is calm`() {
-        assertTrue(policy.animate(calm, now = 0))
+    @Test fun `full motion when the phone is calm`() {
+        assertEquals(Motion.FULL, policy.motion(calm, now = 0))
     }
 
-    @Test fun `stops in battery saver or with the screen off`() {
-        assertFalse(policy.animate(calm.copy(powerSave = true), now = 0))
-        assertFalse(policy.animate(calm.copy(screenOn = false), now = 0))
+    @Test fun `battery saver plays the fewest frames`() {
+        assertEquals(Motion.FEWEST, policy.motion(calm.copy(powerSave = true), now = 0))
     }
 
-    @Test fun `stops from moderate thermal status`() {
-        assertTrue(policy.animate(calm.copy(thermal = 1), now = 0))
-        assertFalse(policy.animate(calm.copy(thermal = 2), now = 0))
+    @Test fun `screen off stops motion`() {
+        assertEquals(Motion.OFF, policy.motion(calm.copy(screenOn = false), now = 0))
     }
 
-    @Test fun `after overheating it waits for the cooldown before animating again`() {
-        policy.animate(calm.copy(thermal = 2), now = 0)
-        assertFalse(policy.animate(calm, now = 30_000))
-        assertTrue(policy.animate(calm, now = 60_000))
+    @Test fun `a hot phone stops motion, even in battery saver`() {
+        assertEquals(Motion.FULL, policy.motion(calm.copy(thermal = 1), now = 0))
+        assertEquals(Motion.OFF, policy.motion(calm.copy(thermal = 2, powerSave = true), now = 0))
+    }
+
+    @Test fun `motion stays off for the cooldown after the phone ran hot`() {
+        policy.motion(calm.copy(thermal = 2), now = 0)
+        assertEquals(Motion.OFF, policy.motion(calm, now = 30_000))
+        assertEquals(Motion.OFF, policy.motion(calm.copy(powerSave = true), now = 30_000))
+        assertEquals(Motion.FULL, policy.motion(calm, now = 60_000))
     }
 }
 

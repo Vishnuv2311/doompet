@@ -84,7 +84,7 @@ class ReelService : AccessibilityService() {
     private fun useScene(scene: PreparedScene, px: Int, alwaysOn: Boolean) {
         val wasShowing = overlay != null && Detectors.forPackage(foreground ?: "") != null
         overlay?.release()
-        overlay = scene.player(this, WindowHost(this), px, canAnimate = { motion.animate(powerState(), SystemClock.elapsedRealtime()) }, alwaysOn)
+        overlay = scene.player(this, WindowHost(this), px, motion = { motion.motion(powerState(), SystemClock.elapsedRealtime()) }, alwaysOn)
         if (wasShowing) showOverlay(foreground ?: return)
     }
 
@@ -166,7 +166,7 @@ class ReelService : AccessibilityService() {
             val (count, limit) = today()
             val power = powerState()
             withContext(Dispatchers.Main) {
-                overlay?.hit(count, limit, animate = motion.animate(power, SystemClock.elapsedRealtime()))
+                overlay?.hit(count, limit, motion.motion(power, SystemClock.elapsedRealtime()))
             }
         }
     }

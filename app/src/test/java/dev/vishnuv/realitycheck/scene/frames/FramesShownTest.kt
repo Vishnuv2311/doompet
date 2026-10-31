@@ -66,6 +66,11 @@ class FramesShownTest {
         assertEquals(false, s.keptFrames(13)[12])
     }
 
+    @Test fun `the fewest of a reduced scene is the fewest of the original`() {
+        val s = weighted(100, 10, 100, 40, 100, 100, 100, 30, 100, 100, 100, 20)
+        assertEquals(s.showing(8), s.showing(10).showing(s.showing(10).fewestFrames()))
+    }
+
     @Test fun `a clip shown as one frame no longer redraws`() {
         val s = weighted(100, 10, 100, 40, 100, 100, 100, 30, 100, 100, 100, 20)
         val geo = Geometry(400f, 900f, 20f, 460f, 160f, 2f)

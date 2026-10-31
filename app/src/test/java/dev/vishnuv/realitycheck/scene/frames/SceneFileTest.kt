@@ -76,6 +76,13 @@ class SceneFileTest {
         hasProblem(s.copy(weights = List(11) { 50 } + 101), "weights", "101")
     }
 
+    @Test fun `a scene has at most 300 frames`() {
+        val s = testScene()
+        fun withFrames(n: Int) = s.copy(frames = (0 until n).map { "f%03d.webp".format(it) })
+        assertEquals(emptyList<String>(), withFrames(300).problems())
+        hasProblem(withFrames(301), "frames", "300")
+    }
+
     @Test fun `only format 1 is played`() {
         hasProblem(testScene().copy(format = 2), "format")
     }

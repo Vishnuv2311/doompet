@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.overlay
 
 import android.content.Context
+import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.frames.Edge
 import dev.vishnuv.realitycheck.scene.frames.FramePlayer
 import dev.vishnuv.realitycheck.scene.frames.Geometry
@@ -16,7 +17,7 @@ class FrameOverlay(
     private val host: OverlayHost,
     private val scene: FrameScene,
     private val widgetPx: Int,
-    private val canAnimate: () -> Boolean,
+    private val motion: () -> Motion,
     // Keep scenes moving: the idle clip never stops
     private val alwaysOn: Boolean = false,
 ) : ScenePlayer {
@@ -46,9 +47,11 @@ class FrameOverlay(
         if (count == this.count && limit == this.limit) return
         this.count = count
         this.limit = limit
-        player?.start(count, limit, now())
+        // Power state is read once here and once per hit: battery saver plays the fewest frames
+        val m = motion()
+        player?.let { it.fewest = m == Motion.FEWEST; it.start(count, limit, now()) }
         target?.invalidate()
-        if (canAnimate()) clock.start()
+        if (m != Motion.OFF) clock.start()
     }
 
     override fun hide() {
@@ -67,12 +70,14 @@ class FrameOverlay(
         volley = null
     }
 
-    override fun hit(count: Int, limit: Int, animate: Boolean) {
+    override fun hit(count: Int, limit: Int, motion: Motion) {
+        val animate = motion != Motion.OFF
         val player = player
         if (!showing || player == null) return
         this.count = count
         this.limit = limit
         val now = now()
+        player.fewest = motion == Motion.FEWEST
         player.hit(count, limit, now, animate)
         if (animate) {
             if (player.volleyActive(now)) startVolley(player)

@@ -217,4 +217,27 @@ class FramePlayerTest {
         // The second throw's wind-up starts at 800, before its release at 900
         assertEquals(300L, p.frameDelayMs(500))
     }
+
+    // Battery saver: the fewest frames
+
+    @Test fun `fewest frames play the reduced clips at the same times`() {
+        val p = player(weightedScene()); p.fewest = true; p.start(0, 10, 0)
+        p.hit(1, 10, 0, animate = true)
+        p.run(0, 790); assertEquals(0, p.victimFrame) // idle0 at the fewest is frame 0 only
+        p.step(810); assertEquals(2, p.victimFrame) // still lands at 800
+        p.run(810, 1090); assertEquals(2, p.victimFrame) // hit0 [2, 2, 2] never shows 3
+    }
+
+    @Test fun `switching to fewest mid-volley keeps the shot's timing`() {
+        val p = player(weightedScene()); p.start(0, 10, 0)
+        p.hit(1, 10, 0, animate = true); p.run(0, 400)
+        p.fewest = true
+        p.run(400, 790); assertTrue(p.shots[0].visible); assertEquals(10, p.shots[0].frame)
+        p.step(810); assertEquals(2, p.victimFrame)
+    }
+
+    @Test fun `keep-moving at the fewest holds a one-frame idle still`() {
+        val p = player(weightedScene()); p.alwaysOn = true; p.fewest = true; p.start(0, 10, 0)
+        p.run(0, 5000); assertEquals(0L, p.frameDelayMs(5000))
+    }
 }

@@ -11,6 +11,7 @@ import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.pack.ProjectileSpec
+import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.scene.frames.showing
 
@@ -36,7 +37,7 @@ class Scene(val target: Target, val projectile: Projectile)
 // frame clocks inside them, belong to the main thread
 fun interface PreparedScene {
     // alwaysOn: a frame scene keeps moving after its idle window (other scenes ignore it)
-    fun player(context: Context, host: OverlayHost, sizePx: Int, canAnimate: () -> Boolean, alwaysOn: Boolean): ScenePlayer
+    fun player(context: Context, host: OverlayHost, sizePx: Int, motion: () -> Motion, alwaysOn: Boolean): ScenePlayer
 }
 
 object Scenes {
@@ -56,7 +57,7 @@ object Scenes {
 
     private fun lab(context: Context, id: String, framesShown: Int?): PreparedScene {
         val scene = FrameScenes.lab(context, id).let { s -> framesShown?.let { FrameScene(s.id, s.file.showing(it), s.art) } ?: s }
-        return PreparedScene { ctx, host, px, canAnimate, alwaysOn -> FrameOverlay(ctx, host, scene, px, canAnimate, alwaysOn) }
+        return PreparedScene { ctx, host, px, motion, alwaysOn -> FrameOverlay(ctx, host, scene, px, motion, alwaysOn) }
     }
 
     private fun fromPack(context: Context, packs: PackStore, pack: InstalledPack, sizePx: Int): PreparedScene {
@@ -72,7 +73,7 @@ object Scenes {
     fun still(context: Context, art: SceneArt, projectile: Bitmap, alongPath: Boolean, angle: Float, sizePx: Int): PreparedScene {
         val flying = Projectile(projectile, alongPath, if (alongPath) angle else 0f)
         val puff = puff(context, sizePx)
-        return PreparedScene { ctx, host, px, canAnimate, _ -> SceneOverlay(ctx, host, Scene(StillTargetView(ctx, art, puff), flying), px, canAnimate) }
+        return PreparedScene { ctx, host, px, motion, _ -> SceneOverlay(ctx, host, Scene(StillTargetView(ctx, art, puff), flying), px, motion) }
     }
 
     // How big a user scene's projectile is drawn: a nose-first one is long, a tumbling one small
@@ -84,17 +85,17 @@ object Scenes {
             val art = SceneArt.car(context.resources, sizePx)
             val stone = Projectile(SceneArt.decode(context.resources, R.drawable.scene_stone, sizePx / 5), pointsAlongPath = false)
             val puff = puff(context, sizePx)
-            return PreparedScene { ctx, host, px, canAnimate, _ -> SceneOverlay(ctx, host, Scene(StillTargetView(ctx, art, puff), stone), px, canAnimate) }
+            return PreparedScene { ctx, host, px, motion, _ -> SceneOverlay(ctx, host, Scene(StillTargetView(ctx, art, puff), stone), px, motion) }
         }
         // The arrow art stands upright, head at the top
         val arrow = arrow(context, (sizePx * ARROW_LENGTH).toInt())
         val puff = puff(context, sizePx)
-        return PreparedScene { ctx, host, px, canAnimate, _ ->
+        return PreparedScene { ctx, host, px, motion, _ ->
             val scene = Scene(
                 PetTargetView(ctx, PoseRenderer(ctx, petRes), sizePx, StuckArrowPoints.of(choice), arrow, puff),
                 Projectile(arrow, pointsAlongPath = true, bitmapAngle = -90f),
             )
-            SceneOverlay(ctx, host, scene, px, canAnimate)
+            SceneOverlay(ctx, host, scene, px, motion)
         }
     }
 

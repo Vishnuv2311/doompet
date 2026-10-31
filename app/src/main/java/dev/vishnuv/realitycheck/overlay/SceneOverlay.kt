@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.ViewGroup
 import dev.vishnuv.realitycheck.scene.Arc
 import dev.vishnuv.realitycheck.scene.LifeScheduler
+import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.VolleyAction
 import dev.vishnuv.realitycheck.scene.VolleyPlanner
 
@@ -21,7 +22,7 @@ class SceneOverlay(
     scene: Scene,
     private val targetPx: Int,
     // Whether the phone can afford motion right now (battery saver, temperature); asked once per moment
-    private val canAnimate: () -> Boolean,
+    private val motion: () -> Motion,
 ) : ScenePlayer {
     private val density = context.resources.displayMetrics.density
     private val target = scene.target
@@ -76,7 +77,9 @@ class SceneOverlay(
         target.release()
     }
 
-    override fun hit(count: Int, limit: Int, animate: Boolean) {
+    override fun hit(count: Int, limit: Int, motion: Motion) {
+        // Built-in scenes have no fewer frames to fall back on: battery saver stops them, as before
+        val animate = motion == Motion.FULL
         this.limit = limit
         when (if (showing) planner.onHit(animate) else VolleyAction.COUNT_ONLY) {
             VolleyAction.COUNT_ONLY -> target.show(count, limit)
@@ -97,7 +100,7 @@ class SceneOverlay(
 
     // One short move, only while nothing else is going on and the phone can afford it
     private fun liveAMoment() {
-        if (!clock.running && canAnimate()) {
+        if (!clock.running && motion() == Motion.FULL) {
             life.nextMoment(target.health, target.final, target.hasAlt)?.let {
                 target.startMoment(it, now())
                 clock.start()
