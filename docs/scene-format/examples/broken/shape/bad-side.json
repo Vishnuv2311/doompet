@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "name": "Smallest",
+  "frames": [
+    "a.webp"
+  ],
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 1
+    }
+  },
+  "stages": [
+    {
+      "from": 0,
+      "idle": "idle"
+    },
+    {
+      "from": 1,
+      "idle": "idle"
+    }
+  ],
+  "throw": {
+    "edges": [
+      "UP"
+    ],
+    "thrown": {
+      "clip": "idle",
+      "size": 0.2,
+      "to": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "ms": 500
+    }
+  }
+}

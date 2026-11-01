@@ -79,7 +79,8 @@ const val MAX_FRAMES = 300
 
 fun parseScene(text: String): ParsedScene {
     val scene = try {
-        sceneJson.decodeFromString(SceneFile.serializer(), text)
+        // Some editors start a saved file with a byte order mark
+        sceneJson.decodeFromString(SceneFile.serializer(), text.removePrefix("\uFEFF"))
     } catch (e: SerializationException) {
         return ParsedScene.Bad(listOf("Not a scene file: ${e.message.orEmpty().take(200)}"))
     } catch (e: IllegalArgumentException) {
@@ -94,6 +95,7 @@ fun SceneFile.problems(): List<String> {
     val out = mutableListOf<String>()
     if (format != 1) out += "format $format: only format 1 is played"
     if (name.length !in 1..60) out += "name: 1 to 60 characters"
+    else if (name.isBlank()) out += "name: blank"
 
     if (frames.size !in 1..MAX_FRAMES) out += "frames: 1 to $MAX_FRAMES, not ${frames.size}"
     frames.forEach { if (!FRAME_NAME.matches(it)) out += "frame \"$it\": not a flat .webp name (a-z, 0-9, _ and -)" }

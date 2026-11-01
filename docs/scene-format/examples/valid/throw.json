@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "name": "Pigeon and pebbles",
+  "frames": [
+    "f000.webp",
+    "f001.webp",
+    "f002.webp",
+    "f003.webp",
+    "f004.webp",
+    "f005.webp",
+    "f006.webp"
+  ],
+  "weights": [
+    100,
+    40,
+    100,
+    100,
+    100,
+    100,
+    100
+  ],
+  "clips": {
+    "calm": {
+      "frames": [
+        0,
+        1
+      ],
+      "fps": 2
+    },
+    "flinch": {
+      "frames": [
+        2,
+        2,
+        0
+      ],
+      "fps": 8
+    },
+    "fall": {
+      "frames": [
+        3,
+        4
+      ],
+      "fps": 6
+    },
+    "dead": {
+      "frames": [
+        4
+      ],
+      "fps": 1
+    },
+    "hand": {
+      "frames": [
+        6,
+        6,
+        6
+      ],
+      "fps": 10
+    },
+    "pebble": {
+      "frames": [
+        5
+      ],
+      "fps": 1
+    }
+  },
+  "stages": [
+    {
+      "from": 0,
+      "idle": "calm",
+      "hit": "flinch"
+    },
+    {
+      "from": 0.5,
+      "idle": "calm",
+      "hit": "flinch"
+    },
+    {
+      "from": 1,
+      "idle": "dead",
+      "enter": "fall"
+    }
+  ],
+  "box": {
+    "size": 1.5,
+    "widgetX": 0.1,
+    "widgetY": 0.1
+  },
+  "throw": {
+    "edges": [
+      "LEFT",
+      "RIGHT"
+    ],
+    "thrower": {
+      "clip": "hand",
+      "size": 0.45,
+      "faces": "RIGHT",
+      "release": 1
+    },
+    "thrown": {
+      "clip": "pebble",
+      "size": 0.12,
+      "to": {
+        "x": 0.45,
+        "y": 0.4
+      },
+      "lift": 0.3,
+      "ms": 700,
+      "turns": true
+    },
+    "after": {
+      "dx": 0.5,
+      "dy": 0.6,
+      "lift": 0.3,
+      "ms": 500
+    }
+  },
+  "about": {
+    "description": "A pigeon hit by pebbles",
+    "madeBy": "your AI"
+  }
+}

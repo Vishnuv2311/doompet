@@ -3,6 +3,8 @@ package dev.vishnuv.realitycheck.overlay
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.annotation.WorkerThread
+import dev.vishnuv.realitycheck.pack.InstalledPack
+import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.frames.ParsedScene
 import dev.vishnuv.realitycheck.scene.frames.SceneFile
 import dev.vishnuv.realitycheck.scene.frames.fewestFrames
@@ -78,8 +80,13 @@ class FrameArt(
 
 class FrameScene(val id: String, val file: SceneFile, val art: FrameArt)
 
-// A bundled test scene: its id, name, and the frames it can show, from all down to the fewest
-class LabScene(val id: String, val name: String, val frames: Int, val fewest: Int)
+// The frames a frame scene can show, from all down to the fewest
+data class FrameRange(val frames: Int, val fewest: Int)
+
+fun SceneFile.frameRange() = FrameRange(shownFrames(), fewestFrames())
+
+// A bundled test scene: its id, name, and the frames it can show
+class LabScene(val id: String, val name: String, val range: FrameRange)
 
 object FrameScenes {
     private const val DIR = "scenes"
@@ -90,7 +97,7 @@ object FrameScenes {
         (context.assets.list(DIR) ?: emptyArray()).sorted().mapNotNull { id ->
             runCatching {
                 val parsed = parseScene(context.assets.open("$DIR/$id/scene.json").bufferedReader().use { it.readText() })
-                (parsed as? ParsedScene.Ok)?.scene?.let { LabScene(id, it.name, it.shownFrames(), it.fewestFrames()) }
+                (parsed as? ParsedScene.Ok)?.scene?.let { LabScene(id, it.name, it.frameRange()) }
             }.getOrNull()
         }
 
@@ -104,11 +111,24 @@ object FrameScenes {
             is ParsedScene.Bad -> error("Scene $id: ${parsed.problems.first()}")
         }
         val bytes = Array(scene.frames.size) { i -> assets.open("$DIR/$id/${scene.frames[i]}").use { it.readBytes() } }
-        // Every frame decodes once here, off the main thread, so a broken one fails the scene (the cat stands
-        // in) instead of failing a draw
+        return playable("lab:$id", scene, bytes)
+    }
+
+    // An installed frame pack; throws when its scene.json has gone bad or a frame is missing
+    @WorkerThread
+    fun pack(store: PackStore, pack: InstalledPack): FrameScene {
+        val id = pack.localId
+        val scene = store.scene(id) ?: error("Pack $id: no scene")
+        val bytes = Array(scene.frames.size) { i -> (store.file(id, scene.frames[i]) ?: error("Pack $id: no ${scene.frames[i]}")).readBytes() }
+        return playable("pack:$id", scene, bytes)
+    }
+
+    // Every frame decodes once here, off the main thread, so a broken one fails the scene (the cat stands
+    // in) instead of failing a draw
+    private fun playable(id: String, scene: SceneFile, bytes: Array<ByteArray>): FrameScene {
         bytes.forEachIndexed { i, b ->
             runCatching { SceneArt.decodeBytes(b, CHECK_PX).recycle() }.onFailure { error("Scene $id: frame ${scene.frames[i]} won't decode") }
         }
-        return FrameScene("lab:$id", scene, FrameArt(bytes))
+        return FrameScene(id, scene, FrameArt(bytes))
     }
 }

@@ -1,6 +1,10 @@
 package dev.vishnuv.realitycheck.pack
 
 import dev.vishnuv.realitycheck.pack.PackFormatTest.Companion.png
+import dev.vishnuv.realitycheck.pack.PackFormatTest.Companion.webpVp8x
+import dev.vishnuv.realitycheck.scene.frames.SceneFile
+import dev.vishnuv.realitycheck.scene.frames.sceneJson
+import dev.vishnuv.realitycheck.scene.frames.testScene
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertArrayEquals
@@ -69,6 +73,80 @@ class PackStoreTest {
         val read = PackReader.read(java.io.ByteArrayInputStream(out.toByteArray())) as PackRead.Ok
         assertEquals("My car", read.pack.manifest.name)
         pack.files.forEach { (name, bytes) -> assertArrayEquals(bytes, read.pack.files[name]) }
+    }
+
+    private val framePack: Pack get() = framePack()
+
+    private fun framePack(scene: SceneFile = testScene().copy(frames = testScene().frames.dropLast(1) + "f-011.webp")): Pack {
+        val files = scene.frames.associateWith { webpVp8x(256, 256) } +
+            (SCENE_FILE to sceneJson.encodeToString(SceneFile.serializer(), scene).encodeToByteArray())
+        val manifest = PackManifest(schema = PackManifest.SCHEMA_FRAMES, id = "pack-1234abcd")
+        val out = java.io.ByteArrayOutputStream().also { PackWriter.write(manifest, files, it) }.toByteArray()
+        return (PackReader.read(java.io.ByteArrayInputStream(out)) as PackRead.Ok).pack
+    }
+
+    @Test fun `an installed frame pack lists with its scene's name and reads its scene back`() {
+        val installed = store.install(framePack)
+        assertEquals("Test", store.list().single().manifest.name)
+        assertTrue(store.list().single().manifest.isFrameScene)
+        assertEquals(framePack.scene, store.scene(installed.localId))
+    }
+
+    @Test fun `a frame name with a hyphen can be read back`() {
+        val installed = store.install(framePack)
+        assertArrayEquals(framePack.files["f-011.webp"], store.file(installed.localId, "f-011.webp")!!.readBytes())
+    }
+
+    @Test fun `an exported frame pack reads back byte for byte`() {
+        val first = framePack
+        val out = java.io.ByteArrayOutputStream()
+        store.export(store.install(first).localId, out)
+        val again = (PackReader.read(java.io.ByteArrayInputStream(out.toByteArray())) as PackRead.Ok).pack
+        assertEquals(first.files.keys, again.files.keys)
+        first.files.forEach { (name, bytes) -> assertArrayEquals(name, bytes, again.files[name]) }
+        assertEquals(first.manifest.id, again.manifest.id)
+        assertEquals(first.manifest.revision, again.manifest.revision)
+        assertEquals(first.scene, again.scene)
+    }
+
+    @Test fun `a Tamil name survives install and export`() {
+        val installed = store.install(framePack(testScene().copy(name = "நாய் 🐶")))
+        assertEquals("நாய் 🐶", store.get(installed.localId)?.manifest?.name)
+        val out = java.io.ByteArrayOutputStream()
+        store.export(installed.localId, out)
+        assertEquals("நாய் 🐶", (PackReader.read(java.io.ByteArrayInputStream(out.toByteArray())) as PackRead.Ok).pack.manifest.name)
+    }
+
+    @Test fun `a missing or broken scene json gives no scene`() {
+        val installed = store.install(framePack)
+        val file = File(File(root, installed.localId), SCENE_FILE)
+        file.writeText("{")
+        assertNull(store.scene(installed.localId))
+        file.writeText("""{"format":2}""")
+        assertNull(store.scene(installed.localId))
+        file.delete()
+        assertNull(store.scene(installed.localId))
+    }
+
+    @Test fun `a stage-still pack has no scene`() {
+        assertNull(store.scene(store.install(pack).localId))
+    }
+
+    @Test fun `no scene for a local id outside the store`() {
+        assertNull(store.scene("../x"))
+    }
+
+    @Test fun `a pack with an installed pack's id keeps both`() {
+        val first = store.install(framePack)
+        val before = store.file(first.localId, SCENE_FILE)!!.readBytes()
+        val second = store.install(framePack(testScene().copy(name = "Another")))
+        assertNotEquals(first.localId, second.localId)
+        assertEquals(2, store.list().size)
+        assertArrayEquals(before, store.file(first.localId, SCENE_FILE)!!.readBytes())
+    }
+
+    @Test fun `the manifest still can't be read as a pack file`() {
+        assertNull(store.file(store.install(framePack).localId, "manifest.json"))
     }
 
     @Test fun `get finds a pack by local id`() {

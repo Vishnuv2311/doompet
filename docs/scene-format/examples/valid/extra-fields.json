@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "name": "Smallest",
+  "frames": [
+    "a.webp"
+  ],
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 1,
+      "loop": true
+    }
+  },
+  "stages": [
+    {
+      "from": 0,
+      "idle": "idle"
+    },
+    {
+      "from": 1,
+      "idle": "idle"
+    }
+  ],
+  "notes": "Ignored",
+  "mood": {
+    "today": [
+      "fine"
+    ]
+  }
+}

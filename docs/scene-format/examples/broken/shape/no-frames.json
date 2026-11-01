@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "name": "Smallest",
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 1
+    }
+  },
+  "stages": [
+    {
+      "from": 0,
+      "idle": "idle"
+    },
+    {
+      "from": 1,
+      "idle": "idle"
+    }
+  ]
+}

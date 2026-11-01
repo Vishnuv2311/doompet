@@ -47,21 +47,25 @@ object Scenes {
     fun prepare(context: Context, ref: SceneRef, sizePx: Int, packs: PackStore, framesShown: Int? = null): PreparedScene = when (ref) {
         is SceneRef.BuiltIn -> builtIn(context, SceneChoice.from(ref), sizePx)
         is SceneRef.Installed -> packs.get(ref.localId)
-            ?.let { runCatching { fromPack(context, packs, it, sizePx) }.getOrNull() }
+            ?.let { pack ->
+                runCatching {
+                    if (pack.manifest.isFrameScene) frames(FrameScenes.pack(packs, pack), framesShown) else fromPack(context, packs, pack, sizePx)
+                }.getOrNull()
+            }
             ?: builtIn(context, SceneChoice.CAT, sizePx)
-        is SceneRef.Lab -> runCatching { lab(context, ref.id, framesShown) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
+        is SceneRef.Lab -> runCatching { frames(FrameScenes.lab(context, ref.id), framesShown) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
     }
 
     // The frame test scenes in this build (none in release)
     fun labScenes(context: Context): List<LabScene> = FrameScenes.labScenes(context)
 
-    private fun lab(context: Context, id: String, framesShown: Int?): PreparedScene {
-        val scene = FrameScenes.lab(context, id).let { s -> framesShown?.let { FrameScene(s.id, s.file.showing(it), s.art) } ?: s }
+    private fun frames(full: FrameScene, framesShown: Int?): PreparedScene {
+        val scene = framesShown?.let { FrameScene(full.id, full.file.showing(it), full.art) } ?: full
         return PreparedScene { ctx, host, px, motion, alwaysOn -> FrameOverlay(ctx, host, scene, px, motion, alwaysOn) }
     }
 
     private fun fromPack(context: Context, packs: PackStore, pack: InstalledPack, sizePx: Int): PreparedScene {
-        val spec = pack.manifest.projectile
+        val spec = pack.manifest.projectile ?: error("Missing projectile")
         val alongPath = spec.motion == ProjectileSpec.ALONG_PATH
         val file = packs.file(pack.localId, spec.image) ?: error("Missing projectile")
         val art = SceneArt.pack(packs, pack, sizePx)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.vishnuv.realitycheck.overlay.FrameRange
 import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneChoice
@@ -46,6 +48,8 @@ fun HomeScreen(
     limit: Int,
     scene: SceneRef,
     packs: List<InstalledPack>,
+    // The frames each installed frame pack can show, by local id
+    packFrames: Map<String, FrameRange>,
     // Test scenes, only in debug and profile builds
     labScenes: List<LabScene>,
     preview: suspend (SceneRef, Int) -> PreparedScene,
@@ -119,23 +123,26 @@ fun HomeScreen(
                             FilterChip(selected = ref == scene, onClick = { onPickScene(ref) }, label = { Text(lab.name) })
                         }
                     }
-                    if (scene is SceneRef.Lab) {
-                        OutlinedButton(onClick = { previewing = scene }) { Text("Preview") }
-                        // Only frame scenes move between reels, so the switch shows with one picked
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Keep scenes moving")
-                                Text(
-                                    "Scenes move a little all the time, not just for 10 s after each reel. Uses more battery.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                            Switch(checked = livingAlwaysOn, onCheckedChange = onLivingAlwaysOn)
+                }
+                val range = when (scene) {
+                    is SceneRef.Lab -> labScenes.firstOrNull { it.id == scene.id }?.range
+                    is SceneRef.Installed -> packFrames[scene.localId]
+                    is SceneRef.BuiltIn -> null
+                }
+                if (range != null) {
+                    OutlinedButton(onClick = { previewing = scene }) { Text("Preview") }
+                    // Only frame scenes move between reels, so the switch shows with one picked
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Keep scenes moving")
+                            Text(
+                                "Scenes move a little all the time, not just for 10 s after each reel. Uses more battery.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
-                        labScenes.firstOrNull { SceneRef.Lab(it.id) == scene }?.takeIf { it.fewest < it.frames }?.let {
-                            FramesShown(it, framesShown, onFramesShown)
-                        }
+                        Switch(checked = livingAlwaysOn, onCheckedChange = onLivingAlwaysOn)
                     }
+                    if (range.fewest < range.frames) FramesShown(scene.encode(), range, framesShown, onFramesShown)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onCreateScene) { Text("Create a scene") }
@@ -153,8 +160,12 @@ fun HomeScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("This scene came from outside DoomPet. It will show over your reel apps.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pending.previews.forEach { Image(it, contentDescription = null, modifier = Modifier.size(72.dp)) }
+                    if (pending.pack.scene != null) Text("${pending.previews.size} frames")
+                    // A frame scene can have 300 of these, and every one has to be reachable
+                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pending.previews.forEach { Image(it, contentDescription = null, modifier = Modifier.size(72.dp)) }
+                        }
                     }
                 }
             },
@@ -174,17 +185,17 @@ fun HomeScreen(
 // How many of a frame scene's frames show, from all down to the fewest that keep every clip. Saved when
 // the slider is let go; all of them is saved as none, so the scene plays as made.
 @Composable
-private fun FramesShown(lab: LabScene, framesShown: Int?, onFramesShown: (Int?) -> Unit) {
-    var value by remember(lab.id, framesShown) { mutableFloatStateOf((framesShown ?: lab.frames).coerceIn(lab.fewest, lab.frames).toFloat()) }
+private fun FramesShown(key: String, range: FrameRange, framesShown: Int?, onFramesShown: (Int?) -> Unit) {
+    var value by remember(key, framesShown) { mutableFloatStateOf((framesShown ?: range.frames).coerceIn(range.fewest, range.frames).toFloat()) }
     Column {
-        Text("Frames shown: ${value.roundToInt()} of ${lab.frames}")
+        Text("Frames shown: ${value.roundToInt()} of ${range.frames}")
         Text("Fewer frames move less smoothly and draw less, which saves battery.", style = MaterialTheme.typography.bodySmall)
         Slider(
             value = value,
             onValueChange = { value = it },
-            valueRange = lab.fewest.toFloat()..lab.frames.toFloat(),
-            steps = (lab.frames - lab.fewest - 1).coerceAtLeast(0),
-            onValueChangeFinished = { value.roundToInt().let { onFramesShown(if (it >= lab.frames) null else it) } },
+            valueRange = range.fewest.toFloat()..range.frames.toFloat(),
+            steps = (range.frames - range.fewest - 1).coerceAtLeast(0),
+            onValueChangeFinished = { value.roundToInt().let { onFramesShown(if (it >= range.frames) null else it) } },
         )
     }
 }

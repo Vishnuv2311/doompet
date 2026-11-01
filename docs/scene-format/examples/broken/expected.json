@@ -1,0 +1,20 @@
+{
+  "bad-side.json": "Not a scene file",
+  "blank-name.json": "name: blank",
+  "box-past-window.json": "reaches past the target window",
+  "clip-frame-out-of-range.json": "frame 5 does not exist",
+  "first-stage-not-zero.json": "must start at 0",
+  "format-2.json": "format 2",
+  "fps-zero.json": "is not 1 to 60",
+  "frame-listed-twice.json": "listed more than once",
+  "frame-with-path.json": "not a flat",
+  "idle-clip-missing.json": "clip \"gone\" does not exist",
+  "last-stage-not-one.json": "must start at 1",
+  "no-frames.json": "Not a scene file",
+  "not-an-object.json": "Not a scene file",
+  "release-out-of-range.json": "is not a position",
+  "stages-out-of-order.json": "must start after",
+  "too-many-frames.json": "too many",
+  "weight-over-100.json": "weight 101",
+  "weights-wrong-count.json": "one per frame"
+}

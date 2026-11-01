@@ -93,7 +93,7 @@ class PackFormatTest {
     }
 
     @Test fun `rejects an unsupported schema`() {
-        rejected(packBytes(manifest.copy(schema = 2)))
+        rejected(packBytes(manifest.copy(schema = 3)))
     }
 
     @Test fun `rejects an unknown template`() {
@@ -142,45 +142,45 @@ class PackFormatTest {
     private fun zipWithManifest(f: Map<String, ByteArray>, manifestFiles: Map<String, ByteArray>, m: PackManifest = manifest) =
         zip(*(listOf("manifest.json" to PackWriter.manifestBytes(m, manifestFiles)) + f.toList()).toTypedArray())
 
-    private fun zip(vararg entries: Pair<String, ByteArray>): ByteArray {
-        val out = ByteArrayOutputStream()
-        // ZipOutputStream refuses duplicate names, so duplicates are written by hand-built streams below
-        val seen = HashSet<String>()
-        ZipOutputStream(out).use { z ->
-            for ((name, bytes) in entries) {
-                if (!seen.add(name)) return duplicateZip(entries)
-                z.putNextEntry(ZipEntry(name))
-                z.write(bytes)
-                z.closeEntry()
-            }
-        }
-        return out.toByteArray()
-    }
-
-    // A second archive appended after the first one's local entries: ZipInputStream reads local entries
-    // in order and never sees a central directory, so it meets the same name twice
-    private fun duplicateZip(entries: Array<out Pair<String, ByteArray>>): ByteArray {
-        val first = entries.toList().distinctBy { it.first }
-        val rest = entries.toList().drop(first.size)
-        return localEntries(archive(first)) + archive(rest)
-    }
-
-    private fun archive(entries: List<Pair<String, ByteArray>>): ByteArray =
-        ByteArrayOutputStream().also { o ->
-            ZipOutputStream(o).use { z -> entries.forEach { z.putNextEntry(ZipEntry(it.first)); z.write(it.second); z.closeEntry() } }
-        }.toByteArray()
-
-    // Everything before the central directory (signature PK\u0001\u0002)
-    private fun localEntries(bytes: ByteArray): ByteArray {
-        for (i in 0 until bytes.size - 3) {
-            if (bytes[i] == 0x50.toByte() && bytes[i + 1] == 0x4b.toByte() && bytes[i + 2] == 0x01.toByte() && bytes[i + 3] == 0x02.toByte()) {
-                return bytes.copyOf(i)
-            }
-        }
-        return bytes
-    }
-
     companion object {
+        fun zip(vararg entries: Pair<String, ByteArray>): ByteArray {
+            val out = ByteArrayOutputStream()
+            // ZipOutputStream refuses duplicate names, so duplicates are written by hand-built streams below
+            val seen = HashSet<String>()
+            ZipOutputStream(out).use { z ->
+                for ((name, bytes) in entries) {
+                    if (!seen.add(name)) return duplicateZip(entries)
+                    z.putNextEntry(ZipEntry(name))
+                    z.write(bytes)
+                    z.closeEntry()
+                }
+            }
+            return out.toByteArray()
+        }
+
+        // A second archive appended after the first one's local entries: ZipInputStream reads local entries
+        // in order and never sees a central directory, so it meets the same name twice
+        fun duplicateZip(entries: Array<out Pair<String, ByteArray>>): ByteArray {
+            val first = entries.toList().distinctBy { it.first }
+            val rest = entries.toList().drop(first.size)
+            return localEntries(archive(first)) + archive(rest)
+        }
+
+        fun archive(entries: List<Pair<String, ByteArray>>): ByteArray =
+            ByteArrayOutputStream().also { o ->
+                ZipOutputStream(o).use { z -> entries.forEach { z.putNextEntry(ZipEntry(it.first)); z.write(it.second); z.closeEntry() } }
+            }.toByteArray()
+
+        // Everything before the central directory (signature PK\u0001\u0002)
+        fun localEntries(bytes: ByteArray): ByteArray {
+            for (i in 0 until bytes.size - 3) {
+                if (bytes[i] == 0x50.toByte() && bytes[i + 1] == 0x4b.toByte() && bytes[i + 2] == 0x01.toByte() && bytes[i + 3] == 0x02.toByte()) {
+                    return bytes.copyOf(i)
+                }
+            }
+            return bytes
+        }
+
         // Signature and IHDR only: enough for header checks, which never decode pixels
         fun png(w: Int, h: Int): ByteArray = ByteBuffer.allocate(8 + 25)
             .put(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))

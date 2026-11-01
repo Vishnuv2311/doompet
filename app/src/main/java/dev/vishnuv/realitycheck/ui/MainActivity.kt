@@ -30,9 +30,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.overlay.FrameRange
 import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.Scenes
+import dev.vishnuv.realitycheck.overlay.frameRange
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.pack.PackRead
 import dev.vishnuv.realitycheck.pack.PackReader
@@ -67,6 +69,9 @@ class MainViewModel @Inject constructor(
     val framesShown = settings.sceneAndFrames.map { it.second }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _packs = MutableStateFlow<List<InstalledPack>>(emptyList())
     val packs = _packs.asStateFlow()
+    // The frames each installed frame pack can show, by local id
+    private val _packFrames = MutableStateFlow<Map<String, FrameRange>>(emptyMap())
+    val packFrames = _packFrames.asStateFlow()
     private val _pending = MutableStateFlow<PendingPack?>(null)
     val pending = _pending.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
@@ -91,7 +96,13 @@ class MainViewModel @Inject constructor(
     }
 
     fun refreshPacks() {
-        viewModelScope.launch { _packs.value = withContext(Dispatchers.IO) { store.list() } }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val packs = store.list()
+                _packFrames.value = packs.mapNotNull { pack -> store.scene(pack.localId)?.let { pack.localId to it.frameRange() } }.toMap()
+                _packs.value = packs
+            }
+        }
     }
 
     fun setLivingAlwaysOn(on: Boolean) {
@@ -118,7 +129,14 @@ class MainViewModel @Inject constructor(
                     ?: PackRead.Rejected("couldn't open the file")
             }
             when (result) {
-                is PackRead.Ok -> _pending.value = withContext(Dispatchers.IO) { PendingPack.of(result.pack) }
+                is PackRead.Ok -> {
+                    val pending = withContext(Dispatchers.IO) { PendingPack.of(result.pack) }
+                    if (pending.broken != null) {
+                        _message.value = "That isn't a pack DoomPet can use (${pending.broken} won't open)"
+                    } else {
+                        _pending.value = pending
+                    }
+                }
                 is PackRead.Rejected -> _message.value = "That isn't a pack DoomPet can use (${result.reason})"
             }
         }
@@ -191,6 +209,7 @@ class MainActivity : ComponentActivity() {
                         val limit by model.limit.collectAsState()
                         val scene by model.scene.collectAsState()
                         val packs by model.packs.collectAsState()
+                        val packFrames by model.packFrames.collectAsState()
                         val message by model.message.collectAsState()
                         val pending by model.pending.collectAsState()
                         val labScenes by model.labScenes.collectAsState()
@@ -202,6 +221,7 @@ class MainActivity : ComponentActivity() {
                             limit = limit,
                             scene = scene,
                             packs = packs,
+                            packFrames = packFrames,
                             labScenes = labScenes,
                             preview = model::preview,
                             livingAlwaysOn = alwaysOn,

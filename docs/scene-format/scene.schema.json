@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DoomPet scene.json",
+  "description": "A frame scene: the whole animation as data. Fields not listed here are ignored. A schema can't check references (a clip that names a missing frame, the order of stages): see README.md for the rules only the reader can check.",
+  "type": "object",
+  "required": ["format", "name", "frames", "clips", "stages"],
+  "properties": {
+    "format": { "const": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "\\S" },
+    "frames": {
+      "description": "Every picture in the scene. A frame's id is its index here.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 300,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,39}\\.webp$" }
+    },
+    "weights": {
+      "description": "How much each frame matters, one per frame. None means every frame is 100.",
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1, "maximum": 100 }
+    },
+    "clips": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+      "additionalProperties": { "$ref": "#/$defs/clip" }
+    },
+    "stages": {
+      "description": "Stages of the day, in order. The first starts at 0, the last at 1 (the end).",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/stage" }
+    },
+    "box": { "$ref": "#/$defs/box" },
+    "throw": { "$ref": "#/$defs/throw" },
+    "about": {
+      "type": "object",
+      "properties": {
+        "description": { "type": "string" },
+        "madeBy": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "clip": {
+      "description": "A run of frame ids at a frame rate. Repeating an id holds that picture.",
+      "type": "object",
+      "required": ["frames", "fps"],
+      "properties": {
+        "frames": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 300,
+          "items": { "type": "integer", "minimum": 0 }
+        },
+        "fps": { "type": "number", "minimum": 1, "maximum": 60 }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": ["from", "idle"],
+      "properties": {
+        "from": { "description": "Starts at this fraction of the daily limit.", "type": "number", "minimum": 0, "maximum": 1 },
+        "idle": { "description": "Clip played while nothing is happening.", "type": "string" },
+        "hit": { "description": "Clip played when a reel lands a hit in this stage.", "type": "string" },
+        "enter": { "description": "Clip played instead of hit when a hit moves the victim into this stage.", "type": "string" }
+      }
+    },
+    "box": {
+      "description": "The square the victim's frames cover, in widget widths: its side, and where the widget's top-left sits in it.",
+      "type": "object",
+      "properties": {
+        "size": { "type": "number", "minimum": 1, "maximum": 3.3 },
+        "widgetX": { "type": "number", "minimum": 0, "maximum": 0.5 },
+        "widgetY": { "type": "number", "minimum": 0, "maximum": 0.7 }
+      }
+    },
+    "throw": {
+      "type": "object",
+      "required": ["thrown"],
+      "properties": {
+        "edges": {
+          "description": "Screen edges a throw may come from, picked at random. None means all four.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["LEFT", "RIGHT", "TOP", "BOTTOM"] }
+        },
+        "thrower": {
+          "type": "object",
+          "required": ["clip", "size", "release"],
+          "properties": {
+            "clip": { "type": "string" },
+            "size": { "description": "In widget widths.", "type": "number", "minimum": 0.1, "maximum": 1.5 },
+            "faces": { "description": "Which way the art looks; it is mirrored to face the victim.", "enum": ["LEFT", "RIGHT", "NONE"] },
+            "release": { "description": "The position in the clip's frames where the thrown thing leaves.", "type": "integer", "minimum": 0 }
+          }
+        },
+        "thrown": {
+          "type": "object",
+          "required": ["clip", "size", "to", "ms"],
+          "properties": {
+            "clip": { "type": "string" },
+            "size": { "description": "In widget widths.", "type": "number", "minimum": 0.05, "maximum": 1 },
+            "to": {
+              "description": "Where it lands, as fractions of the stage square.",
+              "type": "object",
+              "required": ["x", "y"],
+              "properties": {
+                "x": { "type": "number", "minimum": 0, "maximum": 1 },
+                "y": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            },
+            "lift": { "description": "How far the path arcs up, as a fraction of its length.", "type": "number", "minimum": 0, "maximum": 1 },
+            "ms": { "description": "Travel time.", "type": "integer", "minimum": 100, "maximum": 10000 },
+            "turns": { "description": "The art, pointing right, turns to follow the path.", "type": "boolean" }
+          }
+        },
+        "after": {
+          "description": "After landing it goes (dx, dy) stage widths from the hit point, playing clip once (or its thrown clip if none), then is gone. No after: it vanishes on landing.",
+          "type": "object",
+          "required": ["dx", "dy", "ms"],
+          "properties": {
+            "clip": { "type": "string" },
+            "dx": { "type": "number", "minimum": -2, "maximum": 2 },
+            "dy": { "type": "number", "minimum": -2, "maximum": 2 },
+            "lift": { "type": "number", "minimum": 0, "maximum": 1 },
+            "ms": { "type": "integer", "minimum": 100, "maximum": 10000 }
+          }
+        }
+      }
+    }
+  }
+}
