@@ -50,11 +50,25 @@ test("base mode lines up the feet, so a head leaning out doesn't slide them", as
   assert.equal(box!.top + box!.height, 700);
 });
 
-test("art moved past the edge is clipped, not an error", async () => {
+// A real wrecked car: its feet were only the front wheel, and lining those up cut off the back of the car
+test("a pose that would leave by the left stops at the edge, whole", async () => {
   const box = await visibleBox(await align(await rect(1000, 100, 0, 0), await rect(100, 100, 0, 900), "base"));
-  assert.equal(box!.top, 900);
-  assert.equal(box!.left, 0);
-  assert.ok(box!.width < 1000);
+  assert.deepEqual(box, { left: 0, top: 900, width: 1000, height: 100 });
+});
+
+test("a pose that would leave by the right stops at the edge, whole", async () => {
+  const box = await visibleBox(await align(await rect(1000, 100, 0, 0), await rect(100, 100, 924, 900), "base"));
+  assert.deepEqual(box, { left: 24, top: 900, width: 1000, height: 100 });
+});
+
+test("a pose too tall for the source's feet stops at the top, whole", async () => {
+  const box = await visibleBox(await align(await rect(100, 800, 400, 100), await rect(100, 100, 400, 100), "base"));
+  assert.deepEqual(box, { left: 400, top: 0, width: 100, height: 800 });
+});
+
+test("box mode's change of shape stays whole too", async () => {
+  const box = await visibleBox(await align(await rect(1000, 100, 0, 0), await rect(100, 100, 0, 900), "box"));
+  assert.deepEqual(box, { left: 0, top: 900, width: 1000, height: 100 });
 });
 
 test("none returns the same bytes", async () => {

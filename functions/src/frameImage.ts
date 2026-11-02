@@ -73,8 +73,8 @@ export async function visibleBox(png: Buffer): Promise<Box | null> {
 }
 
 // Moves a frame onto its source's place. box: fits a small drift to the source's visible box; a bigger difference
-// is a real change of shape (a raised head), so it is treated as base. base: moves only, feet to the source's feet.
-// none: left alone.
+// is a real change of shape (a raised head), so it is treated as base. base: moves only, feet to the source's feet,
+// but stops at the canvas's edge: a frame that doesn't quite line up beats one missing a side. none: left alone.
 export async function align(png: Buffer, source: Buffer, mode: Align): Promise<Buffer> {
   if (mode === "none") return png;
   const [frame, target] = await Promise.all([visibleBox(png), visibleBox(source)]);
@@ -87,7 +87,10 @@ export async function align(png: Buffer, source: Buffer, mode: Align): Promise<B
     return place(png, frame, width, height, Math.round(target.left + (target.width - width) / 2), Math.round(target.top + (target.height - height) / 2));
   }
   const left = Math.round((await feetX(source, target)) - ((await feetX(png, frame)) - frame.left));
-  return place(png, frame, frame.width, frame.height, left, target.top + target.height - frame.height);
+  const top = target.top + target.height - frame.height;
+  const sharp = await loadSharp();
+  const { width, height } = await sharp(png).metadata();
+  return place(png, frame, frame.width, frame.height, Math.max(0, Math.min(left, width - frame.width)), Math.max(0, Math.min(top, height - frame.height)));
 }
 
 // The middle of what is drawn in the bottom of a box
