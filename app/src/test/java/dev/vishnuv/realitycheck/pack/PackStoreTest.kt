@@ -52,6 +52,46 @@ class PackStoreTest {
         assertTrue(store.list().isEmpty())
     }
 
+    private val revised = Pack(
+        pack.manifest.copy(revision = 2, stages = listOf("intact2.png", "final.png")),
+        mapOf("intact2.png" to png(256, 256), "final.png" to png(256, 256), "stone.png" to png(64, 64)),
+    )
+
+    @Test fun `replace keeps the local id and serves the new files`() {
+        val installed = store.install(pack)
+        val replaced = store.replace(installed.localId, revised)
+        assertEquals(installed.localId, replaced.localId)
+        assertEquals(2, store.get(installed.localId)!!.manifest.revision)
+        assertArrayEquals(revised.files["intact2.png"], store.file(installed.localId, "intact2.png")!!.readBytes())
+        assertEquals(listOf(installed.localId), store.list().map { it.localId })
+    }
+
+    @Test fun `replace removes files only the old pack had`() {
+        val installed = store.install(pack)
+        store.replace(installed.localId, revised)
+        assertNull(store.file(installed.localId, "intact.png"))
+    }
+
+    @Test fun `a replace that crashed leaves the old pack listed`() {
+        val installed = store.install(pack)
+        File(root, "${installed.localId}.tmp").mkdirs()
+        File(root, "${installed.localId}.old").mkdirs()
+        assertEquals(listOf(1), store.list().map { it.manifest.revision })
+    }
+
+    @Test fun `a replace that crashed between its two renames brings the old pack back`() {
+        val installed = store.install(pack)
+        File(root, installed.localId).renameTo(File(root, "${installed.localId}.old"))
+        assertEquals(listOf(installed.localId), store.list().map { it.localId })
+        assertArrayEquals(pack.files["final.png"], store.file(installed.localId, "final.png")!!.readBytes())
+    }
+
+    @Test fun `replace of a missing pack installs under that id`() {
+        val replaced = store.replace("missing-1234", revised)
+        assertEquals("missing-1234", replaced.localId)
+        assertEquals(2, store.get("missing-1234")!!.manifest.revision)
+    }
+
     @Test fun `deleting removes the pack and its files`() {
         val installed = store.install(pack)
         store.delete(installed.localId)

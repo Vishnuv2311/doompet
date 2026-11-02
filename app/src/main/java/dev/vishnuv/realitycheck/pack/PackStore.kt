@@ -15,18 +15,39 @@ class PackStore(private val root: File) {
     // Written under a .tmp name and renamed when complete: a crash mid-install leaves nothing listed
     fun install(pack: Pack): InstalledPack {
         val localId = UUID.randomUUID().toString()
-        val tmp = File(root, "$localId$TMP").apply { mkdirs() }
-        File(tmp, MANIFEST).writeBytes(PackWriter.manifestBytes(pack.manifest, pack.files))
-        pack.files.forEach { (name, bytes) -> File(tmp, name).writeBytes(bytes) }
-        check(tmp.renameTo(File(root, localId))) { "Pack install failed" }
+        check(written(localId, pack).renameTo(File(root, localId))) { "Pack install failed" }
         return InstalledPack(localId, pack.manifest)
     }
 
-    fun list(): List<InstalledPack> =
-        root.listFiles().orEmpty()
+    // A new revision under the same local id, so the scene stays picked. The old files stay until the new ones are
+    // complete, and list() puts them back if a crash came between the two renames.
+    fun replace(localId: String, pack: Pack): InstalledPack {
+        val tmp = written(localId, pack)
+        val live = File(root, localId)
+        val old = File(root, "$localId$OLD").apply { deleteRecursively() }
+        if (live.exists()) check(live.renameTo(old)) { "Pack replace failed" }
+        check(tmp.renameTo(live)) { "Pack replace failed" }
+        old.deleteRecursively()
+        return InstalledPack(localId, pack.manifest)
+    }
+
+    private fun written(localId: String, pack: Pack): File {
+        val tmp = File(root, "$localId$TMP").apply { deleteRecursively(); mkdirs() }
+        File(tmp, MANIFEST).writeBytes(PackWriter.manifestBytes(pack.manifest, pack.files))
+        pack.files.forEach { (name, bytes) -> File(tmp, name).writeBytes(bytes) }
+        return tmp
+    }
+
+    fun list(): List<InstalledPack> {
+        root.listFiles().orEmpty().filter { it.isDirectory && it.name.endsWith(OLD) }.forEach { old ->
+            val live = File(root, old.name.removeSuffix(OLD))
+            if (live.exists()) old.deleteRecursively() else old.renameTo(live)
+        }
+        return root.listFiles().orEmpty()
             .filter { it.isDirectory && !it.name.endsWith(TMP) }
             .sortedBy { it.lastModified() }
             .mapNotNull { get(it.name) }
+    }
 
     fun get(localId: String): InstalledPack? {
         if (!LOCAL_ID.matches(localId)) return null
@@ -58,6 +79,7 @@ class PackStore(private val root: File) {
 
     private companion object {
         const val TMP = ".tmp"
+        const val OLD = ".old"
         const val MANIFEST = "manifest.json"
         val LOCAL_ID = Regex("""[A-Za-z0-9-]{8,64}""")
     }
