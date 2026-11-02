@@ -337,7 +337,7 @@ class BuilderViewModel @Inject constructor(
     }
 }
 
-private fun decodeThumb(resolver: ContentResolver, uri: Uri, maxPx: Int, software: Boolean = false): Bitmap {
+internal fun decodeThumb(resolver: ContentResolver, uri: Uri, maxPx: Int, software: Boolean = false): Bitmap {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
             val scale = minOf(1f, maxPx.toFloat() / maxOf(info.size.width, info.size.height))

@@ -72,12 +72,39 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import java.io.File
 import kotlinx.coroutines.launch
 
+// A new scene: made by Our AI, or brought in from the user's own. remaking: the installed scene whose whole
+// scene is being made again.
+@Composable
+fun BuilderScreen(
+    onDone: (String?) -> Unit,
+    remaking: String? = null,
+    onFixFrames: ((String) -> Unit)? = null,
+) {
+    var ourAi by remember { mutableStateOf(true) }
+    Column(
+        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onDone(null) }) { Text("Back") }
+            Text(if (remaking != null) "Remake whole scene" else "New scene", style = MaterialTheme.typography.headlineSmall)
+        }
+        if (remaking == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = ourAi, onClick = { ourAi = true }, label = { Text("Our AI") })
+                FilterChip(selected = !ourAi, onClick = { ourAi = false }, label = { Text("Your AI") })
+            }
+        }
+        if (ourAi) OurAiTab(remaking, onDone, onFixFrames) else SlotBuilder(onDone)
+    }
+}
+
 // Builds a scene from the user's own images: stage images from untouched to final, what gets thrown,
 // an optional mark, and where on the target hits land. The images can come from ChatGPT or Gemini
 // through the prompt kit; whatever comes back waits on a tray until the user puts it in a slot.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewModel()) {
+private fun SlotBuilder(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewModel()) {
     val state by model.state.collectAsState()
     val tray by model.tray.collectAsState()
     val context = LocalContext.current
@@ -114,14 +141,7 @@ fun BuilderScreen(onDone: (String?) -> Unit, model: BuilderViewModel = hiltViewM
         if (uris.isNotEmpty()) model.addImages(uris)
     }
 
-    Column(
-        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onDone(null) }) { Text("Back") }
-            Text("New scene", style = MaterialTheme.typography.headlineSmall)
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Use images with a transparent background, all drawn from the same angle and size, so the swap between stages doesn't jump.")
         OutlinedTextField(
             value = state.name,
