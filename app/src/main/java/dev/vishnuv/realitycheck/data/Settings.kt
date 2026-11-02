@@ -16,16 +16,27 @@ import kotlinx.coroutines.flow.map
 
 private val Context.settings by preferencesDataStore("settings")
 
+// The picked scene and how many of its frames show ("Frames shown", saved per scene; null: all of them).
+// edition: goes up when an installed scene gets new files, which leaves its ref the same.
+data class PickedScene(val ref: SceneRef, val framesShown: Int?, val edition: Int)
+
 @Singleton
 class SettingsRepository @Inject constructor(@ApplicationContext private val context: Context) {
     val dailyLimit: Flow<Int> = context.settings.data.map { it[DAILY_LIMIT] ?: DEFAULT_LIMIT }
 
     val scene: Flow<SceneRef> = context.settings.data.map { SceneRef.decode(it[SCENE]) }
 
-    // The picked scene and how many of its frames show ("Frames shown", saved per scene; null: all of them)
-    val sceneAndFrames: Flow<Pair<SceneRef, Int?>> = context.settings.data.map {
+    val picked: Flow<PickedScene> = context.settings.data.map {
         val ref = SceneRef.decode(it[SCENE])
-        ref to it[framesShownKey(ref)]
+        PickedScene(ref, it[framesShownKey(ref)], it[SCENE_EDITION] ?: 0)
+    }
+
+    // An installed scene has new files. A whole remake has different frames, so its "Frames shown" no longer applies.
+    suspend fun sceneReplaced(ref: SceneRef, clearFramesShown: Boolean) {
+        context.settings.edit {
+            it[SCENE_EDITION] = (it[SCENE_EDITION] ?: 0) + 1
+            if (clearFramesShown) it.remove(framesShownKey(ref))
+        }
     }
 
     suspend fun framesShown(ref: SceneRef): Int? = context.settings.data.first()[framesShownKey(ref)]
@@ -55,6 +66,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         const val MAX_LIMIT = 500
         private val DAILY_LIMIT = intPreferencesKey("daily_limit")
         private val SCENE = stringPreferencesKey("scene")
+        private val SCENE_EDITION = intPreferencesKey("scene_edition")
         private val LIVING_ALWAYS_ON = booleanPreferencesKey("living_always_on")
         private fun framesShownKey(ref: SceneRef) = intPreferencesKey("frames_shown:${ref.encode()}")
     }

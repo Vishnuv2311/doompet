@@ -66,7 +66,7 @@ class MainViewModel @Inject constructor(
     val scene = settings.scene.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SceneRef.DEFAULT)
     val livingAlwaysOn = settings.livingAlwaysOn.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     // The picked scene's "Frames shown" (null: all of them)
-    val framesShown = settings.sceneAndFrames.map { it.second }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val framesShown = settings.picked.map { it.framesShown }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _packs = MutableStateFlow<List<InstalledPack>>(emptyList())
     val packs = _packs.asStateFlow()
     // The frames each installed frame pack can show, by local id

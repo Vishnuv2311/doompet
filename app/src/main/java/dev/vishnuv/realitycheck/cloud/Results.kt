@@ -38,6 +38,11 @@ class ResultsWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val jobId = inputData.getString(JOB_ID) ?: return Result.failure()
         val ourAi = EntryPointAccessors.fromApplication(applicationContext, Deps::class.java).ourAi()
+        if (inputData.getBoolean(SCENE, false)) {
+            val localId = runCatching { ourAi.fetchScene(jobId) }.getOrElse { return if (runAttemptCount < 3) Result.retry() else Result.failure() }
+            if (localId != null) Notifications.sceneReady(applicationContext)
+            return Result.success()
+        }
         val count = runCatching { ourAi.fetch(jobId) }.getOrElse { return if (runAttemptCount < 3) Result.retry() else Result.failure() }
         if (count > 0) Notifications.ready(applicationContext, count)
         return Result.success()
@@ -45,6 +50,7 @@ class ResultsWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     companion object {
         private const val JOB_ID = "jobId"
+        private const val SCENE = "scene"
 
         fun enqueue(context: Context, jobId: String) {
             val request = OneTimeWorkRequestBuilder<ResultsWorker>()
@@ -53,10 +59,20 @@ class ResultsWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork("results-$jobId", ExistingWorkPolicy.KEEP, request)
         }
+
+        // A job can finish more than once, since each redo is a new revision. REPLACE, so the first fetch's finished
+        // work doesn't swallow a redo's, and fetching twice is safe (OurAi.fetchScene).
+        fun enqueueScene(context: Context, jobId: String) {
+            val request = OneTimeWorkRequestBuilder<ResultsWorker>()
+                .setInputData(workDataOf(JOB_ID to jobId, SCENE to true))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("scene-$jobId", ExistingWorkPolicy.REPLACE, request)
+        }
     }
 }
 
-// The one notification channel: Our AI telling the user their images are ready, or couldn't be made
+// The one notification channel: Our AI telling the user their scene is ready, or couldn't be made
 object Notifications {
     private const val CHANNEL = "our_ai"
 
@@ -66,8 +82,13 @@ object Notifications {
         post(context, 1, "Your scene images are ready", "$count images are waiting in the scene builder. Tap to place them.")
     }
 
+    fun sceneReady(context: Context) {
+        NotificationManagerCompat.from(context).cancel(2)
+        post(context, 1, "Your scene is ready", "Tap to see it play.")
+    }
+
     fun failed(context: Context, reason: String?) =
-        post(context, 2, "Couldn't make your scene", reason ?: "Something went wrong. If no image was made, your credit is back.")
+        post(context, 2, "Couldn't make your scene", reason ?: "Something went wrong. If nothing was made, your credits are back.")
 
     private fun post(context: Context, id: Int, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 &&

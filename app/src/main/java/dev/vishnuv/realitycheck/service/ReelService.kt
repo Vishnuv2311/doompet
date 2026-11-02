@@ -68,10 +68,10 @@ class ReelService : AccessibilityService() {
 
     override fun onServiceConnected() {
         listenForReels(false)
-        // The overlay is rebuilt whenever another scene is picked, its frames shown change, or always-on
-        // motion is switched
+        // The overlay is rebuilt whenever another scene is picked, its files or frames shown change, or
+        // always-on motion is switched
         scope.launch {
-            settings.sceneAndFrames.combine(settings.livingAlwaysOn, ::Pair).distinctUntilChanged().collect { (picked, alwaysOn) ->
+            settings.picked.combine(settings.livingAlwaysOn, ::Pair).distinctUntilChanged().collect { (picked, alwaysOn) ->
                 val (ref, framesShown) = picked
                 // Decoding a pack's images reads files: off the main thread
                 val px = (SceneOverlay.TARGET_DP * resources.displayMetrics.density).toInt()
