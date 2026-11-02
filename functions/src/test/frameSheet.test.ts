@@ -58,6 +58,65 @@ test("fitted clears faint pixels", async () => {
   assert.ok((await alphaAt(png, 500, 500)) > 250);
 });
 
+// A solid figure with a big faint cloud behind it, as the model drew frame 8 of a real vase
+const clouded = (body: string) => pictureOf(SIDE, SIDE, `<rect x="100" y="100" width="800" height="500" fill="#fff" fill-opacity="0.11"/>${body}`);
+const fittedAt = (at: number) => Math.round(SIDE / 2 + (at - SIDE / 2) * 0.87);
+
+test("fitted clears a big faint cloud", async () => {
+  const out = await fitted(await clouded(`<rect x="362" y="362" width="300" height="300" ${RED}/>`));
+  assert.equal(await alphaAt(out, fittedAt(800), fittedAt(200)), 0);
+});
+
+test("fitted clears a big faint cloud right up to the drawing", async () => {
+  const out = await fitted(await clouded(`<rect x="362" y="362" width="300" height="300" ${RED}/>`));
+  assert.equal(await alphaAt(out, fittedAt(512), fittedAt(352)), 0);
+  assert.ok((await alphaAt(out, fittedAt(512), fittedAt(512))) > 250);
+});
+
+test("fitted clears a more solid halo", async () => {
+  const out = await fitted(await pictureOf(SIDE, SIDE, `<rect x="100" y="100" width="800" height="800" fill="#ccc" fill-opacity="0.4"/><rect x="362" y="362" width="300" height="300" ${RED}/>`));
+  assert.equal(await alphaAt(out, fittedAt(200), fittedAt(200)), 0);
+  assert.equal(await alphaAt(out, fittedAt(512), fittedAt(352)), 0);
+});
+
+test("fitted clears the soft edge a cloud leaves on the drawing", async () => {
+  const halo = `<rect x="100" y="100" width="800" height="800" fill="#ccc" fill-opacity="0.4"/>`;
+  const edge = `<rect x="358" y="358" width="308" height="308" fill="#ccc" fill-opacity="0.7"/>`;
+  const out = await fitted(await pictureOf(SIDE, SIDE, `${halo}${edge}<rect x="362" y="362" width="300" height="300" ${RED}/>`));
+  // Shrinking blends a trace of the drawing's edge in here; the soft edge itself would be about 178
+  assert.ok((await alphaAt(out, fittedAt(512), fittedAt(360))) < 16);
+  assert.ok((await alphaAt(out, fittedAt(512), fittedAt(372))) > 250);
+});
+
+test("fitted keeps a soft edge when there's no cloud", async () => {
+  const out = await fitted(await pictureOf(SIDE, SIDE, `<rect x="358" y="358" width="308" height="308" fill="#ccc" fill-opacity="0.7"/><rect x="362" y="362" width="300" height="300" ${RED}/>`));
+  assert.ok((await alphaAt(out, fittedAt(512), fittedAt(360))) > 100);
+});
+
+test("fitted keeps a see-through window the drawing encloses", async () => {
+  const out = await fitted(await pictureOf(SIDE, SIDE, `<rect x="212" y="212" width="600" height="600" ${RED}/><rect x="312" y="312" width="400" height="400" fill="#000" style="mix-blend-mode:normal"/>`).then(async (solid) => {
+    const { data, info } = await sharp(solid).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (let y = 312; y < 712; y++) for (let x = 312; x < 712; x++) data[(y * info.width + x) * 4 + 3] = 90;
+    return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+  }));
+  assert.ok((await alphaAt(out, fittedAt(512), fittedAt(512))) > 80);
+});
+
+test("fitted keeps something half see-through", async () => {
+  const out = await fitted(await pictureOf(SIDE, SIDE, `<rect x="212" y="212" width="600" height="600" fill="#fff" fill-opacity="0.5"/>`));
+  assert.ok((await alphaAt(out, fittedAt(512), fittedAt(512))) > 100);
+});
+
+test("fitted keeps a thin faint line", async () => {
+  const out = await fitted(await pictureOf(SIDE, SIDE, `<rect x="362" y="362" width="300" height="300" ${RED}/><rect x="100" y="200" width="800" height="4" fill="#fff" fill-opacity="0.15"/>`));
+  assert.ok((await alphaAt(out, fittedAt(500), fittedAt(202))) > 16);
+});
+
+test("fitted keeps a small faint puff", async () => {
+  const out = await fitted(await pictureOf(SIDE, SIDE, `<rect x="362" y="362" width="300" height="300" ${RED}/><rect x="100" y="100" width="70" height="70" fill="#fff" fill-opacity="0.15"/>`));
+  assert.ok((await alphaAt(out, fittedAt(135), fittedAt(135))) > 16);
+});
+
 test("a starting sheet is one copy per cell, on a clear 1024 px canvas", async () => {
   const sheet = await startingSheet(await mainPose(), 3);
   const { width, height } = await sharp(sheet).metadata();
@@ -179,6 +238,13 @@ test("faint haze far from the figure is cleared", async () => {
   const body = (cell: number, side: number) => centred(side, 145) + (cell === 0 ? `<rect x="5" y="5" width="60" height="60" fill="#000" fill-opacity="0.2"/>` : "");
   const [frame] = await cutCells(await sheetOf(3, body), 3, await mainPose(), [stay(0)]);
   assert.equal(await mostAlpha(frame, 0, 0, 60, 60), 0);
+});
+
+test("a big faint cloud in a cell goes, right up to the figure", async () => {
+  const main = await fitted(await pictureOf(SIDE, SIDE, `<rect x="362" y="362" width="300" height="300" ${RED}/>`));
+  const sheet = await sheetOf(3, (_, side) => `<rect x="20" y="20" width="${side - 40}" height="${side - 40}" fill="#fff" fill-opacity="0.11"/>${centred(side, 150)}`);
+  const [frame] = await cutCells(sheet, 3, main, [{ cell: 4, leftItsPlace: true }]);
+  assert.equal(await alphaAt(frame, FRAME_PX / 2, 100), 0);
 });
 
 test("one scale for the sheet, from the best-fitting cell", async () => {

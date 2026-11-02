@@ -13,6 +13,11 @@ const SHEET_PX = 1024;
 const DRAWN_ALPHA = 96;
 // The model leaves a faint haze round what it draws
 const FAINT_ALPHA = 16;
+// Now and then it leaves a big see-through cloud, which a dark reel shows as smoke. A soft edge or a faint line is thin,
+// and real frames stayed under 0.1% of the picture by this measure where a cloud took over 10%.
+const HAZE_ALPHA = 120;
+const HAZE_THICK = 0.006;
+const HAZE_AREA = 0.01;
 const SOLID_ALPHA = 250;
 // A cell holds at least this share of what its main pose has in a cell, whatever shape it's in
 const LEAST_SHARE_OF_MAIN = 0.3;
@@ -72,13 +77,13 @@ interface Piece {
   bottom: number;
 }
 
-function piecesOf({ data, width, height }: Raw): { label: Int32Array; pieces: Piece[] } {
+function piecesOf({ data, width, height }: Raw, isPart = (alpha: number) => alpha > DRAWN_ALPHA): { label: Int32Array; pieces: Piece[] } {
   const total = width * height;
   const label = new Int32Array(total).fill(-1);
   const pieces: Piece[] = [];
   const stack = new Int32Array(total);
   for (let start = 0; start < total; start++) {
-    if (label[start] !== -1 || data[start * 4 + 3] <= DRAWN_ALPHA) continue;
+    if (label[start] !== -1 || !isPart(data[start * 4 + 3])) continue;
     const piece: Piece = { id: pieces.length, area: 0, sumX: 0, sumY: 0, left: width, right: -1, top: height, bottom: -1 };
     let top = 0;
     stack[top++] = start;
@@ -96,7 +101,7 @@ function piecesOf({ data, width, height }: Raw): { label: Int32Array; pieces: Pi
       if (y > piece.bottom) piece.bottom = y;
       const near = [x > 0 ? at - 1 : -1, x < width - 1 ? at + 1 : -1, y > 0 ? at - width : -1, y < height - 1 ? at + width : -1];
       for (const next of near) {
-        if (next >= 0 && label[next] === -1 && data[next * 4 + 3] > DRAWN_ALPHA) {
+        if (next >= 0 && label[next] === -1 && isPart(data[next * 4 + 3])) {
           label[next] = piece.id;
           stack[top++] = next;
         }
@@ -137,8 +142,39 @@ function solidOnLines({ data, width, height }: Raw, grid: number): number {
   return solid / total;
 }
 
+// Clears the big see-through clouds, in a picture whose figures are about `side` across. Only those open to the clear
+// space round the drawing: a see-through part the drawing encloses is a window.
+function clearHaze(raw: Raw, side: number) {
+  const { data, width, height } = raw;
+  const { label, pieces } = piecesOf(raw, (alpha) => alpha > 0 && alpha <= HAZE_ALPHA);
+  const open = piecesOf(raw, (alpha) => alpha <= HAZE_ALPHA).label;
+  const outside = new Set<number>();
+  for (let x = 0; x < width; x++) outside.add(open[x]).add(open[(height - 1) * width + x]);
+  for (let y = 0; y < height; y++) outside.add(open[y * width]).add(open[y * width + width - 1]);
+  const reach = Math.max(1, Math.round(side * HAZE_THICK));
+  const thick = new Int32Array(pieces.length);
+  for (let y = reach; y < height - reach; y++) {
+    for (let x = reach; x < width - reach; x++) {
+      const at = y * width + x;
+      const id = label[at];
+      if (id !== -1 && label[at - reach] === id && label[at + reach] === id && label[at - reach * width] === id && label[at + reach * width] === id) thick[id]++;
+    }
+  }
+  const least = side * side * HAZE_AREA;
+  const cloud = new Uint8Array(width * height);
+  for (let at = 0; at < label.length; at++) {
+    if (label[at] !== -1 && thick[label[at]] >= least && outside.has(open[at])) cloud[at] = 1;
+  }
+  // The soft edge between a cloud and the drawing is the cloud's colour too, and would show as a pale outline
+  const near = dilate(cloud, width, height, reach);
+  for (let at = 0; at < near.length; at++) {
+    if (near[at] && data[at * 4 + 3] < SOLID_ALPHA) data.fill(0, at * 4, at * 4 + 4);
+  }
+}
+
 async function withoutFaint(png: Buffer): Promise<Buffer> {
   const raw = await rawOf(png);
+  clearHaze(raw, raw.width);
   for (let i = 3; i < raw.data.length; i += 4) {
     if (raw.data[i] <= FAINT_ALPHA) raw.data.fill(0, i - 3, i + 1);
   }
@@ -407,8 +443,9 @@ async function placed(square: Square, scale: number, left: number, top: number):
 export async function cutCells(sheet: Buffer, grid: number, main: Buffer, cells: { cell: number; leftItsPlace: boolean }[]): Promise<Buffer[]> {
   const sharp = await loadSharp();
   const raw = await rawOf(sheet);
-  const { label, pieces } = piecesOf(raw);
   const side = raw.width / grid;
+  clearHaze(raw, side);
+  const { label, pieces } = piecesOf(raw);
   const byCell: Piece[][] = Array.from({ length: grid * grid }, () => []);
   for (const piece of pieces) byCell[cellOfPiece(piece, grid, side)].push(piece);
   const reference = await sharp(main).resize(FRAME_PX, FRAME_PX).png().toBuffer();
