@@ -69,6 +69,9 @@ fun HomeScreen(
     onImport: () -> Unit,
     onShare: (String) -> Unit,
     onDelete: (String) -> Unit,
+    // The picked scene is one of this phone's Our AI scenes, still on the server
+    canFix: Boolean,
+    onFix: (String) -> Unit,
 ) {
     var previewing by remember { mutableStateOf<SceneRef?>(null) }
     Column(
@@ -113,6 +116,7 @@ fun HomeScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { onShare(picked.localId) }) { Text("Share") }
                         OutlinedButton(onClick = { onDelete(picked.localId) }) { Text("Delete") }
+                        if (canFix) OutlinedButton(onClick = { onFix(picked.localId) }) { Text("Fix frames") }
                     }
                 }
                 if (labScenes.isNotEmpty()) {

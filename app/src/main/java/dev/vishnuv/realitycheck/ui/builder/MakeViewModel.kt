@@ -34,6 +34,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// What to tell the user when the server refused to start a job or a redo
+internal fun StartFailure.text(): String = when (this) {
+    is StartFailure.PriceChanged -> "The price changed to $credits credits. Tap again to pay that."
+    StartFailure.NoCredits -> "No credits left. Buy a pack on the home screen."
+    StartFailure.Paused -> "Our AI is paused for this account."
+    StartFailure.SignedOut -> "Sign in first."
+    StartFailure.Other -> "Couldn't start. Check your connection and try again."
+}
+
 data class MakeState(
     val description: String = "",
     val style: KitStyle = KitStyle.CARTOON,
@@ -166,15 +175,8 @@ class MakeViewModel @Inject constructor(
 
     private fun failed(e: Throwable) {
         val functions = e as? FirebaseFunctionsException
-        when (val failure = startFailure(functions?.code?.name, functions?.details)) {
-            is StartFailure.PriceChanged -> _state.update {
-                it.copy(price = failure.credits, error = "The price changed to ${failure.credits} credits. Tap Make again.")
-            }
-            StartFailure.NoCredits -> _state.update { it.copy(error = "No credits left. Buy a pack on the home screen.") }
-            StartFailure.Paused -> _state.update { it.copy(error = "Our AI is paused for this account.") }
-            StartFailure.SignedOut -> _state.update { it.copy(error = "Sign in first.") }
-            StartFailure.Other -> _state.update { it.copy(error = "Couldn't start. Check your connection and try again.") }
-        }
+        val failure = startFailure(functions?.code?.name, functions?.details)
+        _state.update { it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = failure.text()) }
     }
 
     // quiet: a job that already ended when the screen opened isn't news, so it shows only if it's still running

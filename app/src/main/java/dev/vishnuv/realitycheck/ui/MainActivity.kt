@@ -28,6 +28,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.vishnuv.realitycheck.cloud.OurAi
+import dev.vishnuv.realitycheck.cloud.canRedo
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.overlay.FrameRange
@@ -41,6 +43,7 @@ import dev.vishnuv.realitycheck.pack.PackReader
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
+import dev.vishnuv.realitycheck.ui.builder.RedoScreen
 import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
@@ -60,6 +63,7 @@ class MainViewModel @Inject constructor(
     reelDays: ReelDayDao,
     private val settings: SettingsRepository,
     private val store: PackStore,
+    private val ourAi: OurAi,
 ) : ViewModel() {
     val today = reelDays.total(LocalDate.now().toString()).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val limit = settings.dailyLimit.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_LIMIT)
@@ -79,10 +83,22 @@ class MainViewModel @Inject constructor(
     // The frame test scenes in this build (none in release)
     private val _labScenes = MutableStateFlow<List<LabScene>>(emptyList())
     val labScenes = _labScenes.asStateFlow()
+    // Whether the picked scene can have frames remade
+    private val _canFix = MutableStateFlow(false)
+    val canFix = _canFix.asStateFlow()
 
     init {
         refreshPacks()
+        viewModelScope.launch { settings.scene.collect { checkFixable(it) } }
         viewModelScope.launch { _labScenes.value = withContext(Dispatchers.IO) { Scenes.labScenes(context) } }
+    }
+
+    // Asks the server once, when a scene is picked or the screen comes back to it
+    private suspend fun checkFixable(ref: SceneRef) {
+        _canFix.value = false
+        val localId = (ref as? SceneRef.Installed)?.localId ?: return
+        val job = ourAi.jobFor(localId)?.let { ourAi.sceneJobNow(it) }
+        _canFix.value = canRedo(job, job?.let { localId }, System.currentTimeMillis())
     }
 
     // A scene ready to play in the preview dialog, showing the frames it shows over the reel apps
@@ -102,6 +118,7 @@ class MainViewModel @Inject constructor(
                 _packFrames.value = packs.mapNotNull { pack -> store.scene(pack.localId)?.let { pack.localId to it.frameRange() } }.toMap()
                 _packs.value = packs
             }
+            checkFixable(settings.scene.first())
         }
     }
 
@@ -157,6 +174,7 @@ class MainViewModel @Inject constructor(
     fun deletePack(localId: String) {
         viewModelScope.launch {
             if (scene.value == SceneRef.Installed(localId)) settings.setScene(SceneRef.DEFAULT)
+            ourAi.forget(localId)
             withContext(Dispatchers.IO) { store.delete(localId) }
             refreshPacks()
         }
@@ -177,11 +195,18 @@ class MainViewModel @Inject constructor(
     }
 }
 
+private sealed interface Screen {
+    data object Home : Screen
+    // remaking: the installed scene being made again
+    data class Builder(val remaking: String? = null) : Screen
+    data class Redo(val localId: String) : Screen
+}
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
     private val trackingOn = mutableStateOf(false)
-    private var building by mutableStateOf(false)
+    private var screen by mutableStateOf<Screen>(Screen.Home)
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importPack(uri)
@@ -195,14 +220,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    if (building) {
-                        BackHandler { building = false }
+                    val current = screen
+                    if (current != Screen.Home) BackHandler { goHome() }
+                    if (current is Screen.Builder) {
                         BuilderScreen(
                             onDone = { localId ->
-                                building = false
-                                model.refreshPacks()
+                                goHome()
                                 if (localId != null) model.pickScene(SceneRef.Installed(localId))
                             },
+                            remaking = current.remaking,
+                            onFixFrames = { localId ->
+                                model.refreshPacks()
+                                model.pickScene(SceneRef.Installed(localId))
+                                screen = Screen.Redo(localId)
+                            },
+                        )
+                    } else if (current is Screen.Redo) {
+                        RedoScreen(
+                            localId = current.localId,
+                            onDone = ::goHome,
+                            onRemakeWhole = { screen = Screen.Builder(remaking = current.localId) },
                         )
                     } else {
                         val today by model.today.collectAsState()
@@ -215,6 +252,7 @@ class MainActivity : ComponentActivity() {
                         val labScenes by model.labScenes.collectAsState()
                         val alwaysOn by model.livingAlwaysOn.collectAsState()
                         val framesShown by model.framesShown.collectAsState()
+                        val canFix by model.canFix.collectAsState()
                         HomeScreen(
                             trackingOn = trackingOn.value,
                             today = today,
@@ -235,15 +273,22 @@ class MainActivity : ComponentActivity() {
                             onPickScene = model::pickScene,
                             onTurnOn = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                             onChangeLimit = model::changeLimit,
-                            onCreateScene = { building = true },
+                            onCreateScene = { screen = Screen.Builder() },
                             onImport = { importLauncher.launch(arrayOf("*/*")) },
                             onShare = ::share,
                             onDelete = model::deletePack,
+                            canFix = canFix,
+                            onFix = { screen = Screen.Redo(it) },
                         )
                     }
                 }
             }
         }
+    }
+
+    private fun goHome() {
+        screen = Screen.Home
+        model.refreshPacks()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -254,7 +299,7 @@ class MainActivity : ComponentActivity() {
 
     // Images shared in (ShareInActivity) wait on the builder's tray
     private fun openBuilderIfAsked(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_OPEN_BUILDER, false) == true) building = true
+        if (intent?.getBooleanExtra(EXTRA_OPEN_BUILDER, false) == true) screen = Screen.Builder()
     }
 
     // Android can turn the service off (updates, force stops), so this is checked on every return

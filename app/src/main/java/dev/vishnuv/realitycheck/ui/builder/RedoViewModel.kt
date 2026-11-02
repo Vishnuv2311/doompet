@@ -1,0 +1,183 @@
+package dev.vishnuv.realitycheck.ui.builder
+
+import android.content.Context
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.firebase.functions.FirebaseFunctionsException
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.vishnuv.realitycheck.cloud.Account
+import dev.vishnuv.realitycheck.cloud.ClientIds
+import dev.vishnuv.realitycheck.cloud.OurAi
+import dev.vishnuv.realitycheck.cloud.SceneJob
+import dev.vishnuv.realitycheck.cloud.StartFailure
+import dev.vishnuv.realitycheck.cloud.startFailure
+import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.overlay.SceneArt
+import dev.vishnuv.realitycheck.overlay.Scenes
+import dev.vishnuv.realitycheck.pack.PackStore
+import dev.vishnuv.realitycheck.scene.SceneRef
+import java.util.UUID
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class RedoUiState(
+    val localId: String? = null,
+    val rows: List<ClipRow> = emptyList(),
+    // Small enough that up to 300 fit in memory; shared by every row that shows a frame
+    val thumbs: Map<Int, ImageBitmap> = emptyMap(),
+    val selected: Set<Int> = emptySet(),
+    val note: String = "",
+    val price: Int? = null,
+    val priceFailed: Boolean = false,
+    val wholePrice: Int? = null,
+    val credits: Int? = null,
+    val job: SceneJob? = null,
+    val starting: Boolean = false,
+    val error: String? = null,
+    // The new revision is on this phone
+    val fixed: Boolean = false,
+    val fetchFailed: Boolean = false,
+) {
+    val busy: Boolean get() = starting || job?.redo?.running == true
+    val canRemake: Boolean get() = !busy && selected.isNotEmpty() && price != null && (credits ?: 0) >= price
+}
+
+@HiltViewModel
+class RedoViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    account: Account,
+    private val ourAi: OurAi,
+    private val store: PackStore,
+) : ViewModel() {
+    private val _state = MutableStateFlow(RedoUiState())
+    val state = _state.asStateFlow()
+    private val ids = ClientIds { UUID.randomUUID().toString() }
+    private var pricing: Job? = null
+    private var watching: Job? = null
+
+    init {
+        viewModelScope.launch { account.credits.collect { credits -> _state.update { it.copy(credits = credits) } } }
+    }
+
+    fun open(localId: String) {
+        watching?.cancel()
+        _state.update { RedoUiState(localId = localId, credits = it.credits) }
+        viewModelScope.launch { load(localId) }
+        val jobId = ourAi.jobFor(localId)
+        if (jobId == null) {
+            _state.update { it.copy(error = "This scene can't be fixed here.") }
+            return
+        }
+        watching = viewModelScope.launch {
+            var revision: Int? = null
+            ourAi.sceneJob(jobId).collect { job ->
+                _state.update { it.copy(job = job) }
+                if (job == null) return@collect
+                if (_state.value.wholePrice == null) quoteWhole(job.frames)
+                // The first answer only says where the scene stands; a later revision is a redo arriving
+                if (revision != null && job.revision != revision) fetch(job, localId)
+                revision = job.revision
+            }
+        }
+    }
+
+    private suspend fun load(localId: String) {
+        val (rows, thumbs) = withContext(Dispatchers.IO) {
+            val scene = store.scene(localId) ?: return@withContext Pair(emptyList(), emptyMap())
+            val decoded = scene.frames.withIndex().mapNotNull { (i, name) ->
+                val file = store.file(localId, name) ?: return@mapNotNull null
+                runCatching { i to SceneArt.decodeBytes(file.readBytes(), THUMB_PX).asImageBitmap() }.getOrNull()
+            }.toMap()
+            Pair(clipRows(scene), decoded)
+        }
+        _state.update { it.copy(rows = rows, thumbs = thumbs) }
+    }
+
+    private suspend fun fetch(job: SceneJob, localId: String) {
+        runCatching { ourAi.fetchScene(job.id) }
+            .onSuccess {
+                load(localId)
+                _state.update { it.copy(fixed = true, fetchFailed = false) }
+            }
+            .onFailure { _state.update { it.copy(fetchFailed = true) } }
+    }
+
+    fun retryFetch() {
+        val s = _state.value
+        val job = s.job ?: return
+        val localId = s.localId ?: return
+        viewModelScope.launch { fetch(job, localId) }
+    }
+
+    private fun quoteWhole(frames: Int) {
+        viewModelScope.launch {
+            runCatching { ourAi.quote(frames, redo = false) }.onSuccess { price -> _state.update { it.copy(wholePrice = price) } }
+        }
+    }
+
+    fun toggle(frame: Int) {
+        _state.update { it.copy(selected = if (frame in it.selected) it.selected - frame else it.selected + frame, fixed = false) }
+        refreshPrice()
+    }
+
+    fun setNote(note: String) = _state.update { it.copy(note = note.take(MAX_NOTE)) }
+
+    // The last question wins: an older answer for another selection is dropped with its coroutine
+    fun refreshPrice() {
+        pricing?.cancel()
+        _state.update { it.copy(price = null, priceFailed = false) }
+        val count = _state.value.selected.size
+        if (count == 0) return
+        pricing = viewModelScope.launch {
+            runCatching { ourAi.quote(count, redo = true) }
+                .onSuccess { price -> _state.update { it.copy(price = price) } }
+                .onFailure { _state.update { it.copy(priceFailed = true) } }
+        }
+    }
+
+    fun remake() {
+        val s = _state.value
+        val price = s.price
+        val jobId = s.job?.id
+        if (!s.canRemake || price == null || jobId == null) return
+        val frames = s.selected.sorted()
+        val note = s.note.trim().ifEmpty { null }
+        // A failed call may have reached the server: the same request keeps its id, so it can't pay twice
+        val redoId = ids.idFor(listOf(jobId, frames, note, price))
+        _state.update { it.copy(starting = true, error = null, fixed = false) }
+        viewModelScope.launch {
+            runCatching { ourAi.startRedo(jobId, redoId, frames, note, price) }
+                .onSuccess {
+                    ids.succeeded()
+                    _state.update { it.copy(selected = emptySet(), note = "", price = null) }
+                }
+                .onFailure { e ->
+                    val functions = e as? FirebaseFunctionsException
+                    val failure = startFailure(functions?.code?.name, functions?.details)
+                    _state.update {
+                        it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = failure.text())
+                    }
+                }
+            _state.update { it.copy(starting = false) }
+        }
+    }
+
+    suspend fun preview(sizePx: Int): PreparedScene? {
+        val localId = _state.value.localId ?: return null
+        return withContext(Dispatchers.IO) { Scenes.prepare(context, SceneRef.Installed(localId), sizePx, store) }
+    }
+
+    private companion object {
+        const val MAX_NOTE = 200
+        const val THUMB_PX = 96
+    }
+}
