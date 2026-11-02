@@ -33,6 +33,9 @@ export const STYLE_WORDS: Record<Style, string> = {
   PHOTO: "Realistic, close to the photo",
 };
 
+// What every frame of a frame scene must be, whichever way it's made
+export const FRAME_RULES = "Transparent background: nothing else in the picture, no ground, shadow, text or frame. No blood or gore.";
+
 const MIDDLES: Slot[] = ["MIDDLE_1", "MIDDLE_2", "MIDDLE_3"];
 const ALT: Partial<Record<Slot, Slot>> = {
   START: "START_ALT", MIDDLE_1: "MIDDLE_1_ALT", MIDDLE_2: "MIDDLE_2_ALT", MIDDLE_3: "MIDDLE_3_ALT",

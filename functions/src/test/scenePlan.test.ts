@@ -155,3 +155,38 @@ test("a redo prompt carries the frame's prompt, the note and matching its neighb
   assert.match(text, /Transparent background/);
   assert.doesNotMatch(redoPrompt(goodPlan(5), 1, "CARTOON"), /undefined/);
 });
+
+// Sheet plans
+
+const chainOf = (n: number) => {
+  const plan = goodPlan(n);
+  plan.frames.forEach((f, i) => {
+    if (i > 0 && f.from !== null) f.from = i - 1;
+  });
+  return plan;
+};
+
+test("a sheet plan over the budget goes back to the planner, in numbers", () => {
+  const problems = planProblems(chainOf(20), 20, true).join("; ");
+  assert.match(problems, /20 pictures/);
+  assert.match(problems, /at most 11/);
+});
+
+test("small sheet plans fit", () => {
+  for (const n of [4, 8, 10, 20, 30]) assert.deepEqual(planProblems(goodPlan(n), n, true), [], String(n));
+});
+
+test("the budget doesn't apply to an Ultra plan", () => {
+  assert.deepEqual(planProblems(chainOf(20), 20), []);
+});
+
+test("sheet instructions name main poses; Ultra's don't", () => {
+  assert.match(plannerInstructions("F", true), /main pose/);
+  assert.doesNotMatch(plannerInstructions("F"), /main pose/);
+});
+
+test("the planner is told how many pictures a sheet plan may use", () => {
+  const req = { description: "x", style: "CARTOON" as const, frames: 20, hasPhoto: false };
+  assert.match(plannerInput({ ...req, sheets: true }), /at most 11 pictures/);
+  assert.doesNotMatch(plannerInput(req), /pictures/);
+});
