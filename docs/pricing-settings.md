@@ -6,7 +6,7 @@ For whoever builds the admin portal. All of DoomPet's pricing lives in one Fires
 
 | Field | Type | Meaning | Starting value |
 |---|---|---|---|
-| `creditsPerSheetFrame` | positive number | Credits per frame, Ultra Thinking off | 0.05 |
+| `creditsPerSheetFrame` | positive number | Credits per frame, Ultra Thinking off | 0.1 |
 | `creditsPerFrame` | positive number | Credits per frame, Ultra Thinking on | 0.2 |
 | `creditsPerRedoFrame` | positive number | Credits per frame, Fix frames | 0.2 |
 | `freeFixFrames` | whole number, 0 or more | Frames the first fix of a sheet scene doesn't charge for | 3 |
@@ -26,7 +26,7 @@ Starting `packs`:
 
 ## How a price is worked out
 
-`credits = ceil(frames x rate)`, and at least 1. Credits are whole numbers, so at the starting rates 10, 20 and 30 frames cost 1, 1 and 2 credits with Ultra Thinking off, and 2, 4 and 6 with it on.
+`credits = ceil(frames x rate)`, and at least 1. Credits are whole numbers, so at the starting rates 10, 20 and 30 frames cost 1, 2 and 3 credits with Ultra Thinking off, and 2, 4 and 6 with it on.
 
 A fix of a sheet scene first takes off its free frames. If none are left to pay for, it costs 0. Otherwise it's `ceil(remaining frames x creditsPerRedoFrame)`. A scene gets one free fix, and using it for fewer frames than `freeFixFrames` still spends it.
 

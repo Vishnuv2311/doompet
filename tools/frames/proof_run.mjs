@@ -50,7 +50,7 @@ const KEY = execFileSync('firebase', ['functions:secrets:access', 'OPENAI_API_KE
 initializeApp({ projectId: 'demo-doompet', storageBucket: 'demo-doompet.appspot.com' });
 const db = getFirestore();
 const bucket = getStorage().bucket();
-await db.collection('config').doc('pricing').set({ creditsPerSheetFrame: 0.05, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeFixFrames: 3, frameStops: [10, 20, 30], defaultFrames: 20 });
+await db.collection('config').doc('pricing').set({ creditsPerSheetFrame: 0.1, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeFixFrames: 3, frameStops: [10, 20, 30], defaultFrames: 20 });
 
 const ai = openaiServices(new OpenAI({ apiKey: KEY, maxRetries: 0 }), { planModel: env.PLAN_MODEL, imageModel: env.IMAGE_MODEL, imageQuality: env.IMAGE_QUALITY });
 
@@ -98,7 +98,7 @@ async function make(scene) {
     },
     notify: async () => {},
   };
-  await startScene(deps, uid, { jobId, description: scene.description, style: scene.style, frames: scene.frames, hasPhoto: scene.photo === true, credits: Math.ceil(scene.frames * 0.05), ultra: false });
+  await startScene(deps, uid, { jobId, description: scene.description, style: scene.style, frames: scene.frames, hasPhoto: scene.photo === true, credits: Math.ceil(scene.frames * 0.1), ultra: false });
   while (queue.length) {
     const next = queue.shift();
     await runScene(deps, next.jobId, next.run);

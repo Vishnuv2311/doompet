@@ -14,7 +14,7 @@ From the conversation on 2026-11-02.
 
 1. **Both methods stay.** Today's one-image-per-frame method is kept, as well as sheets.
 2. **The app calls the choice "Ultra Thinking".** It is off by default. Off makes the scene from sheets. On makes each frame on its own, more accurately.
-3. **Sheets cost less, Ultra Thinking costs more.** Credits for 10 / 20 / 30 frames: sheets 1 / 1 / 2, Ultra Thinking 2 / 4 / 6. That is a rate of 0.05 and 0.2 credits per frame through the existing `creditsFor`. Today's rate is 0.1 (1 / 2 / 3). The owner knows sheets cost the same at 10 and 20 frames.
+3. **Sheets cost less, Ultra Thinking costs more.** Credits for 10 / 20 / 30 frames: sheets 1 / 2 / 3, Ultra Thinking 2 / 4 / 6. That is a rate of 0.1 and 0.2 credits per frame through the existing `creditsFor`. The owner first chose 0.05 (1 / 1 / 2) and changed it to 0.1 on 2026-11-02 after the proof run, when a 20-frame scene cost ₹24 to ₹29 instead of the ₹18 estimated.
 4. **There is no trial.** An earlier mention of one was a slip.
 5. **The first fix of a sheet scene is free for now, up to 3 frames.** After that, fixes are paid as normal. The owner will revisit choices like this once the app is live and they can see how it performs, so it is a server setting, not something built in.
 6. **The owner controls all pricing from the admin portal.** The app can't be changed after release without an update, so nothing about price may be fixed in it. The numbers in decisions 3 and 5 are the starting values.
@@ -138,7 +138,7 @@ All pricing lives in the Firestore document `config/pricing`, which the admin po
 
 | Field | Meaning | Starting value |
 |---|---|---|
-| `creditsPerSheetFrame` | Credits per frame, Ultra Thinking off | 0.05 |
+| `creditsPerSheetFrame` | Credits per frame, Ultra Thinking off | 0.1 |
 | `creditsPerFrame` | Credits per frame, Ultra Thinking on | 0.2 |
 | `creditsPerRedoFrame` | Credits per frame, Fix frames | 0.2 |
 | `freeFixFrames` | Frames the first fix of a sheet scene doesn't charge for | 3 |
