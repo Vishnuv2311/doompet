@@ -51,7 +51,7 @@ class FramePackTest {
         val pack = (read(packBytes()) as PackRead.Ok).pack
         assertEquals(testScene(), pack.scene)
         assertEquals(testScene().frames.toSet() + "scene.json", pack.files.keys)
-        assertTrue(pack.manifest.isFrameScene)
+        assertEquals(PackManifest.SCHEMA_FRAMES, pack.manifest.schema)
     }
 
     @Test fun `the name comes from scene json, whatever the manifest says`() {
@@ -151,7 +151,7 @@ class FramePackTest {
     // Zeros deflate to almost nothing, and a zip's own size fields can lie: only what's inflated counts
     @Test fun `stops reading at an inflating bomb`() {
         val noise = Random(1).nextBytes(512 * 1024)
-        val bytes = zip(*entries(), "bomb.webp" to ByteArray(PackLimits().maxEntryBytes + 1), "after.webp" to noise)
+        val bytes = zip(*entries(), "bomb.webp" to ByteArray(PackLimits().maxSceneFileBytes + 1), "after.webp" to noise)
         var seen = 0L
         val counted = object : FilterInputStream(ByteArrayInputStream(bytes)) {
             override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, len).also { if (it > 0) seen += it }
@@ -161,12 +161,8 @@ class FramePackTest {
         assertTrue("read $seen of ${bytes.size}", seen < bytes.size / 2)
     }
 
-    @Test fun `rejects a pack over the total cap, after reading`() {
-        assertTrue(rejected(packBytes(), PackLimits(maxSceneBytes = 256)).contains("too large"))
-    }
-
     @Test fun `rejects a pack over the total cap, while reading`() {
-        assertTrue(rejected(packBytes(), PackLimits(maxTotalBytes = 256, maxSceneBytes = 256)).contains("too large"))
+        assertTrue(rejected(packBytes(), PackLimits(maxSceneBytes = 256)).contains("too large"))
     }
 
     @Test fun `rejects too many entries`() {
@@ -268,20 +264,6 @@ class FramePackTest {
     @Test fun `a frame that won't decode names itself and stops the import`() {
         val previews = previews(widths()) { bytes -> width(bytes).takeIf { it != 103 } }
         assertEquals("f003.webp", previews.broken)
-    }
-
-    @Test fun `a stage-still pack skips an image that won't decode, as before`() {
-        val still = PackManifest(
-            id = "pack-1234abcd",
-            name = "My car",
-            stages = listOf("intact.png", "final.png"),
-            projectile = ProjectileSpec(image = "stone.png"),
-            hitRegion = listOf(0.1f, 0.4f, 0.9f, 0.8f),
-        )
-        val files = mapOf("intact.png" to png(100, 100), "final.png" to png(101, 100), "stone.png" to png(102, 100))
-        val previews = previews(Pack(still, files)) { bytes -> width(bytes).takeIf { it != 101 } }
-        assertEquals(listOf(100, 102), previews.images)
-        assertEquals(null, previews.broken)
     }
 
     @Test fun `rejects a truncated zip`() {

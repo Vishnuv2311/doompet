@@ -8,9 +8,7 @@ import androidx.annotation.WorkerThread
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
 import dev.vishnuv.realitycheck.R
-import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.pack.PackStore
-import dev.vishnuv.realitycheck.pack.ProjectileSpec
 import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.scene.frames.showing
@@ -47,11 +45,7 @@ object Scenes {
     fun prepare(context: Context, ref: SceneRef, sizePx: Int, packs: PackStore, framesShown: Int? = null): PreparedScene = when (ref) {
         is SceneRef.BuiltIn -> builtIn(context, SceneChoice.from(ref), sizePx)
         is SceneRef.Installed -> packs.get(ref.localId)
-            ?.let { pack ->
-                runCatching {
-                    if (pack.manifest.isFrameScene) frames(FrameScenes.pack(packs, pack), framesShown) else fromPack(context, packs, pack, sizePx)
-                }.getOrNull()
-            }
+            ?.let { pack -> runCatching { frames(FrameScenes.pack(packs, pack), framesShown) }.getOrNull() }
             ?: builtIn(context, SceneChoice.CAT, sizePx)
         is SceneRef.Lab -> runCatching { frames(FrameScenes.lab(context, ref.id), framesShown) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
     }
@@ -63,25 +57,6 @@ object Scenes {
         val scene = framesShown?.let { FrameScene(full.id, full.file.showing(it), full.art) } ?: full
         return PreparedScene { ctx, host, px, motion, alwaysOn -> FrameOverlay(ctx, host, scene, px, motion, alwaysOn) }
     }
-
-    private fun fromPack(context: Context, packs: PackStore, pack: InstalledPack, sizePx: Int): PreparedScene {
-        val spec = pack.manifest.projectile ?: error("Missing projectile")
-        val alongPath = spec.motion == ProjectileSpec.ALONG_PATH
-        val file = packs.file(pack.localId, spec.image) ?: error("Missing projectile")
-        val art = SceneArt.pack(packs, pack, sizePx)
-        return still(context, art, SceneArt.decodeFile(file, projectileSize(alongPath, sizePx)), alongPath, spec.angle, sizePx)
-    }
-
-    // A user scene from art already decoded: an installed pack, or the builder's preview
-    @WorkerThread
-    fun still(context: Context, art: SceneArt, projectile: Bitmap, alongPath: Boolean, angle: Float, sizePx: Int): PreparedScene {
-        val flying = Projectile(projectile, alongPath, if (alongPath) angle else 0f)
-        val puff = puff(context, sizePx)
-        return PreparedScene { ctx, host, px, motion, _ -> SceneOverlay(ctx, host, Scene(StillTargetView(ctx, art, puff), flying), px, motion) }
-    }
-
-    // How big a user scene's projectile is drawn: a nose-first one is long, a tumbling one small
-    fun projectileSize(alongPath: Boolean, sizePx: Int) = if (alongPath) sizePx / 2 else sizePx / 5
 
     private fun builtIn(context: Context, choice: SceneChoice, sizePx: Int): PreparedScene {
         val petRes = choice.petRes

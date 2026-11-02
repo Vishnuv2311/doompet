@@ -1,5 +1,12 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+enum class KitStyle(val label: String, val words: String) {
+    CARTOON("Cartoon", "Bold flat cartoon sticker"),
+    CLAY("3D clay", "Cute 3D clay figure"),
+    PIXEL("Pixel art", "Chunky pixel art"),
+    PHOTO("Like the photo", "Realistic, close to the photo"),
+}
+
 // "Your AI": one prompt the user sends to their own chat AI. It's built on the format's reference
 // (assets/scene-format.md, a copy of docs/scene-format/README.md), so a scene it writes is a scene the app can read.
 object YourAiPrompt {

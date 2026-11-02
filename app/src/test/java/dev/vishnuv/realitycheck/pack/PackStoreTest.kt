@@ -22,9 +22,6 @@ class PackStoreTest {
         PackManifest(
             id = "pack-1234abcd",
             name = "My car",
-            stages = listOf("intact.png", "final.png"),
-            projectile = ProjectileSpec(image = "stone.png"),
-            hitRegion = listOf(0.1f, 0.4f, 0.9f, 0.8f),
         ),
         mapOf("intact.png" to png(512, 512), "final.png" to png(512, 512), "stone.png" to png(64, 64)),
     )
@@ -53,7 +50,7 @@ class PackStoreTest {
     }
 
     private val revised = Pack(
-        pack.manifest.copy(revision = 2, stages = listOf("intact2.png", "final.png")),
+        pack.manifest.copy(revision = 2),
         mapOf("intact2.png" to png(256, 256), "final.png" to png(256, 256), "stone.png" to png(64, 64)),
     )
 
@@ -92,6 +89,13 @@ class PackStoreTest {
         assertEquals(2, store.get("missing-1234")!!.manifest.revision)
     }
 
+    @Test fun `list skips a stage-still pack left from an older build`() {
+        val old = File(root, "older-1234").apply { mkdirs() }
+        File(old, "manifest.json").writeText("""{"format":"doompet","schema":1,"id":"pack-1234abcd","name":"Old"}""")
+        assertTrue(store.list().isEmpty())
+        assertTrue(old.exists())
+    }
+
     @Test fun `deleting removes the pack and its files`() {
         val installed = store.install(pack)
         store.delete(installed.localId)
@@ -107,12 +111,11 @@ class PackStoreTest {
     }
 
     @Test fun `an exported pack reads back as the same pack`() {
-        val installed = store.install(pack)
-        val out = java.io.ByteArrayOutputStream()
-        store.export(installed.localId, out)
-        val read = PackReader.read(java.io.ByteArrayInputStream(out.toByteArray())) as PackRead.Ok
-        assertEquals("My car", read.pack.manifest.name)
-        pack.files.forEach { (name, bytes) -> assertArrayEquals(bytes, read.pack.files[name]) }
+        val installed = store.install(framePack)
+        val out = java.io.ByteArrayOutputStream().also { store.export(installed.localId, it) }.toByteArray()
+        val read = (PackReader.read(java.io.ByteArrayInputStream(out)) as PackRead.Ok).pack
+        assertEquals(framePack.scene, read.scene)
+        assertEquals(framePack.files.keys, read.files.keys)
     }
 
     private val framePack: Pack get() = framePack()
@@ -128,7 +131,7 @@ class PackStoreTest {
     @Test fun `an installed frame pack lists with its scene's name and reads its scene back`() {
         val installed = store.install(framePack)
         assertEquals("Test", store.list().single().manifest.name)
-        assertTrue(store.list().single().manifest.isFrameScene)
+        assertEquals(PackManifest.SCHEMA_FRAMES, store.list().single().manifest.schema)
         assertEquals(framePack.scene, store.scene(installed.localId))
     }
 

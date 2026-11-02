@@ -20,11 +20,10 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        if (message.data["type"] != "scene") return
         val jobId = message.data["jobId"] ?: return
-        val type = message.data["type"]
-        if (type != "job" && type != "scene") return
         when (message.data["status"]) {
-            "done" -> if (type == "scene") ResultsWorker.enqueueScene(this, jobId) else ResultsWorker.enqueue(this, jobId)
+            "done" -> ResultsWorker.enqueueScene(this, jobId)
             "failed" -> Notifications.failed(this, null)
         }
     }

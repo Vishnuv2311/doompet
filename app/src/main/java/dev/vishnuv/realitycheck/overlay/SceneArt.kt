@@ -6,8 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import dev.vishnuv.realitycheck.R
-import dev.vishnuv.realitycheck.pack.InstalledPack
-import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.LifePreset
 import dev.vishnuv.realitycheck.scene.Region
 import java.io.File
@@ -33,19 +31,6 @@ class SceneArt(
             decal = decode(res, R.drawable.scene_crack, targetPx / 4),
             hitRegion = Region(0.1f, 0.47f, 0.88f, 0.76f),
         )
-
-        // An installed pack's images, checked when the pack was read
-        fun pack(store: PackStore, pack: InstalledPack, targetPx: Int): SceneArt {
-            fun image(name: String, px: Int) = decodeFile(store.file(pack.localId, name) ?: error("Missing $name"), px)
-            val m = pack.manifest
-            return SceneArt(
-                stages = m.stages.map { image(it, targetPx) },
-                decal = m.decal?.let { image(it, targetPx / 4) },
-                hitRegion = Region(m.hitRegion[0], m.hitRegion[1], m.hitRegion[2], m.hitRegion[3]),
-                life = runCatching { LifePreset.valueOf(m.life) }.getOrDefault(LifePreset.OBJECT),
-                alts = m.stages.map { stage -> m.alts[stage]?.let { image(it, targetPx) } },
-            )
-        }
 
         fun decodeFile(file: File, maxPx: Int): Bitmap = decodeScaled(maxPx) { BitmapFactory.decodeFile(file.path, it) }
 

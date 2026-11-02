@@ -17,56 +17,26 @@ import kotlinx.serialization.json.Json
 // A .doompet file: a zip holding manifest.json and the files it names. Packs come from other people,
 // so reading one trusts nothing: sizes are counted while streaming, names are whitelisted, every file
 // must be listed and hashed, and image sizes are read from headers without decoding any pixels.
-// Schema 1 is a stage-still scene: images the manifest describes. Schema 2 is a frame scene: scene.json and
-// its frames, with the manifest only listing them (docs/scene-format/).
-
-@Serializable
-data class ProjectileSpec(
-    val image: String,
-    // SPIN tumbles (stones); ALONG_PATH points where it flies, the art's own direction given by angle
-    val motion: String = SPIN,
-    val angle: Float = 0f,
-) {
-    companion object {
-        const val SPIN = "SPIN"
-        const val ALONG_PATH = "ALONG_PATH"
-    }
-}
+// A frame scene: scene.json and its frames, with the manifest only listing them (docs/scene-format/). Schema 1, the
+// stage-still packs, is gone; a schema 1 pack is refused.
 
 @Serializable
 data class PackManifest(
     val format: String = FORMAT,
     // Major version: a reader rejects any schema it doesn't know
-    val schema: Int = SCHEMA,
+    val schema: Int = SCHEMA_FRAMES,
     val minRenderer: Int = 1,
     val id: String,
-    // A frame scene's name comes from its scene.json
+    // Comes from the pack's scene.json
     val name: String = "",
     val revision: Int = 1,
-    val template: String = "THROW_ARC",
-    // Intact first, final last; 2 to 5 images
-    val stages: List<String> = emptyList(),
-    val projectile: ProjectileSpec? = null,
-    val decal: String? = null,
-    // left, top, right, bottom as fractions of a stage image
-    val hitRegion: List<Float> = emptyList(),
     // SHA-256 (hex) of every file in the pack
     val files: Map<String, String> = emptyMap(),
-    // How the scene moves on its own: CREATURE, OBJECT or STILL
-    val life: String = "OBJECT",
-    // A stage's extra frame (eyes closed, flag flipped), shown for a moment now and then: stage -> image
-    val alts: Map<String, String> = emptyMap(),
 ) {
-    val images: List<String> get() = stages + alts.values + listOfNotNull(projectile?.image, decal)
-    val isFrameScene: Boolean get() = schema == SCHEMA_FRAMES
-
     companion object {
         const val FORMAT = "doompet"
-        const val SCHEMA = 1
         const val SCHEMA_FRAMES = 2
         const val RENDERER = 1
-        val TEMPLATES = setOf("THROW_ARC")
-        val LIFE = setOf("CREATURE", "OBJECT", "STILL")
 
         fun parse(bytes: ByteArray): PackManifest = json.decodeFromString(serializer(), bytes.decodeToString())
     }
@@ -76,11 +46,11 @@ data class PackManifest(
 class Pack(val manifest: PackManifest, val files: Map<String, ByteArray>, val scene: SceneFile? = null)
 
 // What a person sees before a pack installs, in the order the pack shows it. broken: a frame that won't decode,
-// which would only fail later over the reel apps, so it stops the import. A stage-still pack skips such an image.
+// which would only fail later over the reel apps, so it stops the import.
 class PackPreviews<T>(val images: List<T>, val broken: String?)
 
 fun <T : Any> previews(pack: Pack, decode: (ByteArray) -> T?): PackPreviews<T> {
-    val scene = pack.scene ?: return PackPreviews(pack.manifest.images.mapNotNull { name -> pack.files[name]?.let(decode) }, null)
+    val scene = pack.scene ?: return PackPreviews(emptyList(), null)
     val images = ArrayList<T>(scene.frames.size)
     for (name in scene.frames) images += decode(pack.files.getValue(name)) ?: return PackPreviews(images, name)
     return PackPreviews(images, null)
@@ -92,12 +62,8 @@ sealed interface PackRead {
 }
 
 data class PackLimits(
-    // Manifest, 5 stages, 5 extra frames, projectile, mark, and a little room
-    val maxEntries: Int = 16,
-    val maxEntryBytes: Int = 3 * 1024 * 1024,
-    val maxTotalBytes: Int = 12 * 1024 * 1024,
     val maxImageSide: Int = 1024,
-    // A frame pack: manifest, scene.json and its frames. FrameArt keeps a scene's compressed frames in memory,
+    // Manifest, scene.json and its frames. FrameArt keeps a scene's compressed frames in memory,
     // so the total is the most a pack can add there. The test scenes' frames run 2-30 KB.
     val maxSceneEntries: Int = MAX_FRAMES + 2,
     val maxSceneFileBytes: Int = 1024 * 1024,
@@ -125,13 +91,8 @@ object PackReader {
         PackRead.Rejected("unreadable pack: nested too deeply")
     }
 
-    // The schema isn't known until manifest.json turns up, and a hand-made zip can hold it last, so this
-    // allows the larger of each schema's caps; validate holds a pack to its own
     private fun entries(input: InputStream, limits: PackLimits): Map<String, ByteArray> {
         val entries = LinkedHashMap<String, ByteArray>()
-        val maxEntries = maxOf(limits.maxEntries, limits.maxSceneEntries)
-        val maxEntryBytes = maxOf(limits.maxEntryBytes, limits.maxSceneFileBytes)
-        val maxTotalBytes = maxOf(limits.maxTotalBytes, limits.maxSceneBytes)
         var total = 0L
         ZipInputStream(input).use { zip ->
             while (true) {
@@ -139,10 +100,10 @@ object PackReader {
                 val name = entry.name
                 if (entry.isDirectory || (name != MANIFEST && name != SCENE_FILE && !FILE_NAME.matches(name))) throw Reject("bad entry name: $name")
                 if (name in entries) throw Reject("duplicate entry: $name")
-                if (entries.size >= maxEntries) throw Reject("too many entries")
-                val bytes = readCapped(zip, maxEntryBytes) ?: throw Reject("entry too large: $name")
+                if (entries.size >= limits.maxSceneEntries) throw Reject("too many entries")
+                val bytes = readCapped(zip, limits.maxSceneFileBytes) ?: throw Reject("entry too large: $name")
                 total += bytes.size
-                if (total > maxTotalBytes) throw Reject("pack too large")
+                if (total > limits.maxSceneBytes) throw Reject("pack too large")
                 entries[name] = bytes
             }
         }
@@ -164,39 +125,13 @@ object PackReader {
     private fun validate(entries: Map<String, ByteArray>, limits: PackLimits): Pack {
         val manifest = PackManifest.parse(entries[MANIFEST] ?: throw Reject("no manifest"))
         if (manifest.format != PackManifest.FORMAT) throw Reject("not a DoomPet pack")
-        if (manifest.schema != PackManifest.SCHEMA && !manifest.isFrameScene) throw Reject("unsupported schema ${manifest.schema}")
+        if (manifest.schema != PackManifest.SCHEMA_FRAMES) throw Reject("unsupported schema ${manifest.schema}")
         if (manifest.minRenderer > PackManifest.RENDERER) throw Reject("needs a newer DoomPet")
         if (!ID.matches(manifest.id)) throw Reject("bad id")
-        return if (manifest.isFrameScene) framePack(manifest, entries, limits) else stillPack(manifest, entries, limits)
-    }
-
-    private fun stillPack(manifest: PackManifest, entries: Map<String, ByteArray>, limits: PackLimits): Pack {
-        if (entries.size > limits.maxEntries) throw Reject("too many entries")
-        entries.forEach { (name, bytes) -> if (bytes.size > limits.maxEntryBytes) throw Reject("entry too large: $name") }
-        if (entries.values.sumOf { it.size.toLong() } > limits.maxTotalBytes) throw Reject("pack too large")
-        if (manifest.template !in PackManifest.TEMPLATES) throw Reject("unknown template ${manifest.template}")
-        if (manifest.name.isBlank() || manifest.name.length > 40) throw Reject("bad name")
-        if (manifest.stages.size !in 2..5 || manifest.stages.toSet().size != manifest.stages.size) throw Reject("needs 2 to 5 stages")
-        val projectile = manifest.projectile ?: throw Reject("no projectile")
-        if (projectile.motion !in setOf(ProjectileSpec.SPIN, ProjectileSpec.ALONG_PATH)) throw Reject("bad projectile motion")
-        if (manifest.life !in PackManifest.LIFE) throw Reject("unknown life ${manifest.life}")
-        if (!manifest.stages.containsAll(manifest.alts.keys)) throw Reject("extra frame for something that isn't a stage")
-        val region = manifest.hitRegion
-        if (region.size != 4 || region.any { it !in 0f..1f } || region[0] >= region[2] || region[1] >= region[3]) throw Reject("bad hit region")
-
-        val files = entries - MANIFEST
-        if (files.keys != manifest.files.keys) throw Reject("files don't match the manifest")
-        if (!files.keys.containsAll(manifest.images)) throw Reject("missing images")
-        for ((name, bytes) in files) {
-            if (sha256(bytes) != manifest.files[name]) throw Reject("hash mismatch: $name")
-            val (w, h) = ImageHeader.size(bytes) ?: throw Reject("not an image: $name")
-            if (w < 1 || h < 1 || w > limits.maxImageSide || h > limits.maxImageSide) throw Reject("image too large: $name")
-        }
-        return Pack(manifest, files)
+        return framePack(manifest, entries, limits)
     }
 
     private fun framePack(manifest: PackManifest, entries: Map<String, ByteArray>, limits: PackLimits): Pack {
-        if (entries.values.sumOf { it.size.toLong() } > limits.maxSceneBytes) throw Reject("pack too large")
         val text = (entries[SCENE_FILE] ?: throw Reject("no scene.json")).decodeToString()
         val scene = when (val parsed = parseScene(text)) {
             is ParsedScene.Ok -> parsed.scene
@@ -206,7 +141,6 @@ object PackReader {
         if (files.keys != manifest.files.keys) throw Reject("files don't match the manifest")
         if (files.keys != scene.frames.toSet() + SCENE_FILE) throw Reject("files don't match scene.json")
         for ((name, bytes) in files) {
-            if (bytes.size > limits.maxSceneFileBytes) throw Reject("entry too large: $name")
             if (sha256(bytes) != manifest.files[name]) throw Reject("hash mismatch: $name")
         }
         for (name in scene.frames) {

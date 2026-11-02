@@ -302,7 +302,7 @@ class MainActivity : ComponentActivity() {
         openBuilderIfAsked(intent)
     }
 
-    // Images shared in (ShareInActivity) wait on the builder's tray
+    // Images shared in (ShareInActivity) wait on the builder's Your AI tab; a finished scene's notification opens Our AI
     private fun openBuilderIfAsked(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_OPEN_BUILDER, false) == true) screen = Screen.Builder(yourAi = intent.getBooleanExtra(EXTRA_YOUR_AI, false))
     }

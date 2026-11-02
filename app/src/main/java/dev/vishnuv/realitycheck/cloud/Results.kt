@@ -26,8 +26,8 @@ import dagger.hilt.components.SingletonComponent
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.ui.MainActivity
 
-// Copies a finished Our AI job's images into the builder's tray in the background, then says so. Started
-// by the push that the job is done, or when the app opens and finds a finished job it hasn't copied.
+// Installs a finished Our AI scene in the background, then says so. Started by the push that the job is done,
+// or when the builder opens and finds a finished job this phone hasn't got.
 class ResultsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -38,33 +38,19 @@ class ResultsWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val jobId = inputData.getString(JOB_ID) ?: return Result.failure()
         val ourAi = EntryPointAccessors.fromApplication(applicationContext, Deps::class.java).ourAi()
-        if (inputData.getBoolean(SCENE, false)) {
-            val localId = runCatching { ourAi.fetchScene(jobId) }.getOrElse { return if (runAttemptCount < 3) Result.retry() else Result.failure() }
-            if (localId != null) Notifications.sceneReady(applicationContext)
-            return Result.success()
-        }
-        val count = runCatching { ourAi.fetch(jobId) }.getOrElse { return if (runAttemptCount < 3) Result.retry() else Result.failure() }
-        if (count > 0) Notifications.ready(applicationContext, count)
+        val localId = runCatching { ourAi.fetchScene(jobId) }.getOrElse { return if (runAttemptCount < 3) Result.retry() else Result.failure() }
+        if (localId != null) Notifications.sceneReady(applicationContext)
         return Result.success()
     }
 
     companion object {
         private const val JOB_ID = "jobId"
-        private const val SCENE = "scene"
-
-        fun enqueue(context: Context, jobId: String) {
-            val request = OneTimeWorkRequestBuilder<ResultsWorker>()
-                .setInputData(workDataOf(JOB_ID to jobId))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("results-$jobId", ExistingWorkPolicy.KEEP, request)
-        }
 
         // A job can finish more than once, since each redo is a new revision. REPLACE, so the first fetch's finished
         // work doesn't swallow a redo's, and fetching twice is safe (OurAi.fetchScene).
         fun enqueueScene(context: Context, jobId: String) {
             val request = OneTimeWorkRequestBuilder<ResultsWorker>()
-                .setInputData(workDataOf(JOB_ID to jobId, SCENE to true))
+                .setInputData(workDataOf(JOB_ID to jobId))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork("scene-$jobId", ExistingWorkPolicy.REPLACE, request)
@@ -77,11 +63,6 @@ object Notifications {
     private const val CHANNEL = "our_ai"
 
     // Replaces word of an earlier failure, which a retry has made stale
-    fun ready(context: Context, count: Int) {
-        NotificationManagerCompat.from(context).cancel(2)
-        post(context, 1, "Your scene images are ready", "$count images are waiting in the scene builder. Tap to place them.")
-    }
-
     fun sceneReady(context: Context) {
         NotificationManagerCompat.from(context).cancel(2)
         post(context, 1, "Your scene is ready", "Tap to see it play.")

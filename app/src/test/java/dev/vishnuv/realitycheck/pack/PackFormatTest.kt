@@ -5,30 +5,11 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PackFormatTest {
-    private val manifest = PackManifest(
-        id = "pack-1234abcd",
-        name = "My car",
-        stages = listOf("intact.png", "final.png"),
-        projectile = ProjectileSpec(image = "stone.png"),
-        decal = "crack.png",
-        hitRegion = listOf(0.1f, 0.4f, 0.9f, 0.8f),
-    )
-    private val files = mapOf(
-        "intact.png" to png(512, 512),
-        "final.png" to png(512, 512),
-        "stone.png" to png(128, 128),
-        "crack.png" to png(128, 128),
-    )
-
-    private fun packBytes(m: PackManifest = manifest, f: Map<String, ByteArray> = files) =
-        ByteArrayOutputStream().also { PackWriter.write(m, f, it) }.toByteArray()
-
     private fun read(bytes: ByteArray) = PackReader.read(ByteArrayInputStream(bytes))
 
     private fun rejected(bytes: ByteArray): String {
@@ -37,15 +18,15 @@ class PackFormatTest {
         return (result as PackRead.Rejected).reason
     }
 
-    @Test fun `a written pack reads back with the same manifest and files`() {
-        val pack = (read(packBytes()) as PackRead.Ok).pack
-        assertEquals(manifest.copy(files = pack.manifest.files), pack.manifest)
-        files.forEach { (name, bytes) -> assertArrayEquals(bytes, pack.files[name]) }
-    }
-
-    @Test fun `every file is hashed in the manifest`() {
-        val pack = (read(packBytes()) as PackRead.Ok).pack
-        assertEquals(files.keys, pack.manifest.files.keys)
+    // A complete pack from an older build, written by hand since the app can no longer describe one
+    @Test fun `rejects schema 1`() {
+        val image = png(512, 512)
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(image).joinToString("") { "%02x".format(it) }
+        val old = """{"format":"doompet","schema":1,"minRenderer":1,"id":"pack-1234abcd","name":"My car","revision":1,"template":"THROW_ARC",
+            "stages":["intact.png","final.png"],"projectile":{"image":"stone.png"},"hitRegion":[0.1,0.4,0.9,0.8],"life":"OBJECT",
+            "files":{"intact.png":"$hash","final.png":"$hash","stone.png":"$hash"}}"""
+        val reason = rejected(zip("manifest.json" to old.toByteArray(), "intact.png" to image, "final.png" to image, "stone.png" to image))
+        assertEquals("unsupported schema 1", reason)
     }
 
     @Test fun `rejects path traversal`() {
@@ -54,78 +35,6 @@ class PackFormatTest {
 
     @Test fun `rejects directories and nested paths`() {
         rejected(zip("manifest.json" to "{}".toByteArray(), "dir/a.png" to png(8, 8)))
-    }
-
-    @Test fun `rejects duplicate entries`() {
-        val m = PackWriter.manifestBytes(manifest, files)
-        rejected(zip("manifest.json" to m, "intact.png" to png(8, 8), "intact.png" to png(8, 8)))
-    }
-
-    @Test fun `rejects a file the manifest doesn't list`() {
-        rejected(zipWithManifest(files + ("extra.png" to png(8, 8)), manifestFiles = files))
-    }
-
-    @Test fun `rejects a missing file`() {
-        rejected(zipWithManifest(files - "final.png", manifestFiles = files))
-    }
-
-    @Test fun `rejects a file whose hash doesn't match`() {
-        val tampered = files + ("final.png" to png(256, 256))
-        rejected(zipWithManifest(tampered, manifestFiles = files))
-    }
-
-    @Test fun `rejects an oversized entry while streaming`() {
-        val huge = png(64, 64) + ByteArray(PackLimits().maxEntryBytes + 1)
-        rejected(packBytes(f = files + ("intact.png" to huge)))
-    }
-
-    @Test fun `rejects too many entries`() {
-        val many = (0 until 20).associate { "s$it.png" to png(8, 8) }
-        rejected(packBytes(manifest.copy(stages = many.keys.toList().take(5)), files + many))
-    }
-
-    @Test fun `rejects images larger than the cap, judged by header`() {
-        assertTrue(rejected(packBytes(f = files + ("intact.png" to png(4096, 512)))).contains("intact.png"))
-    }
-
-    @Test fun `rejects bytes that aren't an image`() {
-        rejected(packBytes(f = files + ("intact.png" to "not an image".toByteArray())))
-    }
-
-    @Test fun `rejects an unsupported schema`() {
-        rejected(packBytes(manifest.copy(schema = 3)))
-    }
-
-    @Test fun `rejects an unknown template`() {
-        rejected(packBytes(manifest.copy(template = "TELEPORT")))
-    }
-
-    @Test fun `rejects a hit region outside the image`() {
-        rejected(packBytes(manifest.copy(hitRegion = listOf(0.5f, 0.4f, 1.5f, 0.8f))))
-        rejected(packBytes(manifest.copy(hitRegion = listOf(0.8f, 0.4f, 0.2f, 0.8f))))
-    }
-
-    @Test fun `needs two to five stages`() {
-        rejected(packBytes(manifest.copy(stages = listOf("intact.png"))))
-    }
-
-    @Test fun `a stage's extra frame and the life preset round-trip`() {
-        val m = manifest.copy(life = "CREATURE", alts = mapOf("intact.png" to "intact_alt.png"))
-        val pack = (read(packBytes(m, files + ("intact_alt.png" to png(512, 512)))) as PackRead.Ok).pack
-        assertEquals("CREATURE", pack.manifest.life)
-        assertEquals(mapOf("intact.png" to "intact_alt.png"), pack.manifest.alts)
-    }
-
-    @Test fun `an extra frame must belong to a stage`() {
-        rejected(packBytes(manifest.copy(alts = mapOf("stone.png" to "x_alt.png")), files + ("x_alt.png" to png(64, 64))))
-    }
-
-    @Test fun `an extra frame must be in the pack`() {
-        rejected(zipWithManifest(files, manifestFiles = files, m = manifest.copy(alts = mapOf("intact.png" to "gone.png"))))
-    }
-
-    @Test fun `rejects an unknown life preset`() {
-        rejected(packBytes(manifest.copy(life = "DANCING")))
     }
 
     @Test fun `rejects a missing manifest`() {
@@ -138,9 +47,6 @@ class PackFormatTest {
         assertEquals(300 to 200, ImageHeader.size(webpVp8(300, 200)))
         assertEquals(64 to 32, ImageHeader.size(png(64, 32)))
     }
-
-    private fun zipWithManifest(f: Map<String, ByteArray>, manifestFiles: Map<String, ByteArray>, m: PackManifest = manifest) =
-        zip(*(listOf("manifest.json" to PackWriter.manifestBytes(m, manifestFiles)) + f.toList()).toTypedArray())
 
     companion object {
         fun zip(vararg entries: Pair<String, ByteArray>): ByteArray {

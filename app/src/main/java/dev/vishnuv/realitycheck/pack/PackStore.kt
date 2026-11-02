@@ -52,7 +52,9 @@ class PackStore(private val root: File) {
     fun get(localId: String): InstalledPack? {
         if (!LOCAL_ID.matches(localId)) return null
         val manifest = File(File(root, localId), MANIFEST).takeIf { it.isFile } ?: return null
+        // A stage-still pack from an older build isn't a scene any more; its folder is left alone
         return runCatching { InstalledPack(localId, PackManifest.parse(manifest.readBytes())) }.getOrNull()
+            ?.takeIf { it.manifest.schema == PackManifest.SCHEMA_FRAMES }
     }
 
     // Only names a pack may hold, inside that pack's own directory
