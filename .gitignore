@@ -17,3 +17,5 @@ local.properties
 .kotlin
 .scratch
 /tools/frames/out/
+firestore-debug.log
+firebase-debug.log

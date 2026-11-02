@@ -2,9 +2,12 @@
 // calls startJob (one credit, reserved up front), and the generateJob task makes every image with
 // OpenAI's image model, screens them, stores them and pushes the result. A job refunds its credit only
 // when it failed before anything billable was made. Credits come from Play credit packs through
-// redeemPurchase; voided purchases take their credits back.
+// redeemPurchase; voided purchases take their credits back. Frame scenes are their own jobs: see sceneJobs.ts,
+// which runs beside the stage-still jobs here until the builder moves over.
 
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { initializeApp } from "firebase-admin/app";
 import { DocumentReference, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getFunctions } from "firebase-admin/functions";
@@ -18,7 +21,9 @@ import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { google } from "googleapis";
 import OpenAI, { toFile } from "openai";
 import { imageType } from "./mime";
+import { openaiServices } from "./openaiDeps";
 import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
+import { cleanUpScenes as removeOldScenes, Deps, quote, runRedo, runScene, startRedo as beginRedo, startScene, sweep } from "./sceneJobs";
 import { accountTag } from "./tags";
 
 initializeApp();
@@ -29,6 +34,8 @@ const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");
 // Which image model makes the images; it must support transparent backgrounds
 const IMAGE_MODEL = defineString("IMAGE_MODEL", { default: "gpt-image-2.5-flare" });
 const IMAGE_QUALITY = defineString("IMAGE_QUALITY", { default: "medium" });
+// Which text model plans a frame scene
+const PLAN_MODEL = defineString("PLAN_MODEL", { default: "gpt-6.1-sol" });
 
 const PACKAGE_NAME = "dev.vishnuv.realitycheck";
 // Placeholder Play products until the real ones exist in Play Console: product id -> credits
@@ -212,11 +219,11 @@ async function fail(jobRef: DocumentReference, uid: string, reason: string, refu
 }
 
 // A data message to the user's phone; the app downloads the images itself
-async function notify(uid: string, jobId: string, status: Status) {
+async function notify(uid: string, jobId: string, status: string, type = "job") {
   const token = (await db.collection("users").doc(uid).get()).get("fcmToken");
   if (typeof token !== "string") return;
   await getMessaging()
-    .send({ token, data: { type: "job", jobId, status }, android: { priority: "high" } })
+    .send({ token, data: { type, jobId, status }, android: { priority: "high" } })
     .catch((e) => logger.warn("Push failed", { jobId, error: String(e) }));
 }
 
@@ -301,4 +308,72 @@ export const cleanUp = onSchedule({ schedule: "every day 03:30", region: "us-cen
     await job.ref.delete();
   }
   logger.info("Cleaned up jobs", { count: old.size });
+});
+
+// Frame scenes. The callables never reach OpenAI, so they don't get the key.
+function sceneDeps(ai?: Pick<Deps, "plan" | "image" | "flagged">): Deps {
+  const noAi = async (): Promise<never> => {
+    throw new Error("No OpenAI here");
+  };
+  return {
+    db,
+    bucket: bucket(),
+    format: readFileSync(join(__dirname, "scene-format.md"), "utf8"),
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((go) => setTimeout(go, ms)),
+    enqueueScene: (data) => getFunctions().taskQueue("generateScene").enqueue(data),
+    enqueueRedo: (data) => getFunctions().taskQueue("generateRedo").enqueue(data),
+    plan: noAi,
+    image: noAi,
+    flagged: noAi,
+    ...ai,
+    notify: (uid, jobId, status) => notify(uid, jobId, status, "scene"),
+  };
+}
+
+function sceneAi() {
+  // maxRetries 0: the job does its own waiting, and must see every 429
+  return openaiServices(new OpenAI({ apiKey: OPENAI_API_KEY.value(), maxRetries: 0 }), {
+    planModel: PLAN_MODEL.value(),
+    imageModel: IMAGE_MODEL.value(),
+    imageQuality: IMAGE_QUALITY.value() as "low" | "medium" | "high",
+  });
+}
+
+const signedIn = (uid?: string): string => {
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in first");
+  return uid;
+};
+
+// The credit price for a frame count, shown before the user pays
+export const sceneQuote = onCall({ enforceAppCheck: true, region: "us-central1" }, async (req) => {
+  signedIn(req.auth?.uid);
+  return quote(sceneDeps(), req.data?.frames, req.data?.redo === true);
+});
+
+export const startSceneJob = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => startScene(sceneDeps(), signedIn(req.auth?.uid), req.data));
+
+export const startRedo = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => beginRedo(sceneDeps(), signedIn(req.auth?.uid), req.data));
+
+const SCENE_TASK = {
+  region: "us-central1",
+  secrets: [OPENAI_API_KEY],
+  timeoutSeconds: 1800,
+  memory: "2GiB" as const,
+  // A retry could pay twice; a job that dies is failed and refunded by sweepScenes instead
+  retryConfig: { maxAttempts: 1 },
+  // OpenAI allows 20 pictures a minute on our tier, and each job makes 4 at a time
+  rateLimits: { maxConcurrentDispatches: 3 },
+};
+
+export const generateScene = onTaskDispatched(SCENE_TASK, (req) => runScene(sceneDeps(sceneAi()), String(req.data?.jobId ?? ""), Number(req.data?.run)));
+
+export const generateRedo = onTaskDispatched(SCENE_TASK, (req) => runRedo(sceneDeps(sceneAi()), String(req.data?.jobId ?? ""), String(req.data?.redoId ?? "")));
+
+export const sweepScenes = onSchedule({ schedule: "every 30 minutes", region: "us-central1" }, async () => {
+  logger.info("Swept scene jobs", { failed: await sweep(sceneDeps()) });
+});
+
+export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", region: "us-central1" }, async () => {
+  logger.info("Cleaned up scene jobs", { removed: await removeOldScenes(sceneDeps()) });
 });

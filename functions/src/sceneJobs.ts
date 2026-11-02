@@ -1,0 +1,695 @@
+// Our AI frame scenes: a paid job turns a description and/or photo plus a frame count into a .doompet pack. startScene
+// charges the price the user saw. runScene plans the scene and makes its frames, saving each as it goes, so a long
+// job can re-queue itself before the function time limit without paying for a frame twice. A job that fails for a
+// technical reason refunds in full; one refused by moderation refunds only if no picture was billed. Services come
+// in as Deps, so all of this runs against the emulators with a fake OpenAI.
+
+import { DocumentReference, FieldValue, Firestore, Timestamp } from "firebase-admin/firestore";
+import type { getStorage } from "firebase-admin/storage";
+import { logger } from "firebase-functions";
+import { HttpsError } from "firebase-functions/v2/https";
+import { align, bordersClear, toFrameWebp } from "./frameImage";
+import { creditsFor, MIN_FRAMES, parseRate } from "./pricing";
+import { Style, STYLE_WORDS } from "./prompts";
+import { MAX_FRAMES } from "./sceneCheck";
+import { buildPack } from "./scenePack";
+import { frameName, framePrompt, plannerInput, plannerInstructions, planProblems, redoPrompt, redoSources, ScenePlan, sceneFromPlan } from "./scenePlan";
+
+export interface Deps {
+  db: Firestore;
+  bucket: ReturnType<ReturnType<typeof getStorage>["bucket"]>;
+  // The format reference the planner is given
+  format: string;
+  now(): number;
+  sleep(ms: number): Promise<void>;
+  enqueueScene(data: { jobId: string; run: number }): Promise<void>;
+  enqueueRedo(data: { jobId: string; redoId: string }): Promise<void>;
+  plan(instructions: string, input: string): Promise<unknown>;
+  image(req: { prompt: string; sources: Buffer[]; uid: string }): Promise<Buffer>;
+  flagged(input: { text?: string; image?: Buffer }): Promise<boolean>;
+  notify(uid: string, jobId: string, status: string): Promise<void>;
+}
+
+// The user's input or a made picture was flagged: said to the user as is
+export class Refusal extends Error {}
+
+export class PriceChanged extends HttpsError {
+  constructor(readonly credits: number) {
+    super("failed-precondition", "The price changed", { credits });
+  }
+}
+
+export const RUN_MS = 25 * 60_000;
+export const STALE_RUNNING_MS = 45 * 60_000;
+// A queued job may be waiting its turn behind others
+export const STALE_QUEUED_MS = 6 * 3600_000;
+const MAX_REFUSALS = 5;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_DESCRIPTION = 500;
+const MAX_NOTE = 200;
+const KEEP_PHOTO_MS = 7 * 24 * 3600_000;
+const KEEP_RESULT_MS = 30 * 24 * 3600_000;
+const FRAMES_AT_ONCE = 4;
+const TRIES = 3;
+const BORDER_REMAKES = 2;
+const PLAN_REPAIRS = 2;
+const MAX_RATE_WAIT_MS = 10 * 60_000;
+const JOB_ID = /^[0-9a-f-]{36}$/;
+
+export type Status = "queued" | "running" | "done" | "failed";
+
+export interface SceneJob {
+  uid: string;
+  description: string;
+  style: Style;
+  frames: number;
+  hasPhoto: boolean;
+  price: number;
+  status: Status;
+  run: number;
+  framesTotal: number;
+  framesDone: number;
+  billed: boolean;
+  revision: number;
+  packPath?: string;
+}
+
+const jobRef = (deps: Deps, jobId: string) => deps.db.collection("sceneJobs").doc(jobId);
+const userRef = (deps: Deps, uid: string) => deps.db.collection("users").doc(uid);
+const uploadPath = (uid: string, jobId: string) => `uploads/${uid}/${jobId}`;
+export const dataPrefix = (uid: string, jobId: string) => `sceneData/${uid}/${jobId}/`;
+const planPath = (uid: string, jobId: string) => `${dataPrefix(uid, jobId)}plan.json`;
+const sourcePath = (uid: string, jobId: string, id: number) => `${dataPrefix(uid, jobId)}src/f${String(id).padStart(3, "0")}.png`;
+const webpPath = (uid: string, jobId: string, id: number) => `${dataPrefix(uid, jobId)}frames/${frameName(id)}`;
+const packPath = (uid: string, jobId: string, revision: number) => `results/${uid}/${jobId}/r${revision}.doompet`;
+const stamp = (deps: Deps) => Timestamp.fromMillis(deps.now());
+
+// The credit price for this many frames at the current rate. A redo may be a single frame.
+async function currentRate(deps: Deps, read = () => deps.db.collection("config").doc("pricing").get()): Promise<number> {
+  const rate = parseRate((await read()).get("creditsPerFrame"));
+  if (rate === null) throw new HttpsError("failed-precondition", "Our AI isn't available right now");
+  return rate;
+}
+
+export async function quote(deps: Deps, frames: unknown, redo: boolean): Promise<{ frames: number; credits: number }> {
+  if (!Number.isInteger(frames) || (frames as number) < (redo ? 1 : MIN_FRAMES) || (frames as number) > MAX_FRAMES) {
+    throw new HttpsError("invalid-argument", "Bad frame count");
+  }
+  return { frames: frames as number, credits: creditsFor(frames as number, await currentRate(deps)) };
+}
+
+interface StartScene {
+  jobId: string;
+  description: string;
+  style: Style;
+  frames: number;
+  hasPhoto: boolean;
+  credits: number;
+}
+
+function parseStart(raw: unknown): StartScene {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const bad = (what: string) => new HttpsError("invalid-argument", `Bad ${what}`);
+  const jobId = String(r.jobId ?? "");
+  if (!JOB_ID.test(jobId)) throw bad("job id");
+  if (typeof r.hasPhoto !== "boolean") throw bad("photo flag");
+  const description = typeof r.description === "string" ? r.description.trim() : null;
+  if (description === null || description.length > MAX_DESCRIPTION || (!description && !r.hasPhoto)) throw bad("description");
+  if (!Object.prototype.hasOwnProperty.call(STYLE_WORDS, r.style as string)) throw bad("style");
+  if (!Number.isInteger(r.frames) || (r.frames as number) < MIN_FRAMES || (r.frames as number) > MAX_FRAMES) throw bad("frame count");
+  if (!Number.isInteger(r.credits)) throw bad("price");
+  return { jobId, description, style: r.style as Style, frames: r.frames as number, hasPhoto: r.hasPhoto, credits: r.credits as number };
+}
+
+// Starts a job at the price the user saw. The job id is made by the app, so a retried call finds the job it
+// already started instead of charging again. The rate is read inside the transaction, so the charge can't race it.
+export async function startScene(deps: Deps, uid: string, raw: unknown): Promise<{ jobId: string }> {
+  const req = parseStart(raw);
+  const { jobId } = req;
+  if (req.hasPhoto) {
+    const [meta] = await deps.bucket.file(uploadPath(uid, jobId)).getMetadata().catch(() => [null]);
+    if (!meta) throw new HttpsError("failed-precondition", "Upload the photo first");
+    if (Number(meta.size) > MAX_UPLOAD_BYTES || !String(meta.contentType).startsWith("image/")) {
+      throw new HttpsError("invalid-argument", "That photo can't be used");
+    }
+  }
+  const job = jobRef(deps, jobId);
+  const user = userRef(deps, uid);
+  const run = await deps.db.runTransaction(async (tx) => {
+    const existing = await tx.get(job);
+    if (existing.exists) {
+      if (existing.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your job");
+      // The first try may have been charged and lost its task. A second task is harmless: only one can claim the job.
+      return existing.get("status") === "queued" ? (existing.get("run") as number) : null;
+    }
+    const account = await tx.get(user);
+    if ((account.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
+    const pricing = await tx.get(deps.db.collection("config").doc("pricing"));
+    const price = creditsFor(req.frames, await currentRate(deps, async () => pricing));
+    if (price !== req.credits) throw new PriceChanged(price);
+    if ((account.get("credits") ?? 0) < price) throw new HttpsError("resource-exhausted", "No credits left");
+    tx.set(user, { credits: FieldValue.increment(-price) }, { merge: true });
+    tx.set(job, {
+      uid,
+      description: req.description,
+      style: req.style,
+      frames: req.frames,
+      hasPhoto: req.hasPhoto,
+      price,
+      status: "queued",
+      run: 1,
+      framesTotal: req.frames,
+      framesDone: 0,
+      billed: false,
+      revision: 0,
+      createdAt: stamp(deps),
+      heartbeatAt: stamp(deps),
+      ...(req.hasPhoto ? { photoDueAt: stamp(deps) } : {}),
+    });
+    return 1;
+  });
+  if (run !== null) await deps.enqueueScene({ jobId, run });
+  return { jobId };
+}
+
+// This run lost the job: the sweep failed it, or a newer run has it
+class Stopped extends Error {}
+// A wait would outlast this run; the next run picks the work up
+class OutOfTime extends Error {}
+
+interface Run {
+  deps: Deps;
+  jobId: string;
+  run: number;
+  job: SceneJob;
+  deadline: number;
+}
+
+// Checks this run still owns the job, then records progress. Everything paid for checks this first, so a run the
+// sweep gave up on can't write files after its job's data was deleted.
+async function touch(r: Run, changes: Record<string, unknown> = {}) {
+  const ref = jobRef(r.deps, r.jobId);
+  await r.deps.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.get("status") !== "running" || snap.get("run") !== r.run) throw new Stopped();
+    tx.update(ref, { ...changes, heartbeatAt: stamp(r.deps) });
+  });
+}
+
+export function isModerationBlock(e: unknown): boolean {
+  return (e as { code?: unknown })?.code === "moderation_blocked";
+}
+
+// How long a 429 asks us to wait, or null if it asks for nothing. Being out of quota won't pass by waiting.
+export function retryAfterMs(e: unknown): number | null {
+  const err = e as { status?: unknown; code?: unknown; headers?: { get?: (name: string) => string | null } };
+  if (err?.status !== 429 || err.code === "insufficient_quota") return null;
+  const seconds = Number(err.headers?.get?.("retry-after"));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 8000 + Math.random() * 8000;
+}
+
+// A call with its waits: a 429 waits its turn, and anything else gets TRIES attempts. A paid call isn't begun past
+// the deadline, since the function is killed soon after it; finishing and saving what's paid for still may.
+async function retrying<T>(deps: Deps, deadline: number, call: () => Promise<T>, paid = false): Promise<T> {
+  let tries = 0;
+  let waited = 0;
+  for (;;) {
+    if (paid && deps.now() >= deadline) throw new OutOfTime();
+    try {
+      return await call();
+    } catch (e) {
+      if (isModerationBlock(e)) throw new Refusal("This scene can't be made: the photo or words aren't allowed");
+      const wait = retryAfterMs(e);
+      if (wait === null) {
+        if (++tries >= TRIES) throw e;
+        await deps.sleep(2000);
+        continue;
+      }
+      waited += wait;
+      if (waited > MAX_RATE_WAIT_MS) throw e;
+      if (deps.now() + wait > deadline) throw new OutOfTime();
+      await deps.sleep(wait);
+    }
+  }
+}
+
+// Storage calls get the same tries: one network blip must not throw away frames already paid for
+const readFile = (deps: Deps, deadline: number, path: string) => retrying(deps, deadline, () => deps.bucket.file(path).download().then(([bytes]) => bytes));
+const writeFile = (deps: Deps, deadline: number, path: string, bytes: Buffer | string, contentType: string) =>
+  retrying(deps, deadline, () => deps.bucket.file(path).save(bytes, { contentType, resumable: false }));
+const fileThere = (deps: Deps, deadline: number, path: string) => retrying(deps, deadline, () => deps.bucket.file(path).exists().then(([there]) => there));
+const namesUnder = (deps: Deps, deadline: number, prefix: string) => retrying(deps, deadline, () => deps.bucket.getFiles({ prefix }).then(([files]) => new Set(files.map((f) => f.name))));
+
+async function refuseIfFlagged(deps: Deps, deadline: number, input: { text?: string; image?: Buffer }) {
+  if (await retrying(deps, deadline, () => deps.flagged(input))) throw new Refusal("This scene can't be made: the photo or words aren't allowed");
+}
+
+// One picture: made, remade if it comes back with opaque patches, and screened. One that still touches the edge after
+// the remakes is kept: it is probably what was asked for, and failing would refund, so a scene that fills its square
+// could never be made and could be asked for again for free.
+export async function makePicture(deps: Deps, deadline: number, req: { prompt: string; sources: Buffer[]; uid: string }, billed: () => Promise<void>): Promise<Buffer> {
+  for (let remakes = 0; ; remakes++) {
+    const png = await retrying(deps, deadline, () => deps.image(req), true);
+    await billed();
+    if (remakes >= BORDER_REMAKES || (await bordersClear(png))) {
+      await refuseIfFlagged(deps, deadline, { image: png });
+      return png;
+    }
+  }
+}
+
+async function planFor(r: Run, photo: Buffer | null): Promise<ScenePlan> {
+  const { deps, job } = r;
+  const path = planPath(job.uid, r.jobId);
+  if (await fileThere(deps, r.deadline, path)) return JSON.parse((await readFile(deps, r.deadline, path)).toString("utf8"));
+  if (job.description) await refuseIfFlagged(deps, r.deadline, { text: job.description });
+  if (photo) await refuseIfFlagged(deps, r.deadline, { image: photo });
+  await touch(r);
+
+  const instructions = plannerInstructions(deps.format);
+  const input = plannerInput({ description: job.description, style: job.style, frames: job.frames, hasPhoto: job.hasPhoto });
+  let ask = input;
+  for (let repairs = 0; ; repairs++) {
+    const answer = await retrying(deps, r.deadline, () => deps.plan(instructions, ask), true);
+    const problems = planProblems(answer, job.frames);
+    if (!problems.length) {
+      const plan = answer as ScenePlan;
+      await touch(r);
+      await writeFile(deps, r.deadline, path, JSON.stringify(plan), "application/json");
+      await touch(r, { framesTotal: plan.frames.length });
+      return plan;
+    }
+    if (repairs >= PLAN_REPAIRS) throw new Error(`The plan is still bad: ${problems.length} problems`);
+    ask = `${input}\n\nYour last answer had these problems. Fix them and answer again in full:\n- ${problems.slice(0, 40).join("\n- ")}`;
+  }
+}
+
+// Makes the frames not saved yet, at most FRAMES_AT_ONCE at a time, each after the frame it edits. Returns whether
+// all of them are saved; false means time ran out and the next run goes on from here.
+async function makeFrames(r: Run, plan: ScenePlan, photo: Buffer | null): Promise<boolean> {
+  const { deps, job, jobId } = r;
+  const saved = await namesUnder(deps, r.deadline, `${dataPrefix(job.uid, jobId)}frames/`);
+  let done = plan.frames.filter((_, id) => saved.has(webpPath(job.uid, jobId, id))).length;
+  await touch(r, { framesDone: done });
+
+  const billed = () => touch(r, { billed: true });
+  const sources = new Map<number, Promise<Buffer>>();
+  const source = (id: number) => {
+    if (!sources.has(id)) sources.set(id, readFile(deps, r.deadline, sourcePath(job.uid, jobId, id)));
+    return sources.get(id)!;
+  };
+  let failure: { error: unknown } | null = null;
+  let running = 0;
+  const waiting: (() => void)[] = [];
+
+  const makeOne = async (id: number) => {
+    const from = plan.frames[id].from;
+    const start = from === null ? null : await source(from);
+    const made = await makePicture(deps, r.deadline, { prompt: framePrompt(plan, id, job.style), sources: start ? [start] : id === 0 && photo ? [photo] : [], uid: job.uid }, billed);
+    const png = start ? await align(made, start, plan.frames[id].align) : made;
+    const webp = await toFrameWebp(png);
+    await touch(r);
+    await writeFile(deps, r.deadline, sourcePath(job.uid, jobId, id), png, "image/png");
+    // Saved last: a frame counts as made once its picture is here
+    await writeFile(deps, r.deadline, webpPath(job.uid, jobId, id), webp, "image/webp");
+    await touch(r, { framesDone: ++done });
+  };
+
+  const frames = new Map<number, Promise<boolean>>();
+  const frame = (id: number): Promise<boolean> => {
+    if (!frames.has(id)) {
+      frames.set(id, (async () => {
+        if (saved.has(webpPath(job.uid, jobId, id))) return true;
+        const from = plan.frames[id].from;
+        if (from !== null && !(await frame(from))) return false;
+        if (running >= FRAMES_AT_ONCE) await new Promise<void>((go) => waiting.push(go));
+        running++;
+        try {
+          if (failure || deps.now() >= r.deadline) return false;
+          await makeOne(id);
+          return true;
+        } catch (e) {
+          if (e instanceof OutOfTime) return false;
+          failure ??= { error: e };
+          return false;
+        } finally {
+          running--;
+          waiting.shift()?.();
+        }
+      })());
+    }
+    return frames.get(id)!;
+  };
+  const results = await Promise.all(plan.frames.map((_, id) => frame(id)));
+  if (failure) throw (failure as { error: unknown }).error;
+  return results.every(Boolean);
+}
+
+async function deliver(r: Run, plan: ScenePlan) {
+  const { deps, job, jobId } = r;
+  const frames = new Map<string, Buffer>();
+  await Promise.all(plan.frames.map(async (_, id) => {
+    frames.set(frameName(id), await readFile(deps, r.deadline, webpPath(job.uid, jobId, id)));
+  }));
+  const pack = buildPack({ id: jobId, revision: 1, scene: sceneFromPlan(plan, job.description), frames });
+  const path = packPath(job.uid, jobId, 1);
+  await touch(r);
+  await writeFile(deps, r.deadline, path, pack, "application/octet-stream");
+  await touch(r, { status: "done", revision: 1, packPath: path, finishedAt: stamp(deps) });
+}
+
+// Marks a job failed, refunding when told to; refused counts toward MAX_REFUSALS. Runs once whoever calls it:
+// a job already finished is left alone, and so is one a newer run has taken over.
+async function failJob(deps: Deps, jobId: string, reason: string, refund: (billed: boolean) => boolean, refused: boolean, onlyRun?: number, check?: (snap: FirebaseFirestore.DocumentSnapshot) => boolean): Promise<string | null> {
+  const ref: DocumentReference = jobRef(deps, jobId);
+  return deps.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const status = snap.get("status");
+    if (!snap.exists || status === "done" || status === "failed") return null;
+    if (onlyRun !== undefined && snap.get("run") !== onlyRun) return null;
+    if (check && !check(snap)) return null;
+    const uid = snap.get("uid") as string;
+    const back = refund(snap.get("billed") === true);
+    tx.update(ref, { status: "failed", error: reason, refunded: back, finishedAt: stamp(deps) });
+    const changes: Record<string, FieldValue> = {};
+    if (back) changes.credits = FieldValue.increment(snap.get("price"));
+    if (refused) changes.refusals = FieldValue.increment(1);
+    if (Object.keys(changes).length) tx.set(userRef(deps, uid), changes, { merge: true });
+    return uid;
+  });
+}
+
+// Tidying can fail on its own: the job is already refunded, and clean-up gets what's left at 30 days
+async function afterFailure(deps: Deps, uid: string, jobId: string, prefix = dataPrefix(uid, jobId)) {
+  await deps.bucket.deleteFiles({ prefix }).catch((e) => logger.warn("Couldn't delete a failed job's files", { jobId, name: (e as Error).name }));
+  await deps.notify(uid, jobId, "failed").catch((e) => logger.warn("Couldn't send a failed job's notice", { jobId, name: (e as Error).name }));
+}
+
+// What a log may say about an error: a message could quote a prompt or a description
+function errorFacts(e: unknown) {
+  const { name, status, code } = e as { name?: unknown; status?: unknown; code?: unknown };
+  return { name, status, code };
+}
+
+// Hands the job to its next run. If it can't be queued, nothing will ever pick it up, so it fails now.
+async function requeue(r: Run) {
+  const { deps, jobId } = r;
+  const next = r.run + 1;
+  await touch(r, { status: "queued", run: next });
+  try {
+    await retrying(deps, Infinity, () => deps.enqueueScene({ jobId, run: next }));
+  } catch (e) {
+    logger.error("Couldn't queue a scene job's next run", { jobId, ...errorFacts(e) });
+    const uid = await failJob(deps, jobId, "Something went wrong making the scene", () => true, false, next);
+    if (uid) await afterFailure(deps, uid, jobId);
+  }
+}
+
+// One stretch of work on a job. A task delivered twice, or after the sweep gave up, finds nothing to claim.
+export async function runScene(deps: Deps, jobId: string, run: number): Promise<void> {
+  const ref = jobRef(deps, jobId);
+  const job = await deps.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("status") !== "queued" || snap.get("run") !== run) return null;
+    tx.update(ref, { status: "running", heartbeatAt: stamp(deps) });
+    return snap.data() as SceneJob;
+  });
+  if (!job) return;
+  const r: Run = { deps, jobId, run, job, deadline: deps.now() + RUN_MS };
+  try {
+    const needsPhoto = job.hasPhoto && !(await fileThere(deps, r.deadline, webpPath(job.uid, jobId, 0)));
+    const photo = needsPhoto ? await readFile(deps, r.deadline, uploadPath(job.uid, jobId)) : null;
+    const plan = await planFor(r, photo);
+    const finished = await makeFrames(r, plan, photo);
+    if (!finished || deps.now() >= r.deadline) return await requeue(r);
+    await deliver(r, plan);
+    await deps.notify(job.uid, jobId, "done").catch((e) => logger.warn("Couldn't send a job's notice", { jobId, name: (e as Error).name }));
+  } catch (e) {
+    if (e instanceof Stopped) return;
+    if (e instanceof OutOfTime) return await requeue(r).catch(() => undefined);
+    const refused = e instanceof Refusal;
+    logger.error("Scene job failed", { jobId, refused, ...errorFacts(e) });
+    const uid = await failJob(deps, jobId, refused ? (e as Error).message : "Something went wrong making the scene", (billed) => !refused || !billed, refused, run);
+    if (uid) await afterFailure(deps, uid, jobId);
+  }
+}
+
+// Fails jobs that stopped reporting: a function that died, or a task that never came. Refunds in full.
+export async function sweep(deps: Deps): Promise<number> {
+  let failed = 0;
+  for (const [status, limit] of [["running", STALE_RUNNING_MS], ["queued", STALE_QUEUED_MS]] as const) {
+    const cutoff = deps.now() - limit;
+    const jobs = await deps.db.collection("sceneJobs").where("status", "==", status).get();
+    for (const doc of jobs.docs) {
+      if ((doc.get("heartbeatAt") as Timestamp).toMillis() > cutoff) continue;
+      const uid = await failJob(deps, doc.id, "Something went wrong making the scene", () => true, false, undefined, (snap) => snap.get("status") === status && (snap.get("heartbeatAt") as Timestamp).toMillis() <= cutoff);
+      if (!uid) continue;
+      failed++;
+      await afterFailure(deps, uid, doc.id);
+    }
+    const redos = await deps.db.collection("sceneJobs").where("redo.status", "==", status).get();
+    for (const doc of redos.docs) {
+      if ((doc.get("redo.heartbeatAt") as Timestamp).toMillis() > cutoff) continue;
+      const redoId = doc.get("redo.id") as string;
+      const uid = await failRedo(deps, doc.id, redoId, "Something went wrong remaking the frames", () => true, false, (snap) => snap.get("redo.status") === status && (snap.get("redo.heartbeatAt") as Timestamp).toMillis() <= cutoff);
+      if (!uid) continue;
+      failed++;
+      await afterRedoFailure(deps, uid, doc.id, redoId);
+    }
+  }
+  return failed;
+}
+
+// Redos: the user picks bad frames, and only those are made again, charged as frames. They're made aside and swapped
+// in only when all are good, so a failed redo leaves the scene as it was.
+
+interface StartRedo {
+  jobId: string;
+  redoId: string;
+  frames: number[];
+  note?: string;
+  credits: number;
+}
+
+function parseRedo(raw: unknown): StartRedo {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const bad = (what: string) => new HttpsError("invalid-argument", `Bad ${what}`);
+  const jobId = String(r.jobId ?? "");
+  const redoId = String(r.redoId ?? "");
+  if (!JOB_ID.test(jobId) || !JOB_ID.test(redoId)) throw bad("id");
+  const frames = r.frames;
+  if (!Array.isArray(frames) || frames.length === 0 || !frames.every((f) => Number.isInteger(f) && f >= 0) || new Set(frames).size !== frames.length) throw bad("frames");
+  if (r.note !== undefined && (typeof r.note !== "string" || r.note.length > MAX_NOTE)) throw bad("note");
+  if (!Number.isInteger(r.credits)) throw bad("price");
+  const note = (r.note as string | undefined)?.trim();
+  return { jobId, redoId, frames, credits: r.credits as number, ...(note ? { note } : {}) };
+}
+
+export async function startRedo(deps: Deps, uid: string, raw: unknown): Promise<{ redoId: string }> {
+  const req = parseRedo(raw);
+  const job = jobRef(deps, req.jobId);
+  const user = userRef(deps, uid);
+  const created = await deps.db.runTransaction(async (tx) => {
+    const snap = await tx.get(job);
+    if (!snap.exists) throw new HttpsError("not-found", "No such scene");
+    if (snap.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your scene");
+    const current = snap.get("redo");
+    // Queued again in case the first try lost its task; only one can claim the redo
+    if (current?.id === req.redoId) return current.status === "queued";
+    if (snap.get("status") !== "done") throw new HttpsError("failed-precondition", "The scene isn't finished");
+    if ((snap.get("createdAt") as Timestamp).toMillis() + KEEP_RESULT_MS <= deps.now()) throw new HttpsError("failed-precondition", "This scene is too old to redo");
+    if (current?.status === "queued" || current?.status === "running") throw new HttpsError("failed-precondition", "A redo is already running");
+    if (req.frames.some((f) => f >= (snap.get("framesTotal") as number))) throw new HttpsError("invalid-argument", "Bad frames");
+    const account = await tx.get(user);
+    if ((account.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
+    const pricing = await tx.get(deps.db.collection("config").doc("pricing"));
+    const price = creditsFor(req.frames.length, await currentRate(deps, async () => pricing));
+    if (price !== req.credits) throw new PriceChanged(price);
+    if ((account.get("credits") ?? 0) < price) throw new HttpsError("resource-exhausted", "No credits left");
+    tx.set(user, { credits: FieldValue.increment(-price) }, { merge: true });
+    tx.update(job, {
+      redo: { id: req.redoId, frames: req.frames, ...(req.note ? { note: req.note } : {}), price, status: "queued", billed: false, framesDone: 0, heartbeatAt: stamp(deps) },
+    });
+    return true;
+  });
+  if (created) await deps.enqueueRedo({ jobId: req.jobId, redoId: req.redoId });
+  return { redoId: req.redoId };
+}
+
+interface RedoRun {
+  deps: Deps;
+  jobId: string;
+  redoId: string;
+  job: SceneJob;
+  frames: number[];
+  note?: string;
+  deadline: number;
+}
+
+const redoPrefix = (uid: string, jobId: string, redoId: string) => `${dataPrefix(uid, jobId)}redo/${redoId}/`;
+
+async function touchRedo(r: RedoRun, changes: Record<string, unknown> = {}) {
+  const ref = jobRef(r.deps, r.jobId);
+  await r.deps.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.get("redo.id") !== r.redoId || snap.get("redo.status") !== "running") throw new Stopped();
+    tx.update(ref, { ...changes, "redo.heartbeatAt": stamp(r.deps) });
+  });
+}
+
+// Makes the frames not made yet. Returns whether all are; false means time ran out.
+async function makeRedoFrames(r: RedoRun, plan: ScenePlan): Promise<boolean> {
+  const { deps, job, jobId, redoId } = r;
+  const prefix = redoPrefix(job.uid, jobId, redoId);
+  const saved = await namesUnder(deps, r.deadline, prefix);
+  const webpOf = (id: number) => `${prefix}${frameName(id)}`;
+  const todo = r.frames.filter((id) => !saved.has(webpOf(id)));
+  let done = r.frames.length - todo.length;
+  const original = new Map<number, Promise<Buffer>>();
+  const source = (id: number) => {
+    if (!original.has(id)) original.set(id, readFile(deps, r.deadline, sourcePath(job.uid, jobId, id)));
+    return original.get(id)!;
+  };
+  let failure: { error: unknown } | null = null;
+  let timedOut = false;
+  const makeOne = async (id: number) => {
+    const made = await makePicture(deps, r.deadline, {
+      prompt: redoPrompt(plan, id, job.style, r.note),
+      sources: await Promise.all(redoSources(plan, id).map(source)),
+      uid: job.uid,
+    }, () => touchRedo(r, { "redo.billed": true }));
+    const from = plan.frames[id].from;
+    const png = from === null ? made : await align(made, await source(from), plan.frames[id].align);
+    const webp = await toFrameWebp(png);
+    await touchRedo(r);
+    await writeFile(deps, r.deadline, `${prefix}src/${id}.png`, png, "image/png");
+    await writeFile(deps, r.deadline, webpOf(id), webp, "image/webp");
+    await touchRedo(r, { "redo.framesDone": ++done });
+  };
+  const next = todo[Symbol.iterator]();
+  await Promise.all(Array.from({ length: FRAMES_AT_ONCE }, async () => {
+    for (const id of next) {
+      if (failure || timedOut || deps.now() >= r.deadline) {
+        timedOut = timedOut || !failure;
+        return;
+      }
+      try {
+        await makeOne(id);
+      } catch (e) {
+        if (e instanceof OutOfTime) timedOut = true;
+        else failure ??= { error: e };
+      }
+    }
+  }));
+  if (failure) throw (failure as { error: unknown }).error;
+  return !timedOut;
+}
+
+// Swaps the remade frames in. The new pack is saved first, so until the job points at it the old one is still whole.
+async function commitRedo(r: RedoRun, plan: ScenePlan) {
+  const { deps, job, jobId, redoId } = r;
+  const prefix = redoPrefix(job.uid, jobId, redoId);
+  const remade = new Set(r.frames);
+  const frames = new Map<string, Buffer>();
+  await Promise.all(plan.frames.map(async (_, id) => {
+    const path = remade.has(id) ? `${prefix}${frameName(id)}` : webpPath(job.uid, jobId, id);
+    frames.set(frameName(id), await readFile(deps, r.deadline, path));
+  }));
+  const revision = job.revision + 1;
+  const pack = buildPack({ id: jobId, revision, scene: sceneFromPlan(plan, job.description), frames });
+  const path = packPath(job.uid, jobId, revision);
+  await touchRedo(r);
+  await writeFile(deps, r.deadline, path, pack, "application/octet-stream");
+  try {
+    for (const id of r.frames) {
+      await retrying(deps, r.deadline, () => deps.bucket.file(`${prefix}src/${id}.png`).copy(deps.bucket.file(sourcePath(job.uid, jobId, id))));
+      await retrying(deps, r.deadline, () => deps.bucket.file(`${prefix}${frameName(id)}`).copy(deps.bucket.file(webpPath(job.uid, jobId, id))));
+    }
+    await touchRedo(r, { revision, packPath: path, "redo.status": "done" });
+  } catch (e) {
+    await deps.bucket.file(path).delete({ ignoreNotFound: true }).catch(() => undefined);
+    throw e;
+  }
+  // The redo has landed; a leftover file here goes at clean-up
+  await Promise.allSettled([job.packPath ? deps.bucket.file(job.packPath).delete({ ignoreNotFound: true }) : null, deps.bucket.deleteFiles({ prefix })]);
+}
+
+// Marks a redo failed, once; the scene itself stays done and its pack stays whole
+async function failRedo(deps: Deps, jobId: string, redoId: string, reason: string, refund: (billed: boolean) => boolean, refused: boolean, check?: (snap: FirebaseFirestore.DocumentSnapshot) => boolean): Promise<string | null> {
+  const ref = jobRef(deps, jobId);
+  return deps.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const status = snap.get("redo.status");
+    if (snap.get("redo.id") !== redoId || status === "done" || status === "failed") return null;
+    if (check && !check(snap)) return null;
+    const uid = snap.get("uid") as string;
+    const back = refund(snap.get("redo.billed") === true);
+    tx.update(ref, { "redo.status": "failed", "redo.error": reason, "redo.refunded": back });
+    const changes: Record<string, FieldValue> = {};
+    if (back) changes.credits = FieldValue.increment(snap.get("redo.price"));
+    if (refused) changes.refusals = FieldValue.increment(1);
+    if (Object.keys(changes).length) tx.set(userRef(deps, uid), changes, { merge: true });
+    return uid;
+  });
+}
+
+const afterRedoFailure = (deps: Deps, uid: string, jobId: string, redoId: string) => afterFailure(deps, uid, jobId, redoPrefix(uid, jobId, redoId));
+
+export async function runRedo(deps: Deps, jobId: string, redoId: string): Promise<void> {
+  const ref = jobRef(deps, jobId);
+  const claimed = await deps.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("redo.id") !== redoId || snap.get("redo.status") !== "queued") return null;
+    tx.update(ref, { "redo.status": "running", "redo.heartbeatAt": stamp(deps) });
+    return snap.data() as SceneJob & { redo: { frames: number[]; note?: string } };
+  });
+  if (!claimed) return;
+  const r: RedoRun = { deps, jobId, redoId, job: claimed, frames: claimed.redo.frames, note: claimed.redo.note, deadline: deps.now() + RUN_MS };
+  const requeue = async () => {
+    await touchRedo(r, { "redo.status": "queued" });
+    try {
+      await retrying(deps, Infinity, () => deps.enqueueRedo({ jobId, redoId }));
+    } catch (e) {
+      logger.error("Couldn't queue a redo's next run", { jobId, redoId, ...errorFacts(e) });
+      const uid = await failRedo(deps, jobId, redoId, "Something went wrong remaking the frames", () => true, false);
+      if (uid) await afterRedoFailure(deps, uid, jobId, redoId);
+    }
+  };
+  try {
+    if (r.note) await refuseIfFlagged(deps, r.deadline, { text: r.note });
+    const plan: ScenePlan = JSON.parse((await readFile(deps, r.deadline, planPath(claimed.uid, jobId))).toString("utf8"));
+    const finished = await makeRedoFrames(r, plan);
+    if (!finished || deps.now() >= r.deadline) return await requeue();
+    await commitRedo(r, plan);
+    await deps.notify(claimed.uid, jobId, "done").catch((e) => logger.warn("Couldn't send a redo's notice", { jobId, name: (e as Error).name }));
+  } catch (e) {
+    if (e instanceof Stopped) return;
+    if (e instanceof OutOfTime) return await requeue().catch(() => undefined);
+    const refused = e instanceof Refusal;
+    logger.error("Redo failed", { jobId, redoId, refused, ...errorFacts(e) });
+    const uid = await failRedo(deps, jobId, redoId, refused ? (e as Error).message : "Something went wrong remaking the frames", (billed) => !refused || !billed, refused);
+    if (uid) await afterRedoFailure(deps, uid, jobId, redoId);
+  }
+}
+
+// Daily: the photo goes at 7 days. Everything else goes at 30, when redos end; the scene itself stays on the phone.
+export async function cleanUpScenes(deps: Deps): Promise<number> {
+  const photos = await deps.db.collection("sceneJobs").where("photoDueAt", "<=", Timestamp.fromMillis(deps.now() - KEEP_PHOTO_MS)).limit(500).get();
+  for (const job of photos.docs) {
+    await deps.bucket.file(uploadPath(job.get("uid"), job.id)).delete({ ignoreNotFound: true });
+    await job.ref.update({ photoDueAt: FieldValue.delete() });
+  }
+  const old = await deps.db.collection("sceneJobs").where("createdAt", "<=", Timestamp.fromMillis(deps.now() - KEEP_RESULT_MS)).limit(500).get();
+  let removed = 0;
+  for (const job of old.docs) {
+    const busy = ["queued", "running"];
+    if (busy.includes(job.get("status")) || busy.includes(job.get("redo.status"))) continue;
+    const uid = job.get("uid");
+    await deps.bucket.deleteFiles({ prefix: `results/${uid}/${job.id}/` });
+    await deps.bucket.deleteFiles({ prefix: dataPrefix(uid, job.id) });
+    await deps.bucket.file(uploadPath(uid, job.id)).delete({ ignoreNotFound: true });
+    await job.ref.delete();
+    removed++;
+  }
+  return removed;
+}

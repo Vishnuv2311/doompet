@@ -18,5 +18,9 @@ service cloud.firestore {
     match /jobs/{jobId} {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;
     }
+
+    match /sceneJobs/{jobId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
   }
 }

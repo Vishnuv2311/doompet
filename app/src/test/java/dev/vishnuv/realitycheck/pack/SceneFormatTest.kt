@@ -113,6 +113,13 @@ class SceneFormatTest {
         }
     }
 
+    // functions/src/test/scenePack.test.ts holds the server's pack writer to this same file
+    @Test fun `a pack the server made reads as a pack`() {
+        val pack = (PackReader.read(File(root, "examples/server-made.doompet").inputStream()) as PackRead.Ok).pack
+        assertEquals(PackManifest.SCHEMA_FRAMES, pack.manifest.schema)
+        assertTrue(pack.scene!!.frames.all { it in pack.files })
+    }
+
     private fun packTool(vararg args: String): Int {
         val available = runCatching { ProcessBuilder("python3", "--version").start().waitFor() == 0 }.getOrDefault(false)
         assumeTrue("python3 isn't installed", available)

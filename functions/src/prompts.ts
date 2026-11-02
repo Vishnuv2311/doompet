@@ -26,7 +26,7 @@ export interface Kit {
   alongPath: boolean;
 }
 
-const STYLE_WORDS: Record<Style, string> = {
+export const STYLE_WORDS: Record<Style, string> = {
   CARTOON: "Bold flat cartoon sticker",
   CLAY: "Cute 3D clay figure",
   PIXEL: "Chunky pixel art",

@@ -9,6 +9,7 @@ This folder is the format's one definition:
 - `scene.schema.json`: the JSON Schema for `scene.json`.
 - `examples/valid/`: scenes the app accepts.
 - `examples/broken/`: scenes the app refuses, with `expected.json` giving a piece of each reason. A checker for this format should refuse the same files.
+- `examples/server-made.doompet`: a pack made by the Our AI server's writer, which the app's reader is tested on.
 
 To make a pack from a folder holding `scene.json` and its frames, run `python3 tools/frames/pack.py <folder> <out.doompet>`.
 
