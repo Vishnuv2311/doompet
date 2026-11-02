@@ -9,7 +9,7 @@ import type { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { align, bordersClear, toFrameWebp } from "./frameImage";
-import { creditsFor, MIN_FRAMES, parseRate } from "./pricing";
+import { creditsFor, MIN_FRAMES, parsePricing, Pricing } from "./pricing";
 import { Style, STYLE_WORDS } from "./prompts";
 import { MAX_FRAMES } from "./sceneCheck";
 import { buildPack } from "./scenePack";
@@ -77,6 +77,10 @@ export interface SceneJob {
   billed: boolean;
   revision: number;
   packPath?: string;
+  // Made one image per frame; false means from sprite sheets. A job with no such field was made per frame.
+  ultra?: boolean;
+  // Paid image calls so far
+  images?: number;
 }
 
 const jobRef = (deps: Deps, jobId: string) => deps.db.collection("sceneJobs").doc(jobId);
@@ -89,18 +93,41 @@ const webpPath = (uid: string, jobId: string, id: number) => `${dataPrefix(uid, 
 const packPath = (uid: string, jobId: string, revision: number) => `results/${uid}/${jobId}/r${revision}.doompet`;
 const stamp = (deps: Deps) => Timestamp.fromMillis(deps.now());
 
-// The credit price for this many frames at the current rate. A redo may be a single frame.
-async function currentRate(deps: Deps, read = () => deps.db.collection("config").doc("pricing").get()): Promise<number> {
-  const rate = parseRate((await read()).get("creditsPerFrame"));
-  if (rate === null) throw new HttpsError("failed-precondition", "Our AI isn't available right now");
+const pricingRef = (deps: Deps) => deps.db.collection("config").doc("pricing");
+
+const notAvailable = () => new HttpsError("failed-precondition", "Our AI isn't available right now");
+
+// A rate the settings don't hold means that method can't be sold right now
+function rateOr(rate: number | null): number {
+  if (rate === null) throw notAvailable();
   return rate;
 }
 
-export async function quote(deps: Deps, frames: unknown, redo: boolean): Promise<{ frames: number; credits: number }> {
+const sceneRate = (pricing: Pricing, ultra: boolean) => rateOr(ultra ? pricing.ultraRate : pricing.sheetRate);
+
+export interface QuoteRequest {
+  frames: unknown;
+  redo?: boolean;
+  ultra?: boolean;
+  jobId?: unknown;
+}
+
+// The credit price for this many frames at the current settings. A redo may be a single frame.
+export async function quote(deps: Deps, _uid: string, req: QuoteRequest): Promise<{ frames: number; credits: number }> {
+  const { frames, redo = false, ultra = false } = req;
   if (!Number.isInteger(frames) || (frames as number) < (redo ? 1 : MIN_FRAMES) || (frames as number) > MAX_FRAMES) {
     throw new HttpsError("invalid-argument", "Bad frame count");
   }
-  return { frames: frames as number, credits: creditsFor(frames as number, await currentRate(deps)) };
+  const pricing = parsePricing((await pricingRef(deps).get()).data());
+  return { frames: frames as number, credits: creditsFor(frames as number, redo ? rateOr(pricing.redoRate) : sceneRate(pricing, ultra)) };
+}
+
+// What the app offers. Never throws on bad settings, because the shop needs its packs whatever else is wrong, and
+// never holds a rate: the price only comes from a quote.
+export async function options(deps: Deps): Promise<{ frameStops: number[]; defaultFrames: number | null; packs: { productId: string; credits: number }[] }> {
+  const { frameStops, defaultFrames, packs } = parsePricing((await pricingRef(deps).get()).data());
+  const offered = Object.entries(packs).filter(([, pack]) => pack.offered).map(([productId, pack]) => ({ productId, credits: pack.credits }));
+  return { frameStops, defaultFrames, packs: offered.sort((a, b) => a.credits - b.credits) };
 }
 
 interface StartScene {
@@ -110,6 +137,7 @@ interface StartScene {
   frames: number;
   hasPhoto: boolean;
   credits: number;
+  ultra: boolean;
 }
 
 function parseStart(raw: unknown): StartScene {
@@ -123,7 +151,8 @@ function parseStart(raw: unknown): StartScene {
   if (!Object.prototype.hasOwnProperty.call(STYLE_WORDS, r.style as string)) throw bad("style");
   if (!Number.isInteger(r.frames) || (r.frames as number) < MIN_FRAMES || (r.frames as number) > MAX_FRAMES) throw bad("frame count");
   if (!Number.isInteger(r.credits)) throw bad("price");
-  return { jobId, description, style: r.style as Style, frames: r.frames as number, hasPhoto: r.hasPhoto, credits: r.credits as number };
+  if (r.ultra !== undefined && typeof r.ultra !== "boolean") throw bad("choice");
+  return { jobId, description, style: r.style as Style, frames: r.frames as number, hasPhoto: r.hasPhoto, credits: r.credits as number, ultra: r.ultra === true };
 }
 
 // Starts a job at the price the user saw. The job id is made by the app, so a retried call finds the job it
@@ -149,8 +178,8 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
     }
     const account = await tx.get(user);
     if ((account.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
-    const pricing = await tx.get(deps.db.collection("config").doc("pricing"));
-    const price = creditsFor(req.frames, await currentRate(deps, async () => pricing));
+    const pricing = parsePricing((await tx.get(pricingRef(deps))).data());
+    const price = creditsFor(req.frames, sceneRate(pricing, req.ultra));
     if (price !== req.credits) throw new PriceChanged(price);
     if ((account.get("credits") ?? 0) < price) throw new HttpsError("resource-exhausted", "No credits left");
     tx.set(user, { credits: FieldValue.increment(-price) }, { merge: true });
@@ -167,6 +196,8 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
       framesDone: 0,
       billed: false,
       revision: 0,
+      ultra: req.ultra,
+      images: 0,
       createdAt: stamp(deps),
       heartbeatAt: stamp(deps),
       ...(req.hasPhoto ? { photoDueAt: stamp(deps) } : {}),
@@ -510,8 +541,8 @@ export async function startRedo(deps: Deps, uid: string, raw: unknown): Promise<
     if (req.frames.some((f) => f >= (snap.get("framesTotal") as number))) throw new HttpsError("invalid-argument", "Bad frames");
     const account = await tx.get(user);
     if ((account.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
-    const pricing = await tx.get(deps.db.collection("config").doc("pricing"));
-    const price = creditsFor(req.frames.length, await currentRate(deps, async () => pricing));
+    const pricing = parsePricing((await tx.get(pricingRef(deps))).data());
+    const price = creditsFor(req.frames.length, rateOr(pricing.redoRate));
     if (price !== req.credits) throw new PriceChanged(price);
     if ((account.get("credits") ?? 0) < price) throw new HttpsError("resource-exhausted", "No credits left");
     tx.set(user, { credits: FieldValue.increment(-price) }, { merge: true });

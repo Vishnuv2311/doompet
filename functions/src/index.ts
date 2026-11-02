@@ -23,7 +23,8 @@ import OpenAI, { toFile } from "openai";
 import { imageType } from "./mime";
 import { openaiServices } from "./openaiDeps";
 import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
-import { cleanUpScenes as removeOldScenes, Deps, quote, runRedo, runScene, startRedo as beginRedo, startScene, sweep } from "./sceneJobs";
+import { packCredits, parsePricing } from "./pricing";
+import { cleanUpScenes as removeOldScenes, Deps, options, quote, runRedo, runScene, startRedo as beginRedo, startScene, sweep } from "./sceneJobs";
 import { accountTag } from "./tags";
 
 initializeApp();
@@ -38,8 +39,6 @@ const IMAGE_QUALITY = defineString("IMAGE_QUALITY", { default: "medium" });
 const PLAN_MODEL = defineString("PLAN_MODEL", { default: "gpt-6.1-sol" });
 
 const PACKAGE_NAME = "dev.vishnuv.realitycheck";
-// Placeholder Play products until the real ones exist in Play Console: product id -> credits
-export const PRODUCTS: Record<string, number> = { credits_5: 5, credits_15: 15, credits_40: 40 };
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 // Jobs refused by moderation before a user can't start more (reviewed by hand)
 const MAX_REFUSALS = 5;
@@ -235,7 +234,7 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   if (!uid) throw new HttpsError("unauthenticated", "Sign in first");
   const productId = String(req.data?.productId ?? "");
   const token = String(req.data?.purchaseToken ?? "");
-  const credits = PRODUCTS[productId];
+  const credits = packCredits(parsePricing((await db.collection("config").doc("pricing").get()).data()), productId);
   if (!credits || !token) throw new HttpsError("invalid-argument", "Unknown purchase");
 
   const publisher = google.androidpublisher({
@@ -346,10 +345,13 @@ const signedIn = (uid?: string): string => {
 };
 
 // The credit price for a frame count, shown before the user pays
-export const sceneQuote = onCall({ enforceAppCheck: true, region: "us-central1" }, async (req) => {
-  signedIn(req.auth?.uid);
-  return quote(sceneDeps(), req.data?.frames, req.data?.redo === true);
+export const sceneQuote = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => {
+  const { frames, redo, ultra, jobId } = req.data ?? {};
+  return quote(sceneDeps(), signedIn(req.auth?.uid), { frames, redo: redo === true, ultra: ultra === true, jobId });
 });
+
+// What the app offers. No sign-in: the shop shows before it.
+export const ourAiOptions = onCall({ enforceAppCheck: true, region: "us-central1" }, () => options(sceneDeps()));
 
 export const startSceneJob = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => startScene(sceneDeps(), signedIn(req.auth?.uid), req.data));
 

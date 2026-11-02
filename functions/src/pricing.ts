@@ -1,7 +1,25 @@
-// What a frame scene costs: credits = ceil(frames x rate). The rate is a server setting (config/pricing, which the
-// future admin portal will edit) because it follows what OpenAI charges us per frame.
+// What things cost. Everything here comes from one Firestore document, config/pricing, which the admin portal edits,
+// so a price can change with no app release: docs/pricing-settings.md is what the portal builds from. Credits for a
+// scene or a redo = ceil(frames x rate).
+
+import { MAX_FRAMES } from "./sceneCheck";
 
 export const MIN_FRAMES = 4;
+
+export interface Pack {
+  credits: number;
+  offered: boolean;
+}
+
+export interface Pricing {
+  sheetRate: number | null;
+  ultraRate: number | null;
+  redoRate: number | null;
+  freeFixFrames: number;
+  frameStops: number[];
+  defaultFrames: number | null;
+  packs: Record<string, Pack>;
+}
 
 export function creditsFor(frames: number, rate: number): number {
   // Rounded first: 30 x 0.1 is 3.0000000000000004 in floating point, which must not cost 4
@@ -10,4 +28,38 @@ export function creditsFor(frames: number, rate: number): number {
 
 export function parseRate(raw: unknown): number | null {
   return typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : null;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function parseStops(raw: unknown): number[] {
+  if (!Array.isArray(raw) || !raw.length || !raw.every((n) => Number.isInteger(n) && n >= MIN_FRAMES && n <= MAX_FRAMES)) return [];
+  return [...new Set(raw as number[])].sort((a, b) => a - b);
+}
+
+function parsePacks(raw: unknown): Record<string, Pack> {
+  if (!isObject(raw)) return {};
+  const good = (p: unknown): p is Pack => isObject(p) && Number.isInteger(p.credits) && (p.credits as number) > 0 && typeof p.offered === "boolean";
+  return Object.fromEntries(Object.entries(raw).filter(([, p]) => good(p))) as Record<string, Pack>;
+}
+
+// Never throws: a bad value means that one thing isn't available, and whoever needs it says so
+export function parsePricing(raw: unknown): Pricing {
+  const r = isObject(raw) ? raw : {};
+  const frameStops = parseStops(r.frameStops);
+  const free = r.freeFixFrames;
+  return {
+    sheetRate: parseRate(r.creditsPerSheetFrame),
+    ultraRate: parseRate(r.creditsPerFrame),
+    redoRate: parseRate(r.creditsPerRedoFrame),
+    freeFixFrames: Number.isInteger(free) && (free as number) > 0 ? (free as number) : 0,
+    frameStops,
+    defaultFrames: frameStops.includes(r.defaultFrames as number) ? (r.defaultFrames as number) : null,
+    packs: parsePacks(r.packs),
+  };
+}
+
+// Whether offered or not: something already bought must still be granted
+export function packCredits(pricing: Pricing, productId: string): number | null {
+  return Object.prototype.hasOwnProperty.call(pricing.packs, productId) ? pricing.packs[productId].credits : null;
 }

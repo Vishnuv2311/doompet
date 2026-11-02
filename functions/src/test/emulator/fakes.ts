@@ -85,7 +85,8 @@ export function hookedDb(before: (call: number) => Promise<void>): Firestore {
 // What Firestore throws when a transaction keeps losing to other writers
 export const aborted = () => Object.assign(new Error("10 ABORTED: Transaction lock timeout"), { code: 10 });
 
-export const setRate = (rate: unknown) => db.collection("config").doc("pricing").set({ creditsPerFrame: rate });
+export const setRate = (rate: unknown) =>
+  db.collection("config").doc("pricing").set({ creditsPerFrame: rate, creditsPerSheetFrame: rate, creditsPerRedoFrame: rate, frameStops: [10, 20, 30], defaultFrames: 20 });
 
 export async function newUser(credits: number, extra: Record<string, unknown> = {}): Promise<string> {
   const uid = `user-${randomUUID()}`;
@@ -146,7 +147,7 @@ export async function madeScene(frames = 8, balance = 100) {
   const fake = fakeDeps();
   const uid = await newUser(balance);
   const jobId = randomUUID();
-  await startScene(fake.deps, uid, { jobId, description: "a pigeon", style: "CARTOON", frames, hasPhoto: false, credits: Math.ceil(frames * 0.1) });
+  await startScene(fake.deps, uid, { jobId, description: "a pigeon", style: "CARTOON", frames, hasPhoto: false, credits: Math.ceil(frames * 0.1), ultra: true });
   await drain(fake);
   fake.imageCalls.length = 0;
   fake.planCalls.length = 0;

@@ -67,7 +67,7 @@ test("a job not done, someone else's job, and a job past 30 days are refused", a
   const other = fakeDeps();
   const newcomer = await newUser(10);
   const running = randomUUID();
-  await startScene(other.deps, newcomer, { jobId: running, description: "x", style: "CLAY", frames: 8, hasPhoto: false, credits: 1 });
+  await startScene(other.deps, newcomer, { jobId: running, description: "x", style: "CLAY", frames: 8, hasPhoto: false, credits: 1, ultra: true });
   await rejects(startRedo(other.deps, newcomer, ask(running)), "failed-precondition");
 });
 
@@ -342,7 +342,7 @@ test("clean-up deletes the photo at 7 days and keeps the rest", async () => {
   const uid = await newUser(10);
   const jobId = randomUUID();
   await uploadPhoto(uid, jobId, await png());
-  await startScene(fake.deps, uid, { jobId, description: "", style: "CLAY", frames: 8, hasPhoto: true, credits: 1 });
+  await startScene(fake.deps, uid, { jobId, description: "", style: "CLAY", frames: 8, hasPhoto: true, credits: 1, ultra: true });
   await drain(fake);
   fake.state.now += 6 * DAY;
   await cleanUpScenes(fake.deps);
@@ -373,7 +373,7 @@ test("clean-up leaves a job that's still running, and one with a redo running", 
   const fake = fakeDeps();
   const uid = await newUser(10);
   const jobId = randomUUID();
-  await startScene(fake.deps, uid, { jobId, description: "x", style: "CLAY", frames: 8, hasPhoto: false, credits: 1 });
+  await startScene(fake.deps, uid, { jobId, description: "x", style: "CLAY", frames: 8, hasPhoto: false, credits: 1, ultra: true });
   await db.collection("sceneJobs").doc(jobId).update({ status: "running" });
   fake.state.now += 31 * DAY;
   await cleanUpScenes(fake.deps);

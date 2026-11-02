@@ -4,11 +4,11 @@ import { test } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { Timestamp } from "firebase-admin/firestore";
 import { sceneProblems } from "../../sceneCheck";
-import { quote, startScene, sweep, runScene, RUN_MS, STALE_RUNNING_MS, STALE_QUEUED_MS } from "../../sceneJobs";
+import { options, quote, startScene, sweep, runScene, RUN_MS, STALE_RUNNING_MS, STALE_QUEUED_MS } from "../../sceneJobs";
 import { goodPlan } from "../planFixture";
 import { aborted, bucket, dataFiles, db, drain, fakeDeps, fileExists, flakyBucket, hookedDb, jobOf, newUser, patchy, png, setRate, uploadPhoto, userOf } from "./fakes";
 
-const start = (uid: string, over: Record<string, unknown> = {}) => ({ jobId: randomUUID(), description: "a pigeon", style: "CARTOON", frames: 8, hasPhoto: false, credits: 1, ...over });
+const start = (uid: string, over: Record<string, unknown> = {}) => ({ jobId: randomUUID(), description: "a pigeon", style: "CARTOON", frames: 8, hasPhoto: false, credits: 1, ultra: true, ...over });
 const rejects = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: { code?: string }) => e.code === code);
 const stale = (ms: number, now: number) => Timestamp.fromMillis(now - ms - 1000);
 
@@ -28,15 +28,90 @@ async function started(frames = 8, balance = 10) {
 test("a quote uses the current rate; no rate refuses", async () => {
   const { deps } = fakeDeps();
   await setRate(0.1);
-  assert.deepEqual(await quote(deps, 31, false), { frames: 31, credits: 4 });
-  assert.deepEqual(await quote(deps, 1, true), { frames: 1, credits: 1 });
-  await rejects(quote(deps, 1, false), "invalid-argument");
-  await rejects(quote(deps, 301, false), "invalid-argument");
-  await rejects(quote(deps, 2.5, true), "invalid-argument");
+  assert.deepEqual(await quote(deps, "u", { frames: 31 }), { frames: 31, credits: 4 });
+  assert.deepEqual(await quote(deps, "u", { frames: 1, redo: true }), { frames: 1, credits: 1 });
+  await rejects(quote(deps, "u", { frames: 1 }), "invalid-argument");
+  await rejects(quote(deps, "u", { frames: 301 }), "invalid-argument");
+  await rejects(quote(deps, "u", { frames: 2.5, redo: true }), "invalid-argument");
   await setRate("cheap");
-  await rejects(quote(deps, 8, false), "failed-precondition");
+  await rejects(quote(deps, "u", { frames: 8 }), "failed-precondition");
   await db.collection("config").doc("pricing").delete();
-  await rejects(quote(deps, 8, false), "failed-precondition");
+  await rejects(quote(deps, "u", { frames: 8 }), "failed-precondition");
+});
+
+const setPricing = (settings: Record<string, unknown>) => db.collection("config").doc("pricing").set(settings);
+const START_RATES = { creditsPerSheetFrame: 0.05, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2 };
+
+test("ultra picks the rate, and absent means sheets", async () => {
+  await setPricing(START_RATES);
+  const { deps } = fakeDeps();
+  const credits = async (frames: number, ultra?: boolean) => (await quote(deps, "u", { frames, ultra })).credits;
+  assert.deepEqual([await credits(10), await credits(20), await credits(30)], [1, 1, 2]);
+  assert.deepEqual([await credits(10, true), await credits(20, true), await credits(30, true)], [2, 4, 6]);
+  assert.equal(await credits(30, false), 2);
+});
+
+test("changing a rate changes the next quote and makes a stale price refuse", async () => {
+  await setPricing(START_RATES);
+  const fake = fakeDeps();
+  const uid = await newUser(10);
+  assert.equal((await quote(fake.deps, uid, { frames: 20 })).credits, 1);
+  await setPricing({ ...START_RATES, creditsPerSheetFrame: 0.1 });
+  assert.equal((await quote(fake.deps, uid, { frames: 20 })).credits, 2);
+  const req = start(uid, { frames: 20, credits: 1, ultra: false });
+  await assert.rejects(startScene(fake.deps, uid, req), (e: { code: string; details: { credits: number } }) => e.code === "failed-precondition" && e.details.credits === 2);
+  assert.equal((await userOf(uid)).credits, 10);
+});
+
+test("a missing rate refuses only the method that needs it", async () => {
+  await setPricing({ creditsPerSheetFrame: 0.05 });
+  const fake = fakeDeps();
+  assert.equal((await quote(fake.deps, "u", { frames: 20 })).credits, 1);
+  await rejects(quote(fake.deps, "u", { frames: 20, ultra: true }), "failed-precondition");
+  await rejects(startScene(fake.deps, await newUser(10), start("", { frames: 20, credits: 4 })), "failed-precondition");
+});
+
+test("a job records its method and no images yet", async () => {
+  await setPricing(START_RATES);
+  const fake = fakeDeps();
+  const uid = await newUser(10);
+  const sheets = start(uid, { frames: 20, credits: 1, ultra: undefined });
+  const ultra = start(uid, { frames: 20, credits: 4, ultra: true });
+  await startScene(fake.deps, uid, sheets);
+  await startScene(fake.deps, uid, ultra);
+  assert.deepEqual([(await jobOf(sheets.jobId)).ultra, (await jobOf(sheets.jobId)).images], [false, 0]);
+  assert.deepEqual([(await jobOf(ultra.jobId)).ultra, (await jobOf(ultra.jobId)).images], [true, 0]);
+  assert.equal((await userOf(uid)).credits, 5);
+});
+
+test("ultra that isn't a boolean is refused", async () => {
+  await setPricing(START_RATES);
+  const fake = fakeDeps();
+  const uid = await newUser(10);
+  await rejects(startScene(fake.deps, uid, start(uid, { ultra: "yes" })), "invalid-argument");
+});
+
+test("options offer frame counts and offered packs, and no rates", async () => {
+  await setPricing({
+    ...START_RATES,
+    frameStops: [30, 10, 20],
+    defaultFrames: 20,
+    packs: { credits_40: { credits: 40, offered: true }, credits_5: { credits: 5, offered: true }, old: { credits: 9, offered: false } },
+  });
+  const answer = await options(fakeDeps().deps);
+  assert.deepEqual(answer, {
+    frameStops: [10, 20, 30],
+    defaultFrames: 20,
+    packs: [{ productId: "credits_5", credits: 5 }, { productId: "credits_40", credits: 40 }],
+  });
+});
+
+test("options survive a bad or missing document", async () => {
+  const none = { frameStops: [], defaultFrames: null, packs: [] };
+  await db.collection("config").doc("pricing").delete();
+  assert.deepEqual(await options(fakeDeps().deps), none);
+  await setPricing({ frameStops: "many", defaultFrames: "some", packs: 3 });
+  assert.deepEqual(await options(fakeDeps().deps), none);
 });
 
 test("start charges the quoted price and queues once", async () => {
