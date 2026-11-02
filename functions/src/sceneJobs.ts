@@ -9,7 +9,7 @@ import type { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { align, bordersClear, toFrameWebp } from "./frameImage";
-import { creditsFor, MIN_FRAMES, parsePricing, Pricing } from "./pricing";
+import { creditsFor, freeFixLeft, MIN_FRAMES, parsePricing, Pricing, redoCredits } from "./pricing";
 import { Style, STYLE_WORDS } from "./prompts";
 import { MAX_FRAMES } from "./sceneCheck";
 import { buildPack } from "./scenePack";
@@ -81,6 +81,8 @@ export interface SceneJob {
   ultra?: boolean;
   // Paid image calls so far
   images?: number;
+  // The first fix of a sheet scene is free, up to the settings' free frames
+  freeFixUsed?: boolean;
 }
 
 const jobRef = (deps: Deps, jobId: string) => deps.db.collection("sceneJobs").doc(jobId);
@@ -112,14 +114,24 @@ export interface QuoteRequest {
   jobId?: unknown;
 }
 
+// The price of a redo depends on the scene, which may have a free fix left
+async function redoQuote(deps: Deps, uid: string, jobId: unknown, frames: number, pricing: Pricing): Promise<number> {
+  if (typeof jobId !== "string" || !JOB_ID.test(jobId)) throw new HttpsError("invalid-argument", "Bad job id");
+  const snap = await jobRef(deps, jobId).get();
+  if (!snap.exists) throw new HttpsError("not-found", "No such scene");
+  if (snap.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your scene");
+  return redoCredits(frames, rateOr(pricing.redoRate), freeFixLeft(snap.data() as SceneJob, pricing));
+}
+
 // The credit price for this many frames at the current settings. A redo may be a single frame.
-export async function quote(deps: Deps, _uid: string, req: QuoteRequest): Promise<{ frames: number; credits: number }> {
-  const { frames, redo = false, ultra = false } = req;
-  if (!Number.isInteger(frames) || (frames as number) < (redo ? 1 : MIN_FRAMES) || (frames as number) > MAX_FRAMES) {
+export async function quote(deps: Deps, uid: string, req: QuoteRequest): Promise<{ frames: number; credits: number }> {
+  const { redo = false, ultra = false } = req;
+  if (!Number.isInteger(req.frames) || (req.frames as number) < (redo ? 1 : MIN_FRAMES) || (req.frames as number) > MAX_FRAMES) {
     throw new HttpsError("invalid-argument", "Bad frame count");
   }
+  const frames = req.frames as number;
   const pricing = parsePricing((await pricingRef(deps).get()).data());
-  return { frames: frames as number, credits: creditsFor(frames as number, redo ? rateOr(pricing.redoRate) : sceneRate(pricing, ultra)) };
+  return { frames, credits: redo ? await redoQuote(deps, uid, req.jobId, frames, pricing) : creditsFor(frames, sceneRate(pricing, ultra)) };
 }
 
 // What the app offers. Never throws on bad settings, because the shop needs its packs whatever else is wrong, and
@@ -542,12 +554,16 @@ export async function startRedo(deps: Deps, uid: string, raw: unknown): Promise<
     const account = await tx.get(user);
     if ((account.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
     const pricing = parsePricing((await tx.get(pricingRef(deps))).data());
-    const price = creditsFor(req.frames.length, rateOr(pricing.redoRate));
+    const freeLeft = freeFixLeft(snap.data() as SceneJob, pricing);
+    const price = redoCredits(req.frames.length, rateOr(pricing.redoRate), freeLeft);
     if (price !== req.credits) throw new PriceChanged(price);
-    if ((account.get("credits") ?? 0) < price) throw new HttpsError("resource-exhausted", "No credits left");
-    tx.set(user, { credits: FieldValue.increment(-price) }, { merge: true });
+    if (price > 0) {
+      if ((account.get("credits") ?? 0) < price) throw new HttpsError("resource-exhausted", "No credits left");
+      tx.set(user, { credits: FieldValue.increment(-price) }, { merge: true });
+    }
     tx.update(job, {
-      redo: { id: req.redoId, frames: req.frames, ...(req.note ? { note: req.note } : {}), price, status: "queued", billed: false, framesDone: 0, heartbeatAt: stamp(deps) },
+      ...(freeLeft > 0 ? { freeFixUsed: true } : {}),
+      redo: { id: req.redoId, frames: req.frames, ...(req.note ? { note: req.note } : {}), price, usedFreeFix: freeLeft > 0, status: "queued", billed: false, framesDone: 0, heartbeatAt: stamp(deps) },
     });
     return true;
   });
@@ -662,9 +678,15 @@ async function failRedo(deps: Deps, jobId: string, redoId: string, reason: strin
     if (check && !check(snap)) return null;
     const uid = snap.get("uid") as string;
     const back = refund(snap.get("redo.billed") === true);
-    tx.update(ref, { "redo.status": "failed", "redo.error": reason, "redo.refunded": back });
+    const price = snap.get("redo.price") as number;
+    tx.update(ref, {
+      "redo.status": "failed",
+      "redo.error": reason,
+      "redo.refunded": back && price > 0,
+      ...(back && snap.get("redo.usedFreeFix") === true ? { freeFixUsed: false } : {}),
+    });
     const changes: Record<string, FieldValue> = {};
-    if (back) changes.credits = FieldValue.increment(snap.get("redo.price"));
+    if (back && price > 0) changes.credits = FieldValue.increment(price);
     if (refused) changes.refusals = FieldValue.increment(1);
     if (Object.keys(changes).length) tx.set(userRef(deps, uid), changes, { merge: true });
     return uid;

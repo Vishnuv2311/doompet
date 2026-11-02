@@ -63,3 +63,14 @@ export function parsePricing(raw: unknown): Pricing {
 export function packCredits(pricing: Pricing, productId: string): number | null {
   return Object.prototype.hasOwnProperty.call(pricing.packs, productId) ? pricing.packs[productId].credits : null;
 }
+
+// The first fix of a sheet scene doesn't charge for its first free frames. A job made per frame has none, and neither
+// does one made before sheets existed: such a job has no ultra field.
+export function freeFixLeft(job: { ultra?: boolean; freeFixUsed?: boolean }, pricing: Pricing): number {
+  return job.ultra === false && !job.freeFixUsed ? pricing.freeFixFrames : 0;
+}
+
+export function redoCredits(count: number, rate: number, freeLeft: number): number {
+  const paid = Math.max(0, count - freeLeft);
+  return paid === 0 ? 0 : creditsFor(paid, rate);
+}

@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
-import { Timestamp } from "firebase-admin/firestore";
-import { cleanUpScenes, runRedo, startRedo, startScene, STALE_RUNNING_MS, sweep } from "../../sceneJobs";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { cleanUpScenes, quote, runRedo, startRedo, startScene, STALE_RUNNING_MS, sweep } from "../../sceneJobs";
 import { goodPlan } from "../planFixture";
 import { redoSources } from "../../scenePlan";
-import { aborted, bucket, dataFiles, db, drain, fakeDeps, fileExists, flakyBucket, hookedDb, jobOf, madeScene, newUser, png, repainted, setRate, uploadPhoto, userOf } from "./fakes";
+import { aborted, bucket, dataFiles, db, drain, fakeDeps, fileExists, flakyBucket, hookedDb, jobOf, madeScene, newUser, png, repainted, setRate, sheetScene, START_PRICES, uploadPhoto, userOf } from "./fakes";
 
 const DAY = 24 * 3600_000;
 const rejects = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: { code?: string }) => e.code === code);
@@ -384,4 +384,117 @@ test("clean-up leaves a job that's still running, and one with a redo running", 
   made.fake.state.now += 31 * DAY;
   await cleanUpScenes(made.fake.deps);
   assert.equal((await db.collection("sceneJobs").doc(made.jobId).get()).exists, true);
+});
+
+// The free fix
+
+const refusedWith = (credits: number) => (e: { code: string; details: { credits: number } }) => e.code === "failed-precondition" && e.details.credits === credits;
+
+test("free fix: 2 frames are free and spend it", async () => {
+  const { fake, uid, jobId, credits } = await sheetScene();
+  assert.equal((await quote(fake.deps, uid, { frames: 2, redo: true, jobId })).credits, 0);
+  await startRedo(fake.deps, uid, ask(jobId, { frames: [1, 2], credits: 0 }));
+  assert.equal((await userOf(uid)).credits, credits);
+  assert.equal((await jobOf(jobId)).freeFixUsed, true);
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.redo.status, "done");
+  assert.equal(job.revision, 2);
+  assert.equal(fake.imageCalls.length, 2);
+});
+
+test("free fix: 5 frames pay for 2", async () => {
+  const { fake, uid, jobId, credits } = await sheetScene();
+  assert.equal((await quote(fake.deps, uid, { frames: 5, redo: true, jobId })).credits, 1);
+  await startRedo(fake.deps, uid, ask(jobId, { frames: [1, 2, 3, 4, 5], credits: 1 }));
+  assert.equal((await userOf(uid)).credits, credits - 1);
+});
+
+test("free fix: one use spends it, so the next fix pays in full", async () => {
+  const { fake, uid, jobId, credits } = await sheetScene();
+  await startRedo(fake.deps, uid, ask(jobId, { frames: [1], credits: 0 }));
+  await drain(fake);
+  assert.equal((await quote(fake.deps, uid, { frames: 1, redo: true, jobId })).credits, 1);
+  await assert.rejects(startRedo(fake.deps, uid, ask(jobId, { frames: [2], credits: 0 })), refusedWith(1));
+  assert.equal((await userOf(uid)).credits, credits);
+  await startRedo(fake.deps, uid, ask(jobId, { frames: [2], credits: 1 }));
+  assert.equal((await userOf(uid)).credits, credits - 1);
+});
+
+test("free fix: it needs no credits", async () => {
+  const { fake, uid, jobId } = await sheetScene(8, 1);
+  assert.equal((await userOf(uid)).credits, 0);
+  await startRedo(fake.deps, uid, ask(jobId, { frames: [1], credits: 0 }));
+  assert.equal((await jobOf(jobId)).redo.status, "queued");
+});
+
+test("free fix: the paid part still needs its credits", async () => {
+  const { fake, uid, jobId } = await sheetScene(8, 1);
+  await rejects(startRedo(fake.deps, uid, ask(jobId, { frames: [1, 2, 3, 4, 5], credits: 1 })), "resource-exhausted");
+  assert.notEqual((await jobOf(jobId)).freeFixUsed, true);
+});
+
+test("a redo quote needs the job and its owner", async () => {
+  const { fake, uid, jobId } = await sheetScene();
+  await rejects(quote(fake.deps, uid, { frames: 1, redo: true }), "invalid-argument");
+  await rejects(quote(fake.deps, "someone-else", { frames: 1, redo: true, jobId }), "permission-denied");
+  await rejects(quote(fake.deps, uid, { frames: 1, redo: true, jobId: randomUUID() }), "not-found");
+});
+
+test("free fix: a failed one comes back, with no credits reported returned", async () => {
+  const { fake, uid, jobId, credits } = await sheetScene();
+  fake.deps.image = async () => {
+    throw new Error("server error");
+  };
+  await startRedo(fake.deps, uid, ask(jobId, { frames: [1], credits: 0 }));
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.redo.status, "failed");
+  assert.equal(job.redo.refunded, false);
+  assert.equal(job.freeFixUsed, false);
+  assert.equal((await userOf(uid)).credits, credits);
+  assert.equal((await quote(fake.deps, uid, { frames: 1, redo: true, jobId })).credits, 0);
+});
+
+test("free fix: a failed part-paid one gives both back", async () => {
+  const { fake, uid, jobId, credits } = await sheetScene();
+  fake.deps.image = async () => {
+    throw new Error("server error");
+  };
+  await startRedo(fake.deps, uid, ask(jobId, { frames: [1, 2, 3, 4, 5], credits: 1 }));
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.redo.refunded, true);
+  assert.equal(job.freeFixUsed, false);
+  assert.equal((await userOf(uid)).credits, credits);
+});
+
+test("free fix: one refused after a billed picture stays spent", async () => {
+  const { fake, uid, jobId, credits } = await sheetScene();
+  fake.deps.flagged = async (input) => input.image !== undefined;
+  await startRedo(fake.deps, uid, ask(jobId, { frames: [1], credits: 0 }));
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.redo.status, "failed");
+  assert.equal(job.redo.refunded, false);
+  assert.equal(job.freeFixUsed, true);
+  assert.equal((await userOf(uid)).credits, credits);
+});
+
+test("an Ultra scene has no free fix", async () => {
+  const { fake, uid, jobId } = await madeScene();
+  assert.equal((await quote(fake.deps, uid, { frames: 1, redo: true, jobId })).credits, 1);
+  await assert.rejects(startRedo(fake.deps, uid, ask(jobId, { frames: [1], credits: 0 })), refusedWith(1));
+});
+
+test("a job made before sheets existed has no free fix", async () => {
+  const { fake, uid, jobId } = await sheetScene();
+  await db.collection("sceneJobs").doc(jobId).update({ ultra: FieldValue.delete() });
+  assert.equal((await quote(fake.deps, uid, { frames: 1, redo: true, jobId })).credits, 1);
+});
+
+test("free frames at 0 turn it off", async () => {
+  const { freeFixFrames: _, ...noFree } = START_PRICES;
+  const { fake, uid, jobId } = await sheetScene(8, 100, noFree);
+  assert.equal((await quote(fake.deps, uid, { frames: 1, redo: true, jobId })).credits, 1);
 });

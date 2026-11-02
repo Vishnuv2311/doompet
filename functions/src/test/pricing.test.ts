@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { creditsFor, packCredits, parsePricing, parseRate } from "../pricing";
+import { creditsFor, freeFixLeft, packCredits, parsePricing, parseRate, redoCredits } from "../pricing";
 
 test("credits round up, with no float error", () => {
   assert.equal(creditsFor(30, 0.1), 3);
@@ -72,4 +72,23 @@ test("a pack gives its credits whether offered or not; one not listed gives none
   assert.equal(packCredits(p, "old"), 9);
   assert.equal(packCredits(p, "gone"), null);
   assert.equal(packCredits(p, "constructor"), null);
+});
+
+test("the free frames come off the count; nothing left is free", () => {
+  assert.equal(redoCredits(2, 0.2, 3), 0);
+  assert.equal(redoCredits(3, 0.2, 3), 0);
+  assert.equal(redoCredits(5, 0.2, 3), 1);
+  assert.equal(redoCredits(9, 0.2, 3), 2);
+  assert.equal(redoCredits(5, 0.2, 0), 1);
+  assert.equal(redoCredits(6, 0.2, 0), 2);
+});
+
+test("only a sheet job with its fix unused has free frames", () => {
+  const p = parsePricing({ freeFixFrames: 3 });
+  assert.equal(freeFixLeft({ ultra: false }, p), 3);
+  assert.equal(freeFixLeft({ ultra: false, freeFixUsed: false }, p), 3);
+  assert.equal(freeFixLeft({ ultra: false, freeFixUsed: true }, p), 0);
+  assert.equal(freeFixLeft({ ultra: true }, p), 0);
+  assert.equal(freeFixLeft({}, p), 0); // a job made before sheets existed
+  assert.equal(freeFixLeft({ ultra: false }, parsePricing({})), 0);
 });

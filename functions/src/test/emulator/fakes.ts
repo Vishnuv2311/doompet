@@ -155,6 +155,23 @@ export async function madeScene(frames = 8, balance = 100) {
   return { fake, uid, jobId, credits: (await userOf(uid)).credits as number };
 }
 
+export const START_PRICES = { creditsPerSheetFrame: 0.05, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeFixFrames: 3 };
+export const setPricing = (settings: Record<string, unknown>) => db.collection("config").doc("pricing").set(settings);
+
+// A scene made from sheets at the starting prices (8 frames: 1 credit), ready for redos
+export async function sheetScene(frames = 8, balance = 100, prices: Record<string, unknown> = START_PRICES) {
+  await setPricing(prices);
+  const fake = fakeDeps();
+  const uid = await newUser(balance);
+  const jobId = randomUUID();
+  await startScene(fake.deps, uid, { jobId, description: "a pigeon", style: "CARTOON", frames, hasPhoto: false, credits: Math.ceil(frames * 0.05) });
+  await drain(fake);
+  fake.imageCalls.length = 0;
+  fake.planCalls.length = 0;
+  fake.notes.length = 0;
+  return { fake, uid, jobId, credits: (await userOf(uid)).credits as number };
+}
+
 // Runs what was queued until nothing is left, like the task queue would
 export async function drain(fake: Fake) {
   for (;;) {

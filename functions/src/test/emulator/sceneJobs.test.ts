@@ -6,7 +6,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { sceneProblems } from "../../sceneCheck";
 import { options, quote, startScene, sweep, runScene, RUN_MS, STALE_RUNNING_MS, STALE_QUEUED_MS } from "../../sceneJobs";
 import { goodPlan } from "../planFixture";
-import { aborted, bucket, dataFiles, db, drain, fakeDeps, fileExists, flakyBucket, hookedDb, jobOf, newUser, patchy, png, setRate, uploadPhoto, userOf } from "./fakes";
+import { aborted, bucket, dataFiles, db, drain, fakeDeps, fileExists, flakyBucket, hookedDb, jobOf, newUser, patchy, png, setPricing, setRate, uploadPhoto, userOf } from "./fakes";
 
 const start = (uid: string, over: Record<string, unknown> = {}) => ({ jobId: randomUUID(), description: "a pigeon", style: "CARTOON", frames: 8, hasPhoto: false, credits: 1, ultra: true, ...over });
 const rejects = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: { code?: string }) => e.code === code);
@@ -29,17 +29,15 @@ test("a quote uses the current rate; no rate refuses", async () => {
   const { deps } = fakeDeps();
   await setRate(0.1);
   assert.deepEqual(await quote(deps, "u", { frames: 31 }), { frames: 31, credits: 4 });
-  assert.deepEqual(await quote(deps, "u", { frames: 1, redo: true }), { frames: 1, credits: 1 });
   await rejects(quote(deps, "u", { frames: 1 }), "invalid-argument");
   await rejects(quote(deps, "u", { frames: 301 }), "invalid-argument");
-  await rejects(quote(deps, "u", { frames: 2.5, redo: true }), "invalid-argument");
+  await rejects(quote(deps, "u", { frames: 2.5 }), "invalid-argument");
   await setRate("cheap");
   await rejects(quote(deps, "u", { frames: 8 }), "failed-precondition");
   await db.collection("config").doc("pricing").delete();
   await rejects(quote(deps, "u", { frames: 8 }), "failed-precondition");
 });
 
-const setPricing = (settings: Record<string, unknown>) => db.collection("config").doc("pricing").set(settings);
 const START_RATES = { creditsPerSheetFrame: 0.05, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2 };
 
 test("ultra picks the rate, and absent means sheets", async () => {
