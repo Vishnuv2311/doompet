@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,6 +53,7 @@ fun OurAiTab(
     val context = LocalContext.current
     var previewing by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(remaking) { model.open(remaking) }
+    DisposableEffect(Unit) { onDispose { model.left() } }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) model.setPhoto(uri)
     }

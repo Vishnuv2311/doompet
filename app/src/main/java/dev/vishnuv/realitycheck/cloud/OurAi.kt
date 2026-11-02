@@ -11,16 +11,14 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.overlay.SceneArt
-import dev.vishnuv.realitycheck.pack.PackRead
-import dev.vishnuv.realitycheck.pack.PackReader
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.pack.previews
 import dev.vishnuv.realitycheck.scene.SceneRef
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
@@ -29,8 +27,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
@@ -46,9 +42,30 @@ class OurAi @Inject constructor(
     private val prefs = context.getSharedPreferences("our_ai", Context.MODE_PRIVATE)
     private val db get() = FirebaseFirestore.getInstance()
     private val functions get() = FirebaseFunctions.getInstance()
-    // The screen and the worker can both fetch a job that just finished
-    private val fetching = Mutex()
     private val photos = File(context.noBackupFilesDir, PHOTO_DIR)
+    private val links = SceneLinks(object : KeyValues {
+        override fun get(key: String) = prefs.all[key]
+        override fun put(key: String, value: Any) = prefs.edit().apply {
+            when (value) {
+                is Boolean -> putBoolean(key, value)
+                is Int -> putInt(key, value)
+                else -> putString(key, value.toString())
+            }
+        }.apply()
+        override fun remove(key: String) = prefs.edit().remove(key).apply()
+        override fun keys() = prefs.all.keys.toSet()
+    })
+    private val installer = SceneInstaller(
+        store,
+        links,
+        check = { pack ->
+            val broken = previews(pack) { frame -> runCatching { SceneArt.decodeBytes(frame, CHECK_PX).recycle() }.getOrNull() }.broken
+            check(broken == null) { "A frame won't open: $broken" }
+        },
+        // A whole remake has different frames from the scene it replaced; a redo has the same ones
+        onReplaced = { localId, revision -> settings.sceneReplaced(SceneRef.Installed(localId), clearFramesShown = revision == 1) },
+        onUnlinked = { jobId -> photoFile(jobId).delete() },
+    )
 
     // The credit price for a frame count; the server is the only one who knows the rate
     suspend fun quote(frames: Int, redo: Boolean): Int {
@@ -60,14 +77,19 @@ class OurAi @Inject constructor(
     // again with the same job id: the photo goes up once and the server finds the job it already started.
     suspend fun startScene(jobId: String, description: String, style: String, frames: Int, credits: Int, photo: Uri?, replacing: String?) {
         val uid = account.uid ?: error("Sign in first")
-        if (photo != null && !prefs.getBoolean(UPLOADED + jobId, false)) {
-            val bytes = withContext(Dispatchers.Default) { photoBytes(photo) }
-            withContext(Dispatchers.IO) { photos.mkdirs(); photoFile(jobId).writeBytes(bytes) }
-            FirebaseStorage.getInstance().reference.child("uploads/$uid/$jobId")
-                .putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
-            prefs.edit().putBoolean(UPLOADED + jobId, true).apply()
+        if (photo != null) {
+            uploadOnce(
+                uploaded = prefs.getBoolean(UPLOADED + jobId, false),
+                refused = { (it as? StorageException)?.errorCode == StorageException.ERROR_NOT_AUTHORIZED },
+                mark = { prefs.edit().putBoolean(UPLOADED + jobId, true).apply() },
+            ) {
+                val bytes = withContext(Dispatchers.Default) { photoBytes(photo) }
+                withContext(Dispatchers.IO) { photos.mkdirs(); photoFile(jobId).writeBytes(bytes) }
+                FirebaseStorage.getInstance().reference.child("uploads/$uid/$jobId")
+                    .putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+            }
         }
-        if (replacing != null) prefs.edit().putString(LINK + jobId, replacing).apply()
+        if (replacing != null) links.setLink(jobId, replacing)
         functions.getHttpsCallable("startSceneJob").call(
             mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits),
         ).await()
@@ -100,53 +122,33 @@ class OurAi @Inject constructor(
     }
 
     // Puts a finished job's pack on the phone, once per revision. Returns the scene's local id if this call changed it.
-    suspend fun fetchScene(jobId: String): String? = fetching.withLock {
-        val doc = db.collection(SCENE_JOBS).document(jobId).get().await()
-        val job = sceneJobOf(doc) ?: return null
-        val plan = fetchPlan(job, prefs.getInt(FETCHED_REVISION + jobId, 0), prefs.getString(LINK + jobId, null))
-        if (plan == FetchPlan.Skip) return null
-        val path = job.packPath ?: return null
-        val bytes = FirebaseStorage.getInstance().reference.child(path).getBytes(MAX_PACK_BYTES).await()
-        withContext(Dispatchers.IO) {
-            val read = PackReader.read(ByteArrayInputStream(bytes))
-            val pack = (read as? PackRead.Ok)?.pack ?: error("Bad pack from the server: ${(read as PackRead.Rejected).reason}")
-            val broken = previews(pack) { frame -> runCatching { SceneArt.decodeBytes(frame, CHECK_PX).recycle() }.getOrNull() }.broken
-            check(broken == null) { "A frame won't open: $broken" }
-            val installed = if (plan is FetchPlan.Replace) store.replace(plan.localId, pack) else store.install(pack)
-            // A whole remake takes over: the job it replaced can no longer touch this scene
-            linksTo(installed.localId).filter { it != jobId }.forEach(::unlink)
-            prefs.edit().putString(LINK + jobId, installed.localId).putInt(FETCHED_REVISION + jobId, job.revision).apply()
-            if (plan is FetchPlan.Replace) settings.sceneReplaced(SceneRef.Installed(installed.localId), clearFramesShown = job.revision == 1)
-            installed.localId
-        }
-    }
+    suspend fun fetchScene(jobId: String): String? = installer.fetch(
+        jobId,
+        read = { id -> sceneJobOf(db.collection(SCENE_JOBS).document(id).get().await()) },
+        download = { path -> FirebaseStorage.getInstance().reference.child(path).getBytes(MAX_PACK_BYTES).await() },
+    )?.also { prefs.edit().putString(LAST_SCENE, jobId).apply() }
+
+    fun needsFetch(job: SceneJob): FetchPlan = installer.planFor(job)
 
     // Finished scenes or redos this phone hasn't got yet (a push can be missed)
     suspend fun unfetchedScenes(): List<String> {
         val uid = account.uid ?: return emptyList()
         val done = db.collection(SCENE_JOBS).whereEqualTo("uid", uid).whereEqualTo("status", "done").get().await()
-        return done.documents.mapNotNull(::sceneJobOf)
-            .filter { fetchPlan(it, prefs.getInt(FETCHED_REVISION + it.id, 0), prefs.getString(LINK + it.id, null)) != FetchPlan.Skip }
-            .map { it.id }
+        return done.documents.mapNotNull(::sceneJobOf).filter { installer.planFor(it) != FetchPlan.Skip }.map { it.id }
     }
 
-    fun localIdFor(jobId: String): String? = prefs.getString(LINK + jobId, null)?.takeIf { prefs.getInt(FETCHED_REVISION + jobId, 0) > 0 }
+    fun localIdFor(jobId: String): String? = links.localIdFor(jobId)
 
-    // The job whose result this scene is. A whole remake still running is linked too, but hasn't delivered anything.
-    fun jobFor(localId: String): String? = linksTo(localId).firstOrNull { prefs.getInt(FETCHED_REVISION + it, 0) > 0 }
+    fun jobFor(localId: String): String? = links.jobFor(localId)
 
-    // The user deleted the scene: what's still running for it must not bring it back
-    fun forget(localId: String) = linksTo(localId).forEach(::unlink)
+    suspend fun forget(localId: String) = installer.forget(localId)
 
     fun keptPhoto(jobId: String): File? = photoFile(jobId).takeIf { it.isFile }
 
-    private fun linksTo(localId: String): List<String> =
-        prefs.all.filter { (key, value) -> key.startsWith(LINK) && value == localId }.keys.map { it.removePrefix(LINK) }
+    // How this job ended still needs showing on the builder
+    fun isNews(jobId: String): Boolean = links.isNews(jobId)
 
-    private fun unlink(jobId: String) {
-        prefs.edit().remove(LINK + jobId).apply()
-        photoFile(jobId).delete()
-    }
+    fun markSeen(jobId: String) = links.markSeen(jobId)
 
     private fun photoFile(jobId: String) = File(photos, "$jobId.jpg")
 
@@ -172,8 +174,6 @@ class OurAi @Inject constructor(
     private companion object {
         const val SCENE_JOBS = "sceneJobs"
         const val LAST_SCENE = "last_scene"
-        const val LINK = "link:"
-        const val FETCHED_REVISION = "fetched:"
         const val UPLOADED = "uploaded:"
         const val PHOTO_DIR = "scene_photos"
         // Just over the pack cap

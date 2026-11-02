@@ -1,7 +1,9 @@
 package dev.vishnuv.realitycheck.cloud
 
 import org.junit.Assert.assertEquals
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ClientIdsTest {
@@ -21,5 +23,29 @@ class ClientIdsTest {
         val first = ids.idFor("make 10")
         ids.succeeded()
         assertNotEquals(first, ids.idFor("make 10"))
+    }
+
+    private class Refused : Exception()
+
+    // Storage rules allow only one write to a job's photo, so a retry after a lost reply is refused
+    @Test fun `a photo that landed but lost its reply counts as uploaded on the retry`() = runBlocking {
+        var marked = false
+        var attempts = 0
+        suspend fun attempt() = uploadOnce(marked, refused = { it is Refused }, mark = { marked = true }) {
+            attempts++
+            throw if (attempts == 1) IllegalStateException("reply lost") else Refused()
+        }
+        assertThrows(IllegalStateException::class.java) { runBlocking { attempt() } }
+        assertEquals(false, marked)
+        attempt()
+        assertEquals(true, marked)
+        attempt()
+        assertEquals(2, attempts)
+    }
+
+    @Test fun `any other upload failure is still a failure`() {
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { uploadOnce(false, refused = { false }, mark = {}) { error("offline") } }
+        }
     }
 }

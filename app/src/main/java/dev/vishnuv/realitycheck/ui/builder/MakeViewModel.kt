@@ -93,7 +93,7 @@ class MakeViewModel @Inject constructor(
                 if (signedIn) refreshPrice()
             }
         }
-        ourAi.lastSceneId?.let { watch(it, quiet = true) }
+        resumeLast()
         // Finished jobs whose push was missed
         viewModelScope.launch {
             runCatching { ourAi.unfetchedScenes() }.getOrDefault(emptyList()).forEach { ResultsWorker.enqueueScene(context, it) }
@@ -102,6 +102,10 @@ class MakeViewModel @Inject constructor(
 
     // The builder opened, for a new scene or to remake an installed one. This model outlives the screen.
     fun open(remaking: String?) {
+        if (remaking == null && _state.value.remaking == null) {
+            resumeLast()
+            return
+        }
         if (remaking == _state.value.remaking) return
         watching?.cancel()
         _state.update { MakeState(signedIn = it.signedIn, credits = it.credits, remaking = remaking, frames = DEFAULT_SCENE_FRAMES) }
@@ -179,7 +183,23 @@ class MakeViewModel @Inject constructor(
         _state.update { it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = failure.text()) }
     }
 
-    // quiet: a job that already ended when the screen opened isn't news, so it shows only if it's still running
+    // The last job, if how it went hasn't been shown yet: the app may have been closed, and its notification opens here
+    private fun resumeLast() {
+        if (_state.value.job != null) return
+        val jobId = ourAi.lastSceneId ?: return
+        watch(jobId, quiet = !ourAi.isNews(jobId))
+    }
+
+    // Left the screen: a job that has ended has been seen, and isn't shown again
+    fun left() {
+        val job = _state.value.job ?: return
+        if (job.running) return
+        ourAi.markSeen(job.id)
+        watching?.cancel()
+        _state.update { it.copy(job = null, madeLocalId = null, fetchFailed = false) }
+    }
+
+    // quiet: a job already seen isn't news, so it shows only if it's still running
     private fun watch(jobId: String, quiet: Boolean = false) {
         watching?.cancel()
         watching = viewModelScope.launch {
@@ -205,6 +225,7 @@ class MakeViewModel @Inject constructor(
 
     // The scene was used or left behind: the next one starts from scratch
     fun finish() {
+        _state.value.job?.let { ourAi.markSeen(it.id) }
         watching?.cancel()
         _state.update { MakeState(signedIn = it.signedIn, credits = it.credits) }
         refreshPrice()

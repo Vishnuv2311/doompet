@@ -13,6 +13,7 @@ import dev.vishnuv.realitycheck.cloud.ClientIds
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.cloud.StartFailure
+import dev.vishnuv.realitycheck.cloud.redoArrived
 import dev.vishnuv.realitycheck.cloud.startFailure
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneArt
@@ -83,8 +84,7 @@ class RedoViewModel @Inject constructor(
                 _state.update { it.copy(job = job) }
                 if (job == null) return@collect
                 if (_state.value.wholePrice == null) quoteWhole(job.frames)
-                // The first answer only says where the scene stands; a later revision is a redo arriving
-                if (revision != null && job.revision != revision) fetch(job, localId)
+                if (redoArrived(revision, job, ourAi.needsFetch(job))) fetch(job, localId)
                 revision = job.revision
             }
         }

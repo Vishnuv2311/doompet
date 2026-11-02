@@ -86,6 +86,11 @@ fun fetchPlan(job: SceneJob, fetchedRevision: Int, linkedLocalId: String?): Fetc
     else -> FetchPlan.Install
 }
 
+// Whether the redo screen has new frames to bring in. lastRevision: what it last saw (null: it just opened). The plan
+// covers a redo that finished while the screen was closed; the revision covers one the worker already fetched.
+fun redoArrived(lastRevision: Int?, job: SceneJob, plan: FetchPlan): Boolean =
+    plan != FetchPlan.Skip || (lastRevision != null && job.revision != lastRevision)
+
 // Only a scene this phone made has a link: an imported copy carries the job's id but isn't this account's to pay for
 fun canRedo(job: SceneJob?, linkedLocalId: String?, nowMillis: Long): Boolean =
     job != null && linkedLocalId != null && job.status == "done" && job.redo?.running != true &&
@@ -108,6 +113,18 @@ class ClientIds(private val newId: () -> String) {
         request = null
         id = null
     }
+}
+
+// A job's photo may be written once (firebase/storage.rules). If it landed but the reply was lost, the retry is
+// refused, and that means it's there.
+suspend fun uploadOnce(uploaded: Boolean, refused: (Throwable) -> Boolean, mark: () -> Unit, upload: suspend () -> Unit) {
+    if (uploaded) return
+    try {
+        upload()
+    } catch (e: Exception) {
+        if (!refused(e)) throw e
+    }
+    mark()
 }
 
 sealed interface StartFailure {

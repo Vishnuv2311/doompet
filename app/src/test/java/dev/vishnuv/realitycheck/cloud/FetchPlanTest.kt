@@ -34,6 +34,20 @@ class FetchPlanTest {
         assertEquals(FetchPlan.Replace("old"), fetchPlan(job(), 0, "old"))
     }
 
+    @Test fun `a redo that finished while the screen was closed is fetched on opening`() {
+        assertTrue(redoArrived(null, job(revision = 2), FetchPlan.Replace("local")))
+    }
+
+    @Test fun `opening on a scene that's up to date fetches nothing`() {
+        assertFalse(redoArrived(null, job(revision = 2), FetchPlan.Skip))
+    }
+
+    // The worker can win the fetch; the open screen still has to show the new frames
+    @Test fun `a new revision the worker already fetched still counts`() {
+        assertTrue(redoArrived(1, job(revision = 2), FetchPlan.Skip))
+        assertFalse(redoArrived(2, job(revision = 2), FetchPlan.Skip))
+    }
+
     private val day = 24 * 3600_000L
 
     @Test fun `a finished scene of ours can be fixed for 30 days`() {
