@@ -1,0 +1,128 @@
+package dev.vishnuv.realitycheck.cloud
+
+// The frame counts a user can pick. At today's rate a credit buys ten frames and a part-used credit costs
+// the same, so stops at tens never charge for frames the scene doesn't get.
+val SCENE_FRAME_STOPS = listOf(10, 20, 30)
+const val DEFAULT_SCENE_FRAMES = 20
+
+// As long as the server keeps a job's results (KEEP_RESULT_MS in functions/src/sceneJobs.ts)
+private const val KEEP_RESULT_MS = 30 * 24 * 3600_000L
+
+data class RedoState(
+    val id: String,
+    val frames: List<Int>,
+    val status: String,
+    val framesDone: Int,
+    val error: String?,
+    val refunded: Boolean,
+) {
+    val running: Boolean get() = status == "queued" || status == "running"
+}
+
+// A sceneJobs document as the app sees it
+data class SceneJob(
+    val id: String,
+    val status: String,
+    val description: String,
+    val style: String,
+    val frames: Int,
+    val hasPhoto: Boolean,
+    val framesDone: Int,
+    val framesTotal: Int,
+    val revision: Int,
+    val packPath: String?,
+    val error: String?,
+    val refunded: Boolean,
+    val createdAtMillis: Long,
+    val redo: RedoState?,
+) {
+    val running: Boolean get() = status == "queued" || status == "running"
+}
+
+// The caller turns createdAt into milliseconds, which keeps Firestore out of this file. A job with no status isn't one.
+fun parseSceneJob(id: String, data: Map<String, Any?>): SceneJob? {
+    val status = data["status"] as? String ?: return null
+    return SceneJob(
+        id = id,
+        status = status,
+        description = data["description"] as? String ?: "",
+        style = data["style"] as? String ?: "",
+        frames = data.int("frames"),
+        hasPhoto = data["hasPhoto"] == true,
+        framesDone = data.int("framesDone"),
+        framesTotal = data.int("framesTotal"),
+        revision = data.int("revision"),
+        packPath = data["packPath"] as? String,
+        error = data["error"] as? String,
+        refunded = data["refunded"] == true,
+        createdAtMillis = (data["createdAt"] as? Number)?.toLong() ?: 0,
+        redo = (data["redo"] as? Map<*, *>)?.let(::parseRedo),
+    )
+}
+
+private fun parseRedo(data: Map<*, *>) = RedoState(
+    id = data["id"] as? String ?: "",
+    frames = (data["frames"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() },
+    status = data["status"] as? String ?: "",
+    framesDone = (data["framesDone"] as? Number)?.toInt() ?: 0,
+    error = data["error"] as? String,
+    refunded = data["refunded"] == true,
+)
+
+private fun Map<String, Any?>.int(key: String) = (this[key] as? Number)?.toInt() ?: 0
+
+sealed interface FetchPlan {
+    data object Skip : FetchPlan
+    data object Install : FetchPlan
+    data class Replace(val localId: String) : FetchPlan
+}
+
+// What a finished job means on this phone. linkedLocalId: the scene it belongs to here. A job fetched before that
+// has no link any more was deleted by the user, and stays deleted.
+fun fetchPlan(job: SceneJob, fetchedRevision: Int, linkedLocalId: String?): FetchPlan = when {
+    job.status != "done" || job.packPath == null || job.revision <= fetchedRevision -> FetchPlan.Skip
+    linkedLocalId != null -> FetchPlan.Replace(linkedLocalId)
+    fetchedRevision > 0 -> FetchPlan.Skip
+    else -> FetchPlan.Install
+}
+
+// Only a scene this phone made has a link: an imported copy carries the job's id but isn't this account's to pay for
+fun canRedo(job: SceneJob?, linkedLocalId: String?, nowMillis: Long): Boolean =
+    job != null && linkedLocalId != null && job.status == "done" && job.redo?.running != true &&
+        job.createdAtMillis + KEEP_RESULT_MS > nowMillis
+
+// The ids that make paying idempotent: a call that failed may still have reached the server, so asking again for
+// the same thing must use the same id, and the server then finds the job instead of charging twice.
+class ClientIds(private val newId: () -> String) {
+    private var request: Any? = null
+    private var id: String? = null
+
+    fun idFor(request: Any): String {
+        val current = id
+        if (current != null && request == this.request) return current
+        this.request = request
+        return newId().also { id = it }
+    }
+
+    fun succeeded() {
+        request = null
+        id = null
+    }
+}
+
+sealed interface StartFailure {
+    data class PriceChanged(val credits: Int) : StartFailure
+    data object NoCredits : StartFailure
+    data object Paused : StartFailure
+    data object SignedOut : StartFailure
+    data object Other : StartFailure
+}
+
+// code: the name of a FirebaseFunctionsException.Code. details: what the server sent with it.
+fun startFailure(code: String?, details: Any?): StartFailure = when (code) {
+    "FAILED_PRECONDITION" -> ((details as? Map<*, *>)?.get("credits") as? Number)?.let { StartFailure.PriceChanged(it.toInt()) } ?: StartFailure.Other
+    "RESOURCE_EXHAUSTED" -> StartFailure.NoCredits
+    "PERMISSION_DENIED" -> StartFailure.Paused
+    "UNAUTHENTICATED" -> StartFailure.SignedOut
+    else -> StartFailure.Other
+}
