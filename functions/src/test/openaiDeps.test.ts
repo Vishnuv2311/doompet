@@ -106,6 +106,10 @@ test("extreme violence alone is refused without a strike", async () => {
   assert.equal(await screen({ violence: true, "violence/graphic": true }, { violence: 0.2, "violence/graphic": 0.95 }), "violence");
 });
 
+test("flagged violence with no score is refused, since nothing says it's mild", async () => {
+  assert.equal(await screen({ violence: true }, {}), "violence");
+});
+
 test("anything else flagged is still refused, with or beside violence", async () => {
   for (const category of ["sexual", "sexual/minors", "hate", "hate/threatening", "harassment", "harassment/threatening", "self-harm", "self-harm/intent", "self-harm/instructions", "illicit", "illicit/violent"]) {
     assert.equal(await screen({ [category]: true }, { [category]: 0.5 }), true, category);

@@ -32,7 +32,8 @@ function judged(r: Moderation): boolean | "violence" {
   if (!r.flagged) return false;
   const scores = Object.entries(flaggedScores(r));
   if (!scores.length || scores.some(([name]) => !VIOLENCE.includes(name))) return true;
-  return scores.some(([, score]) => score >= VIOLENCE_REFUSED_FROM) ? "violence" : false;
+  // Written so a missing score is refused: nothing says it's mild
+  return scores.every(([, score]) => score < VIOLENCE_REFUSED_FROM) ? false : "violence";
 }
 
 export function openaiServices(openai: OpenAI, settings: OpenAiSettings): Pick<Deps, "plan" | "image" | "flagged"> {
