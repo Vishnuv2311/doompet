@@ -103,7 +103,7 @@ class ImageInbox @Inject constructor(@ApplicationContext private val context: Co
         const val DIR = "inbox"
         const val TAKEN = "taken"
         const val HINT = "__"
-        const val MAX_IMAGES = 16
+        const val MAX_IMAGES = 300
         const val MAX_BYTES = 25L * 1024 * 1024
         const val MAX_SIDE = 8192
     }

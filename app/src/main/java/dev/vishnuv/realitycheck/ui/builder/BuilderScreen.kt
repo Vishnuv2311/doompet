@@ -79,8 +79,11 @@ fun BuilderScreen(
     onDone: (String?) -> Unit,
     remaking: String? = null,
     onFixFrames: ((String) -> Unit)? = null,
+    onImport: () -> Unit = {},
+    // Pictures were shared in from another app
+    startOnYourAi: Boolean = false,
 ) {
-    var ourAi by remember { mutableStateOf(true) }
+    var ourAi by remember { mutableStateOf(!startOnYourAi) }
     Column(
         Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -95,7 +98,7 @@ fun BuilderScreen(
                 FilterChip(selected = !ourAi, onClick = { ourAi = false }, label = { Text("Your AI") })
             }
         }
-        if (ourAi) OurAiTab(remaking, onDone, onFixFrames) else SlotBuilder(onDone)
+        if (ourAi || remaking != null) OurAiTab(remaking, onDone, onFixFrames) else YourAiTab(onDone, onImport)
     }
 }
 
@@ -403,12 +406,12 @@ private fun sendToAi(context: Context, ai: KitAi, photo: Uri, prompt: String) {
     }
 }
 
-private fun copyPrompt(context: Context, prompt: String) {
+internal fun copyPrompt(context: Context, prompt: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DoomPet prompt", prompt))
 }
 
 // An image the user copied (an AI app's Copy, a browser's copy image)
-private fun clipboardImage(context: Context): Uri? {
+internal fun clipboardImage(context: Context): Uri? {
     val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return null
     if ((0 until clip.description.mimeTypeCount).none { clip.description.getMimeType(it).startsWith("image/") }) return null
     return (0 until clip.itemCount).firstNotNullOfOrNull { clip.getItemAt(it).uri }

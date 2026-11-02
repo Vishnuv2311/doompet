@@ -198,7 +198,7 @@ class MainViewModel @Inject constructor(
 private sealed interface Screen {
     data object Home : Screen
     // remaking: the installed scene being made again
-    data class Builder(val remaking: String? = null) : Screen
+    data class Builder(val remaking: String? = null, val yourAi: Boolean = false) : Screen
     data class Redo(val localId: String) : Screen
 }
 
@@ -234,6 +234,11 @@ class MainActivity : ComponentActivity() {
                                 model.pickScene(SceneRef.Installed(localId))
                                 screen = Screen.Redo(localId)
                             },
+                            onImport = {
+                                goHome()
+                                importLauncher.launch(arrayOf("*/*"))
+                            },
+                            startOnYourAi = current.yourAi,
                         )
                     } else if (current is Screen.Redo) {
                         RedoScreen(
@@ -299,7 +304,7 @@ class MainActivity : ComponentActivity() {
 
     // Images shared in (ShareInActivity) wait on the builder's tray
     private fun openBuilderIfAsked(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_OPEN_BUILDER, false) == true) screen = Screen.Builder()
+        if (intent?.getBooleanExtra(EXTRA_OPEN_BUILDER, false) == true) screen = Screen.Builder(yourAi = intent.getBooleanExtra(EXTRA_YOUR_AI, false))
     }
 
     // Android can turn the service off (updates, force stops), so this is checked on every return
@@ -331,6 +336,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_BUILDER = "dev.vishnuv.realitycheck.OPEN_BUILDER"
+        const val EXTRA_YOUR_AI = "dev.vishnuv.realitycheck.YOUR_AI"
         private const val PACK_MIME = "application/octet-stream"
     }
 }

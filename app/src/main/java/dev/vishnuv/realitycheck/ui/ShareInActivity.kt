@@ -32,6 +32,7 @@ class ShareInActivity : ComponentActivity() {
                 startActivity(
                     Intent(this@ShareInActivity, MainActivity::class.java)
                         .putExtra(MainActivity.EXTRA_OPEN_BUILDER, true)
+                        .putExtra(MainActivity.EXTRA_YOUR_AI, true)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 )
             }
