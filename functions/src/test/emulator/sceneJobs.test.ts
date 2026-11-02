@@ -6,7 +6,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { sceneProblems } from "../../sceneCheck";
 import { quote, startScene, sweep, runScene, RUN_MS, STALE_RUNNING_MS, STALE_QUEUED_MS } from "../../sceneJobs";
 import { goodPlan } from "../planFixture";
-import { bucket, dataFiles, db, drain, fakeDeps, fileExists, flakyBucket, jobOf, newUser, patchy, png, setRate, uploadPhoto, userOf } from "./fakes";
+import { aborted, bucket, dataFiles, db, drain, fakeDeps, fileExists, flakyBucket, hookedDb, jobOf, newUser, patchy, png, setRate, uploadPhoto, userOf } from "./fakes";
 
 const start = (uid: string, over: Record<string, unknown> = {}) => ({ jobId: randomUUID(), description: "a pigeon", style: "CARTOON", frames: 8, hasPhoto: false, credits: 1, ...over });
 const rejects = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: { code?: string }) => e.code === code);
@@ -479,6 +479,54 @@ test("a picture refused after billing: failed, no refund, refusals +1", async ()
   assert.match(job.error, /can't be made/);
   const user = await userOf(uid);
   assert.equal(user.refusals, 1);
+  assert.equal(user.credits, balance - credits);
+});
+
+test("losing races on the job's document doesn't fail the job or pay twice", async () => {
+  const { fake, uid, jobId, credits, balance } = await started(8);
+  // Past the claim, the next two reports in a row lose
+  fake.deps.db = hookedDb(async (call) => {
+    if (call === 3 || call === 4) throw aborted();
+  });
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.status, "done");
+  assert.equal(fake.imageCalls.length, 8);
+  assert.equal((await userOf(uid)).credits, balance - credits);
+});
+
+test("frames counted as they finish add up, whatever order the reports land in", async () => {
+  const { fake, jobId } = await started(8);
+  // Reports sent together land last-first, far enough apart that no timing evens it out
+  fake.deps.db = hookedDb((call) => new Promise((landed) => setTimeout(landed, Math.max(0, 60 - call) * 200)));
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.status, "done");
+  assert.equal(job.framesDone, 8);
+});
+
+test("words refused for violence alone: failed, refunded, no strike", async () => {
+  const { fake, uid, jobId, balance } = await started();
+  fake.deps.flagged = async (input) => (input.text !== undefined ? "violence" : false);
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.status, "failed");
+  assert.equal(job.refunded, true);
+  const user = await userOf(uid);
+  assert.equal(user.refusals ?? 0, 0);
+  assert.equal(user.credits, balance);
+  assert.equal(fake.imageCalls.length, 0);
+});
+
+test("a picture refused for violence alone after billing: no refund, no strike", async () => {
+  const { fake, uid, jobId, credits, balance } = await started();
+  fake.deps.flagged = async (input) => (input.image !== undefined ? "violence" : false);
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.status, "failed");
+  assert.equal(job.refunded, false);
+  const user = await userOf(uid);
+  assert.equal(user.refusals ?? 0, 0);
   assert.equal(user.credits, balance - credits);
 });
 

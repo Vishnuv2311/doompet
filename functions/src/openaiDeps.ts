@@ -1,7 +1,9 @@
 // The real OpenAI behind a frame scene job's Deps
 
 import { createHash } from "node:crypto";
+import { logger } from "firebase-functions";
 import OpenAI, { toFile } from "openai";
+import type { Moderation } from "openai/resources/moderations";
 import { imageType } from "./mime";
 import { Deps } from "./sceneJobs";
 import { PLAN_SCHEMA } from "./scenePlan";
@@ -15,6 +17,23 @@ export interface OpenAiSettings {
 // Long enough for a slow picture, short enough that a stuck call can't outlast its run
 const IMAGE_TIMEOUT_MS = 3 * 60_000;
 const PLAN_TIMEOUT_MS = 5 * 60_000;
+
+// A scene's victim gets hit: OpenAI flags "people throwing stones at my car". So violence alone passes unless extreme,
+// and only then is it refused, with no strike. Any other flagged category is refused as before.
+const VIOLENCE: readonly string[] = ["violence", "violence/graphic"];
+const VIOLENCE_REFUSED_FROM = 0.9;
+
+function flaggedScores(r: Moderation): Record<string, number> {
+  const scores = r.category_scores as unknown as Record<string, number>;
+  return Object.fromEntries(Object.entries(r.categories).filter(([, on]) => on).map(([name]) => [name, scores[name]]));
+}
+
+function judged(r: Moderation): boolean | "violence" {
+  if (!r.flagged) return false;
+  const scores = Object.entries(flaggedScores(r));
+  if (!scores.length || scores.some(([name]) => !VIOLENCE.includes(name))) return true;
+  return scores.some(([, score]) => score >= VIOLENCE_REFUSED_FROM) ? "violence" : false;
+}
 
 export function openaiServices(openai: OpenAI, settings: OpenAiSettings): Pick<Deps, "plan" | "image" | "flagged"> {
   return {
@@ -53,7 +72,13 @@ export function openaiServices(openai: OpenAI, settings: OpenAiSettings): Pick<D
         ? [{ type: "text" as const, text }]
         : [{ type: "image_url" as const, image_url: { url: `data:${imageType(image!)};base64,${image!.toString("base64")}` } }];
       const res = await openai.moderations.create({ model: "omni-moderation-latest", input });
-      return res.results.some((r) => r.flagged);
+      const verdicts = res.results.map((r) => {
+        const verdict = judged(r);
+        // Categories and scores only: what was screened never goes in a log
+        if (r.flagged) logger.info("Moderation flagged", { verdict, kind: text !== undefined ? "text" : "image", scores: flaggedScores(r) });
+        return verdict;
+      });
+      return verdicts.includes(true) ? true : verdicts.includes("violence") ? "violence" : false;
     },
   };
 }

@@ -65,6 +65,26 @@ export function fakeDeps() {
 
 export type Fake = ReturnType<typeof fakeDeps>;
 
+// The database, with every transaction first passing through a test's hook: to lose a race, or to land late
+export function hookedDb(before: (call: number) => Promise<void>): Firestore {
+  let call = 0;
+  return new Proxy(db, {
+    get(target, name) {
+      if (name === "runTransaction") {
+        return async (run: never, options: never) => {
+          await before(++call);
+          return target.runTransaction(run, options);
+        };
+      }
+      const value = Reflect.get(target, name);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+// What Firestore throws when a transaction keeps losing to other writers
+export const aborted = () => Object.assign(new Error("10 ABORTED: Transaction lock timeout"), { code: 10 });
+
 export const setRate = (rate: unknown) => db.collection("config").doc("pricing").set({ creditsPerFrame: rate });
 
 export async function newUser(credits: number, extra: Record<string, unknown> = {}): Promise<string> {

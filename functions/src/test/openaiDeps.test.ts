@@ -80,7 +80,7 @@ test("an answer with no picture is an error", async () => {
 test("screening sends words or one picture, and says if flagged", async () => {
   const sent: Record<string, any>[] = [];
   let flagged = false;
-  const client = { moderations: { create: async (req: Record<string, any>) => (sent.push(req), { results: [{ flagged }] }) } };
+  const client = { moderations: { create: async (req: Record<string, any>) => (sent.push(req), { results: [{ flagged, categories: {}, category_scores: {} }] }) } };
   const png = await sharp({ create: { width: 8, height: 8, channels: 4, background: "#fff" } }).png().toBuffer();
   const services = openaiServices(client as unknown as OpenAI, settings);
   assert.equal(await services.flagged({ text: "words" }), false);
@@ -89,6 +89,28 @@ test("screening sends words or one picture, and says if flagged", async () => {
   assert.equal(sent[0].model, "omni-moderation-latest");
   assert.deepEqual(sent[0].input, [{ type: "text", text: "words" }]);
   assert.match(sent[1].input[0].image_url.url, /^data:image\/png;base64,/);
+});
+
+const screen = async (categories: Record<string, boolean>, category_scores: Record<string, number>) => {
+  const client = { moderations: { create: async () => ({ results: [{ flagged: Object.values(categories).some(Boolean), categories, category_scores }] }) } };
+  return openaiServices(client as unknown as OpenAI, settings).flagged({ text: "words" });
+};
+
+test("cartoon violence passes: being hit is what a scene is", async () => {
+  assert.equal(await screen({ violence: true, sexual: false }, { violence: 0.7, sexual: 0 }), false);
+  assert.equal(await screen({ "violence/graphic": true }, { "violence/graphic": 0.89 }), false);
+});
+
+test("extreme violence alone is refused without a strike", async () => {
+  assert.equal(await screen({ violence: true }, { violence: 0.9 }), "violence");
+  assert.equal(await screen({ violence: true, "violence/graphic": true }, { violence: 0.2, "violence/graphic": 0.95 }), "violence");
+});
+
+test("anything else flagged is still refused, with or beside violence", async () => {
+  for (const category of ["sexual", "sexual/minors", "hate", "hate/threatening", "harassment", "harassment/threatening", "self-harm", "self-harm/intent", "self-harm/instructions", "illicit", "illicit/violent"]) {
+    assert.equal(await screen({ [category]: true }, { [category]: 0.5 }), true, category);
+    assert.equal(await screen({ violence: true, [category]: true }, { violence: 0.5, [category]: 0.5 }), true, category);
+  }
 });
 
 // Every function loads index.js. A native module that fails on the runtime mustn't take today's paid flow with it.

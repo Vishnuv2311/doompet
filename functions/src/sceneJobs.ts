@@ -1,8 +1,8 @@
 // Our AI frame scenes: a paid job turns a description and/or photo plus a frame count into a .doompet pack. startScene
 // charges the price the user saw. runScene plans the scene and makes its frames, saving each as it goes, so a long
 // job can re-queue itself before the function time limit without paying for a frame twice. A job that fails for a
-// technical reason refunds in full; one refused by moderation refunds only if no picture was billed. Services come
-// in as Deps, so all of this runs against the emulators with a fake OpenAI.
+// technical reason refunds in full; one refused by moderation refunds only if no picture was billed, and counts toward
+// pausing the account unless violence alone refused it. Services come in as Deps, so all of this runs against the emulators with a fake OpenAI.
 
 import { DocumentReference, FieldValue, Firestore, Timestamp } from "firebase-admin/firestore";
 import type { getStorage } from "firebase-admin/storage";
@@ -26,12 +26,17 @@ export interface Deps {
   enqueueRedo(data: { jobId: string; redoId: string }): Promise<void>;
   plan(instructions: string, input: string): Promise<unknown>;
   image(req: { prompt: string; sources: Buffer[]; uid: string }): Promise<Buffer>;
-  flagged(input: { text?: string; image?: Buffer }): Promise<boolean>;
+  // true: refused, with a strike. "violence": refused for violence alone, with no strike. false: fine.
+  flagged(input: { text?: string; image?: Buffer }): Promise<boolean | "violence">;
   notify(uid: string, jobId: string, status: string): Promise<void>;
 }
 
 // The user's input or a made picture was flagged: said to the user as is
-export class Refusal extends Error {}
+export class Refusal extends Error {
+  constructor(message: string, readonly strike = true) {
+    super(message);
+  }
+}
 
 export class PriceChanged extends HttpsError {
   constructor(readonly credits: number) {
@@ -189,11 +194,12 @@ interface Run {
 // sweep gave up on can't write files after its job's data was deleted.
 async function touch(r: Run, changes: Record<string, unknown> = {}) {
   const ref = jobRef(r.deps, r.jobId);
-  await r.deps.db.runTransaction(async (tx) => {
+  // Several frames report at once, and a transaction that keeps losing to them throws: that mustn't cost the job
+  await retrying(r.deps, r.deadline, () => r.deps.db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (snap.get("status") !== "running" || snap.get("run") !== r.run) throw new Stopped();
     tx.update(ref, { ...changes, heartbeatAt: stamp(r.deps) });
-  });
+  }));
 }
 
 export function isModerationBlock(e: unknown): boolean {
@@ -218,6 +224,7 @@ async function retrying<T>(deps: Deps, deadline: number, call: () => Promise<T>,
     try {
       return await call();
     } catch (e) {
+      if (e instanceof Stopped) throw e;
       if (isModerationBlock(e)) throw new Refusal("This scene can't be made: the photo or words aren't allowed");
       const wait = retryAfterMs(e);
       if (wait === null) {
@@ -241,7 +248,8 @@ const fileThere = (deps: Deps, deadline: number, path: string) => retrying(deps,
 const namesUnder = (deps: Deps, deadline: number, prefix: string) => retrying(deps, deadline, () => deps.bucket.getFiles({ prefix }).then(([files]) => new Set(files.map((f) => f.name))));
 
 async function refuseIfFlagged(deps: Deps, deadline: number, input: { text?: string; image?: Buffer }) {
-  if (await retrying(deps, deadline, () => deps.flagged(input))) throw new Refusal("This scene can't be made: the photo or words aren't allowed");
+  const verdict = await retrying(deps, deadline, () => deps.flagged(input));
+  if (verdict) throw new Refusal("This scene can't be made: the photo or words aren't allowed", verdict !== "violence");
 }
 
 // One picture: made, remade if it comes back with opaque patches, and screened. One that still touches the edge after
@@ -289,8 +297,7 @@ async function planFor(r: Run, photo: Buffer | null): Promise<ScenePlan> {
 async function makeFrames(r: Run, plan: ScenePlan, photo: Buffer | null): Promise<boolean> {
   const { deps, job, jobId } = r;
   const saved = await namesUnder(deps, r.deadline, `${dataPrefix(job.uid, jobId)}frames/`);
-  let done = plan.frames.filter((_, id) => saved.has(webpPath(job.uid, jobId, id))).length;
-  await touch(r, { framesDone: done });
+  await touch(r, { framesDone: plan.frames.filter((_, id) => saved.has(webpPath(job.uid, jobId, id))).length });
 
   const billed = () => touch(r, { billed: true });
   const sources = new Map<number, Promise<Buffer>>();
@@ -312,7 +319,8 @@ async function makeFrames(r: Run, plan: ScenePlan, photo: Buffer | null): Promis
     await writeFile(deps, r.deadline, sourcePath(job.uid, jobId, id), png, "image/png");
     // Saved last: a frame counts as made once its picture is here
     await writeFile(deps, r.deadline, webpPath(job.uid, jobId, id), webp, "image/webp");
-    await touch(r, { framesDone: ++done });
+    // An increment, because reports sent together can land in any order
+    await touch(r, { framesDone: FieldValue.increment(1) });
   };
 
   const frames = new Map<number, Promise<boolean>>();
@@ -429,7 +437,7 @@ export async function runScene(deps: Deps, jobId: string, run: number): Promise<
     if (e instanceof OutOfTime) return await requeue(r).catch(() => undefined);
     const refused = e instanceof Refusal;
     logger.error("Scene job failed", { jobId, refused, ...errorFacts(e) });
-    const uid = await failJob(deps, jobId, refused ? (e as Error).message : "Something went wrong making the scene", (billed) => !refused || !billed, refused, run);
+    const uid = await failJob(deps, jobId, refused ? (e as Error).message : "Something went wrong making the scene", (billed) => !refused || !billed, refused && (e as Refusal).strike, run);
     if (uid) await afterFailure(deps, uid, jobId);
   }
 }
@@ -530,11 +538,11 @@ const redoPrefix = (uid: string, jobId: string, redoId: string) => `${dataPrefix
 
 async function touchRedo(r: RedoRun, changes: Record<string, unknown> = {}) {
   const ref = jobRef(r.deps, r.jobId);
-  await r.deps.db.runTransaction(async (tx) => {
+  await retrying(r.deps, r.deadline, () => r.deps.db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (snap.get("redo.id") !== r.redoId || snap.get("redo.status") !== "running") throw new Stopped();
     tx.update(ref, { ...changes, "redo.heartbeatAt": stamp(r.deps) });
-  });
+  }));
 }
 
 // Makes the frames not made yet. Returns whether all are; false means time ran out.
@@ -544,7 +552,6 @@ async function makeRedoFrames(r: RedoRun, plan: ScenePlan): Promise<boolean> {
   const saved = await namesUnder(deps, r.deadline, prefix);
   const webpOf = (id: number) => `${prefix}${frameName(id)}`;
   const todo = r.frames.filter((id) => !saved.has(webpOf(id)));
-  let done = r.frames.length - todo.length;
   const original = new Map<number, Promise<Buffer>>();
   const source = (id: number) => {
     if (!original.has(id)) original.set(id, readFile(deps, r.deadline, sourcePath(job.uid, jobId, id)));
@@ -564,7 +571,7 @@ async function makeRedoFrames(r: RedoRun, plan: ScenePlan): Promise<boolean> {
     await touchRedo(r);
     await writeFile(deps, r.deadline, `${prefix}src/${id}.png`, png, "image/png");
     await writeFile(deps, r.deadline, webpOf(id), webp, "image/webp");
-    await touchRedo(r, { "redo.framesDone": ++done });
+    await touchRedo(r, { "redo.framesDone": FieldValue.increment(1) });
   };
   const next = todo[Symbol.iterator]();
   await Promise.all(Array.from({ length: FRAMES_AT_ONCE }, async () => {
@@ -667,7 +674,7 @@ export async function runRedo(deps: Deps, jobId: string, redoId: string): Promis
     if (e instanceof OutOfTime) return await requeue().catch(() => undefined);
     const refused = e instanceof Refusal;
     logger.error("Redo failed", { jobId, redoId, refused, ...errorFacts(e) });
-    const uid = await failRedo(deps, jobId, redoId, refused ? (e as Error).message : "Something went wrong remaking the frames", (billed) => !refused || !billed, refused);
+    const uid = await failRedo(deps, jobId, redoId, refused ? (e as Error).message : "Something went wrong remaking the frames", (billed) => !refused || !billed, refused && (e as Refusal).strike);
     if (uid) await afterRedoFailure(deps, uid, jobId, redoId);
   }
 }

@@ -6,7 +6,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { cleanUpScenes, runRedo, startRedo, startScene, STALE_RUNNING_MS, sweep } from "../../sceneJobs";
 import { goodPlan } from "../planFixture";
 import { redoSources } from "../../scenePlan";
-import { bucket, dataFiles, db, drain, fakeDeps, fileExists, flakyBucket, jobOf, madeScene, newUser, png, repainted, setRate, uploadPhoto, userOf } from "./fakes";
+import { aborted, bucket, dataFiles, db, drain, fakeDeps, fileExists, flakyBucket, hookedDb, jobOf, madeScene, newUser, png, repainted, setRate, uploadPhoto, userOf } from "./fakes";
 
 const DAY = 24 * 3600_000;
 const rejects = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: { code?: string }) => e.code === code);
@@ -140,6 +140,34 @@ test("a refused note: failed, refusals +1, refunded, nothing made", async () => 
   const user = await userOf(uid);
   assert.equal(user.refusals, 1);
   assert.equal(user.credits, credits);
+});
+
+test("losing races on the job's document doesn't fail a redo or pay twice", async () => {
+  const { fake, uid, jobId } = await madeScene();
+  await startRedo(fake.deps, uid, ask(jobId));
+  fake.deps.db = hookedDb(async (call) => {
+    if (call === 3 || call === 4) throw aborted();
+  });
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.redo.status, "done");
+  assert.equal(job.revision, 2);
+  assert.equal(fake.imageCalls.length, ask(jobId).frames.length);
+});
+
+test("a remade picture refused for violence alone: no refund, no strike, the old pack stays", async () => {
+  const { fake, uid, jobId, credits } = await madeScene();
+  const before = await jobOf(jobId);
+  fake.deps.flagged = async (input) => (input.image !== undefined ? "violence" : false);
+  await startRedo(fake.deps, uid, ask(jobId));
+  await drain(fake);
+  const job = await jobOf(jobId);
+  assert.equal(job.redo.status, "failed");
+  assert.equal(job.redo.refunded, false);
+  assert.equal(job.packPath, before.packPath);
+  const user = await userOf(uid);
+  assert.equal(user.refusals ?? 0, 0);
+  assert.equal(user.credits, credits - 1);
 });
 
 test("a remade picture refused: no refund, refusals +1, the old pack stays", async () => {
