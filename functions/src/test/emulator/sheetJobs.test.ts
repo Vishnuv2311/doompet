@@ -146,6 +146,52 @@ test("a failed sheet is remade once, and then its failed cells go alone", async 
   assert.equal(job.framesDone, 8);
 });
 
+test("a re-queue after a remade sheet that still fails pays for no third sheet", async () => {
+  const { fake, jobId } = await startedSheetJob();
+  let sheets = 0;
+  sheetsReturn(fake, async () => {
+    if (++sheets === 2) fake.state.now += RUN_MS;
+    return sheetPng(3, [4]);
+  });
+  await drain(fake);
+  assert.equal(sheets, 2);
+  const job = await jobOf(jobId);
+  assert.equal(job.status, "done");
+  assert.equal(job.run, 2);
+});
+
+test("an image call that failed counts toward the ceiling, since it may have been billed", async () => {
+  const { fake, uid, jobId } = await startedSheetJob();
+  await db.collection("sceneJobs").doc(jobId).update({ images: imageCeiling(8) - 4 });
+  sheetsReturn(fake, () => sheetPng(3, [4]));
+  const usual = fake.deps.image;
+  let failures = 1;
+  fake.deps.image = async (req) => {
+    if (failures-- > 0) throw Object.assign(new Error("timed out"), { status: 500 });
+    return usual(req);
+  };
+  await drain(fake);
+  assert.equal(fake.imageCalls.filter((c) => isSheet(c.prompt)).length, 1);
+  const job = await jobOf(jobId);
+  assert.equal(job.status, "done");
+  assert.equal(job.failedCalls, 1);
+  assert.ok((await webpOf(uid, jobId, 5)).equals(await webpOf(uid, jobId, 0)));
+});
+
+test("an image call turned away by a rate limit doesn't count toward the ceiling", async () => {
+  const { fake, jobId } = await startedSheetJob();
+  await db.collection("sceneJobs").doc(jobId).update({ images: imageCeiling(8) - 4 });
+  sheetsReturn(fake, () => sheetPng(3, [4]));
+  const usual = fake.deps.image;
+  let failures = 1;
+  fake.deps.image = async (req) => {
+    if (failures-- > 0) throw Object.assign(new Error("slow down"), { status: 429 });
+    return usual(req);
+  };
+  await drain(fake);
+  assert.equal(fake.imageCalls.filter((c) => isSheet(c.prompt)).length, 2);
+});
+
 test("a remade sheet that passes needs no single edits", async () => {
   const { fake, jobId } = await startedSheetJob();
   let tries = 0;
@@ -239,6 +285,16 @@ test("a redo in a sheet scene shows the fitted picture", async () => {
   assert.equal(job.redo.status, "done");
   assert.equal(job.revision, 2);
   assert.ok(Math.abs((await widthOf(await webpOf(uid, jobId, 1))) - 104) <= 3);
+});
+
+test("a cut frame's source is at full scale, like a main pose's, so a redo sees one size", async () => {
+  const { uid, jobId } = await sheetScene();
+  const share = async (id: number) => {
+    const [picture] = await bucket.file(`sceneData/${uid}/${jobId}/src/f${String(id).padStart(3, "0")}.png`).download();
+    return (await widthOf(picture)) / (await sharp(picture).metadata()).width!;
+  };
+  const [main, cut] = [await share(0), await share(1)];
+  assert.ok(Math.abs(main - cut) < 0.015, `${main} ${cut}`);
 });
 
 test("a redo counts its images", async () => {

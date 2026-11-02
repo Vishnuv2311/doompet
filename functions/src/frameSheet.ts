@@ -18,6 +18,9 @@ const FAINT_ALPHA = 16;
 const HAZE_ALPHA = 120;
 const HAZE_THICK = 0.006;
 const HAZE_AREA = 0.01;
+// A cloud is the lesser part of a picture (real ones held 7% to 31% of its alpha). More than this, it's a see-through
+// subject, like a ghost, and it stays.
+const HAZE_MOST_OF_PICTURE = 0.5;
 const SOLID_ALPHA = 250;
 // A cell holds at least this share of what its main pose has in a cell, whatever shape it's in
 const LEAST_SHARE_OF_MAIN = 0.3;
@@ -162,9 +165,16 @@ function clearHaze(raw: Raw, side: number) {
   }
   const least = side * side * HAZE_AREA;
   const cloud = new Uint8Array(width * height);
+  let inCloud = 0;
+  let inAll = 0;
   for (let at = 0; at < label.length; at++) {
-    if (label[at] !== -1 && thick[label[at]] >= least && outside.has(open[at])) cloud[at] = 1;
+    inAll += data[at * 4 + 3];
+    if (label[at] !== -1 && thick[label[at]] >= least && outside.has(open[at])) {
+      cloud[at] = 1;
+      inCloud += data[at * 4 + 3];
+    }
   }
+  if (inCloud >= inAll * HAZE_MOST_OF_PICTURE) return;
   // The soft edge between a cloud and the drawing is the cloud's colour too, and would show as a pale outline
   const near = dilate(cloud, width, height, reach);
   for (let at = 0; at < near.length; at++) {
@@ -195,6 +205,15 @@ export async function fitted(png: Buffer): Promise<Buffer> {
     .extend({ left, top, right: width - innerWidth - left, bottom: height - innerHeight - top, background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png()
     .toBuffer();
+}
+
+// A frame cut from a sheet as a source for a later fix: back at the scale of a main pose's source, so a fix sees one
+// size and fits its result once. What reached past CELL_FILL is lost here, and only here.
+export async function unfitted(frame: Buffer): Promise<Buffer> {
+  const sharp = await loadSharp();
+  const inner = Math.round(FRAME_PX * CELL_FILL);
+  const edge = Math.floor((FRAME_PX - inner) / 2);
+  return sharp(frame).extract({ left: edge, top: edge, width: inner, height: inner }).resize(FRAME_PX, FRAME_PX).png().toBuffer();
 }
 
 // The image a sheet is an edit of: the fitted main pose in every cell
