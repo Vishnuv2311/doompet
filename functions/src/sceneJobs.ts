@@ -9,11 +9,13 @@ import type { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { align, bordersClear, toFrameWebp } from "./frameImage";
+import { cutCells, fitted, readSheet, startingSheet } from "./frameSheet";
 import { creditsFor, freeFixLeft, MIN_FRAMES, parsePricing, Pricing, redoCredits } from "./pricing";
 import { Style, STYLE_WORDS } from "./prompts";
 import { MAX_FRAMES } from "./sceneCheck";
 import { buildPack } from "./scenePack";
 import { frameName, framePrompt, plannerInput, plannerInstructions, planProblems, redoPrompt, redoSources, ScenePlan, sceneFromPlan } from "./scenePlan";
+import { imageCeiling, packSheets, Sheet, sheetPrompt } from "./sheetPlan";
 
 export interface Deps {
   db: Firestore;
@@ -92,6 +94,7 @@ export const dataPrefix = (uid: string, jobId: string) => `sceneData/${uid}/${jo
 const planPath = (uid: string, jobId: string) => `${dataPrefix(uid, jobId)}plan.json`;
 const sourcePath = (uid: string, jobId: string, id: number) => `${dataPrefix(uid, jobId)}src/f${String(id).padStart(3, "0")}.png`;
 const webpPath = (uid: string, jobId: string, id: number) => `${dataPrefix(uid, jobId)}frames/${frameName(id)}`;
+const sheetPath = (uid: string, jobId: string, key: string) => `${dataPrefix(uid, jobId)}sheets/${key}.png`;
 const packPath = (uid: string, jobId: string, revision: number) => `results/${uid}/${jobId}/r${revision}.doompet`;
 const stamp = (deps: Deps) => Timestamp.fromMillis(deps.now());
 
@@ -231,6 +234,8 @@ interface Run {
   run: number;
   job: SceneJob;
   deadline: number;
+  // Paid image calls so far, across runs
+  images: number;
 }
 
 // Checks this run still owns the job, then records progress. Everything paid for checks this first, so a run the
@@ -298,11 +303,11 @@ async function refuseIfFlagged(deps: Deps, deadline: number, input: { text?: str
 // One picture: made, remade if it comes back with opaque patches, and screened. One that still touches the edge after
 // the remakes is kept: it is probably what was asked for, and failing would refund, so a scene that fills its square
 // could never be made and could be asked for again for free.
-export async function makePicture(deps: Deps, deadline: number, req: { prompt: string; sources: Buffer[]; uid: string }, billed: () => Promise<void>): Promise<Buffer> {
+export async function makePicture(deps: Deps, deadline: number, req: { prompt: string; sources: Buffer[]; uid: string }, billed: () => Promise<void>, canRemake: () => boolean = () => true): Promise<Buffer> {
   for (let remakes = 0; ; remakes++) {
     const png = await retrying(deps, deadline, () => deps.image(req), true);
     await billed();
-    if (remakes >= BORDER_REMAKES || (await bordersClear(png))) {
+    if (remakes >= BORDER_REMAKES || !canRemake() || (await bordersClear(png))) {
       await refuseIfFlagged(deps, deadline, { image: png });
       return png;
     }
@@ -317,12 +322,13 @@ async function planFor(r: Run, photo: Buffer | null): Promise<ScenePlan> {
   if (photo) await refuseIfFlagged(deps, r.deadline, { image: photo });
   await touch(r);
 
-  const instructions = plannerInstructions(deps.format);
-  const input = plannerInput({ description: job.description, style: job.style, frames: job.frames, hasPhoto: job.hasPhoto });
+  const sheets = job.ultra === false;
+  const instructions = plannerInstructions(deps.format, sheets);
+  const input = plannerInput({ description: job.description, style: job.style, frames: job.frames, hasPhoto: job.hasPhoto, sheets });
   let ask = input;
   for (let repairs = 0; ; repairs++) {
     const answer = await retrying(deps, r.deadline, () => deps.plan(instructions, ask), true);
-    const problems = planProblems(answer, job.frames);
+    const problems = planProblems(answer, job.frames, sheets);
     if (!problems.length) {
       const plan = answer as ScenePlan;
       await touch(r);
@@ -335,14 +341,23 @@ async function planFor(r: Run, photo: Buffer | null): Promise<ScenePlan> {
   }
 }
 
-// Makes the frames not saved yet, at most FRAMES_AT_ONCE at a time, each after the frame it edits. Returns whether
-// all of them are saved; false means time ran out and the next run goes on from here.
+// A frame's WebP. A sheet scene shows every frame's drawing at the same fitted size.
+const frameWebp = async (job: SceneJob, png: Buffer) => toFrameWebp(job.ultra === false ? await fitted(png) : png);
+
+// Makes the frames not saved yet, at most FRAMES_AT_ONCE pictures at a time, each after the frame it edits. Returns
+// whether all of them are saved; false means time ran out and the next run goes on from here.
 async function makeFrames(r: Run, plan: ScenePlan, photo: Buffer | null): Promise<boolean> {
   const { deps, job, jobId } = r;
   const saved = await namesUnder(deps, r.deadline, `${dataPrefix(job.uid, jobId)}frames/`);
   await touch(r, { framesDone: plan.frames.filter((_, id) => saved.has(webpPath(job.uid, jobId, id))).length });
 
-  const billed = () => touch(r, { billed: true });
+  const onSheets = job.ultra === false;
+  const billed = () => {
+    r.images++;
+    return touch(r, { billed: true, images: FieldValue.increment(1) });
+  };
+  // Past this, only the first try of each picture is still made
+  const underCeiling = () => !onSheets || r.images < imageCeiling(job.frames);
   const sources = new Map<number, Promise<Buffer>>();
   const source = (id: number) => {
     if (!sources.has(id)) sources.set(id, readFile(deps, r.deadline, sourcePath(job.uid, jobId, id)));
@@ -352,18 +367,76 @@ async function makeFrames(r: Run, plan: ScenePlan, photo: Buffer | null): Promis
   let running = 0;
   const waiting: (() => void)[] = [];
 
-  const makeOne = async (id: number) => {
-    const from = plan.frames[id].from;
-    const start = from === null ? null : await source(from);
-    const made = await makePicture(deps, r.deadline, { prompt: framePrompt(plan, id, job.style), sources: start ? [start] : id === 0 && photo ? [photo] : [], uid: job.uid }, billed);
-    const png = start ? await align(made, start, plan.frames[id].align) : made;
-    const webp = await toFrameWebp(png);
+  // Saved last: a frame counts as made once its picture is here
+  const saveFrame = async (id: number, png: Buffer, webp: Buffer) => {
     await touch(r);
     await writeFile(deps, r.deadline, sourcePath(job.uid, jobId, id), png, "image/png");
-    // Saved last: a frame counts as made once its picture is here
     await writeFile(deps, r.deadline, webpPath(job.uid, jobId, id), webp, "image/webp");
     // An increment, because reports sent together can land in any order
     await touch(r, { framesDone: FieldValue.increment(1) });
+  };
+
+  const makeOne = async (id: number) => {
+    const from = plan.frames[id].from;
+    const start = from === null ? null : await source(from);
+    const made = await makePicture(deps, r.deadline, { prompt: framePrompt(plan, id, job.style), sources: start ? [start] : id === 0 && photo ? [photo] : [], uid: job.uid }, billed, underCeiling);
+    const png = start ? await align(made, start, plan.frames[id].align) : made;
+    await saveFrame(id, png, await frameWebp(job, png));
+  };
+
+  // A paid sheet is saved at once, so a later run cuts it again without paying again
+  const paidSheet = async (sheet: Sheet, main: Buffer, path: string) => {
+    const picture = await retrying(deps, r.deadline, async () => deps.image({ prompt: sheetPrompt(plan, sheet, job.style), sources: [await startingSheet(main, sheet.grid)], uid: job.uid }), true);
+    await billed();
+    await writeFile(deps, r.deadline, path, picture, "image/png");
+    if (deps.now() >= r.deadline) throw new OutOfTime();
+    return picture;
+  };
+
+  const makeSheet = async (sheet: Sheet) => {
+    const mainPicture = await source(sheet.main);
+    const main = await fitted(mainPicture);
+    const path = sheetPath(job.uid, jobId, sheet.key);
+    let picture = (await fileThere(deps, r.deadline, path)) ? await readFile(deps, r.deadline, path) : await paidSheet(sheet, main, path);
+    await refuseIfFlagged(deps, r.deadline, { image: picture });
+    const failedCells = async () => (await readSheet(picture, sheet.grid, main)).failedCells.filter((cell) => sheet.cells[cell] !== null);
+    let failed = await failedCells();
+    if (failed.length && underCeiling()) {
+      picture = await paidSheet(sheet, main, path);
+      await refuseIfFlagged(deps, r.deadline, { image: picture });
+      failed = await failedCells();
+    }
+    const good = sheet.cells.map((id, cell) => ({ id, cell })).filter(({ cell }) => !failed.includes(cell));
+    const frames = await cutCells(picture, sheet.grid, main, good.map(({ id, cell }) => ({ cell, leftItsPlace: id !== null && plan.frames[id].align === "none" })));
+    for (let i = 0; i < good.length; i++) {
+      const id = good[i].id;
+      if (id !== null && !saved.has(webpPath(job.uid, jobId, id))) await saveFrame(id, frames[i], await toFrameWebp(frames[i]));
+    }
+    for (const cell of failed) {
+      const id = sheet.cells[cell]!;
+      if (saved.has(webpPath(job.uid, jobId, id))) continue;
+      if (underCeiling()) await makeOne(id);
+      // The scene still plays, and the user can fix this frame
+      else await saveFrame(id, mainPicture, await toFrameWebp(main));
+    }
+  };
+
+  // Takes a turn, and reports whether the work got done
+  const inTurn = async (work: () => Promise<void>): Promise<boolean> => {
+    if (running >= FRAMES_AT_ONCE) await new Promise<void>((go) => waiting.push(go));
+    running++;
+    try {
+      if (failure || deps.now() >= r.deadline) return false;
+      await work();
+      return true;
+    } catch (e) {
+      if (e instanceof OutOfTime) return false;
+      failure ??= { error: e };
+      return false;
+    } finally {
+      running--;
+      waiting.shift()?.();
+    }
   };
 
   const frames = new Map<number, Promise<boolean>>();
@@ -373,25 +446,20 @@ async function makeFrames(r: Run, plan: ScenePlan, photo: Buffer | null): Promis
         if (saved.has(webpPath(job.uid, jobId, id))) return true;
         const from = plan.frames[id].from;
         if (from !== null && !(await frame(from))) return false;
-        if (running >= FRAMES_AT_ONCE) await new Promise<void>((go) => waiting.push(go));
-        running++;
-        try {
-          if (failure || deps.now() >= r.deadline) return false;
-          await makeOne(id);
-          return true;
-        } catch (e) {
-          if (e instanceof OutOfTime) return false;
-          failure ??= { error: e };
-          return false;
-        } finally {
-          running--;
-          waiting.shift()?.();
-        }
+        return inTurn(() => makeOne(id));
       })());
     }
     return frames.get(id)!;
   };
-  const results = await Promise.all(plan.frames.map((_, id) => frame(id)));
+  const sheetDone = async (sheet: Sheet): Promise<boolean> => {
+    if (sheet.cells.every((id) => id === null || saved.has(webpPath(job.uid, jobId, id)))) return true;
+    if (!(await frame(sheet.main))) return false;
+    return inTurn(() => makeSheet(sheet));
+  };
+
+  const packing = onSheets ? packSheets(plan) : null;
+  const alone = packing ? [...packing.mains, ...packing.singles] : plan.frames.map((_, id) => id);
+  const results = await Promise.all([...alone.map(frame), ...(packing?.sheets ?? []).map(sheetDone)]);
   if (failure) throw (failure as { error: unknown }).error;
   return results.every(Boolean);
 }
@@ -466,7 +534,7 @@ export async function runScene(deps: Deps, jobId: string, run: number): Promise<
     return snap.data() as SceneJob;
   });
   if (!job) return;
-  const r: Run = { deps, jobId, run, job, deadline: deps.now() + RUN_MS };
+  const r: Run = { deps, jobId, run, job, deadline: deps.now() + RUN_MS, images: job.images ?? 0 };
   try {
     const needsPhoto = job.hasPhoto && !(await fileThere(deps, r.deadline, webpPath(job.uid, jobId, 0)));
     const photo = needsPhoto ? await readFile(deps, r.deadline, uploadPath(job.uid, jobId)) : null;
@@ -611,10 +679,10 @@ async function makeRedoFrames(r: RedoRun, plan: ScenePlan): Promise<boolean> {
       prompt: redoPrompt(plan, id, job.style, r.note),
       sources: await Promise.all(redoSources(plan, id).map(source)),
       uid: job.uid,
-    }, () => touchRedo(r, { "redo.billed": true }));
+    }, () => touchRedo(r, { "redo.billed": true, images: FieldValue.increment(1) }));
     const from = plan.frames[id].from;
     const png = from === null ? made : await align(made, await source(from), plan.frames[id].align);
-    const webp = await toFrameWebp(png);
+    const webp = await frameWebp(job, png);
     await touchRedo(r);
     await writeFile(deps, r.deadline, `${prefix}src/${id}.png`, png, "image/png");
     await writeFile(deps, r.deadline, webpOf(id), webp, "image/webp");

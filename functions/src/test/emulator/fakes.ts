@@ -17,6 +17,18 @@ export const repainted = (): Promise<Buffer> => sharp(svg('<rect x="90" y="90" w
 // An opaque background where a clear one should be
 export const patchy = (): Promise<Buffer> => sharp(svg('<rect width="256" height="256" fill="#fff"/>')).png().toBuffer();
 
+// A sheet with one figure in each cell, sized like png()'s after the fit, leaving out the cells in `missing`
+export function sheetPng(grid: number, missing: number[] = []): Promise<Buffer> {
+  const side = 1024 / grid;
+  const figure = (80 / 256) * 0.87 * side;
+  const rects = Array.from({ length: grid * grid }, (_, i) => i)
+    .filter((i) => !missing.includes(i))
+    .map((i) => `<rect x="${(i % grid) * side + (side - figure) / 2}" y="${Math.floor(i / grid) * side + (side - figure) / 2}" width="${figure}" height="${figure}" fill="#c42"/>`);
+  return sharp(Buffer.from(`<svg width="1024" height="1024">${rects.join("")}</svg>`)).png().toBuffer();
+}
+
+const sheetGrid = (prompt: string) => (prompt.startsWith("The given image is a sprite sheet") ? Number(/(\d) columns/.exec(prompt)![1]) : null);
+
 export interface ImageCall {
   prompt: string;
   sources: Buffer[];
@@ -53,7 +65,8 @@ export function fakeDeps() {
     },
     image: async (req) => {
       imageCalls.push(req);
-      return png();
+      const grid = sheetGrid(req.prompt);
+      return grid === null ? png() : sheetPng(grid);
     },
     flagged: async () => false,
     notify: async (uid, jobId, status) => {
