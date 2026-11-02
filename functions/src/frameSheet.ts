@@ -1,6 +1,8 @@
 // What the server does with a sprite sheet: many frames drawn on one image, so one image pays for all of them. A sheet
 // is an edit of a starting sheet, its main pose in every cell, which sets where each copy sits and how big it is.
 
+import { FRAME_PX } from "./frameImage";
+
 // Loaded on first use, as in frameImage.ts: a native module that fails mustn't take functions that never touch a picture
 const loadSharp = () => import("sharp").then((m) => m.default);
 
@@ -16,6 +18,33 @@ const SOLID_ALPHA = 250;
 const LEAST_SHARE_OF_MAIN = 0.3;
 // A figure may cross a line between cells by a little; an opaque patch or merged figures fill far more of them
 const MOST_SOLID_ON_LINES = 0.05;
+// A piece this small and this far from its cell's figure is a speck, not a feather
+const SPECK_AREA = 0.003;
+const SPECK_GAP = 0.08;
+// Faint pixels are the soft edge of something drawn, and stay only this close to it
+const FAINT_WITHIN_PX = 10;
+// How far past its cell a frame's picture reaches, so a small shift can't lose an edge
+const CELL_MARGIN = 0.12;
+// One scale per sheet: per cell, the victim pulses. A cell's best match can only be trusted so far.
+const SCALES = [0.84, 0.86, 0.88, 0.9, 0.92, 0.94, 0.96, 0.98, 1, 1.02, 1.04];
+const LEAST_SCALE = 0.92;
+const MOST_SCALE = 1.04;
+// Matching runs small first, and looks this far as a share of the frame
+const SMALL_PX = 128;
+const REACH = 0.08;
+const FINE_REACH_PX = 3;
+// Each pixel's error is capped, so what really moved (a raised head) can't outvote what stayed
+const ERROR_CAP = 96;
+const BARELY_DRAWN_ALPHA = 32;
+// Pinning: a wide blur weakens thin differences along outlines, which are drift, below the threshold
+const PIN_BLUR = 4;
+const PIN_THRESHOLD = 80;
+// Ink this far from the other picture's drawing is a change however thin (motion lines)
+const PIN_MARGIN_PX = 6;
+const PIN_GROW_PX = 8;
+const PIN_FEATHER = 1.2;
+// With this much of the drawing changed there's nothing still to pin
+const PIN_WHOLE_FROM = 0.42;
 
 interface Raw {
   data: Buffer;
@@ -161,3 +190,247 @@ export async function readSheet(sheet: Buffer, grid: number, main: Buffer): Prom
   return { failedCells: cells.filter((cell) => drawn[cell] < least), linesSolid };
 }
 
+
+// A mask grown by r pixels, as a square, in two passes
+function dilate(mask: Uint8Array, width: number, height: number, r: number): Uint8Array {
+  const across = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    let last = -Infinity;
+    for (let x = 0; x < width; x++) {
+      if (mask[y * width + x]) last = x;
+      if (x - last <= r) across[y * width + x] = 1;
+    }
+    last = Infinity;
+    for (let x = width - 1; x >= 0; x--) {
+      if (mask[y * width + x]) last = x;
+      if (last - x <= r) across[y * width + x] = 1;
+    }
+  }
+  const out = new Uint8Array(width * height);
+  for (let x = 0; x < width; x++) {
+    let last = -Infinity;
+    for (let y = 0; y < height; y++) {
+      if (across[y * width + x]) last = y;
+      if (y - last <= r) out[y * width + x] = 1;
+    }
+    last = Infinity;
+    for (let y = height - 1; y >= 0; y--) {
+      if (across[y * width + x]) last = y;
+      if (last - y <= r) out[y * width + x] = 1;
+    }
+  }
+  return out;
+}
+
+async function blurred(mask: Buffer, sigma: number): Promise<Buffer> {
+  const sharp = await loadSharp();
+  return sharp(mask, { raw: { width: FRAME_PX, height: FRAME_PX, channels: 1 } }).blur(sigma).toColourspace("b-w").raw().toBuffer();
+}
+
+// Keeps from a cell only what really differs from its main pose, and takes everything else from the main pose's own
+// pixels, so a blink changes the eye and nothing else wobbles. A big change of pose is left whole. The threshold is
+// done here, not in sharp: sharp runs threshold before blur whatever order they're called in, which made ghost images.
+export async function pinToKey(cell: Buffer, key: Buffer): Promise<{ png: Buffer; pinned: boolean; share: number }> {
+  const sharp = await loadSharp();
+  const rawFrame = (png: Buffer) => sharp(png).resize(FRAME_PX, FRAME_PX).ensureAlpha().raw().toBuffer();
+  const [a, b] = await Promise.all([rawFrame(cell), rawFrame(key)]);
+  const total = FRAME_PX * FRAME_PX;
+  const diff = Buffer.alloc(total);
+  const cellOn = new Uint8Array(total);
+  const keyOn = new Uint8Array(total);
+  let drawn = 0;
+  for (let i = 0; i < total; i++) {
+    const at = i * 4;
+    const inCell = a[at + 3] > DRAWN_ALPHA;
+    const inKey = b[at + 3] > DRAWN_ALPHA;
+    if (inCell) cellOn[i] = 1;
+    if (inKey) keyOn[i] = 1;
+    if (inCell || inKey) drawn++;
+    const colour = inCell && inKey ? (Math.abs(a[at] - b[at]) + Math.abs(a[at + 1] - b[at + 1]) + Math.abs(a[at + 2] - b[at + 2])) / 3 : 0;
+    diff[i] = Math.min(255, Math.max(Math.abs(a[at + 3] - b[at + 3]), colour * 1.4));
+  }
+  const smooth = await blurred(diff, PIN_BLUR);
+  const keyNear = dilate(keyOn, FRAME_PX, FRAME_PX, PIN_MARGIN_PX);
+  const cellNear = dilate(cellOn, FRAME_PX, FRAME_PX, PIN_MARGIN_PX);
+  const changed = new Uint8Array(total);
+  let count = 0;
+  for (let i = 0; i < total; i++) {
+    if (smooth[i] > PIN_THRESHOLD || (cellOn[i] && !keyNear[i]) || (keyOn[i] && !cellNear[i])) {
+      changed[i] = 1;
+      count++;
+    }
+  }
+  const share = drawn ? count / drawn : 1;
+  if (share >= PIN_WHOLE_FROM) return { png: cell, pinned: false, share };
+  const grown = dilate(changed, FRAME_PX, FRAME_PX, PIN_GROW_PX);
+  const mask = await blurred(Buffer.from(grown.map((on) => (on ? 255 : 0))), PIN_FEATHER);
+  const out = Buffer.alloc(total * 4);
+  for (let i = 0; i < total; i++) {
+    const m = mask[i] / 255;
+    const at = i * 4;
+    const alpha = a[at + 3] * m + b[at + 3] * (1 - m);
+    out[at + 3] = Math.round(alpha);
+    if (alpha > 0) for (let c = 0; c < 3; c++) out[at + c] = Math.round((a[at + c] * a[at + 3] * m + b[at + c] * b[at + 3] * (1 - m)) / alpha);
+  }
+  return { png: await pngOf({ data: out, width: FRAME_PX, height: FRAME_PX }), pinned: true, share };
+}
+
+interface Square {
+  png: Buffer;
+  px: number;
+}
+
+function keptPieces(pieces: Piece[], side: number): Piece[] {
+  if (!pieces.length) return [];
+  const figure = pieces.reduce((a, b) => (b.area > a.area ? b : a));
+  const gap = (p: Piece) => Math.max(figure.left - p.right, p.left - figure.right, figure.top - p.bottom, p.top - figure.bottom, 0);
+  return pieces.filter((p) => p.area >= side * side * SPECK_AREA || gap(p) <= side * SPECK_GAP);
+}
+
+// One cell's own pieces on a clear square a little bigger than the frame. The cell's side maps to the frame's side.
+async function cellSquare(raw: Raw, label: Int32Array, pieces: Piece[], cell: number, grid: number): Promise<Square> {
+  const sharp = await loadSharp();
+  const side = raw.width / grid;
+  const pad = Math.round(side * CELL_MARGIN);
+  const size = Math.round(side) + 2 * pad;
+  const originX = Math.round((cell % grid) * side) - pad;
+  const originY = Math.round(Math.floor(cell / grid) * side) - pad;
+  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < raw.width && y < raw.height;
+  const kept = new Set(keptPieces(pieces, side).map((p) => p.id));
+  const mask = new Uint8Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (inside(originX + x, originY + y) && kept.has(label[(originY + y) * raw.width + originX + x])) mask[y * size + x] = 1;
+    }
+  }
+  const close = dilate(mask, size, size, FAINT_WITHIN_PX);
+  const out = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (!inside(originX + x, originY + y)) continue;
+      const from = (originY + y) * raw.width + originX + x;
+      const piece = label[from];
+      const mine = piece === -1 ? close[y * size + x] === 1 : kept.has(piece);
+      if (!mine || raw.data[from * 4 + 3] <= FAINT_ALPHA) continue;
+      raw.data.copy(out, (y * size + x) * 4, from * 4, from * 4 + 4);
+    }
+  }
+  const px = Math.round((FRAME_PX * size) / side);
+  return { png: await sharp(out, { raw: { width: size, height: size, channels: 4 } }).resize(px, px).png().toBuffer(), px };
+}
+
+// How badly a picture, placed at (left, top), matches a reference of side `refSide`. Gives up past `limit`.
+function misfit(pic: Buffer, picSide: number, ref: Buffer, refSide: number, left: number, top: number, limit: number): number {
+  let sum = 0;
+  for (let y = 0; y < refSide; y++) {
+    for (let x = 0; x < refSide; x++) {
+      const px = x - left;
+      const py = y - top;
+      const r = (y * refSide + x) * 4;
+      const refAlpha = ref[r + 3];
+      const onPic = px >= 0 && py >= 0 && px < picSide && py < picSide;
+      const p = onPic ? (py * picSide + px) * 4 : 0;
+      const alpha = onPic ? pic[p + 3] : 0;
+      if (alpha < BARELY_DRAWN_ALPHA && refAlpha < BARELY_DRAWN_ALPHA) continue;
+      const colour = alpha >= BARELY_DRAWN_ALPHA && refAlpha >= BARELY_DRAWN_ALPHA ? (Math.abs(pic[p] - ref[r]) + Math.abs(pic[p + 1] - ref[r + 1]) + Math.abs(pic[p + 2] - ref[r + 2])) / 3 : 0;
+      sum += Math.min(Math.abs(alpha - refAlpha) + colour, ERROR_CAP);
+    }
+    if (sum > limit) return sum;
+  }
+  return sum;
+}
+
+// The scale and the place, at frame size, that best lay a square over the reference frame
+async function bestPlace(square: Square, reference: Buffer, scales: number[]): Promise<{ scale: number; left: number; top: number; misfit: number }> {
+  const sharp = await loadSharp();
+  const ratio = SMALL_PX / FRAME_PX;
+  const smallRef = await sharp(reference).resize(SMALL_PX, SMALL_PX).ensureAlpha().raw().toBuffer();
+  const steps = Math.round(REACH * SMALL_PX);
+  let coarse = { misfit: Infinity, scale: scales[0], dx: 0, dy: 0 };
+  for (const scale of scales) {
+    const side = Math.round(square.px * scale * ratio);
+    const pic = await sharp(square.png).resize(side, side).ensureAlpha().raw().toBuffer();
+    const centre = Math.round((SMALL_PX - side) / 2);
+    for (let dy = -steps; dy <= steps; dy++) {
+      for (let dx = -steps; dx <= steps; dx++) {
+        const m = misfit(pic, side, smallRef, SMALL_PX, centre + dx, centre + dy, coarse.misfit);
+        if (m < coarse.misfit) coarse = { misfit: m, scale, dx, dy };
+      }
+    }
+  }
+  const fullRef = await sharp(reference).resize(FRAME_PX, FRAME_PX).ensureAlpha().raw().toBuffer();
+  const side = Math.round(square.px * coarse.scale);
+  const pic = await sharp(square.png).resize(side, side).ensureAlpha().raw().toBuffer();
+  const centre = Math.round((FRAME_PX - side) / 2);
+  let fine = { misfit: Infinity, left: centre, top: centre };
+  for (let dy = -FINE_REACH_PX; dy <= FINE_REACH_PX; dy++) {
+    for (let dx = -FINE_REACH_PX; dx <= FINE_REACH_PX; dx++) {
+      const left = centre + Math.round(coarse.dx / ratio) + dx;
+      const top = centre + Math.round(coarse.dy / ratio) + dy;
+      const m = misfit(pic, side, fullRef, FRAME_PX, left, top, fine.misfit);
+      if (m < fine.misfit) fine = { misfit: m, left, top };
+    }
+  }
+  return { scale: coarse.scale, left: fine.left, top: fine.top, misfit: coarse.misfit };
+}
+
+// A square, scaled, on a clear frame-sized canvas. A match is only a guide, so it stops where the drawing would leave
+// the canvas: a frame that doesn't quite line up beats one missing a side. Only a drawing too big for the canvas is cut.
+async function placed(square: Square, scale: number, left: number, top: number): Promise<Buffer> {
+  const sharp = await loadSharp();
+  const side = Math.round(square.px * scale);
+  const scaled = await sharp(square.png).resize(side, side).png().toBuffer();
+  const raw = await rawOf(scaled);
+  let first = { x: side, y: side };
+  let last = { x: -1, y: -1 };
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      if (raw.data[(y * side + x) * 4 + 3] <= DRAWN_ALPHA) continue;
+      first = { x: Math.min(first.x, x), y: Math.min(first.y, y) };
+      last = { x: Math.max(last.x, x), y: Math.max(last.y, y) };
+    }
+  }
+  const onCanvas = (at: number, low: number, high: number) => (low + at >= 0 && high + at < FRAME_PX ? at : high - low >= FRAME_PX ? at : low + at < 0 ? -low : FRAME_PX - 1 - high);
+  const x = last.x < 0 ? left : onCanvas(left, first.x, last.x);
+  const y = last.y < 0 ? top : onCanvas(top, first.y, last.y);
+  const shownLeft = Math.max(0, x);
+  const shownTop = Math.max(0, y);
+  const shown = await sharp(scaled)
+    .extract({ left: shownLeft - x, top: shownTop - y, width: Math.min(FRAME_PX, x + side) - shownLeft, height: Math.min(FRAME_PX, y + side) - shownTop })
+    .toBuffer();
+  return sharp({ create: { width: FRAME_PX, height: FRAME_PX, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: shown, left: shownLeft, top: shownTop }]).png().toBuffer();
+}
+
+// Cuts cells out of a sheet as frames, lined up with the fitted main pose. A cell that left its place on purpose (a
+// body thrown through the air) keeps where it is, at the sheet's scale. Cells listed only to help find the scale, like
+// spare ones, are still returned; the caller drops them.
+export async function cutCells(sheet: Buffer, grid: number, main: Buffer, cells: { cell: number; leftItsPlace: boolean }[]): Promise<Buffer[]> {
+  const sharp = await loadSharp();
+  const raw = await rawOf(sheet);
+  const { label, pieces } = piecesOf(raw);
+  const side = raw.width / grid;
+  const byCell: Piece[][] = Array.from({ length: grid * grid }, () => []);
+  for (const piece of pieces) byCell[cellOfPiece(piece, grid, side)].push(piece);
+  const reference = await sharp(main).resize(FRAME_PX, FRAME_PX).png().toBuffer();
+  const squares = await Promise.all(cells.map(({ cell }) => cellSquare(raw, label, byCell[cell], cell, grid)));
+
+  let best = { misfit: Infinity, scale: 1 };
+  for (let i = 0; i < cells.length; i++) {
+    if (cells[i].leftItsPlace) continue;
+    const place = await bestPlace(squares[i], reference, SCALES);
+    if (place.misfit < best.misfit) best = place;
+  }
+  const scale = Math.min(MOST_SCALE, Math.max(LEAST_SCALE, best.scale));
+
+  const frames: Buffer[] = [];
+  for (let i = 0; i < cells.length; i++) {
+    if (cells[i].leftItsPlace) {
+      const centre = Math.round((FRAME_PX - Math.round(squares[i].px * scale)) / 2);
+      frames.push(await placed(squares[i], scale, centre, centre));
+      continue;
+    }
+    const place = await bestPlace(squares[i], reference, [scale]);
+    frames.push((await pinToKey(await placed(squares[i], scale, place.left, place.top), reference)).png);
+  }
+  return frames;
+}
