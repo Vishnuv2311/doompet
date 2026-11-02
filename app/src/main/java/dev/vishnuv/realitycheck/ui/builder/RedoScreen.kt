@@ -84,6 +84,7 @@ fun RedoScreen(localId: String, onDone: () -> Unit, onRemakeWhole: () -> Unit, m
                     count == 0 -> "Select frames to remake"
                     state.priceFailed -> "Couldn't get the price"
                     price == null -> "Getting the price…"
+                    price == 0 -> "Remake $count ${if (count == 1) "frame" else "frames"} (free)"
                     else -> "Remake $count ${if (count == 1) "frame" else "frames"} ($price ${if (price == 1) "credit" else "credits"})"
                 },
             )

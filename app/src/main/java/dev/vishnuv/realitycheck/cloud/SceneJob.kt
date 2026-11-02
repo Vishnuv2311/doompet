@@ -1,9 +1,8 @@
 package dev.vishnuv.realitycheck.cloud
 
-// The frame counts a user can pick. At today's rate a credit buys ten frames and a part-used credit costs
-// the same, so stops at tens never charge for frames the scene doesn't get.
-val SCENE_FRAME_STOPS = listOf(10, 20, 30)
-const val DEFAULT_SCENE_FRAMES = 20
+// The frame counts Your AI offers. It costs nothing and isn't priced; Our AI's come from the server (ourAiOptions).
+val YOUR_AI_FRAME_STOPS = listOf(10, 20, 30)
+const val YOUR_AI_DEFAULT_FRAMES = 20
 
 // As long as the server keeps a job's results (KEEP_RESULT_MS in functions/src/sceneJobs.ts)
 private const val KEEP_RESULT_MS = 30 * 24 * 3600_000L
@@ -35,9 +34,27 @@ data class SceneJob(
     val refunded: Boolean,
     val createdAtMillis: Long,
     val redo: RedoState?,
+    // Made one image per frame, rather than from sprite sheets
+    val ultra: Boolean = true,
 ) {
     val running: Boolean get() = status == "queued" || status == "running"
 }
+
+data class OfferedPack(val productId: String, val credits: Int)
+
+// What the server offers right now. The admin portal sets it, so it can change with no app update.
+data class OurAiOptions(val frameStops: List<Int>, val defaultFrames: Int?, val packs: List<OfferedPack>)
+
+fun parseOurAiOptions(data: Map<*, *>) = OurAiOptions(
+    frameStops = (data["frameStops"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() },
+    defaultFrames = (data["defaultFrames"] as? Number)?.toInt(),
+    packs = (data["packs"] as? List<*>).orEmpty().mapNotNull { pack ->
+        val map = pack as? Map<*, *> ?: return@mapNotNull null
+        val productId = map["productId"] as? String ?: return@mapNotNull null
+        val credits = (map["credits"] as? Number)?.toInt() ?: return@mapNotNull null
+        OfferedPack(productId, credits)
+    },
+)
 
 // The caller turns createdAt into milliseconds, which keeps Firestore out of this file. A job with no status isn't one.
 fun parseSceneJob(id: String, data: Map<String, Any?>): SceneJob? {
@@ -57,6 +74,8 @@ fun parseSceneJob(id: String, data: Map<String, Any?>): SceneJob? {
         refunded = data["refunded"] == true,
         createdAtMillis = (data["createdAt"] as? Number)?.toLong() ?: 0,
         redo = (data["redo"] as? Map<*, *>)?.let(::parseRedo),
+        // A job from before sprite sheets has no such field, and was made per frame
+        ultra = data["ultra"] != false,
     )
 }
 

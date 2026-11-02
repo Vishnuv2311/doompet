@@ -21,6 +21,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,7 +93,14 @@ fun OurAiTab(
                 FilterChip(selected = state.frames == frames, onClick = { model.setFrames(frames) }, label = { Text("$frames") })
             }
         }
-        Text("More frames move more smoothly and cost more.", style = MaterialTheme.typography.bodySmall)
+        Text("More frames move more smoothly.", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Ultra Thinking")
+                Text("Makes each frame one by one, more accurately.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = state.ultra, onCheckedChange = model::setUltra)
+        }
         when {
             !model.signInReady -> Text("Our AI isn't available in this version yet.")
             !state.signedIn -> Button(onClick = { model.signIn(context) }) { Text("Sign in with Google") }

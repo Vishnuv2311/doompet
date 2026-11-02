@@ -38,7 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import dev.vishnuv.realitycheck.cloud.SCENE_FRAME_STOPS
+import dev.vishnuv.realitycheck.cloud.YOUR_AI_FRAME_STOPS
 import dev.vishnuv.realitycheck.pack.SceneText
 import kotlinx.coroutines.launch
 
@@ -73,7 +73,7 @@ fun YourAiTab(onDone: (String?) -> Unit, onImport: () -> Unit, model: YourAiView
         }
         Text("Frames")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SCENE_FRAME_STOPS.forEach { frames ->
+            YOUR_AI_FRAME_STOPS.forEach { frames ->
                 FilterChip(selected = state.frames == frames, onClick = { model.setFrames(frames) }, label = { Text("$frames") })
             }
         }

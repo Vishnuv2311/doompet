@@ -84,7 +84,7 @@ fun OurAiCard(model: OurAiViewModel = hiltViewModel()) {
             when {
                 !model.signInReady -> Text("Our AI isn't available in this version yet.")
                 signedIn == null -> {
-                    Text("Let DoomPet's AI make a scene from your words or photo. The more frames, the more credits.")
+                    Text("Let DoomPet's AI make a scene from your words or photo.")
                     Button(onClick = { model.signIn(context) }) { Text("Sign in with Google") }
                 }
                 else -> {

@@ -8,7 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.vishnuv.realitycheck.cloud.DEFAULT_SCENE_FRAMES
+import dev.vishnuv.realitycheck.cloud.YOUR_AI_DEFAULT_FRAMES
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.pack.FrameEncoder
@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 data class YourAiState(
     val description: String = "",
     val style: KitStyle = KitStyle.CARTOON,
-    val frames: Int = DEFAULT_SCENE_FRAMES,
+    val frames: Int = YOUR_AI_DEFAULT_FRAMES,
     val pasted: String = "",
     val images: List<File> = emptyList(),
     val thumbs: Map<File, ImageBitmap> = emptyMap(),

@@ -83,7 +83,9 @@ class RedoViewModel @Inject constructor(
             ourAi.sceneJob(jobId).collect { job ->
                 _state.update { it.copy(job = job) }
                 if (job == null) return@collect
-                if (_state.value.wholePrice == null) quoteWhole(job.frames)
+                if (_state.value.wholePrice == null) quoteWhole(job.frames, job.ultra)
+                // Frames picked before the job arrived have no price yet: a redo's depends on its scene
+                if (_state.value.selected.isNotEmpty() && _state.value.price == null && pricing?.isActive != true) refreshPrice()
                 if (redoArrived(revision, job, ourAi.needsFetch(job))) fetch(job, localId)
                 revision = job.revision
             }
@@ -118,9 +120,9 @@ class RedoViewModel @Inject constructor(
         viewModelScope.launch { fetch(job, localId) }
     }
 
-    private fun quoteWhole(frames: Int) {
+    private fun quoteWhole(frames: Int, ultra: Boolean) {
         viewModelScope.launch {
-            runCatching { ourAi.quote(frames, redo = false) }.onSuccess { price -> _state.update { it.copy(wholePrice = price) } }
+            runCatching { ourAi.quote(frames, redo = false, ultra = ultra) }.onSuccess { price -> _state.update { it.copy(wholePrice = price) } }
         }
     }
 
@@ -136,9 +138,10 @@ class RedoViewModel @Inject constructor(
         pricing?.cancel()
         _state.update { it.copy(price = null, priceFailed = false) }
         val count = _state.value.selected.size
-        if (count == 0) return
+        val jobId = _state.value.job?.id
+        if (count == 0 || jobId == null) return
         pricing = viewModelScope.launch {
-            runCatching { ourAi.quote(count, redo = true) }
+            runCatching { ourAi.quote(count, redo = true, jobId = jobId) }
                 .onSuccess { price -> _state.update { it.copy(price = price) } }
                 .onFailure { _state.update { it.copy(priceFailed = true) } }
         }

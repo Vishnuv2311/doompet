@@ -11,10 +11,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.ClientIds
-import dev.vishnuv.realitycheck.cloud.DEFAULT_SCENE_FRAMES
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.ResultsWorker
-import dev.vishnuv.realitycheck.cloud.SCENE_FRAME_STOPS
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.cloud.StartFailure
 import dev.vishnuv.realitycheck.cloud.startFailure
@@ -24,6 +22,7 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +45,11 @@ internal fun StartFailure.text(): String = when (this) {
 data class MakeState(
     val description: String = "",
     val style: KitStyle = KitStyle.CARTOON,
-    val frames: Int = DEFAULT_SCENE_FRAMES,
+    // Null until the server says what's on offer
+    val frames: Int? = null,
+    val serverStops: List<Int> = emptyList(),
+    // Each frame made alone, for more accuracy, at the server's dearer rate
+    val ultra: Boolean = false,
     val photo: Uri? = null,
     val photoThumb: ImageBitmap? = null,
     // The price for this frame count, from the server; null until it answers
@@ -65,10 +68,10 @@ data class MakeState(
     val remaking: String? = null,
 ) {
     // A remade scene keeps its frame count, even one that isn't offered for a new scene
-    val stops: List<Int> get() = (SCENE_FRAME_STOPS + frames).distinct().sorted()
+    val stops: List<Int> get() = (serverStops + listOfNotNull(frames)).distinct().sorted()
     val busy: Boolean get() = starting || job?.running == true
     val canMake: Boolean get() =
-        signedIn && !busy && (description.isNotBlank() || photo != null) && price != null && (credits ?: 0) >= price
+        signedIn && !busy && frames != null && (description.isNotBlank() || photo != null) && price != null && (credits ?: 0) >= price
 }
 
 @HiltViewModel
@@ -84,13 +87,15 @@ class MakeViewModel @Inject constructor(
     private val ids = ClientIds { UUID.randomUUID().toString() }
     private var pricing: Job? = null
     private var watching: Job? = null
+    // Asked again each time the builder opens: the admin portal may have changed them
+    private var optionsFresh = false
 
     init {
         viewModelScope.launch { account.credits.collect { credits -> _state.update { it.copy(credits = credits) } } }
         viewModelScope.launch {
             account.user.map { it != null }.distinctUntilChanged().collect { signedIn ->
                 _state.update { it.copy(signedIn = signedIn) }
-                if (signedIn) refreshPrice()
+                refreshPrice()
             }
         }
         resumeLast()
@@ -102,13 +107,18 @@ class MakeViewModel @Inject constructor(
 
     // The builder opened, for a new scene or to remake an installed one. This model outlives the screen.
     fun open(remaking: String?) {
+        optionsFresh = false
         if (remaking == null && _state.value.remaking == null) {
             resumeLast()
+            refreshPrice()
             return
         }
-        if (remaking == _state.value.remaking) return
+        if (remaking == _state.value.remaking) {
+            refreshPrice()
+            return
+        }
         watching?.cancel()
-        _state.update { MakeState(signedIn = it.signedIn, credits = it.credits, remaking = remaking, frames = DEFAULT_SCENE_FRAMES) }
+        _state.update { MakeState(signedIn = it.signedIn, credits = it.credits, remaking = remaking, serverStops = it.serverStops) }
         if (remaking != null) viewModelScope.launch { prefill(remaking) }
         refreshPrice()
     }
@@ -116,7 +126,7 @@ class MakeViewModel @Inject constructor(
     private suspend fun prefill(localId: String) {
         val job = ourAi.jobFor(localId)?.let { ourAi.sceneJobNow(it) } ?: return
         val style = KitStyle.entries.firstOrNull { it.name == job.style } ?: KitStyle.CARTOON
-        _state.update { it.copy(description = job.description, style = style, frames = job.frames) }
+        _state.update { it.copy(description = job.description, style = style, frames = job.frames, ultra = job.ultra) }
         ourAi.keptPhoto(job.id)?.let { setPhoto(Uri.fromFile(it)) }
         refreshPrice()
     }
@@ -126,6 +136,11 @@ class MakeViewModel @Inject constructor(
 
     fun setFrames(frames: Int) {
         _state.update { it.copy(frames = frames) }
+        refreshPrice()
+    }
+
+    fun setUltra(on: Boolean) {
+        _state.update { it.copy(ultra = on) }
         refreshPrice()
     }
 
@@ -139,16 +154,31 @@ class MakeViewModel @Inject constructor(
         }
     }
 
-    // The last question wins: an older answer for another frame count is dropped with its coroutine
+    // What's on offer, keeping a frame count already chosen. Empty stops are as good as a failed call: nothing can be made.
+    private suspend fun loadOptions() {
+        if (optionsFresh && _state.value.frames != null) return
+        val options = ourAi.options()
+        check(options.frameStops.isNotEmpty()) { "Nothing on offer" }
+        optionsFresh = true
+        _state.update { it.copy(serverStops = options.frameStops, frames = it.frames ?: options.defaultFrames ?: options.frameStops.first()) }
+    }
+
+    // The last question wins: an older answer for another frame count is dropped with its coroutine. Frame counts show
+    // before sign-in, as the screen does; the price needs an account.
     fun refreshPrice() {
         pricing?.cancel()
         _state.update { it.copy(price = null, priceFailed = false) }
-        if (!_state.value.signedIn) return
-        val frames = _state.value.frames
         pricing = viewModelScope.launch {
-            runCatching { ourAi.quote(frames, redo = false) }
+            runCatching {
+                loadOptions()
+                val s = _state.value
+                if (s.signedIn) ourAi.quote(s.frames!!, redo = false, ultra = s.ultra) else null
+            }
                 .onSuccess { price -> _state.update { it.copy(price = price) } }
-                .onFailure { _state.update { it.copy(priceFailed = true) } }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    _state.update { it.copy(priceFailed = true) }
+                }
         }
     }
 
@@ -161,13 +191,14 @@ class MakeViewModel @Inject constructor(
     fun make() {
         val s = _state.value
         val price = s.price
-        if (!s.canMake || price == null) return
+        val frames = s.frames
+        if (!s.canMake || price == null || frames == null) return
         val description = s.description.trim()
         // A failed call may have reached the server: the same request keeps its id, so it can't pay twice
-        val jobId = ids.idFor(listOf(description, s.style, s.frames, price, s.photo, s.remaking))
+        val jobId = ids.idFor(listOf(description, s.style, frames, s.ultra, price, s.photo, s.remaking))
         _state.update { it.copy(starting = true, error = null, job = null, madeLocalId = null, fetchFailed = false) }
         viewModelScope.launch {
-            runCatching { ourAi.startScene(jobId, description, s.style.name, s.frames, price, s.photo, s.remaking) }
+            runCatching { ourAi.startScene(jobId, description, s.style.name, frames, price, s.ultra, s.photo, s.remaking) }
                 .onSuccess {
                     ids.succeeded()
                     watch(jobId)
@@ -227,7 +258,7 @@ class MakeViewModel @Inject constructor(
     fun finish() {
         _state.value.job?.let { ourAi.markSeen(it.id) }
         watching?.cancel()
-        _state.update { MakeState(signedIn = it.signedIn, credits = it.credits) }
+        _state.update { MakeState(signedIn = it.signedIn, credits = it.credits, serverStops = it.serverStops) }
         refreshPrice()
     }
 

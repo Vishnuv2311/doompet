@@ -67,15 +67,25 @@ class OurAi @Inject constructor(
         onUnlinked = { jobId -> photoFile(jobId).delete() },
     )
 
-    // The credit price for a frame count; the server is the only one who knows the rate
-    suspend fun quote(frames: Int, redo: Boolean): Int {
-        val result = functions.getHttpsCallable("sceneQuote").call(mapOf("frames" to frames, "redo" to redo)).await()
+    suspend fun options(): OurAiOptions =
+        parseOurAiOptions(functions.getHttpsCallable("ourAiOptions").call().await().getData() as Map<*, *>)
+
+    // The credit price for a frame count; the server is the only one who knows the rate. jobId: the scene a redo
+    // belongs to, whose price depends on it.
+    suspend fun quote(frames: Int, redo: Boolean, ultra: Boolean = false, jobId: String? = null): Int {
+        val request = buildMap {
+            put("frames", frames)
+            put("redo", redo)
+            put("ultra", ultra)
+            if (jobId != null) put("jobId", jobId)
+        }
+        val result = functions.getHttpsCallable("sceneQuote").call(request).await()
         return ((result.getData() as Map<*, *>)["credits"] as Number).toInt()
     }
 
     // credits: the price the user saw. replacing: the scene the result takes over, for a whole remake. Safe to call
     // again with the same job id: the photo goes up once and the server finds the job it already started.
-    suspend fun startScene(jobId: String, description: String, style: String, frames: Int, credits: Int, photo: Uri?, replacing: String?) {
+    suspend fun startScene(jobId: String, description: String, style: String, frames: Int, credits: Int, ultra: Boolean, photo: Uri?, replacing: String?) {
         val uid = account.uid ?: error("Sign in first")
         if (photo != null) {
             uploadOnce(
@@ -91,7 +101,7 @@ class OurAi @Inject constructor(
         }
         if (replacing != null) links.setLink(jobId, replacing)
         functions.getHttpsCallable("startSceneJob").call(
-            mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits),
+            mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits, "ultra" to ultra),
         ).await()
         prefs.edit().putString(LAST_SCENE, jobId).remove(UPLOADED + jobId).apply()
     }

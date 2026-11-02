@@ -27,6 +27,29 @@ class SceneJobTest {
         ),
     )
 
+    @Test fun `a job's method parses, and one with no field was made per frame`() {
+        assertEquals(false, parseSceneJob("j", doc + ("ultra" to false))!!.ultra)
+        assertEquals(true, parseSceneJob("j", doc + ("ultra" to true))!!.ultra)
+        assertEquals(true, parseSceneJob("j", doc)!!.ultra)
+    }
+
+    @Test fun `options parse`() {
+        val options = parseOurAiOptions(
+            mapOf(
+                "frameStops" to listOf(10L, 20L),
+                "defaultFrames" to 20L,
+                "packs" to listOf(mapOf("productId" to "credits_5", "credits" to 5L)),
+            ),
+        )
+        assertEquals(OurAiOptions(listOf(10, 20), 20, listOf(OfferedPack("credits_5", 5))), options)
+    }
+
+    @Test fun `bad options are empty, and a bad pack is skipped`() {
+        assertEquals(OurAiOptions(emptyList(), null, emptyList()), parseOurAiOptions(emptyMap<String, Any?>()))
+        val options = parseOurAiOptions(mapOf("frameStops" to "many", "packs" to listOf(mapOf("productId" to "a"), mapOf("credits" to 3L), "x", mapOf("productId" to "b", "credits" to 2L))))
+        assertEquals(OurAiOptions(emptyList(), null, listOf(OfferedPack("b", 2))), options)
+    }
+
     @Test fun `a full document parses, with its redo`() {
         val job = parseSceneJob("j", doc)!!
         assertEquals(20, job.frames)

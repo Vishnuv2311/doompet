@@ -55,27 +55,36 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
         _message.value = null
     }
 
-    // Loads the packs and redeems anything bought but not yet granted (the app may have closed mid-way)
+    // Loads the packs and redeems anything bought but not yet granted (the app may have closed mid-way). The server says
+    // which packs are on offer. Redeeming doesn't depend on that answer: what was paid for must still arrive.
     fun refresh() = scope.launch {
         if (!connect()) return@launch
-        val params = QueryProductDetailsParams.newBuilder().setProductList(
-            PRODUCTS.keys.map {
-                QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.INAPP).build()
-            },
-        ).build()
-        val details = suspendCancellableCoroutine { cont ->
-            client.queryProductDetailsAsync(params) { _, result -> cont.resume(result.productDetailsList) }
-        }
-        _packs.value = details.mapNotNull { d ->
-            val credits = PRODUCTS[d.productId] ?: return@mapNotNull null
-            Pack(d.productId, credits, d.oneTimePurchaseOfferDetails?.formattedPrice ?: "", d)
-        }.sortedBy { it.credits }
+        val offered = runCatching {
+            parseOurAiOptions(FirebaseFunctions.getInstance().getHttpsCallable("ourAiOptions").call().await().getData() as Map<*, *>).packs
+        }.getOrDefault(emptyList())
+        _packs.value = if (offered.isEmpty()) emptyList() else playPacks(offered)
         val owned = suspendCancellableCoroutine { cont ->
             client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, list ->
                 cont.resume(list)
             }
         }
         redeem(owned)
+    }
+
+    // What Play sells of those. Play has the real price; a product not made in Play Console doesn't come back.
+    private suspend fun playPacks(offered: List<OfferedPack>): List<Pack> {
+        val params = QueryProductDetailsParams.newBuilder().setProductList(
+            offered.map {
+                QueryProductDetailsParams.Product.newBuilder().setProductId(it.productId).setProductType(BillingClient.ProductType.INAPP).build()
+            },
+        ).build()
+        val details = suspendCancellableCoroutine { cont ->
+            client.queryProductDetailsAsync(params) { _, result -> cont.resume(result.productDetailsList) }
+        }
+        return details.mapNotNull { d ->
+            val credits = offered.firstOrNull { it.productId == d.productId }?.credits ?: return@mapNotNull null
+            Pack(d.productId, credits, d.oneTimePurchaseOfferDetails?.formattedPrice ?: "", d)
+        }.sortedBy { it.credits }
     }
 
     fun buy(activity: Activity, pack: Pack) {
@@ -91,15 +100,16 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     private fun redeem(purchases: List<Purchase>) = scope.launch {
         for (purchase in purchases) {
             if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) continue
-            val productId = purchase.products.firstOrNull { it in PRODUCTS } ?: continue
+            val productId = purchase.products.firstOrNull() ?: continue
             runCatching {
-                FirebaseFunctions.getInstance().getHttpsCallable("redeemPurchase")
+                val answer = FirebaseFunctions.getInstance().getHttpsCallable("redeemPurchase")
                     .call(mapOf("productId" to productId, "purchaseToken" to purchase.purchaseToken)).await()
                 // The server consumes it too; consuming here as well covers a failure there
                 suspendCancellableCoroutine { cont ->
                     client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()) { _, _ -> cont.resume(Unit) }
                 }
-            }.onSuccess { _message.value = "Added ${PRODUCTS[productId]} credits" }
+                ((answer.getData() as Map<*, *>)["granted"] as? Number)?.toInt() ?: 0
+            }.onSuccess { granted -> if (granted > 0) _message.value = "Added $granted credits" }
                 .onFailure { _message.value = "Your purchase is safe; credits will be added next time you open DoomPet" }
         }
     }
@@ -120,10 +130,6 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     }
 
     companion object {
-        // Placeholder Play products until the real ones exist in Play Console: product id -> credits.
-        // Must match PRODUCTS in functions/src/index.ts.
-        val PRODUCTS = mapOf("credits_5" to 5, "credits_15" to 15, "credits_40" to 40)
-
         // SHA-256 of "doompet:" + uid in hex; must match accountTag in functions/src/tags.ts
         fun accountTag(uid: String): String =
             MessageDigest.getInstance("SHA-256").digest("doompet:$uid".toByteArray()).joinToString("") { "%02x".format(it) }
