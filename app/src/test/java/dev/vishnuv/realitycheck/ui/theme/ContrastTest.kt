@@ -2,6 +2,8 @@ package dev.vishnuv.realitycheck.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertTrue
+import dev.vishnuv.realitycheck.ui.components.onDanger
+import dev.vishnuv.realitycheck.ui.components.tile
 import org.junit.Test
 
 class ContrastTest {
@@ -21,4 +23,14 @@ class ContrastTest {
 
     @Test fun sheetStandsOffBackgroundInDark() =
         assertTrue(contrast(DarkRcColors.sheet, DarkRcColors.background) >= 1.25)
+
+    @Test fun greyReadsOnTilesAndWells() = listOf(LightRcColors, DarkRcColors).forEach { c ->
+        assertTrue(contrast(c.textSecondary, c.tile) >= 4.5)
+        assertTrue(contrast(c.textSecondary, c.card) >= 4.5)
+    }
+
+    @Test fun redReads() = listOf(LightRcColors, DarkRcColors).forEach { c ->
+        assertTrue(contrast(c.danger, c.background) >= 4.5)
+        assertTrue(contrast(c.onDanger, c.danger) >= 4.5)
+    }
 }
