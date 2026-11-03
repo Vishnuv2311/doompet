@@ -12,6 +12,7 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -89,6 +90,12 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
     suspend fun signOut() {
         auth.signOut()
         runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
+    }
+
+    // Deletes this account on the server: everything under it except purchase records, then the sign-in itself.
+    // Safe to call again after a failure.
+    suspend fun callDeleteAccount() {
+        FirebaseFunctions.getInstance().getHttpsCallable("deleteAccount").call().await()
     }
 
     // Where Our AI sends "your images are ready"

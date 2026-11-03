@@ -160,6 +160,14 @@ class OurAi @Inject constructor(
 
     fun markSeen(jobId: String) = links.markSeen(jobId)
 
+    // After the account is deleted: its jobs are gone from the server, so nothing here can be fixed, remade or fetched
+    // from them. Drops the job-to-scene links, fetched revisions, seen marks, the last scene and upload marks, and the
+    // kept photos. The installed scenes stay in PackStore. Blocking: call it off the main thread.
+    fun forgetAccount() {
+        prefs.edit().clear().apply()
+        photos.deleteRecursively()
+    }
+
     private fun photoFile(jobId: String) = File(photos, "$jobId.jpg")
 
     // The photo downscaled and re-encoded, which also drops its metadata (location, camera)
