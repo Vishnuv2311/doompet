@@ -61,6 +61,10 @@ class ShopViewModel @Inject constructor(private val shop: Shop) : ViewModel() {
 
     fun dismissMessage() = shop.dismissMessage()
 
+    fun sheetShown() = shop.sheetShown()
+
+    fun sheetGone() = shop.sheetGone()
+
     private companion object {
         const val BUY_GUARD_MS = 1_000L
     }

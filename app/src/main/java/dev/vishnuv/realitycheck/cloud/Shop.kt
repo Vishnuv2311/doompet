@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -68,6 +69,14 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     fun dismissMessage() {
         _message.value = null
     }
+
+    private val _sheets = MutableStateFlow(0)
+    // How many packs sheets are open; a sheet shows the message itself, so the activity's dialog waits
+    val sheets = _sheets.asStateFlow()
+
+    fun sheetShown() = _sheets.update { it + 1 }
+
+    fun sheetGone() = _sheets.update { maxOf(0, it - 1) }
 
     // Loads the packs and redeems anything bought but not yet granted (the app may have closed mid-way). The server says
     // which packs are on offer. Redeeming doesn't depend on that answer: what was paid for must still arrive.

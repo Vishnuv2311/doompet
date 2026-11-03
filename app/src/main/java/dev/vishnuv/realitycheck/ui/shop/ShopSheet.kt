@@ -89,7 +89,13 @@ fun ShopSheet(
     }
     LaunchedEffect(Unit) { model.open() }
     // A message about a purchase belongs to this sheet while it's open; it doesn't wait behind the scrim for Settings
-    DisposableEffect(Unit) { onDispose { model.dismissMessage() } }
+    DisposableEffect(Unit) {
+        model.sheetShown()
+        onDispose {
+            model.sheetGone()
+            model.dismissMessage()
+        }
+    }
     LaunchedEffect(need, have) { if (shouldClose(need, have)) onDismiss() }
     ShopSheetContent(
         need = need,

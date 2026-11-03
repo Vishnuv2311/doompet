@@ -97,6 +97,8 @@ fun SceneDetailScreen(
     packFrames: Map<String, FrameRange>,
     // Test scenes, only in debug and profile builds
     labScenes: List<LabScene>,
+    // Whether the test scenes have been listed yet; a restored detail of one waits for that
+    labLoaded: Boolean,
     livingAlwaysOn: Boolean,
     onLivingAlwaysOn: (Boolean) -> Unit,
     preview: suspend (SceneRef, Int) -> PreparedScene,
@@ -120,7 +122,7 @@ fun SceneDetailScreen(
     val gone = when (ref) {
         is SceneRef.BuiltIn -> true
         is SceneRef.Installed -> packsLoaded && packs.none { it.localId == ref.localId }
-        is SceneRef.Lab -> labScenes.none { it.id == ref.id }
+        is SceneRef.Lab -> labLoaded && labScenes.none { it.id == ref.id }
     }
     LaunchedEffect(gone) { if (gone) leave() }
 

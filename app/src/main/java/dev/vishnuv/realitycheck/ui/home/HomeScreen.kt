@@ -89,10 +89,10 @@ fun NightHome(
     onStats: () -> Unit = {},
     onSettings: () -> Unit,
     onSetLimit: (Int) -> Unit,
-    onShareObituary: () -> Unit = {},
-    sharing: Boolean = false,
     // The largest the stage draws the scene; frame scenes and the car fill their box, so they get less than a pet
     maxPetDp: Int = PET_MAX_DP,
+    onShareObituary: () -> Unit = {},
+    sharing: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors

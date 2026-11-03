@@ -120,6 +120,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -175,8 +176,13 @@ class MainViewModel @Inject constructor(
     // The frame test scenes in this build (none in release)
     private val _labScenes = MutableStateFlow<List<LabScene>>(emptyList())
     val labScenes = _labScenes.asStateFlow()
+    // Whether the test scenes have been listed yet
+    private val _labLoaded = MutableStateFlow(false)
+    val labLoaded = _labLoaded.asStateFlow()
     // What the shop last did ("Added 5 credits"), shown on whatever screen is open
-    val shopMessage = shop.message
+    // Not while a packs sheet is open: it shows the message itself
+    val shopMessage = combine(shop.message, shop.sheets) { message, sheets -> message.takeIf { sheets == 0 } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // The first screen of this launch, decided once. Its writes are made before it's emitted, so nothing is
     // composed until the stored flags agree with it. null until then.
@@ -204,7 +210,10 @@ class MainViewModel @Inject constructor(
         // Something paid for but not granted (the app closed mid-way) is redeemed at start, not only when
         // Settings shows the Our AI card
         viewModelScope.launch { account.user.map { it?.uid }.distinctUntilChanged().filterNotNull().collect { shop.refresh() } }
-        viewModelScope.launch { _labScenes.value = withContext(Dispatchers.IO) { Scenes.labScenes(context) } }
+        viewModelScope.launch {
+            _labScenes.value = withContext(Dispatchers.IO) { Scenes.labScenes(context) }
+            _labLoaded.value = true
+        }
     }
 
     // A scene ready to play in the preview dialog, showing the frames it shows over the reel apps
@@ -513,6 +522,7 @@ class MainActivity : ComponentActivity() {
                             val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
                             val packFrames by model.packFrames.collectAsStateWithLifecycle()
                             val labScenes by model.labScenes.collectAsStateWithLifecycle()
+                            val labLoaded by model.labLoaded.collectAsStateWithLifecycle()
                             val alwaysOn by model.livingAlwaysOn.collectAsStateWithLifecycle()
                             val count by model.today.collectAsStateWithLifecycle()
                             val limit by model.limit.collectAsStateWithLifecycle()
@@ -531,6 +541,7 @@ class MainActivity : ComponentActivity() {
                                 packsLoaded = packsLoaded,
                                 packFrames = packFrames,
                                 labScenes = labScenes,
+                                labLoaded = labLoaded,
                                 livingAlwaysOn = alwaysOn,
                                 onLivingAlwaysOn = model::setLivingAlwaysOn,
                                 preview = preview,
@@ -592,9 +603,9 @@ class MainActivity : ComponentActivity() {
                                     onStats = { stack.add(Route.Record) },
                                     onSettings = { stack.add(Route.Settings) },
                                     onSetLimit = model::setLimit,
+                                    maxPetDp = stageMaxDp(pick.ref),
                                     onShareObituary = { shareObituary(pick.ref, today, rows) },
                                     sharing = obituaryBusy.value,
-                                    maxPetDp = stageMaxDp(pick.ref),
                                 )
                             }
                         }
