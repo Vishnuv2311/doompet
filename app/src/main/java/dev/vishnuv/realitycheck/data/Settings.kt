@@ -20,6 +20,10 @@ private val Context.settings by preferencesDataStore("settings")
 // edition: goes up when an installed scene gets new files, which leaves its ref the same.
 data class PickedScene(val ref: SceneRef, val framesShown: Int?, val edition: Int)
 
+// Onboarding's own keys. done: onboarding ended (one way). checked: the one-time check for returning users ran.
+// firstDay: the ISO date onboarding ended, for the review prompt. touched: the store holds any other key.
+data class FirstLaunchPrefs(val done: Boolean, val checked: Boolean, val firstDay: String?, val reviewAsked: Boolean, val touched: Boolean)
+
 @Singleton
 class SettingsRepository @Inject constructor(@ApplicationContext private val context: Context) {
     val dailyLimit: Flow<Int> = context.settings.data.map { it[DAILY_LIMIT] ?: DEFAULT_LIMIT }
@@ -66,6 +70,42 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         context.settings.edit { it[DAILY_LIMIT] = value.coerceIn(MIN_LIMIT, MAX_LIMIT) }
     }
 
+    val firstLaunch: Flow<FirstLaunchPrefs> = context.settings.data.map { prefs ->
+        FirstLaunchPrefs(
+            done = prefs[ONBOARDING_DONE] ?: false,
+            checked = prefs[ONBOARDING_CHECKED] ?: false,
+            firstDay = prefs[FIRST_DAY],
+            reviewAsked = prefs[REVIEW_ASKED] ?: false,
+            touched = prefs.asMap().keys.any { it !in ONBOARDING_KEYS },
+        )
+    }
+
+    // Done and checked in one edit, so no crash can leave one without the other. The first day is kept from the first finish.
+    suspend fun finishOnboarding(today: String) {
+        context.settings.edit {
+            it[ONBOARDING_DONE] = true
+            it[ONBOARDING_CHECKED] = true
+            if (it[FIRST_DAY] == null) it[FIRST_DAY] = today
+        }
+    }
+
+    suspend fun markChecked() {
+        context.settings.edit { it[ONBOARDING_CHECKED] = true }
+    }
+
+    suspend fun markReviewAsked() {
+        context.settings.edit { it[REVIEW_ASKED] = true }
+    }
+
+    // The first release's pet, limit and theme, each only where this store has nothing of its own yet
+    suspend fun importLegacy(i: LegacyImport) {
+        context.settings.edit {
+            if (i.limit != null && DAILY_LIMIT !in it) it[DAILY_LIMIT] = i.limit.coerceIn(MIN_LIMIT, MAX_LIMIT)
+            if (i.scene != null && SCENE !in it) it[SCENE] = i.scene.encode()
+            if (i.theme != null && THEME_MODE !in it) it[THEME_MODE] = i.theme.name
+        }
+    }
+
     companion object {
         const val DEFAULT_LIMIT = 30
         const val MIN_LIMIT = 1
@@ -75,6 +115,11 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         private val SCENE_EDITION = intPreferencesKey("scene_edition")
         private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val LIVING_ALWAYS_ON = booleanPreferencesKey("living_always_on")
+        private val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        private val ONBOARDING_CHECKED = booleanPreferencesKey("onboarding_checked")
+        private val FIRST_DAY = stringPreferencesKey("first_day")
+        private val REVIEW_ASKED = booleanPreferencesKey("review_asked")
+        private val ONBOARDING_KEYS = setOf(ONBOARDING_DONE, ONBOARDING_CHECKED, FIRST_DAY, REVIEW_ASKED)
         private fun framesShownKey(ref: SceneRef) = intPreferencesKey("frames_shown:${ref.encode()}")
     }
 }

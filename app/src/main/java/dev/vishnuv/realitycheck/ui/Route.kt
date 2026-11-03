@@ -14,6 +14,12 @@ sealed interface Route {
     data class Redo(val localId: String) : Route
     data object Settings : Route
 
+    // Onboarding: Welcome, then Pick, then Accessibility. firstRun: the onboarding step (no back arrow, leaving
+    // ends onboarding); otherwise the disclosure pushed from Home or Settings before turning the service on.
+    data object Welcome : Route
+    data object Pick : Route
+    data class Accessibility(val firstRun: Boolean) : Route
+
     companion object
 }
 
@@ -28,6 +34,9 @@ fun Route.encode(): String = when (this) {
     is Route.Make -> listOf("make", if (remaking == null) "" else "=" + escape(remaking), if (yourAi) "1" else "0")
         .joinToString(SEP.toString())
     is Route.Redo -> "redo$SEP${escape(localId)}"
+    Route.Welcome -> "welcome"
+    Route.Pick -> "pick"
+    is Route.Accessibility -> "accessibility$SEP${if (firstRun) "1" else "0"}"
 }
 
 // Anything unknown or malformed is Home
@@ -49,6 +58,14 @@ fun Route.Companion.decode(s: String): Route {
                 Route.Make(remaking, parts[2] == "1")
             }
             "redo" -> if (parts.size == 2) Route.Redo(unescape(parts[1])) else Route.Home
+            "welcome" -> if (parts.size == 1) Route.Welcome else Route.Home
+            "pick" -> if (parts.size == 1) Route.Pick else Route.Home
+            "accessibility" -> when {
+                parts.size != 2 -> Route.Home
+                parts[1] == "1" -> Route.Accessibility(true)
+                parts[1] == "0" -> Route.Accessibility(false)
+                else -> Route.Home
+            }
             else -> Route.Home
         }
     } catch (_: IllegalArgumentException) {

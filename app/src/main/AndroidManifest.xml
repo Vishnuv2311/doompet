@@ -50,6 +50,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Floats over Settings in picture-in-picture, acting out the steps to switch a permission on.
+             Its own task (empty affinity), out of Recents; theme, locale and size changes in PiP don't recreate it. -->
+        <activity
+            android:name=".ui.onboarding.guide.PermissionGuideActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|uiMode|locale|layoutDirection"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.DoomPet.Guide" />
+
         <!-- Our AI: "your images are ready" data messages -->
         <service
             android:name=".cloud.PushService"

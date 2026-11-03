@@ -1,6 +1,5 @@
 package dev.vishnuv.realitycheck.ui
 
-import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -8,7 +7,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -18,15 +16,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
@@ -44,10 +45,15 @@ import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.Shop
 import dev.vishnuv.realitycheck.cloud.canRedo
 import dev.vishnuv.realitycheck.data.AppCount
+import dev.vishnuv.realitycheck.data.LimitDayDao
 import dev.vishnuv.realitycheck.data.PickedScene
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.data.ThemeMode
+import dev.vishnuv.realitycheck.data.legacySetupFile
+import dev.vishnuv.realitycheck.data.limitOn
+import dev.vishnuv.realitycheck.data.readLegacySetup
+import dev.vishnuv.realitycheck.data.toImport
 import dev.vishnuv.realitycheck.overlay.FrameRange
 import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
@@ -65,12 +71,28 @@ import dev.vishnuv.realitycheck.ui.home.NightHome
 import dev.vishnuv.realitycheck.ui.home.Today
 import dev.vishnuv.realitycheck.ui.home.dayFlow
 import dev.vishnuv.realitycheck.ui.home.millisToMidnight
+import dev.vishnuv.realitycheck.ui.onboarding.AccessibilityScreen
+import dev.vishnuv.realitycheck.ui.onboarding.FirstScreen
+import dev.vishnuv.realitycheck.ui.onboarding.LaunchFacts
+import dev.vishnuv.realitycheck.ui.onboarding.PickScreen
+import dev.vishnuv.realitycheck.ui.onboarding.WelcomeScreen
+import dev.vishnuv.realitycheck.ui.onboarding.decideStart
+import dev.vishnuv.realitycheck.ui.onboarding.exitAccessibility
+import dev.vishnuv.realitycheck.ui.onboarding.guardStack
+import dev.vishnuv.realitycheck.ui.onboarding.guide.GuideKind
+import dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide
+import dev.vishnuv.realitycheck.ui.onboarding.requestReview
+import dev.vishnuv.realitycheck.ui.onboarding.reviewDue
+import dev.vishnuv.realitycheck.ui.onboarding.startStack
+import dev.vishnuv.realitycheck.ui.onboarding.withRequested
 import dev.vishnuv.realitycheck.ui.scenes.ImportDialogs
 import dev.vishnuv.realitycheck.ui.scenes.ScenesScreen
 import dev.vishnuv.realitycheck.ui.settings.SettingsScreen
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.isDark
+import dev.vishnuv.realitycheck.util.PermissionUtils
 import java.io.File
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -79,11 +101,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -94,7 +118,8 @@ import kotlinx.coroutines.withContext
 @HiltViewModel
 class MainViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    reelDays: ReelDayDao,
+    private val reelDays: ReelDayDao,
+    private val limitDays: LimitDayDao,
     private val settings: SettingsRepository,
     private val store: PackStore,
     private val ourAi: OurAi,
@@ -139,6 +164,27 @@ class MainViewModel @Inject constructor(
     private val _canFix = MutableStateFlow(false)
     val canFix = _canFix.asStateFlow()
 
+    // The first screen of this launch, decided once. Its writes are made before it's emitted, so nothing is
+    // composed until the stored flags agree with it. null until then.
+    val start: StateFlow<FirstScreen?> = flow {
+        val prefs = settings.firstLaunch.first()
+        val serviceOn = PermissionUtils.isReelServiceEnabled(context)
+        // The first release's file is read only while the one-time check can still use it
+        val legacy = if (!prefs.done && !prefs.checked && !serviceOn) readLegacySetup(legacySetupFile(context.filesDir)) else null
+        val decision = decideStart(LaunchFacts(prefs.done, prefs.checked, serviceOn, legacy?.completed == true, prefs.touched))
+        if (decision.importLegacy && legacy != null) settings.importLegacy(legacy.toImport())
+        // finishOnboarding also marks the check as run, in the same edit
+        if (decision.finish) settings.finishOnboarding(LocalDate.now().toString())
+        else if (decision.markChecked) settings.markChecked()
+        emit(decision.screen)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // Read only once start has made its writes, so the first value is never a stale "not done"
+    val onboardingDone: StateFlow<Boolean?> = start.filterNotNull()
+        .flatMapLatest { settings.firstLaunch.map { it.done }.distinctUntilChanged() }
+        .map<Boolean, Boolean?> { it }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     init {
         refreshPacks()
         // Something paid for but not granted (the app closed mid-way) is redeemed at start, not only when
@@ -180,6 +226,33 @@ class MainViewModel @Inject constructor(
 
     fun resumed() {
         resumes.value++
+    }
+
+    suspend fun finishOnboarding() {
+        settings.finishOnboarding(LocalDate.now().toString())
+    }
+
+    // Whether to ask for a Play review now; asking is recorded first, so it's asked at most once ever.
+    // Never during onboarding. Yesterday is judged by its own limit when limit_days has one.
+    suspend fun reviewDueNow(watching: Boolean): Boolean {
+        val prefs = settings.firstLaunch.first()
+        if (!prefs.done) return false
+        val now = LocalDate.now()
+        val todayIso = now.toString()
+        val yesterday = now.minusDays(1).toString()
+        val limit = settings.dailyLimit.first()
+        val yesterdayLimit = limitOn(yesterday, limitDays.all().first(), limit, todayIso)
+        val due = reviewDue(
+            firstDay = prefs.firstDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            today = now,
+            yesterdayCount = reelDays.totalNow(yesterday),
+            limit = yesterdayLimit,
+            deadNow = Today(reelDays.totalNow(todayIso), limit, "", watching).dead,
+            watching = watching,
+            asked = prefs.reviewAsked,
+        )
+        if (due) settings.markReviewAsked()
+        return due
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -263,6 +336,8 @@ class MainViewModel @Inject constructor(
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
     private val trackingOn = mutableStateOf(false)
+    // Goes up on every resume, for what's checked when the user comes back (a grant made in Settings, the review)
+    private val resumes = mutableIntStateOf(0)
     // A route asked for from outside composition (an intent); the back stack takes it on the next frame
     private val requestedRoute = mutableStateOf<Route?>(null)
 
@@ -279,9 +354,14 @@ class MainActivity : ComponentActivity() {
             openBuilderIfAsked(intent)
         }
         setContent {
-            // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's
+            // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's,
+            // and until the first screen is decided, so a cold start never shows Home and then Welcome, or the reverse
             val storedMode by model.themeMode.collectAsStateWithLifecycle()
+            val start by model.start.collectAsStateWithLifecycle()
+            val onboardingDone by model.onboardingDone.collectAsStateWithLifecycle()
             val mode = storedMode ?: return@setContent
+            val firstScreen = start ?: return@setContent
+            val done = onboardingDone ?: return@setContent
             val dark = mode.isDark()
             // The status and navigation bar icons follow the app's theme, not only the phone's
             DisposableEffect(dark) {
@@ -298,9 +378,19 @@ class MainActivity : ComponentActivity() {
                     val stack = rememberSaveable(
                         saver = listSaver(
                             save = { it.map { route -> route.encode() } },
-                            restore = { saved -> mutableStateListOf(*saved.map { Route.decode(it) }.toTypedArray()) },
+                            // A stack saved before onboarding ended can't reopen it after process death
+                            restore = { saved -> mutableStateListOf(*guardStack(saved.map { Route.decode(it) }, done).toTypedArray()) },
                         ),
-                    ) { mutableStateListOf<Route>(Route.Home) }
+                    ) { mutableStateListOf(*startStack(firstScreen).toTypedArray()) }
+                    fun setStack(routes: List<Route>) {
+                        if (stack.toList() == routes) return
+                        stack.clear()
+                        stack.addAll(routes)
+                    }
+                    // Once onboarding ends, its screens leave the live stack too
+                    LaunchedEffect(done) {
+                        if (done) setStack(guardStack(stack.toList(), true))
+                    }
                     // Back pops; from Home it falls through and leaves the app
                     fun pop() {
                         if (stack.size > 1) {
@@ -318,11 +408,21 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(requested) {
                         if (requested == null) return@LaunchedEffect
                         requestedRoute.value = null
-                        if (stack.lastOrNull() != requested) {
-                            stack.clear()
-                            stack.add(Route.Home)
-                            stack.add(requested)
-                        }
+                        // Before onboarding ends it goes on top of it, so back returns there
+                        setStack(withRequested(stack.toList(), requested, model.onboardingDone.value == true))
+                    }
+                    val resumed = resumes.intValue
+                    // Accessibility turned on while away (through the guide or by hand): its screen leaves by itself
+                    LaunchedEffect(resumed) {
+                        val screen = stack.lastOrNull() as? Route.Accessibility ?: return@LaunchedEffect
+                        if (!trackingOn.value) return@LaunchedEffect
+                        if (screen.firstRun) model.finishOnboarding()
+                        if (stack.lastOrNull() == screen) setStack(exitAccessibility(stack.toList(), screen.firstRun))
+                    }
+                    // Play's review, asked at most once, only on Home (reviewDueNow holds the rest of the rule)
+                    val top = stack.last()
+                    LaunchedEffect(top, resumed) {
+                        if (top == Route.Home && model.reviewDueNow(trackingOn.value)) requestReview(this@MainActivity)
                     }
                     when (val current = stack.last()) {
                         is Route.Make -> BuilderScreen(
@@ -354,7 +454,10 @@ class MainActivity : ComponentActivity() {
                                 themeMode = mode,
                                 onThemeMode = model::setThemeMode,
                                 trackingOn = trackingOn.value,
-                                onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                                // Turning the service off needs no disclosure; turning it on always goes through it
+                                onOpenAccessibility = {
+                                    if (trackingOn.value) PermissionUtils.launchAccessibilitySettings(this) else stack.add(Route.Accessibility(false))
+                                },
                                 onBack = ::pop,
                             )
                         }
@@ -431,13 +534,48 @@ class MainActivity : ComponentActivity() {
                                     untilMidnight = untilMidnight,
                                     prepare = prepare,
                                     onOpenLimit = {},
-                                    onTurnOn = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                                    onTurnOn = { stack.add(Route.Accessibility(false)) },
                                     onScenes = { stack.add(Route.Scenes) },
                                     onMake = { stack.add(Route.Make()) },
                                     onSettings = { stack.add(Route.Settings) },
                                     onSetLimit = model::setLimit,
                                 )
                             }
+                        }
+                        Route.Welcome -> WithPick { _, name, limit, prepare ->
+                            WelcomeScreen(name = name, limit = limit, prepare = prepare, onNext = { stack.add(Route.Pick) })
+                        }
+                        Route.Pick -> WithPick { pick, _, limit, prepare ->
+                            PickScreen(
+                                picked = pick.ref,
+                                limit = limit,
+                                prepare = prepare,
+                                onPick = model::pickScene,
+                                onNext = { stack.add(Route.Accessibility(true)) },
+                            )
+                        }
+                        is Route.Accessibility -> WithPick { _, name, _, prepare ->
+                            // Leaving never depends on a grant. The first run ends onboarding before the stack changes,
+                            // so neither a crash nor a restore can put the user back into it. One tap only.
+                            var leaving by remember(current) { mutableStateOf(false) }
+                            fun leave(openGuide: Boolean) {
+                                if (leaving) return
+                                leaving = true
+                                lifecycleScope.launch {
+                                    if (current.firstRun) model.finishOnboarding()
+                                    setStack(exitAccessibility(stack.toList(), current.firstRun))
+                                    if (openGuide) PermissionGuide.open(this@MainActivity, GuideKind.ACCESSIBILITY, showCard = false)
+                                }
+                            }
+                            AccessibilityScreen(
+                                name = name,
+                                prepare = prepare,
+                                showBack = !current.firstRun,
+                                onOpenSettings = { leave(openGuide = true) },
+                                onNotNow = { leave(openGuide = false) },
+                                // The first run goes back to Pick, or leaves the app if nothing is under it
+                                onBack = { if (current.firstRun && stack.size <= 1) finish() else pop() },
+                            )
                         }
                     }
                     // A pack opened from another app or picked in the builder is confirmed here, whatever screen is showing
@@ -463,8 +601,37 @@ class MainActivity : ComponentActivity() {
     // Android can turn the service off (updates, force stops), so this is checked on every return
     override fun onResume() {
         super.onResume()
-        trackingOn.value = isServiceOn(this)
+        // Back from Settings, by the guide or by hand: the floating guide has done its job
+        PermissionGuide.dismiss()
+        trackingOn.value = PermissionUtils.isReelServiceEnabled(this)
         model.resumed()
+        resumes.intValue++
+    }
+
+    // What the onboarding screens share: the picked scene, its name, the limit, and its stage. prepare is built from
+    // the same pick in the same composition, so a new pick and its stage arrive together. Nothing shows until the
+    // stored pick and limit are known.
+    @Composable
+    private fun WithPick(content: @Composable (pick: PickedScene, name: String, limit: Int, prepare: suspend (Int) -> PreparedScene?) -> Unit) {
+        val picked by model.picked.collectAsStateWithLifecycle()
+        val limit by model.limit.collectAsStateWithLifecycle()
+        val packs by model.packs.collectAsStateWithLifecycle()
+        val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
+        val labScenes by model.labScenes.collectAsStateWithLifecycle()
+        val pick = picked ?: return
+        val dailyLimit = limit ?: return
+        val prepare: suspend (Int) -> PreparedScene? = remember(pick.ref, pick.edition) {
+            { sizePx ->
+                try {
+                    model.preview(pick.ref, sizePx)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        }
+        content(pick, sceneName(pick.ref, packs, packsLoaded, labScenes), dailyLimit, prepare)
     }
 
     // A .doompet opened from another app (files, chat apps) lands here. Only content the sender shares
@@ -505,9 +672,3 @@ private fun sceneName(scene: SceneRef, packs: List<InstalledPack>, packsLoaded: 
 }
 
 private const val MIDNIGHT_TICK_MS = 60_000L
-
-private fun isServiceOn(context: Context): Boolean {
-    val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-    val ours = ComponentName(context, dev.vishnuv.realitycheck.service.ReelService::class.java).flattenToString()
-    return enabled.split(':').any { it.equals(ours, ignoreCase = true) }
-}
