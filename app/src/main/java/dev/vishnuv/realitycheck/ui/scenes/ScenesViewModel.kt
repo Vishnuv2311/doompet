@@ -251,7 +251,3 @@ class ScenesViewModel @Inject constructor(
         const val PHOTO_PX = 96
     }
 }
-
-// Which remake is running for a scene is the cloud layer's to say (Task 5, SceneLinks.pendingRemake). Until that
-// is merged this has no answer; a member of that name takes over from here.
-private fun OurAi.remakeFor(localId: String): String? = null
