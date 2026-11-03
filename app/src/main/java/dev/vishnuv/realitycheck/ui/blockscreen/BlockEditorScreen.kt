@@ -1,0 +1,709 @@
+package dev.vishnuv.realitycheck.ui.blockscreen
+
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vishnuv.realitycheck.blockscreen.Align
+import dev.vishnuv.realitycheck.blockscreen.Background
+import dev.vishnuv.realitycheck.blockscreen.BlockDesign
+import dev.vishnuv.realitycheck.blockscreen.DesignFont
+import dev.vishnuv.realitycheck.blockscreen.PALETTE
+import dev.vishnuv.realitycheck.blockscreen.Pill
+import dev.vishnuv.realitycheck.blockscreen.TextLayer
+import dev.vishnuv.realitycheck.blockscreen.fitCanvas
+import dev.vishnuv.realitycheck.limits.OPEN_WAIT_S
+import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
+import dev.vishnuv.realitycheck.ui.components.findActivity
+import dev.vishnuv.realitycheck.ui.limits.BlockLayout
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
+import dev.vishnuv.realitycheck.ui.theme.Manrope
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import kotlinx.coroutines.launch
+
+/** The one curve for the editor's motion (Global Constraints), unless the system owns the motion. */
+internal val EditorEase = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+// The chrome sits on the user's own design, so it is the same in both themes
+private val ChromeFill = Color.Black.copy(alpha = 0.35f)
+private val BinRed = Color(0xFFE5484D)
+private val Ink = Color(0xFF1C1C1E)
+private const val DIM = 0.45f
+private const val FADE_MS = 150
+
+private val BIN = 64.dp
+// The bin's centre sits level with the check's
+private val BIN_CENTRE_UP = BlockLayout.EditorCheckBottom + BlockLayout.EditorCheckSize / 2
+private val BIN_REACH = 56.dp
+private val LAYER_GRACE = 10.dp
+
+/** What the editor's controls do. The defaults do nothing, for previews. */
+internal class EditorActions(
+    val close: () -> Unit = {},
+    val undo: () -> Unit = {},
+    val photo: () -> Unit = {},
+    val background: () -> Unit = {},
+    val addText: (cx: Float, cy: Float) -> Unit = { _, _ -> },
+    val select: (String?) -> Unit = {},
+    val edit: (String) -> Unit = {},
+    val transform: (TextLayer) -> Unit = {},
+    val endGesture: () -> Unit = {},
+    val delete: (String) -> Unit = {},
+    val commit: (id: String, text: String, font: DesignFont, argb: Int, pill: Pill, align: Align) -> Unit = { _, _, _, _, _, _ -> },
+    val shared: (Boolean) -> Unit = {},
+    val save: () -> Unit = {},
+)
+
+/**
+ * The block screen editor for one limited app, full screen in the WhatsApp status model. [onFinish] runs when
+ * it closes, saved or not (the caller goes back to the app's limit sheet).
+ */
+@Composable
+fun BlockEditorScreen(
+    packageName: String,
+    limitToSave: Int?,
+    shared: Boolean,
+    onFinish: () -> Unit,
+    model: BlockEditorViewModel = hiltViewModel(),
+) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var sheet by rememberSaveable { mutableStateOf(false) }
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) model.setPhoto(uri) }
+    val finished by rememberUpdatedState(onFinish)
+
+    fun leave() {
+        finished()
+        model.finish()
+    }
+
+    fun close() {
+        if (state.saving) return
+        if (model.dirty) asking = true else leave()
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // A new design takes the window's portrait shape, whichever way the phone is held
+        val aspect = (minOf(maxWidth, maxHeight) / maxOf(maxWidth, maxHeight)).takeIf { it > 0f } ?: 0.45f
+        LaunchedEffect(packageName) { if (!model.open(packageName, limitToSave, shared, aspect)) finished() }
+
+        val actions = remember(model) {
+            EditorActions(
+                close = ::close,
+                undo = model::undo,
+                photo = { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                background = {
+                    model.select(null)
+                    sheet = true
+                },
+                addText = model::addText,
+                select = model::select,
+                edit = model::edit,
+                transform = { l -> model.transform(l.id, l.cx, l.cy, l.scale, l.rotation) },
+                endGesture = model::endGesture,
+                delete = model::delete,
+                commit = model::commitText,
+                shared = model::setShared,
+                save = { model.save { finished() } },
+            )
+        }
+        BlockEditorContent(state, actions)
+    }
+
+    // The text tool takes Back first (its own handler); then this asks before throwing changes away
+    BackHandler(enabled = state.editing == null) { close() }
+
+    val design = state.design
+    if (sheet && design != null) {
+        BackgroundSheet(
+            background = design.background,
+            photo = state.photo,
+            onColour = model::setColour,
+            onPhoto = { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+            onDismiss = { sheet = false },
+        )
+    }
+    if (asking) {
+        RcConfirmDialog(
+            title = "Discard changes?",
+            text = "Your changes to the ${state.app} block screen won't be kept.",
+            keepText = "Keep editing",
+            goText = "Discard",
+            onKeep = { asking = false },
+            onGo = {
+                asking = false
+                leave()
+            },
+        )
+    }
+    LaunchedEffect(state.failure) {
+        val failure = state.failure ?: return@LaunchedEffect
+        val text = when (failure) {
+            EditorFailure.SAVE -> "Couldn't save the design. Try again."
+            EditorFailure.PHOTO -> "That picture couldn't be opened."
+        }
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        model.failureShown()
+    }
+}
+
+/** Light status bar icons over a light design; white ones over a dark design and in the text tool. */
+private fun lightDesign(design: BlockDesign): Boolean = when (val bg = design.background) {
+    is Background.Colour -> Color(bg.argb).luminance() > 0.6f
+    is Background.Photo -> false
+}
+
+@Composable
+internal fun BlockEditorContent(state: EditorState, actions: EditorActions) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val design = state.design ?: return@BoxWithConstraints
+        val density = LocalDensity.current
+        val haptics = LocalHapticFeedback.current
+        val scope = rememberCoroutineScope()
+        val context = LocalContext.current
+        val animate = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
+        val drag = remember { LayerDrag() }
+        val editing = state.editing
+        val moving = drag.movingId != null
+        val chrome = editing == null && !moving && !state.saving
+
+        SystemBarIcons(light = editing == null && lightDesign(design))
+
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val navBottom = WindowInsets.navigationBars.getBottom(density).toFloat()
+        val box = fitCanvas(w, h, design.aspect)
+        val geometry = with(density) {
+            CanvasGeometry(
+                box = box,
+                binCentre = Offset(w / 2f, h - navBottom - BIN_CENTRE_UP.toPx()),
+                binRadius = BIN_REACH.toPx(),
+                ghostTop = h - navBottom - (BlockLayout.CloseBottom + BlockLayout.CloseHeight).toPx(),
+                ghostBottom = h - navBottom - BlockLayout.OpenBottom.toPx(),
+                hitSlop = LAYER_GRACE.toPx(),
+            )
+        }
+        // The gesture lives across recompositions; it reads these at the moment it needs them
+        val geo by rememberUpdatedState(geometry.takeIf { editing == null && !state.saving })
+        val layers by rememberUpdatedState(design.layers)
+        val selected by rememberUpdatedState(state.selectedId)
+        val act by rememberUpdatedState(actions)
+
+        LaunchedEffect(drag.movingId) {
+            if (drag.movingId != null) drag.lift.animateTo(1.04f, tween(100, easing = EditorEase)) else drag.lift.snapTo(1f)
+        }
+        LaunchedEffect(drag.overBin) { drag.doom.animateTo(if (drag.overBin) 1f else 0f, tween(FADE_MS, easing = EditorEase)) }
+
+        DesignCanvas(
+            design = design,
+            photo = state.photo,
+            modifier = Modifier.fillMaxSize().layerGestures(
+                drag = drag,
+                geometry = { geo },
+                layers = { layers },
+                selected = { selected },
+                onTap = { hit, at ->
+                    val b = geo?.box ?: return@layerGestures
+                    when {
+                        hit != null && hit == selected -> act.edit(hit)
+                        hit != null -> act.select(hit)
+                        selected != null -> act.select(null)
+                        else -> act.addText((at.x - b.left) / b.width, (at.y - b.top) / b.height)
+                    }
+                },
+                onStart = { id -> act.select(id) },
+                onMove = { layer -> act.transform(layer) },
+                onEnd = { act.endGesture() },
+                onDrop = { layer ->
+                    val g = geo
+                    if (g == null || !animate) {
+                        act.delete(layer.id)
+                    } else {
+                        drag.dropping(layer.id, layer.rotation, g.binCentre)
+                        scope.launch {
+                            try {
+                                drag.drop.snapTo(0f)
+                                drag.drop.animateTo(1f, tween(180, easing = EditorEase))
+                            } finally {
+                                // Also if the screen leaves mid-fall: the text is in the bin either way
+                                act.delete(layer.id)
+                                drag.dropped()
+                            }
+                        }
+                    }
+                },
+                onSnap = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) },
+                onBin = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
+            ),
+            selectedId = state.selectedId.takeIf { editing == null && !state.saving },
+            hiddenId = state.editingId,
+            layerModifier = { drag.layerModifier(it.id) },
+        )
+
+        // The block screen's own bottom, so what is designed is what shows: its scrim, then ghosts of its buttons
+        Scrim()
+        AnimatedVisibility(editing == null && !state.saving, Modifier.fillMaxSize(), enter = fadeIn(tween(FADE_MS)), exit = fadeOut(tween(FADE_MS))) {
+            Ghosts(state.app, lit = drag.overGhost, dragging = moving)
+        }
+        Guides(box, drag.snapX, drag.snapY)
+        AnimatedVisibility(design.layers.isEmpty() && chrome, Modifier.fillMaxSize(), enter = fadeIn(tween(FADE_MS)), exit = fadeOut(tween(FADE_MS))) {
+            Hint(design)
+        }
+        Dim(editing != null)
+
+        AnimatedVisibility(chrome, Modifier.fillMaxWidth(), enter = fadeIn(tween(FADE_MS)), exit = fadeOut(tween(FADE_MS))) {
+            Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                TopBar(state.canUndo, actions)
+                Spacer(Modifier.height(6.dp))
+                SwitchChip(state.shared, actions.shared, Modifier.align(Alignment.CenterHorizontally))
+            }
+        }
+        AnimatedVisibility(
+            chrome,
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = BlockLayout.EditorCheckEnd, bottom = BlockLayout.EditorCheckBottom),
+            enter = fadeIn(tween(FADE_MS)),
+            exit = fadeOut(tween(FADE_MS)),
+        ) {
+            Check(actions.save)
+        }
+        Bin(shown = moving, over = drag.overBin, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = BIN_CENTRE_UP - BIN / 2))
+
+        if (editing != null) {
+            TextTool(editing, onDone = { text, font, argb, pill, align -> act.commit(editing.id, text, font, argb, pill, align) })
+        }
+    }
+}
+
+// Over the design, the status and navigation bar icons follow its brightness; they go back on leaving
+@Composable
+private fun SystemBarIcons(light: Boolean) {
+    val view = LocalView.current
+    if (view.isInEditMode) return
+    DisposableEffect(light) {
+        val window = view.context.findActivity()?.window ?: return@DisposableEffect onDispose {}
+        val bars = WindowCompat.getInsetsController(window, view)
+        val status = bars.isAppearanceLightStatusBars
+        val nav = bars.isAppearanceLightNavigationBars
+        bars.isAppearanceLightStatusBars = light
+        bars.isAppearanceLightNavigationBars = light
+        onDispose {
+            bars.isAppearanceLightStatusBars = status
+            bars.isAppearanceLightNavigationBars = nav
+        }
+    }
+}
+
+@Composable
+private fun Scrim() {
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val top = size.height * (1f - BlockLayout.ScrimFraction)
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = BlockLayout.ScrimAlpha)), startY = top, endY = size.height),
+                topLeft = Offset(0f, top),
+            )
+        },
+    )
+}
+
+// Dashed ghosts of Close and Open where the block screen puts them; they light up while a text overlaps them
+@Composable
+private fun Ghosts(app: String, lit: Boolean, dragging: Boolean) {
+    val closeLine by animateFloatAsState(if (lit) 0.95f else 0.5f, tween(FADE_MS), label = "closeLine")
+    val closeText by animateFloatAsState(if (lit) 0.95f else 0.58f, tween(FADE_MS), label = "closeText")
+    val openLine by animateFloatAsState(if (lit) 0.95f else 0.38f, tween(FADE_MS), label = "openLine")
+    val openText by animateFloatAsState(if (lit) 0.95f else 0.45f, tween(FADE_MS), label = "openText")
+    val change by animateFloatAsState(if (dragging) 0f else 0.45f, tween(FADE_MS), label = "change")
+    Box(Modifier.fillMaxSize().navigationBarsPadding().clearAndSetSemantics {}) {
+        GhostPill("Close $app", BlockLayout.CloseBottom, BlockLayout.CloseHeight, { closeLine }, { closeText }, FontWeight.Bold)
+        GhostPill("Open in ${OPEN_WAIT_S}s", BlockLayout.OpenBottom, BlockLayout.OpenHeight, { openLine }, { openText }, FontWeight.SemiBold)
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = BlockLayout.ChangeLimitBottom)
+                .fillMaxWidth()
+                .height(BlockLayout.ChangeLimitHeight)
+                .graphicsLayer { alpha = change },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Change the limit", style = chromeText(15, FontWeight.SemiBold), color = Color.White, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.GhostPill(text: String, bottom: Dp, height: Dp, line: () -> Float, ink: () -> Float, weight: FontWeight) {
+    Box(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .padding(start = BlockLayout.ButtonSideInset, end = BlockLayout.ButtonSideInset, bottom = bottom)
+            .fillMaxWidth()
+            .height(height)
+            .drawBehind {
+                val stroke = 1.5.dp.toPx()
+                drawRoundRect(
+                    color = Color.White.copy(alpha = line()),
+                    topLeft = Offset(stroke / 2, stroke / 2),
+                    size = size.copy(width = size.width - stroke, height = size.height - stroke),
+                    cornerRadius = CornerRadius(size.height / 2),
+                    style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            style = chromeText(15, weight),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp).graphicsLayer { alpha = ink() },
+        )
+    }
+}
+
+// 1 dp accent lines through the middle of the design, on the moment a centre catches, gone in 100 ms
+@Composable
+private fun Guides(box: dev.vishnuv.realitycheck.blockscreen.Box, vertical: Boolean, horizontal: Boolean) {
+    val accent = RcTheme.colors.accent
+    val v by animateFloatAsState(if (vertical) 0.9f else 0f, if (vertical) snap() else tween(100), label = "v")
+    val hz by animateFloatAsState(if (horizontal) 0.9f else 0f, if (horizontal) snap() else tween(100), label = "h")
+    Canvas(Modifier.fillMaxSize()) {
+        val line = 1.dp.toPx()
+        if (v > 0f) {
+            val x = box.left + box.width / 2f
+            drawLine(accent.copy(alpha = v), Offset(x, box.top), Offset(x, box.top + box.height), line)
+        }
+        if (hz > 0f) {
+            val y = box.top + box.height / 2f
+            drawLine(accent.copy(alpha = hz), Offset(box.left, y), Offset(box.left + box.width, y), line)
+        }
+    }
+}
+
+@Composable
+private fun Hint(design: BlockDesign) {
+    val colour = if (lightDesign(design)) Ink.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.62f)
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().align(Alignment.Center).offset(y = (-24).dp).padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Tap to type", style = chromeText(30, FontWeight.SemiBold).copy(lineHeight = 36.sp, letterSpacing = (-0.4).sp), color = colour, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text("or add a photo from the top bar", style = chromeText(15, FontWeight.Medium), color = colour, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+// The canvas dims to black at 0.45 for the text tool (200 ms in, 150 ms out)
+@Composable
+private fun Dim(on: Boolean) {
+    val alpha by animateFloatAsState(if (on) DIM else 0f, tween(if (on) 200 else FADE_MS, easing = EditorEase), label = "dim")
+    Box(Modifier.fillMaxSize().drawBehind { if (alpha > 0f) drawRect(Color.Black.copy(alpha = alpha)) })
+}
+
+@Composable
+private fun TopBar(canUndo: Boolean, actions: EditorActions) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EditorButton("Close", actions.close) { ChromeIcon(Icons.Rounded.Close) }
+        AnimatedVisibility(canUndo, enter = fadeIn(tween(FADE_MS)), exit = fadeOut(tween(FADE_MS))) {
+            EditorButton("Undo", actions.undo) { ChromeIcon(Icons.AutoMirrored.Rounded.Undo) }
+        }
+        Spacer(Modifier.weight(1f))
+        EditorButton("Add photo", actions.photo) { ChromeIcon(Icons.Outlined.Image) }
+        EditorButton("Background colour", actions.background) { ChromeIcon(Icons.Outlined.Palette) }
+        EditorButton("Add text", { actions.addText(0.5f, 0.5f) }) { ChromeIcon(Icons.Rounded.TextFields) }
+    }
+}
+
+@Composable
+private fun ChromeIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+}
+
+/** A 40 dp round button on black at 0.35, in a 48 dp touch target, labelled for screen readers. */
+@Composable
+internal fun EditorButton(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = ripple(bounded = false, radius = 20.dp), role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(40.dp).background(ChromeFill, CircleShape), contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+/** The text tool's Done: a pill on the same black, 40 dp tall in a 48 dp touch target. */
+@Composable
+internal fun EditorPillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.heightIn(min = 40.dp).clip(CircleShape).background(ChromeFill).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = chromeText(15, FontWeight.Bold), color = Color.White, maxLines = 1)
+        }
+    }
+}
+
+// The switch, centred under the top bar: changing only it is a change worth asking about
+@Composable
+private fun SwitchChip(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val knob by animateFloatAsState(if (on) 1f else 0f, tween(FADE_MS, easing = EditorEase), label = "knob")
+    val track by animateColorAsState(if (on) Color.White else Color.White.copy(alpha = 0.28f), tween(FADE_MS), label = "track")
+    val thumb by animateColorAsState(if (on) Ink else Color.White, tween(FADE_MS), label = "thumb")
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .widthIn(max = 360.dp)
+            .toggleable(value = on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Switch, onValueChange = onChange),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(ChromeFill).padding(start = 8.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(width = 30.dp, height = 18.dp).background(track, CircleShape).drawBehind {
+                    val r = 7.dp.toPx()
+                    val inset = 2.dp.toPx() + r
+                    drawCircle(thumb, r, Offset(inset + (size.width - inset * 2) * knob, size.height / 2))
+                },
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Use for all limited apps", style = chromeText(13, FontWeight.SemiBold), color = Color.White, maxLines = 2)
+        }
+    }
+}
+
+// The editor's one filled button
+@Composable
+private fun Check(onClick: () -> Unit) {
+    val c = RcTheme.colors
+    Box(
+        Modifier
+            .size(BlockLayout.EditorCheckSize)
+            .shadow(8.dp, CircleShape)
+            .clip(CircleShape)
+            .background(c.accent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = "Save"
+                role = Role.Button
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(28.dp))
+    }
+}
+
+// Fades in at the bottom centre while a text moves; red and 1.2x while it is over the bin
+@Composable
+private fun Bin(shown: Boolean, over: Boolean, modifier: Modifier) {
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(FADE_MS, easing = EditorEase), label = "binAlpha")
+    val scale by animateFloatAsState(if (!shown) 0.8f else if (over) 1.2f else 1f, tween(FADE_MS, easing = EditorEase), label = "binScale")
+    val fill by animateColorAsState(if (over) BinRed else Color.Black.copy(alpha = 0.5f), tween(FADE_MS), label = "binFill")
+    val ring by animateFloatAsState(if (over) 0f else 0.3f, tween(FADE_MS), label = "binRing")
+    Box(
+        modifier
+            .size(BIN)
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+            }
+            .background(fill, CircleShape)
+            .border(1.5.dp, Color.White.copy(alpha = ring), CircleShape)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Outlined.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+    }
+}
+
+private fun chromeText(size: Int, weight: FontWeight) = TextStyle(fontFamily = Manrope, fontWeight = weight, fontSize = size.sp, lineHeight = (size + 5).sp)
+
+// ---- Previews. The chrome is the same in both themes; only the sheet and the dialog follow the theme. ----
+
+private val sampleLayers = listOf(
+    TextLayer("a", "Put it down.", 0xFFFFEA00.toInt(), DesignFont.IMPACT, Pill.NONE, Align.CENTER, 0.5f, 0.25f, 1.75f, -4f),
+    TextLayer("b", "You said 45 minutes.", 0xFF00E5FF.toInt(), DesignFont.SERIF, Pill.TRANSLUCENT, Align.CENTER, 0.5f, 0.42f, 1f, 0f),
+    TextLayer("c", "Past you, 9 am", 0xFFFF4081.toInt(), DesignFont.SCRIPT, Pill.NONE, Align.CENTER, 0.6f, 0.53f, 1.05f, -7f),
+)
+private val emptyState = EditorState(design = BlockDesign(aspect = 0.45f, background = Background.Colour(PALETTE[3]), layers = emptyList()), app = "Instagram")
+private val layersState = EditorState(
+    design = BlockDesign(aspect = 0.45f, background = Background.Colour(PALETTE[14]), layers = sampleLayers),
+    selectedId = "b",
+    canUndo = true,
+    app = "Instagram",
+)
+private val textState = layersState.copy(selectedId = null, editingId = "b", editing = sampleLayers[1])
+
+@Composable
+private fun Phone(dark: Boolean, content: @Composable () -> Unit) {
+    DoomPetTheme(darkTheme = dark) {
+        Box(Modifier.width(390.dp).height(844.dp)) { content() }
+    }
+}
+
+@Preview(name = "Empty, light", widthDp = 390, heightDp = 844)
+@Composable
+private fun EmptyLightPreview() = Phone(false) { BlockEditorContent(emptyState, EditorActions()) }
+
+@Preview(name = "Empty, dark", widthDp = 390, heightDp = 844)
+@Composable
+private fun EmptyDarkPreview() = Phone(true) { BlockEditorContent(emptyState, EditorActions()) }
+
+@Preview(name = "Three layers, one selected, light", widthDp = 390, heightDp = 844)
+@Composable
+private fun LayersLightPreview() = Phone(false) { BlockEditorContent(layersState, EditorActions()) }
+
+@Preview(name = "Three layers, one selected, dark", widthDp = 390, heightDp = 844)
+@Composable
+private fun LayersDarkPreview() = Phone(true) { BlockEditorContent(layersState.copy(shared = true), EditorActions()) }
+
+@Preview(name = "Text tool, light", widthDp = 390, heightDp = 844)
+@Composable
+private fun TextLightPreview() = Phone(false) { BlockEditorContent(textState, EditorActions()) }
+
+@Preview(name = "Text tool, dark", widthDp = 390, heightDp = 844)
+@Composable
+private fun TextDarkPreview() = Phone(true) { BlockEditorContent(textState, EditorActions()) }
+
+// The sheet over the editor: drawn in place, as a modal sheet's window doesn't render in a still preview
+@Composable
+private fun SheetOver(dark: Boolean) = Phone(dark) {
+    BlockEditorContent(layersState.copy(selectedId = null), EditorActions())
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(RcTheme.colors.sheet).padding(top = 22.dp)) {
+            BackgroundSheetContent((layersState.design!!.background), null, {}, {}, {})
+        }
+    }
+}
+
+@Preview(name = "Background sheet, light", widthDp = 390, heightDp = 844)
+@Composable
+private fun SheetLightPreview() = SheetOver(false)
+
+@Preview(name = "Background sheet, dark", widthDp = 390, heightDp = 844)
+@Composable
+private fun SheetDarkPreview() = SheetOver(true)
+
+@Composable
+private fun DiscardOver(dark: Boolean) = Phone(dark) {
+    BlockEditorContent(layersState.copy(selectedId = null), EditorActions())
+    RcConfirmDialog("Discard changes?", "Your changes to the Instagram block screen won't be kept.", "Keep editing", "Discard", {}, {})
+}
+
+@Preview(name = "Discard dialog, light", widthDp = 390, heightDp = 844)
+@Composable
+private fun DiscardLightPreview() = DiscardOver(false)
+
+@Preview(name = "Discard dialog, dark", widthDp = 390, heightDp = 844)
+@Composable
+private fun DiscardDarkPreview() = DiscardOver(true)

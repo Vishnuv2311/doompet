@@ -71,6 +71,7 @@ import dev.vishnuv.realitycheck.pack.PackRead
 import dev.vishnuv.realitycheck.pack.PackReader
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.ui.blockscreen.BlockEditorScreen
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
 import dev.vishnuv.realitycheck.ui.builder.RedoScreen
 import dev.vishnuv.realitycheck.ui.components.RcDialog
@@ -523,6 +524,13 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Route.Record -> RecordScreen(onBack = ::pop)
+                        // Saved or not, it goes back to the app's limit sheet, which shows the new preview
+                        is Route.BlockEditor -> BlockEditorScreen(
+                            packageName = current.packageName,
+                            limitToSave = current.limitToSave,
+                            shared = current.shared,
+                            onFinish = { replaceTop(Route.Limits(open = current.packageName)) },
+                        )
                         is Route.Limits -> LimitsScreen(
                             accessibilityOn = trackingOn.value,
                             openApp = current.open,
