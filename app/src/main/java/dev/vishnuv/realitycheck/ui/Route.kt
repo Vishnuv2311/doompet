@@ -1,0 +1,61 @@
+package dev.vishnuv.realitycheck.ui
+
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+// Where the user is in the app. Each route is a string so a listSaver can keep the back stack
+// through rotation and process death.
+sealed interface Route {
+    data object Home : Route
+    data object Scenes : Route
+
+    // remaking: the installed scene being made again
+    data class Make(val remaking: String? = null, val yourAi: Boolean = false) : Route
+    data class Redo(val localId: String) : Route
+    data object Settings : Route
+
+    companion object
+}
+
+private const val SEP = '|'
+
+// Ids are percent-encoded, so they can hold the separator. A missing remaking is empty; a present
+// one starts with '=', so an empty id and no id stay apart.
+fun Route.encode(): String = when (this) {
+    Route.Home -> "home"
+    Route.Scenes -> "scenes"
+    Route.Settings -> "settings"
+    is Route.Make -> listOf("make", if (remaking == null) "" else "=" + escape(remaking), if (yourAi) "1" else "0")
+        .joinToString(SEP.toString())
+    is Route.Redo -> "redo$SEP${escape(localId)}"
+}
+
+// Anything unknown or malformed is Home
+@Suppress("UnusedReceiverParameter")
+fun Route.Companion.decode(s: String): Route {
+    val parts = s.split(SEP)
+    return try {
+        when (parts[0]) {
+            "home" -> Route.Home
+            "scenes" -> if (parts.size == 1) Route.Scenes else Route.Home
+            "settings" -> if (parts.size == 1) Route.Settings else Route.Home
+            "make" -> {
+                if (parts.size != 3 || parts[2] !in listOf("0", "1")) return Route.Home
+                val remaking = when {
+                    parts[1].isEmpty() -> null
+                    parts[1].startsWith("=") -> unescape(parts[1].substring(1))
+                    else -> return Route.Home
+                }
+                Route.Make(remaking, parts[2] == "1")
+            }
+            "redo" -> if (parts.size == 2) Route.Redo(unescape(parts[1])) else Route.Home
+            else -> Route.Home
+        }
+    } catch (_: IllegalArgumentException) {
+        Route.Home
+    }
+}
+
+private fun escape(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+private fun unescape(s: String): String = URLDecoder.decode(s, "UTF-8")
