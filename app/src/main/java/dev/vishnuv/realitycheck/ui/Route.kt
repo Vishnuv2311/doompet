@@ -20,6 +20,10 @@ sealed interface Route {
     data class Limits(val open: String? = null) : Route
     data class SceneDetail(val ref: SceneRef) : Route
 
+    // The block screen editor for one limited app. limitToSave: the sheet's new limit, saved with the design;
+    // shared: editing the design shared by all limited apps (the switch starts on)
+    data class BlockEditor(val packageName: String, val limitToSave: Int?, val shared: Boolean) : Route
+
     // Onboarding: Welcome, then Pick, then Accessibility. firstRun: the onboarding step (no back arrow, leaving
     // ends onboarding); otherwise the disclosure pushed from Home or Settings before turning the service on.
     data object Welcome : Route
@@ -27,6 +31,17 @@ sealed interface Route {
     data class Accessibility(val firstRun: Boolean) : Route
 
     companion object
+}
+
+/**
+ * The back stack once the block screen editor for [packageName] finishes (saved, discarded or closed): the
+ * editor goes, and the app's limit sheet reopens with the new preview. A Limits just below becomes
+ * `Limits(open = packageName)`, so there is never a second Limits; anything else gets one pushed.
+ */
+fun leaveBlockEditor(stack: List<Route>, packageName: String): List<Route> {
+    val below = if (stack.lastOrNull() is Route.BlockEditor) stack.dropLast(1) else stack
+    val sheet = Route.Limits(open = packageName)
+    return if (below.lastOrNull() is Route.Limits) below.dropLast(1) + sheet else below + sheet
 }
 
 private const val SEP = '|'
@@ -43,6 +58,8 @@ fun Route.encode(): String = when (this) {
     is Route.Make -> listOf("make", if (remaking == null) "" else "=" + escape(remaking), if (yourAi) "1" else "0")
         .joinToString(SEP.toString())
     is Route.Redo -> "redo$SEP${escape(localId)}"
+    is Route.BlockEditor -> listOf("blockeditor", escape(packageName), limitToSave?.toString() ?: "", if (shared) "1" else "0")
+        .joinToString(SEP.toString())
     Route.Welcome -> "welcome"
     Route.Pick -> "pick"
     is Route.Accessibility -> "accessibility$SEP${if (firstRun) "1" else "0"}"
@@ -77,6 +94,11 @@ fun Route.Companion.decode(s: String): Route {
                 Route.Make(remaking, parts[2] == "1")
             }
             "redo" -> if (parts.size == 2) Route.Redo(unescape(parts[1])) else Route.Home
+            "blockeditor" -> {
+                if (parts.size != 4 || parts[1].isEmpty() || parts[3] !in listOf("0", "1")) return Route.Home
+                val limit = if (parts[2].isEmpty()) null else parts[2].toIntOrNull()?.takeIf { it > 0 } ?: return Route.Home
+                Route.BlockEditor(unescape(parts[1]), limit, parts[3] == "1")
+            }
             "welcome" -> if (parts.size == 1) Route.Welcome else Route.Home
             "pick" -> if (parts.size == 1) Route.Pick else Route.Home
             "accessibility" -> when {
