@@ -7,6 +7,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.vishnuv.realitycheck.cloud.Pack
 import dev.vishnuv.realitycheck.cloud.Shop
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -15,7 +17,12 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ShopViewModel @Inject constructor(private val shop: Shop) : ViewModel() {
-    private val refreshing = MutableStateFlow(false)
+    // True from the start, so the first frame is the spinner and not the packs of an earlier open
+    private val refreshing = MutableStateFlow(true)
+    private var refresh: Job? = null
+
+    // A tap on a price while Play's sheet is still coming up
+    private var buying = false
 
     val packs = shop.packs
 
@@ -24,11 +31,14 @@ class ShopViewModel @Inject constructor(private val shop: Shop) : ViewModel() {
     val packsLoaded = combine(shop.packsLoaded, refreshing) { loaded, busy -> loaded && !busy }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    // Why a purchase did nothing or what it did ("Sign in first", "Added 5 credits"), shown in the sheet
+    val message = shop.message
+
     // Loads the packs afresh (prices and what's on offer change), and redeems anything bought but not yet granted
     fun open() {
-        if (refreshing.value) return
+        if (refresh?.isActive == true) return
         refreshing.value = true
-        viewModelScope.launch {
+        refresh = viewModelScope.launch {
             try {
                 shop.refresh().join()
             } finally {
@@ -37,5 +47,21 @@ class ShopViewModel @Inject constructor(private val shop: Shop) : ViewModel() {
         }
     }
 
-    fun buy(activity: Activity, pack: Pack) = shop.buy(activity, pack)
+    fun buy(activity: Activity, pack: Pack) {
+        if (buying) return
+        buying = true
+        shop.dismissMessage()
+        shop.buy(activity, pack)
+        // Play's sheet takes a moment to cover the screen; a second tap in that time would start a second flow
+        viewModelScope.launch {
+            delay(BUY_GUARD_MS)
+            buying = false
+        }
+    }
+
+    fun dismissMessage() = shop.dismissMessage()
+
+    private companion object {
+        const val BUY_GUARD_MS = 1_000L
+    }
 }

@@ -29,8 +29,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -76,6 +78,7 @@ fun ShopSheet(
 ) {
     val packs by model.packs.collectAsState()
     val loaded by model.packsLoaded.collectAsState()
+    val message by model.message.collectAsState()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val lines = remember(packs, locale) {
@@ -85,12 +88,15 @@ fun ShopSheet(
         }
     }
     LaunchedEffect(Unit) { model.open() }
+    // A message about a purchase belongs to this sheet while it's open; it doesn't wait behind the scrim for Settings
+    DisposableEffect(Unit) { onDispose { model.dismissMessage() } }
     LaunchedEffect(need, have) { if (shouldClose(need, have)) onDismiss() }
     ShopSheetContent(
         need = need,
         have = have,
         lines = lines,
         loaded = loaded,
+        message = message,
         routes = routes,
         onBuy = { line ->
             val pack: Pack? = packs.firstOrNull { it.productId == line.productId }
@@ -115,6 +121,7 @@ internal fun ShopSheetContent(
     have: Int?,
     lines: List<PackLine>,
     loaded: Boolean,
+    message: String?,
     routes: List<FreeRoute>,
     onBuy: (PackLine) -> Unit,
     onRoute: (FreeRoute) -> Unit,
@@ -123,7 +130,7 @@ internal fun ShopSheetContent(
     val c = RcTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = c.sheet) {
-        ShopBody(need, have, lines, loaded, routes, onBuy, onRoute)
+        ShopBody(need, have, lines, loaded, message, routes, onBuy, onRoute)
     }
 }
 
@@ -134,6 +141,7 @@ private fun ShopBody(
     have: Int?,
     lines: List<PackLine>,
     loaded: Boolean,
+    message: String?,
     routes: List<FreeRoute>,
     onBuy: (PackLine) -> Unit,
     onRoute: (FreeRoute) -> Unit,
@@ -167,6 +175,15 @@ private fun ShopBody(
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 lines.forEach { PackRow(it, onBuy) }
             }
+        }
+        // Why a tap did nothing, or what a purchase did ("Sign in first", "Added 5 credits")
+        if (message != null) {
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.textPrimary,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
         if (routes.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
@@ -206,7 +223,7 @@ private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
                     }
                     if (line.best) {
                         Box(
-                            Modifier.height(20.dp).clip(CircleShape).background(c.ink).padding(horizontal = 8.dp),
+                            Modifier.heightIn(min = 20.dp).clip(CircleShape).background(c.ink).padding(horizontal = 8.dp, vertical = 2.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("Best value", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = c.onInk, maxLines = 1)
@@ -216,8 +233,10 @@ private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
             }
         }
         Box(
+            // 44 dp to look at; minimumInteractiveComponentSize makes the touch target 48 dp
             Modifier
-                .height(44.dp)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 44.dp)
                 .defaultMinSize(minWidth = 92.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(c.ink)
@@ -263,10 +282,10 @@ private val PREVIEW_LINES = listOf(
 private val PREVIEW_ROUTES = listOf(FreeRoute.FewerFrames(10, 1), FreeRoute.YourAi)
 
 @Composable
-private fun PreviewSheet(dark: Boolean, need: Int?, have: Int?, lines: List<PackLine>, loaded: Boolean = true, routes: List<FreeRoute>) =
+private fun PreviewSheet(dark: Boolean, need: Int?, have: Int?, lines: List<PackLine>, loaded: Boolean = true, message: String? = null, routes: List<FreeRoute>) =
     DoomPetTheme(darkTheme = dark) {
         Box(Modifier.background(RcTheme.colors.sheet).fillMaxWidth().padding(top = 16.dp)) {
-            ShopBody(need, have, lines, loaded, routes, onBuy = {}, onRoute = {})
+            ShopBody(need, have, lines, loaded, message, routes, onBuy = {}, onRoute = {})
         }
     }
 
@@ -297,3 +316,7 @@ private fun NoPacksDark() = PreviewSheet(true, null, null, emptyList(), routes =
 @Preview(name = "Loading, dark", widthDp = 390)
 @Composable
 private fun LoadingDark() = PreviewSheet(true, 2, 1, emptyList(), loaded = false, routes = PREVIEW_ROUTES)
+
+@Preview(name = "Message, light", widthDp = 390)
+@Composable
+private fun MessageLight() = PreviewSheet(false, 2, 1, PREVIEW_LINES, message = "Sign in first", routes = PREVIEW_ROUTES)
