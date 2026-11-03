@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.DoomPet" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The window shows before Compose draws: its colour is the theme's background token -->
+    <style name="Theme.DoomPet" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFFFF</item>
+    </style>
 </resources>

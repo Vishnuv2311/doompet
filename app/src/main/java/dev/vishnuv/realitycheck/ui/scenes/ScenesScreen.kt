@@ -15,7 +15,6 @@ import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.scene.SceneRef
-import dev.vishnuv.realitycheck.ui.PendingPack
 import dev.vishnuv.realitycheck.ui.components.RcCard
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
@@ -37,10 +36,6 @@ fun ScenesScreen(
     // The picked scene's frames shown (null: all of them)
     framesShown: Int?,
     onFramesShown: (Int?) -> Unit,
-    message: String?,
-    pending: PendingPack?,
-    onConfirmImport: (Boolean) -> Unit,
-    onDismissMessage: () -> Unit,
     onPickScene: (SceneRef) -> Unit,
     onCreateScene: () -> Unit,
     onImport: () -> Unit,
@@ -68,5 +63,4 @@ fun ScenesScreen(
             }
         }
     }
-    ImportDialogs(pending, message, onConfirmImport, onDismissMessage)
 }

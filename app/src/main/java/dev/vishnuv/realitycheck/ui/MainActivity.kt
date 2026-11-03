@@ -38,6 +38,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.canRedo
 import dev.vishnuv.realitycheck.data.AppCount
+import dev.vishnuv.realitycheck.data.PickedScene
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.data.ThemeMode
@@ -58,6 +59,7 @@ import dev.vishnuv.realitycheck.ui.home.NightHome
 import dev.vishnuv.realitycheck.ui.home.Today
 import dev.vishnuv.realitycheck.ui.home.dayFlow
 import dev.vishnuv.realitycheck.ui.home.millisToMidnight
+import dev.vishnuv.realitycheck.ui.scenes.ImportDialogs
 import dev.vishnuv.realitycheck.ui.scenes.ScenesScreen
 import dev.vishnuv.realitycheck.ui.settings.SettingsScreen
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
@@ -99,13 +101,17 @@ class MainViewModel @Inject constructor(
     val scene = settings.scene.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SceneRef.DEFAULT)
     // null until DataStore has answered, so the first frame isn't drawn in a theme the user didn't pick
     val themeMode = settings.themeMode.map<ThemeMode, ThemeMode?> { it }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    // Goes up when a pack under the same ref is replaced, so the home's stage is built again
-    val sceneEdition = settings.picked.map { it.edition }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    // The picked scene and its edition (goes up when a pack under the same ref is replaced); null until
+    // DataStore has answered, so the home never builds the default scene first
+    val picked = settings.picked.map<PickedScene, PickedScene?> { it }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val livingAlwaysOn = settings.livingAlwaysOn.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     // The picked scene's "Frames shown" (null: all of them)
     val framesShown = settings.picked.map { it.framesShown }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _packs = MutableStateFlow<List<InstalledPack>>(emptyList())
     val packs = _packs.asStateFlow()
+    // Whether the installed packs have been listed yet
+    private val _packsLoaded = MutableStateFlow(false)
+    val packsLoaded = _packsLoaded.asStateFlow()
     // The frames each installed frame pack can show, by local id
     private val _packFrames = MutableStateFlow<Map<String, FrameRange>>(emptyMap())
     val packFrames = _packFrames.asStateFlow()
@@ -150,6 +156,7 @@ class MainViewModel @Inject constructor(
                 val packs = store.list()
                 _packFrames.value = packs.mapNotNull { pack -> store.scene(pack.localId)?.let { pack.localId to it.frameRange() } }.toMap()
                 _packs.value = packs
+                _packsLoaded.value = true
             }
             checkFixable(settings.scene.first())
         }
@@ -335,8 +342,6 @@ class MainActivity : ComponentActivity() {
                             val scene by model.scene.collectAsState()
                             val packs by model.packs.collectAsState()
                             val packFrames by model.packFrames.collectAsState()
-                            val message by model.message.collectAsState()
-                            val pending by model.pending.collectAsState()
                             val labScenes by model.labScenes.collectAsState()
                             val alwaysOn by model.livingAlwaysOn.collectAsState()
                             val framesShown by model.framesShown.collectAsState()
@@ -351,10 +356,6 @@ class MainActivity : ComponentActivity() {
                                 onLivingAlwaysOn = model::setLivingAlwaysOn,
                                 framesShown = framesShown,
                                 onFramesShown = model::setFramesShown,
-                                message = message,
-                                pending = pending,
-                                onConfirmImport = model::confirmImport,
-                                onDismissMessage = model::dismissMessage,
                                 onPickScene = model::pickScene,
                                 onCreateScene = { stack.add(Route.Make()) },
                                 onImport = { importLauncher.launch(arrayOf("*/*")) },
@@ -366,9 +367,9 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         Route.Home -> {
-                            val scene by model.scene.collectAsState()
-                            val edition by model.sceneEdition.collectAsState()
+                            val picked by model.picked.collectAsState()
                             val packs by model.packs.collectAsState()
+                            val packsLoaded by model.packsLoaded.collectAsState()
                             val labScenes by model.labScenes.collectAsState()
                             val count by model.today.collectAsState()
                             val limit by model.limit.collectAsState()
@@ -379,33 +380,40 @@ class MainActivity : ComponentActivity() {
                                     value = millisToMidnight(ZonedDateTime.now())
                                 }
                             }
-                            val today = Today(count, limit, sceneName(scene, packs, labScenes), trackingOn.value)
-                            // The stage is built again when the pick changes, or a replaced pack keeps its ref
-                            val prepare: suspend (Int) -> PreparedScene? = remember(scene, edition) {
-                                { sizePx ->
-                                    try {
-                                        model.preview(scene, sizePx)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        null
+                            // Nothing is built until the stored pick is known
+                            picked?.let { pick ->
+                                val today = Today(count, limit, sceneName(pick.ref, packs, packsLoaded, labScenes), trackingOn.value)
+                                // The stage is built again when the pick changes, or a replaced pack keeps its ref
+                                val prepare: suspend (Int) -> PreparedScene? = remember(pick.ref, pick.edition) {
+                                    { sizePx ->
+                                        try {
+                                            model.preview(pick.ref, sizePx)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            null
+                                        }
                                     }
                                 }
+                                NightHome(
+                                    today = today,
+                                    perApp = perApp,
+                                    untilMidnight = untilMidnight,
+                                    prepare = prepare,
+                                    onOpenLimit = {},
+                                    onTurnOn = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                                    onScenes = { stack.add(Route.Scenes) },
+                                    onMake = { stack.add(Route.Make()) },
+                                    onSettings = { stack.add(Route.Settings) },
+                                    onSetLimit = model::setLimit,
+                                )
                             }
-                            NightHome(
-                                today = today,
-                                perApp = perApp,
-                                untilMidnight = untilMidnight,
-                                prepare = prepare,
-                                onOpenLimit = {},
-                                onTurnOn = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                                onScenes = { stack.add(Route.Scenes) },
-                                onMake = { stack.add(Route.Make()) },
-                                onSettings = { stack.add(Route.Settings) },
-                                onSetLimit = model::setLimit,
-                            )
                         }
                     }
+                    // A pack opened from another app or picked in the builder is confirmed here, whatever screen is showing
+                    val pending by model.pending.collectAsState()
+                    val message by model.message.collectAsState()
+                    ImportDialogs(pending, message, model::confirmImport, model::dismissMessage)
                 }
             }
         }
@@ -458,9 +466,11 @@ class MainActivity : ComponentActivity() {
 }
 
 // The picked scene's name: a built-in pet, an installed pack or a test scene
-private fun sceneName(scene: SceneRef, packs: List<InstalledPack>, labScenes: List<LabScene>): String = when (scene) {
+// A pack that is gone plays the cat, so it is named for the cat once the packs are listed
+private fun sceneName(scene: SceneRef, packs: List<InstalledPack>, packsLoaded: Boolean, labScenes: List<LabScene>): String = when (scene) {
     is SceneRef.BuiltIn -> SceneChoice.from(scene).label
-    is SceneRef.Installed -> packs.firstOrNull { it.localId == scene.localId }?.manifest?.name ?: "Your scene"
+    is SceneRef.Installed -> packs.firstOrNull { it.localId == scene.localId }?.manifest?.name
+        ?: if (packsLoaded) SceneChoice.CAT.label else "Your scene"
     is SceneRef.Lab -> labScenes.firstOrNull { it.id == scene.id }?.name ?: "Test scene"
 }
 
