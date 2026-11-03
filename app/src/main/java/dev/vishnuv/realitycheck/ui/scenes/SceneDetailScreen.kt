@@ -81,6 +81,7 @@ import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // One of the user's scenes: the live pet at today's count, then what can be done with it. Built-in scenes have
 // no detail, and a scene that is gone (deleted from elsewhere, or restored after the process died) pops back.
@@ -129,7 +130,10 @@ fun SceneDetailScreen(
         sceneCards(ref, packs, packFrames, labScenes, facts).firstOrNull { it.ref == ref && it.hasOptions }
     }
     // The job behind it may have moved on (a remake finished or failed) while another screen was in front
-    if (localId != null) LifecycleResumeEffect(localId) {
+    // This screen's model may have read nothing yet: load reads only the scenes it doesn't know, then the refresh
+    // brings this one up to date
+    if (localId != null) LifecycleResumeEffect(localId, packs) {
+        model.load(packs)
         model.refreshFacts(localId)
         onPauseOrDispose {}
     }
@@ -152,7 +156,10 @@ fun SceneDetailScreen(
     }
 
     var previewing by rememberSaveable(ref.encode()) { mutableStateOf(false) }
-    var confirm by remember(ref) { mutableStateOf<DeleteCopy?>(null) }
+    // Whether the confirm is open, and whether it names a remake (the copy itself is made from the facts as they are)
+    var confirming by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    var namesRemake by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    var checking by remember(ref) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val stage = remember<suspend (Int) -> PreparedScene?>(ref, preview) { { px -> preview(ref, px) } }
 
@@ -168,7 +175,7 @@ fun SceneDetailScreen(
         framesShown = framesShown,
         framesLoaded = framesLoaded,
         livingAlwaysOn = livingAlwaysOn,
-        confirm = confirm,
+        confirm = if (confirming) deleteCopy(card.name, fact?.copy(remakeRunning = namesRemake)) else null,
         prepare = stage,
         onUse = onUse,
         onPreview = { previewing = true },
@@ -180,18 +187,29 @@ fun SceneDetailScreen(
         },
         onLivingAlwaysOn = onLivingAlwaysOn,
         onDeleteClick = {
-            if (localId != null) scope.launch {
-                // The confirm names a remake only if it is still running, not one that failed
-                val remaking = fact?.remakeRunning == true && model.remakeIsRunning(localId)
-                confirm = deleteCopy(card.name, fact?.copy(remakeRunning = remaking))
+            if (localId != null && !checking) {
+                checking = true
+                scope.launch {
+                    try {
+                        // Named only if the remake is still running, not one that failed. When that can't be
+                        // read in time, a linked remake is named: better to warn than to lose one unwarned.
+                        namesRemake = fact?.remakeRunning == true &&
+                            (withTimeoutOrNull(REMAKE_CHECK_MS) { runCatching { model.remakeIsRunning(localId) }.getOrNull() } ?: true)
+                        confirming = true
+                    } finally {
+                        checking = false
+                    }
+                }
             }
         },
-        onKeep = { confirm = null },
+        onKeep = { confirming = false },
         onGo = {
-            confirm = null
-            if (localId != null) {
-                onDelete(localId)
-                leave()
+            if (!left) {
+                confirming = false
+                if (localId != null) {
+                    onDelete(localId)
+                    leave()
+                }
             }
         },
         onBack = { leave() },
@@ -391,6 +409,8 @@ private fun FramesShownCard(range: FrameRange, framesShown: Int?, onFramesShown:
 private const val STAGE_DP = 252
 private const val PET_DP = 236
 private const val PET_FLOOR_DP = 4
+// How long the delete confirm waits to learn whether a remake is still running
+private const val REMAKE_CHECK_MS = 3_000L
 
 @Composable
 private fun DetailPreview(dark: Boolean, inUse: Boolean, facts: SceneFacts?, confirmOpen: Boolean, dead: Boolean = false) {
