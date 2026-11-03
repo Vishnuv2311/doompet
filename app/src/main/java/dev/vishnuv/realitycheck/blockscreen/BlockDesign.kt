@@ -59,6 +59,10 @@ const val MAX_CHARS = 300
 const val MIN_SCALE = 0.3f
 const val MAX_SCALE = 6f
 
+/** A saved canvas shape outside this width / height range is refused as untrusted input. */
+const val MIN_ASPECT = 0.2f
+const val MAX_ASPECT = 5f
+
 private const val POSITION_MIN = -0.5f
 private const val POSITION_MAX = 1.5f
 
@@ -82,7 +86,7 @@ private val designJson = Json {
 fun BlockDesign.toJson(): String = designJson.encodeToString(this)
 
 /**
- * Reads a design, or null for bad JSON or a version other than 1, so a broken file means "no
+ * Reads a design, or null for bad JSON, a version other than 1 or an aspect outside [MIN_ASPECT, MAX_ASPECT], so a broken file means "no
  * design". Out-of-range values are clamped and blank layers dropped rather than refused.
  */
 fun parseDesign(json: String): BlockDesign? {
@@ -94,6 +98,7 @@ fun parseDesign(json: String): BlockDesign? {
         return null
     }
     if (design.version != 1) return null
+    if (!design.aspect.isFinite() || design.aspect < MIN_ASPECT || design.aspect > MAX_ASPECT) return null
     return design.copy(
         layers = design.layers
             .map { it.copy(

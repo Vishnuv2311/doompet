@@ -31,6 +31,12 @@ class DesignMathTest {
         assertEquals(500f, box.top, 0.01f)
     }
 
+    @Test fun fitCanvasBadAspectFills() {
+        for (bad in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertEquals(Box(0f, 0f, 1080f, 2400f), fitCanvas(1080f, 2400f, bad))
+        }
+    }
+
     @Test fun snapCatchesNearCentre() {
         assertEquals(0.5f, snap(0.51f)!!, 0f)
         assertNull(snap(0.52f))

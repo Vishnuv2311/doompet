@@ -50,6 +50,12 @@ class BlockDesignTest {
         assertNull(parseDesign("""{"version":1,"aspect":"wide"}"""))
     }
 
+    @Test fun badAspectIsNone() {
+        fun json(aspect: String) = """{"version":1,"aspect":$aspect,"background":{"type":"colour","argb":-1},"layers":[]}"""
+        for (bad in listOf("0", "-1", "NaN", "Infinity", "9", "0.19", "5.1")) assertNull(bad, parseDesign(json(bad)))
+        for (ok in listOf("0.2", "0.45", "5")) assertNotNull(ok, parseDesign(json(ok)))
+    }
+
     @Test fun clampsOutOfRange() {
         val wild = layer("a", "x".repeat(400)).copy(scale = 50f, cx = 9f, cy = -9f)
         val tiny = layer("b").copy(scale = 0.01f)

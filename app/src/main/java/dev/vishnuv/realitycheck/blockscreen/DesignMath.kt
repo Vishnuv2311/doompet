@@ -6,8 +6,12 @@ const val SNAP = 0.015f
 
 data class Box(val left: Float, val top: Float, val width: Float, val height: Float)
 
-/** The largest box of [aspect] (width / height) that fits the screen, centred in it. */
+/**
+ * The largest box of [aspect] (width / height) that fits the screen, centred in it. An aspect that
+ * is not finite or not positive gives the whole screen.
+ */
 fun fitCanvas(screenW: Float, screenH: Float, aspect: Float): Box {
+    if (!aspect.isFinite() || aspect <= 0f) return Box(0f, 0f, screenW, screenH)
     val width = minOf(screenW, screenH * aspect)
     val height = width / aspect
     return Box((screenW - width) / 2f, (screenH - height) / 2f, width, height)
