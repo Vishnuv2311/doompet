@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Settings
@@ -82,6 +83,7 @@ fun NightHome(
     onTurnOn: () -> Unit,
     onScenes: () -> Unit,
     onMake: () -> Unit,
+    onStats: () -> Unit = {},
     onSettings: () -> Unit,
     onSetLimit: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -140,6 +142,7 @@ fun NightHome(
                     ) {
                         Door(Icons.Outlined.Layers, "Scenes", onScenes, Modifier.weight(1f))
                         Door(Icons.Rounded.Add, "Make", onMake, Modifier.weight(1f))
+                        Door(Icons.Outlined.BarChart, "Stats", onStats, Modifier.weight(1f))
                     }
                 },
             )
@@ -401,7 +404,7 @@ private const val PREVIEW_UNTIL_MIDNIGHT = (5 * 60 + 14) * 60_000L
 private fun PreviewHome(today: Today, dark: Boolean) = DoomPetTheme(darkTheme = dark) {
     NightHome(
         today, previewApps, PREVIEW_UNTIL_MIDNIGHT, prepare = { null },
-        onTurnOn = {}, onScenes = {}, onMake = {}, onSettings = {}, onSetLimit = {},
+        onTurnOn = {}, onScenes = {}, onMake = {}, onStats = {}, onSettings = {}, onSetLimit = {},
     )
 }
 

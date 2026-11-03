@@ -85,6 +85,7 @@ import dev.vishnuv.realitycheck.ui.onboarding.requestReview
 import dev.vishnuv.realitycheck.ui.onboarding.reviewDue
 import dev.vishnuv.realitycheck.ui.onboarding.startStack
 import dev.vishnuv.realitycheck.ui.onboarding.withRequested
+import dev.vishnuv.realitycheck.ui.record.RecordScreen
 import dev.vishnuv.realitycheck.ui.scenes.ImportDialogs
 import dev.vishnuv.realitycheck.ui.scenes.ScenesScreen
 import dev.vishnuv.realitycheck.ui.settings.SettingsScreen
@@ -461,6 +462,7 @@ class MainActivity : ComponentActivity() {
                                 onBack = ::pop,
                             )
                         }
+                        Route.Record -> RecordScreen(onBack = ::pop)
                         Route.Scenes -> {
                             val scene by model.scene.collectAsStateWithLifecycle()
                             val packs by model.packs.collectAsStateWithLifecycle()
@@ -537,6 +539,7 @@ class MainActivity : ComponentActivity() {
                                     onTurnOn = { stack.add(Route.Accessibility(false)) },
                                     onScenes = { stack.add(Route.Scenes) },
                                     onMake = { stack.add(Route.Make()) },
+                                    onStats = { stack.add(Route.Record) },
                                     onSettings = { stack.add(Route.Settings) },
                                     onSetLimit = model::setLimit,
                                 )

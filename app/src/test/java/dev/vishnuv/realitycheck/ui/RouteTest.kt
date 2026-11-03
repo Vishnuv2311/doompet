@@ -18,6 +18,7 @@ class RouteTest {
         Route.Pick,
         Route.Accessibility(true),
         Route.Accessibility(false),
+        Route.Record,
     )
 
     @Test fun roundTrips() {
@@ -36,7 +37,7 @@ class RouteTest {
     }
 
     @Test fun unknownOrMalformedIsHome() {
-        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x")) {
+        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x")) {
             assertEquals(s, Route.Home, Route.decode(s))
         }
     }

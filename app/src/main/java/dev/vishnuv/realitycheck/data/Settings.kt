@@ -1,15 +1,19 @@
 package dev.vishnuv.realitycheck.data
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.scene.SceneRef
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -25,7 +29,10 @@ data class PickedScene(val ref: SceneRef, val framesShown: Int?, val edition: In
 data class FirstLaunchPrefs(val done: Boolean, val checked: Boolean, val firstDay: String?, val reviewAsked: Boolean, val touched: Boolean)
 
 @Singleton
-class SettingsRepository @Inject constructor(@ApplicationContext private val context: Context) {
+class SettingsRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val limitDays: LimitDayDao,
+) {
     val dailyLimit: Flow<Int> = context.settings.data.map { it[DAILY_LIMIT] ?: DEFAULT_LIMIT }
 
     val scene: Flow<SceneRef> = context.settings.data.map { SceneRef.decode(it[SCENE]) }
@@ -67,7 +74,23 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     }
 
     suspend fun setDailyLimit(value: Int) {
-        context.settings.edit { it[DAILY_LIMIT] = value.coerceIn(MIN_LIMIT, MAX_LIMIT) }
+        var old = DEFAULT_LIMIT
+        val new = value.coerceIn(MIN_LIMIT, MAX_LIMIT)
+        context.settings.edit {
+            old = it[DAILY_LIMIT] ?: DEFAULT_LIMIT
+            it[DAILY_LIMIT] = new
+        }
+        // The record judges each day by the limit it had, so a change is kept with its date
+        if (new != old) {
+            try {
+                limitDays.recordChange(LocalDate.now().toString(), old, new)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The setting is saved; a missing history row only makes the record use the setting
+                if (BuildConfig.DEBUG) Log.w("Settings", "limit history not saved", e)
+            }
+        }
     }
 
     val firstLaunch: Flow<FirstLaunchPrefs> = context.settings.data.map { prefs ->

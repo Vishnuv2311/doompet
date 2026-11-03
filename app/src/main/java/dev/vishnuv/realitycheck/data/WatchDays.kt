@@ -26,9 +26,10 @@ interface WatchDayDao {
 }
 
 // Lets the service write a day once: true the first time, and again when the day differs from the
-// last one that returned true. Not thread-safe; the service calls it on the main thread only.
+// last one that returned true. The service calls shouldWrite on the main thread and forget from the IO
+// thread that failed to write, so the field is volatile; a race at worst writes a day twice, which is ignored.
 class WatchGuard {
-    private var last = NONE
+    @Volatile private var last = NONE
 
     fun shouldWrite(epochDay: Long): Boolean {
         if (epochDay == last) return false
