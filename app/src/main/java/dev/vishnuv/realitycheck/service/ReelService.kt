@@ -67,6 +67,7 @@ class ReelService : AccessibilityService() {
     private val readNow = Runnable { reader.post(::read) }
 
     override fun onServiceConnected() {
+        dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide.onAccessibilityConnected(this)
         listenForReels(false)
         // The overlay is rebuilt whenever another scene is picked, its files or frames shown change, or
         // always-on motion is switched

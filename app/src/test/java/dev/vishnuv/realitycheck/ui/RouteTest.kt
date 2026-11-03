@@ -14,6 +14,10 @@ class RouteTest {
         Route.Make(remaking = "a1b2", yourAi = true),
         Route.Make(remaking = ""),
         Route.Redo("c3d4"),
+        Route.Welcome,
+        Route.Pick,
+        Route.Accessibility(true),
+        Route.Accessibility(false),
     )
 
     @Test fun roundTrips() {
@@ -32,7 +36,7 @@ class RouteTest {
     }
 
     @Test fun unknownOrMalformedIsHome() {
-        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME")) {
+        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x")) {
             assertEquals(s, Route.Home, Route.decode(s))
         }
     }

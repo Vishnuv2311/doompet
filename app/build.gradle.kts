@@ -132,6 +132,8 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.billing)
     implementation(libs.androidx.work)
+    // Play's in-app review, asked once after a few days
+    implementation(libs.play.review.ktx)
     
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

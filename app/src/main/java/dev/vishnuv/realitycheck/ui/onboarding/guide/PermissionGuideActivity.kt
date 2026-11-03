@@ -62,9 +62,8 @@ import javax.inject.Inject
  * Translucent card with a mock Settings screen acting out the steps. "Got it" opens the Settings screen and shrinks
  * this into a picture-in-picture window that keeps playing them while the user works in Settings.
  */
-// Task 7 (manifest): android:configChanges must include uiMode|locale|layoutDirection besides the PiP ones
-// (screenSize|smallestScreenSize|screenLayout|orientation), or a theme or language change in PiP recreates the
-// activity; also android:excludeFromRecents="true" so the guide never shows as its own task in Recents.
+// The manifest's android:configChanges includes uiMode|locale|layoutDirection besides the PiP ones, so a theme or
+// language change in PiP doesn't recreate it, and excludeFromRecents keeps it out of Recents as its own task.
 @AndroidEntryPoint
 class PermissionGuideActivity : ComponentActivity() {
 
@@ -148,6 +147,10 @@ class PermissionGuideActivity : ComponentActivity() {
             PermissionGuide.launchSettings(this, kind)
         } catch (e: ActivityNotFoundException) {
             // No Settings screen to open on this phone: nothing for the guide to float over
+            leavingForSettings = false
+            finish()
+        } catch (e: SecurityException) {
+            // Some OEM Settings screens refuse to be started by other apps
             leavingForSettings = false
             finish()
         }
