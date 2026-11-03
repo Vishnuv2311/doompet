@@ -29,8 +29,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 
-// A credit pack as the shop shows it
-data class Pack(val productId: String, val credits: Int, val price: String, internal val details: ProductDetails)
+// A credit pack as the shop shows it. price is Play's formatted price; priceMicros and currencyCode give its rate a credit.
+data class Pack(
+    val productId: String,
+    val credits: Int,
+    val price: String,
+    val priceMicros: Long,
+    val currencyCode: String,
+    internal val details: ProductDetails,
+)
 
 // Credit packs through Google Play (one-time, consumable). The server checks every purchase with Play
 // and grants its credits; only then is it consumed so it can be bought again.
@@ -51,6 +58,10 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     // Empty until the packs exist in Play Console (and on phones without Play)
     val packs = _packs.asStateFlow()
 
+    private val _packsLoaded = MutableStateFlow(false)
+    // True once a refresh has finished, with packs or without (no Play, no connection), so the shop can stop waiting
+    val packsLoaded = _packsLoaded.asStateFlow()
+
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
 
@@ -61,17 +72,21 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     // Loads the packs and redeems anything bought but not yet granted (the app may have closed mid-way). The server says
     // which packs are on offer. Redeeming doesn't depend on that answer: what was paid for must still arrive.
     fun refresh() = scope.launch {
-        if (!connect()) return@launch
-        val offered = runCatching {
-            parseOurAiOptions(FirebaseFunctions.getInstance().getHttpsCallable("ourAiOptions").call().await().getData() as Map<*, *>).packs
-        }.getOrDefault(emptyList())
-        _packs.value = if (offered.isEmpty()) emptyList() else playPacks(offered)
-        val owned = suspendCancellableCoroutine { cont ->
-            client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, list ->
-                cont.resume(list)
+        try {
+            if (!connect()) return@launch
+            val offered = runCatching {
+                parseOurAiOptions(FirebaseFunctions.getInstance().getHttpsCallable("ourAiOptions").call().await().getData() as Map<*, *>).packs
+            }.getOrDefault(emptyList())
+            _packs.value = if (offered.isEmpty()) emptyList() else playPacks(offered)
+            val owned = suspendCancellableCoroutine { cont ->
+                client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, list ->
+                    cont.resume(list)
+                }
             }
+            redeem(owned)
+        } finally {
+            _packsLoaded.value = true
         }
-        redeem(owned)
     }
 
     // What Play sells of those. Play has the real price; a product not made in Play Console doesn't come back.
@@ -86,7 +101,8 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
         }
         return details.mapNotNull { d ->
             val credits = offered.firstOrNull { it.productId == d.productId }?.credits ?: return@mapNotNull null
-            Pack(d.productId, credits, d.oneTimePurchaseOfferDetails?.formattedPrice ?: "", d)
+            val offer = d.oneTimePurchaseOfferDetails
+            Pack(d.productId, credits, offer?.formattedPrice ?: "", offer?.priceAmountMicros ?: 0, offer?.priceCurrencyCode ?: "", d)
         }.sortedBy { it.credits }
     }
 

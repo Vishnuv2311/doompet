@@ -36,14 +36,27 @@ data class SceneJob(
     val redo: RedoState?,
     // Made one image per frame, rather than from sprite sheets
     val ultra: Boolean = true,
+    // The credits it cost; null on a job the server hasn't priced (or from before prices were kept)
+    val price: Int? = null,
+    // The first fix of a sheet scene has been used, so the next one pays for every frame
+    val freeFixUsed: Boolean = false,
 ) {
     val running: Boolean get() = status == "queued" || status == "running"
 }
 
 data class OfferedPack(val productId: String, val credits: Int)
 
-// What the server offers right now. The admin portal sets it, so it can change with no app update.
-data class OurAiOptions(val frameStops: List<Int>, val defaultFrames: Int?, val packs: List<OfferedPack>)
+// What the server offers right now. The admin portal sets it, so it can change with no app update. A server from
+// before freeFixFrames and waitMinutes, or a portal that hasn't set them, gives 0 and no wait times.
+data class OurAiOptions(
+    val frameStops: List<Int>,
+    val defaultFrames: Int?,
+    val packs: List<OfferedPack>,
+    // Frames a sheet scene's first fix doesn't charge for
+    val freeFixFrames: Int = 0,
+    // Frame count to the fewest and most minutes a job usually takes
+    val waitMinutes: Map<Int, IntRange> = emptyMap(),
+)
 
 fun parseOurAiOptions(data: Map<*, *>) = OurAiOptions(
     frameStops = (data["frameStops"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() },
@@ -54,7 +67,18 @@ fun parseOurAiOptions(data: Map<*, *>) = OurAiOptions(
         val credits = (map["credits"] as? Number)?.toInt() ?: return@mapNotNull null
         OfferedPack(productId, credits)
     },
+    freeFixFrames = (data["freeFixFrames"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+    waitMinutes = parseWaitMinutes(data["waitMinutes"]),
 )
+
+// { "10": [2, 6], ... }: keys come as strings. The server checks them already; anything odd is skipped here too.
+private fun parseWaitMinutes(raw: Any?): Map<Int, IntRange> =
+    (raw as? Map<*, *>).orEmpty().entries.mapNotNull { (key, value) ->
+        val frames = key?.toString()?.toIntOrNull() ?: return@mapNotNull null
+        val minutes = (value as? List<*>)?.map { (it as? Number)?.takeIf { n -> n.toDouble() == n.toInt().toDouble() }?.toInt() }
+        val (min, max) = minutes?.takeIf { it.size == 2 } ?: return@mapNotNull null
+        if (min == null || max == null || min < 1 || min > max) null else frames to min..max
+    }.toMap()
 
 // The caller turns createdAt into milliseconds, which keeps Firestore out of this file. A job with no status isn't one.
 fun parseSceneJob(id: String, data: Map<String, Any?>): SceneJob? {
@@ -76,6 +100,8 @@ fun parseSceneJob(id: String, data: Map<String, Any?>): SceneJob? {
         redo = (data["redo"] as? Map<*, *>)?.let(::parseRedo),
         // A job from before sprite sheets has no such field, and was made per frame
         ultra = data["ultra"] != false,
+        price = (data["price"] as? Number)?.toInt(),
+        freeFixUsed = data["freeFixUsed"] == true,
     )
 }
 

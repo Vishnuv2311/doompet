@@ -50,6 +50,21 @@ class SceneJobTest {
         assertEquals(OurAiOptions(emptyList(), null, listOf(OfferedPack("b", 2))), options)
     }
 
+    @Test fun missingNewFieldsAreEmpty() {
+        val old = parseOurAiOptions(mapOf("frameStops" to listOf(10)))
+        assertEquals(0, old.freeFixFrames)
+        assertEquals(emptyMap<Int, IntRange>(), old.waitMinutes)
+        val new = parseOurAiOptions(mapOf("frameStops" to listOf(10), "freeFixFrames" to 3, "waitMinutes" to mapOf("20" to listOf(5, 15))))
+        assertEquals(3, new.freeFixFrames)
+        assertEquals(mapOf(20 to 5..15), new.waitMinutes)
+        val job = parseSceneJob("j", doc + ("price" to 3) + ("freeFixUsed" to true))!!
+        assertEquals(3, job.price)
+        assertEquals(true, job.freeFixUsed)
+        val plain = parseSceneJob("j", doc)!!
+        assertNull(plain.price)
+        assertEquals(false, plain.freeFixUsed)
+    }
+
     @Test fun `a full document parses, with its redo`() {
         val job = parseSceneJob("j", doc)!!
         assertEquals(20, job.frames)

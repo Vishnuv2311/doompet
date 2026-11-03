@@ -56,6 +56,12 @@ test("frame stops are whole numbers from 4 to 300, sorted, or there are none", (
   for (const bad of [[2, 20], [301], [10.5], ["10"], [], "10"]) assert.deepEqual(parsePricing({ ...GOOD, frameStops: bad }).frameStops, [], JSON.stringify(bad));
 });
 
+test("wait times are whole minutes, low to high, keyed by a frame count", () => {
+  const raw = { "10": [2, 6], "20": [15, 5], "x": [1, 2], "30": [20, 45.5], "40": [3] };
+  assert.deepEqual(parsePricing({ waitMinutes: raw }).waitMinutes, { 10: [2, 6] });
+  assert.deepEqual(parsePricing({}).waitMinutes, {});
+});
+
 test("a default not among the stops is no default", () => {
   assert.equal(parsePricing({ ...GOOD, defaultFrames: 25 }).defaultFrames, null);
   assert.equal(parsePricing({ ...GOOD, frameStops: [] }).defaultFrames, null);

@@ -13,6 +13,7 @@ For whoever builds the admin portal. All of DoomPet's pricing lives in one Fires
 | `frameStops` | list of whole numbers, 4 to 300 | Frame counts Our AI offers | `[10, 20, 30]` |
 | `defaultFrames` | one of `frameStops` | The count picked at first | 20 |
 | `packs` | map of Play product id to `{credits, offered}` | Credits a pack gives, and whether the shop shows it | see below |
+| `waitMinutes` | map of frame count to [fewest, most] whole minutes | How long a job usually takes, shown while it runs. A count with no entry uses the next larger one; none at all shows no time | `{"10": [2, 6], "20": [5, 15], "30": [20, 45]}` |
 
 Starting `packs`:
 
@@ -23,6 +24,10 @@ Starting `packs`:
   "credits_40": { "credits": 40, "offered": true }
 }
 ```
+
+`waitMinutes` keys are frame counts (4 to 300) written as strings, since Firestore map keys are strings. Each value is two whole numbers, fewest first, the fewest at least 1.
+
+`ourAiOptions` sends the app `frameStops`, `defaultFrames`, the offered packs, `freeFixFrames` (so Fix frames can say a fix is free) and `waitMinutes`. It never sends a rate: a price only comes from a quote.
 
 ## How a price is worked out
 
@@ -42,6 +47,7 @@ The portal should refuse bad values before saving, but the server survives them:
 | `frameStops` | Our AI offers no frame counts, so Make stays disabled |
 | `defaultFrames` | The first stop is picked |
 | `freeFixFrames` | No free fix |
+| `waitMinutes` | No time is shown. A bad entry is dropped and the others stay |
 | A pack | That pack is ignored |
 | `packs` | The shop offers nothing |
 

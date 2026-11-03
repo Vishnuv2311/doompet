@@ -141,10 +141,16 @@ export async function quote(deps: Deps, uid: string, req: QuoteRequest): Promise
 
 // What the app offers. Never throws on bad settings, because the shop needs its packs whatever else is wrong, and
 // never holds a rate: the price only comes from a quote.
-export async function options(deps: Deps): Promise<{ frameStops: number[]; defaultFrames: number | null; packs: { productId: string; credits: number }[] }> {
-  const { frameStops, defaultFrames, packs } = parsePricing((await pricingRef(deps).get()).data());
+export async function options(deps: Deps): Promise<{
+  frameStops: number[];
+  defaultFrames: number | null;
+  packs: { productId: string; credits: number }[];
+  freeFixFrames: number;
+  waitMinutes: Record<number, [number, number]>;
+}> {
+  const { frameStops, defaultFrames, packs, freeFixFrames, waitMinutes } = parsePricing((await pricingRef(deps).get()).data());
   const offered = Object.entries(packs).filter(([, pack]) => pack.offered).map(([productId, pack]) => ({ productId, credits: pack.credits }));
-  return { frameStops, defaultFrames, packs: offered.sort((a, b) => a.credits - b.credits) };
+  return { frameStops, defaultFrames, packs: offered.sort((a, b) => a.credits - b.credits), freeFixFrames, waitMinutes };
 }
 
 interface StartScene {

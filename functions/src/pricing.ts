@@ -19,6 +19,8 @@ export interface Pricing {
   frameStops: number[];
   defaultFrames: number | null;
   packs: Record<string, Pack>;
+  // Frame count to the fewest and most minutes a job usually takes. Only shown while a job runs.
+  waitMinutes: Record<number, [number, number]>;
 }
 
 export function creditsFor(frames: number, rate: number): number {
@@ -43,6 +45,20 @@ function parsePacks(raw: unknown): Record<string, Pack> {
   return Object.fromEntries(Object.entries(raw).filter(([, p]) => good(p))) as Record<string, Pack>;
 }
 
+// Keys are frame counts written as strings, as Firestore keeps them; each value is [fewest, most] whole minutes
+function parseWait(raw: unknown): Record<number, [number, number]> {
+  if (!isObject(raw)) return {};
+  const wait: Record<number, [number, number]> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const frames = /^[1-9][0-9]*$/.test(key) ? Number(key) : NaN;
+    if (!(frames >= MIN_FRAMES && frames <= MAX_FRAMES)) continue;
+    if (!Array.isArray(value) || value.length !== 2 || !value.every((n) => Number.isInteger(n))) continue;
+    const [min, max] = value as number[];
+    if (min >= 1 && min <= max) wait[frames] = [min, max];
+  }
+  return wait;
+}
+
 // Never throws: a bad value means that one thing isn't available, and whoever needs it says so
 export function parsePricing(raw: unknown): Pricing {
   const r = isObject(raw) ? raw : {};
@@ -56,6 +72,7 @@ export function parsePricing(raw: unknown): Pricing {
     frameStops,
     defaultFrames: frameStops.includes(r.defaultFrames as number) ? (r.defaultFrames as number) : null,
     packs: parsePacks(r.packs),
+    waitMinutes: parseWait(r.waitMinutes),
   };
 }
 
