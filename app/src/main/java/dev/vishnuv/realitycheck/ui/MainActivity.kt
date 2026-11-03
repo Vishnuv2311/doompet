@@ -51,7 +51,7 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
 import dev.vishnuv.realitycheck.ui.builder.RedoScreen
-import dev.vishnuv.realitycheck.ui.home.todayKey
+import dev.vishnuv.realitycheck.ui.home.dayFlow
 import dev.vishnuv.realitycheck.ui.scenes.ScenesScreen
 import dev.vishnuv.realitycheck.ui.settings.SettingsScreen
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
@@ -64,7 +64,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -82,8 +81,9 @@ class MainViewModel @Inject constructor(
     private val store: PackStore,
     private val ourAi: OurAi,
 ) : ViewModel() {
-    // The ISO date, again at each midnight; the same date twice (a clock change) is passed on once
-    private val day = todayKey { ZonedDateTime.now() }.distinctUntilChanged()
+    // Bumped when the app comes back, so the day is read again after the phone slept through midnight
+    private val resumes = MutableStateFlow(0)
+    private val day = dayFlow(resumes) { ZonedDateTime.now() }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
     val today = day.flatMapLatest { reelDays.total(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val perApp = day.flatMapLatest { reelDays.perApp(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList<AppCount>())
@@ -142,6 +142,10 @@ class MainViewModel @Inject constructor(
             }
             checkFixable(settings.scene.first())
         }
+    }
+
+    fun resumed() {
+        resumes.value++
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -261,8 +265,11 @@ class MainActivity : ComponentActivity() {
                     ) { mutableStateListOf<Route>(Route.Home) }
                     // Back pops; from Home it falls through and leaves the app
                     fun pop() {
-                        if (stack.size > 1) stack.removeAt(stack.lastIndex)
-                        model.refreshPacks()
+                        if (stack.size > 1) {
+                            val left = stack.removeAt(stack.lastIndex)
+                            // A scene may have been made, fixed or deleted there
+                            if (left is Route.Make || left is Route.Redo) model.refreshPacks()
+                        }
                     }
                     // The current route is replaced by another (Make to Redo and back)
                     fun replaceTop(route: Route) {
@@ -399,6 +406,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         trackingOn.value = isServiceOn(this)
+        model.resumed()
     }
 
     // A .doompet opened from another app (files, chat apps) lands here. Only content the sender shares

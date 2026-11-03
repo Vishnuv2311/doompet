@@ -71,7 +71,7 @@ fun SettingsScreen(
     }
 }
 
-// System, Light, Dark: three equal segments, the chosen one lifted off the card
+// System, Light, Dark: three equal segments, the chosen one filled with ink
 @Composable
 private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
     val c = RcTheme.colors
@@ -85,12 +85,12 @@ private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
                     ThemeMode.DARK -> "Dark"
                 },
                 style = MaterialTheme.typography.labelLarge,
-                color = if (on) c.textPrimary else c.textSecondary,
+                color = if (on) c.onInk else c.textSecondary,
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (on) c.cardRaised else c.card)
+                    .background(if (on) c.ink else c.card)
                     .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(mode) })
                     .padding(horizontal = 8.dp, vertical = 12.dp),
                 textAlign = TextAlign.Center,

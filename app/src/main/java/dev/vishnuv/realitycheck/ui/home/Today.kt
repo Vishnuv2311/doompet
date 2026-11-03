@@ -3,8 +3,11 @@ package dev.vishnuv.realitycheck.ui.home
 import dev.vishnuv.realitycheck.scene.stageFor
 import java.time.Duration
 import java.time.ZonedDateTime
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 
 // What the home shows for today: the count against the limit, in the pet's voice.
@@ -42,3 +45,10 @@ fun todayKey(clock: () -> ZonedDateTime): Flow<String> = flow {
         delay(millisToMidnight(now) + 50)
     }
 }
+
+// The date, restarted by every tick. A delay doesn't count time the phone sleeps through, so a night's sleep
+// can leave the midnight wait unfinished; the screen ticks on each resume to read the clock again.
+// The same date twice (a clock change) is passed on once.
+@OptIn(ExperimentalCoroutinesApi::class)
+fun dayFlow(ticks: Flow<Int>, clock: () -> ZonedDateTime): Flow<String> =
+    ticks.flatMapLatest { todayKey(clock) }.distinctUntilChanged()

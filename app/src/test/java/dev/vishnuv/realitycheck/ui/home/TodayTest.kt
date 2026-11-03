@@ -1,7 +1,11 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
+
 package dev.vishnuv.realitycheck.ui.home
 
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -62,6 +66,27 @@ class TodayTest {
         runCurrent()
         assertEquals(listOf("2026-11-03"), keys)
         advanceTimeBy(100)
+        runCurrent()
+        assertEquals(listOf("2026-11-03", "2026-11-04"), keys)
+    }
+
+    @Test fun dayFlowReadsTheClockAgainOnATick() = runTest {
+        val zone = ZoneId.of("Asia/Kolkata")
+        // Wall time jumps past midnight while virtual time (the delay) doesn't move: the phone slept
+        var wall = ZonedDateTime.of(2026, 11, 3, 22, 0, 0, 0, zone)
+        val ticks = MutableStateFlow(0)
+        val keys = mutableListOf<String>()
+        backgroundScope.launch { dayFlow(ticks) { wall }.toList(keys) }
+        runCurrent()
+        assertEquals(listOf("2026-11-03"), keys)
+        wall = ZonedDateTime.of(2026, 11, 4, 7, 0, 0, 0, zone)
+        runCurrent()
+        assertEquals(listOf("2026-11-03"), keys)
+        ticks.value++
+        runCurrent()
+        assertEquals(listOf("2026-11-03", "2026-11-04"), keys)
+        // A tick on the same day adds nothing
+        ticks.value++
         runCurrent()
         assertEquals(listOf("2026-11-03", "2026-11-04"), keys)
     }
