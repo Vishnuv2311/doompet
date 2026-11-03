@@ -96,6 +96,13 @@ class ScenesViewModel @Inject constructor(
         return sceneFacts(localId, job, linked = jobId != null, remakeRunning = ourAi.remakeFor(localId) != null, nowMillis = now)
     }
 
+    // Whether a whole remake of this scene is really running now. A remake that failed is still linked (facts count
+    // it), but deleting the scene loses nothing then, so the delete confirm only names one that is running.
+    suspend fun remakeIsRunning(localId: String): Boolean {
+        val jobId = ourAi.remakeFor(localId) ?: return false
+        return ourAi.sceneJobNow(jobId)?.running == true
+    }
+
     // The last job this phone started, while it runs
     private val lastJob = MutableStateFlow(ourAi.lastSceneId)
     private var photoOf: Pair<String, ImageBitmap?>? = null
