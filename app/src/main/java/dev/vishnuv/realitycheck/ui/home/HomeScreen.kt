@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Edit
@@ -38,12 +40,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.data.AppCount
@@ -78,59 +86,59 @@ fun NightHome(
     modifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors
+    val density = LocalDensity.current
     var limitOpen by rememberSaveable { mutableStateOf(false) }
     val openLimit = {
         limitOpen = true
         onOpenLimit()
     }
+    // Where the pet goes, from the stage slot's place once it is laid out
+    var spot by remember { mutableStateOf<PetSpot?>(null) }
     BoxWithConstraints(modifier.fillMaxSize().background(c.stageEdge)) {
-        val petBottom = maxHeight * PET_Y + (PET_DP / 2).dp
-        Stage(prepare, today.count, today.limit, today.dead, "${today.name}, ${today.status}", Modifier.fillMaxSize())
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                Modifier.fillMaxWidth().height(56.dp).padding(start = RcDimens.ScreenPadding, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("DoomPet", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
-                RcIconButton(Icons.Outlined.Settings, "Settings", onSettings, Modifier.size(48.dp))
+        val viewport = constraints.maxHeight
+        // Scrolls only when even the smallest stage doesn't fit (landscape, very large fonts)
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            spot?.let { s ->
+                with(density) {
+                    Stage(
+                        prepare, today.count, today.limit, today.dead, stageDescription(today),
+                        petY = s.centerY.toDp(), petSize = s.size.toDp(),
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                if (today.dead) today.title else today.status,
-                style = MaterialTheme.typography.headlineSmall,
-                color = c.textPrimary,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
+            HomeLayout(
+                viewport = viewport,
+                top = { TopBlock(today, onTurnOn, onSettings) },
+                slot = {
+                    Box(
+                        Modifier.onPlaced { coords ->
+                            val maxPet = with(density) { PET_MAX_DP.dp.toPx() }
+                            spot = petSpot(coords.positionInParent().y, coords.size.height.toFloat(), viewport.toFloat(), maxPet)
+                        },
+                    )
+                },
+                below = {
+                    Column(
+                        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (today.dead) Obituary(today, perApp, untilMidnight, openLimit) else Count(today, openLimit)
+                    }
+                },
+                doors = {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)))
+                            .padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Door(Icons.Outlined.Layers, "Scenes", onScenes, Modifier.weight(1f))
+                        Door(Icons.Rounded.Add, "Make", onMake, Modifier.weight(1f))
+                    }
+                },
             )
-            Spacer(Modifier.height(6.dp))
-            WatchingPill(today, onTurnOn)
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = petBottom)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (today.dead) Obituary(today, perApp, untilMidnight, openLimit) else Count(today, openLimit)
-        }
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)))
-                .padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Door(Icons.Outlined.Layers, "Scenes", onScenes, Modifier.weight(1f))
-            Door(Icons.Rounded.Add, "Make", onMake, Modifier.weight(1f))
         }
     }
     if (limitOpen) {
@@ -142,6 +150,70 @@ fun NightHome(
             },
             onDismiss = { limitOpen = false },
         )
+    }
+}
+
+// Top to bottom: the top block, the stage slot, the count or obituary, and the doors on the floor with any
+// spare room above them. The slot is sized by stageSlot; when the whole doesn't fit in the viewport the
+// layout grows past it and the home scrolls.
+@Composable
+private fun HomeLayout(
+    viewport: Int,
+    top: @Composable () -> Unit,
+    slot: @Composable () -> Unit,
+    below: @Composable () -> Unit,
+    doors: @Composable () -> Unit,
+) {
+    Layout(contents = listOf(top, slot, below, doors)) { (topM, slotM, belowM, doorsM), constraints ->
+        val width = constraints.maxWidth
+        val wrap = Constraints(minWidth = width, maxWidth = width)
+        val topP = topM.first().measure(wrap)
+        val belowP = belowM.first().measure(wrap)
+        val doorsP = doorsM.first().measure(wrap)
+        val gap = BELOW_GAP_DP.dp.roundToPx()
+        val slotH = stageSlot(
+            viewport, topP.height, belowP.height, doorsP.height, gap,
+            maxPet = PET_MAX_DP.dp.roundToPx(), minSlot = PET_MIN_SLOT_DP.dp.roundToPx(),
+        )
+        val slotP = slotM.first().measure(Constraints.fixed(width, slotH))
+        val height = maxOf(viewport, topP.height + slotH + belowP.height + gap + doorsP.height)
+        layout(width, height) {
+            topP.place(0, 0)
+            slotP.place(0, topP.height)
+            belowP.place(0, topP.height + slotH)
+            doorsP.place(0, height - doorsP.height)
+        }
+    }
+}
+
+@Composable
+private fun TopBlock(today: Today, onTurnOn: () -> Unit, onSettings: () -> Unit) {
+    val c = RcTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).padding(start = RcDimens.ScreenPadding, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("DoomPet", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
+            RcIconButton(Icons.Outlined.Settings, "Settings", onSettings, Modifier.size(48.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            if (today.dead) today.title else today.status,
+            style = MaterialTheme.typography.headlineSmall,
+            color = c.textPrimary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
+        )
+        Spacer(Modifier.height(6.dp))
+        WatchingPill(today, onTurnOn)
     }
 }
 
@@ -252,9 +324,7 @@ private fun Obituary(today: Today, perApp: List<AppCount>, untilMidnight: Long, 
             Modifier
                 .fillMaxWidth()
                 .clip(RcCardShape)
-                .background(c.sheet)
-                // The light sheet is the page's white, so a hairline marks the card
-                .then(if (c.isDark) Modifier else Modifier.border(1.dp, c.border, RcCardShape))
+                .background(if (c.isDark) c.sheet else c.card)
                 .padding(18.dp),
         ) {
             Text("Obituary", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textPrimary)
@@ -301,6 +371,8 @@ private fun Door(icon: ImageVector, label: String, onClick: () -> Unit, modifier
 }
 
 private val previewApps = listOf(AppCount("com.instagram.android", 23), AppCount("com.google.android.youtube", 11))
+// The least room between the count or obituary and the doors
+private const val BELOW_GAP_DP = 16
 private const val PREVIEW_UNTIL_MIDNIGHT = (5 * 60 + 14) * 60_000L
 
 @Composable
@@ -338,3 +410,19 @@ private fun NotWatchingDark() = PreviewHome(Today(18, 30, "Cat", false), dark = 
 @Preview(name = "Dead, long name", widthDp = 390, heightDp = 844)
 @Composable
 private fun DeadLongName() = PreviewHome(Today(34, 30, "A very long scene name that keeps going", true), dark = true)
+
+@Preview(name = "Small, big font, alive", widthDp = 360, heightDp = 640, fontScale = 1.3f)
+@Composable
+private fun SmallAlive() = PreviewHome(Today(18, 30, "Cat", true), dark = false)
+
+@Preview(name = "Small, big font, dead", widthDp = 360, heightDp = 640, fontScale = 1.3f)
+@Composable
+private fun SmallDead() = PreviewHome(Today(34, 30, "A very long scene name that keeps going", true), dark = true)
+
+@Preview(name = "Landscape, alive", widthDp = 800, heightDp = 360)
+@Composable
+private fun LandscapeAlive() = PreviewHome(Today(18, 30, "Cat", true), dark = false)
+
+@Preview(name = "Landscape, dead", widthDp = 800, heightDp = 360)
+@Composable
+private fun LandscapeDead() = PreviewHome(Today(34, 30, "Cat", true), dark = true)
