@@ -13,20 +13,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +32,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -56,8 +53,8 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.MainActivity
 import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
-import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
 import dev.vishnuv.realitycheck.ui.home.Stage
 import dev.vishnuv.realitycheck.ui.home.Today
@@ -99,11 +96,19 @@ class BlockViewModel @Inject constructor(
     fun load(packageName: String) {
         if (_data.value != null) return
         viewModelScope.launch {
+            // If any read fails the screen still shows, with the cat and no hits, so Close and Change the limit are there
             val app = withContext(Dispatchers.IO) { labelOf(packageName) }
-            val count = withContext(Dispatchers.IO) { reelDays.totalNow(LocalDate.now().toString()) }
-            val limit = settings.dailyLimit.first()
-            val picked = settings.picked.first()
-            if (_data.value == null) _data.value = BlockData(app, count, limit, picked.ref, picked.framesShown, picked.edition)
+            val loaded = try {
+                val count = withContext(Dispatchers.IO) { reelDays.totalNow(LocalDate.now().toString()) }
+                val limit = settings.dailyLimit.first()
+                val picked = settings.picked.first()
+                BlockData(app, count, limit, picked.ref, picked.framesShown, picked.edition)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                BlockData(app, 0, 1, SceneRef.DEFAULT, null, 0)
+            }
+            if (_data.value == null) _data.value = loaded
         }
     }
 
@@ -254,6 +259,7 @@ fun BlockScreen(
                 Spacer(Modifier.height(20.dp))
                 Text(
                     blockTitle(app),
+                    modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium,
                     color = c.textPrimary,
                     textAlign = TextAlign.Center,
@@ -268,37 +274,12 @@ fun BlockScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(24.dp))
-                CloseButton("Close $app", onClose, Modifier.fillMaxWidth())
+                RcAccentButton("Close $app", onClose, Modifier.fillMaxWidth(), maxLines = 2)
                 Spacer(Modifier.height(RcDimens.ItemGap))
                 RcSecondaryButton("Change the limit", onChangeLimit, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(RcDimens.SectionGap))
             }
         }
-    }
-}
-
-// The one orange action. Its label is the app's name, so it may wrap at a large font instead of being cut.
-@Composable
-private fun CloseButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val c = RcTheme.colors
-    Row(
-        modifier = modifier
-            .heightIn(min = RcDimens.ButtonHeight)
-            .clip(RoundedCornerShape(RcDimens.ButtonRadius))
-            .background(c.accent)
-            .rcButton(text, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelLarge,
-            color = c.onAccent,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
