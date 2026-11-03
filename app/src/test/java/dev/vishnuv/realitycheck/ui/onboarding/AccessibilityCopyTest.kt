@@ -51,10 +51,10 @@ class AccessibilityCopyTest {
             // The mockup's pool is about 150 dp across
             assertTrue("pool, dark=$dark", r * 2 >= 140f)
             // Above the slot: the stage's top is where the pet's middle lands on the slot's middle, and the
-            // page leaves headTopRoomDp there, so the scroll viewport never cuts the pool
+            // page leaves headTopRoomDp there (one value for both themes), so the scroll viewport never cuts the pool
             val stageTopAboveSlot = HEAD_PET_Y_DP - HEAD_SLOT_DP / 2f
             val poolTopAboveSlot = stageTopAboveSlot - (cy - r)
-            assertTrue("room, dark=$dark: $poolTopAboveSlot > ${headTopRoomDp(dark)}", poolTopAboveSlot <= headTopRoomDp(dark) + 0.01f)
+            assertTrue("room, dark=$dark: $poolTopAboveSlot > ${headTopRoomDp()}", poolTopAboveSlot <= headTopRoomDp() + 0.01f)
         }
     }
 }

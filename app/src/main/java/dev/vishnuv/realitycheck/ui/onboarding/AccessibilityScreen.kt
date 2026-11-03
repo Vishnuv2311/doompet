@@ -89,13 +89,14 @@ private const val HEAD_LIMIT = 30
 // middle is the slot's middle. Its box then starts HEAD_PET_Y_DP - HEAD_SLOT_DP / 2 = 35 dp above the slot.
 private const val STAGE_DROP_DP = HEAD_STAGE_H_DP / 2 - HEAD_PET_Y_DP
 
-// How far above the slot a theme's pool reaches. The light is centred spotDrop below the pet's middle, which
-// is the slot's middle, so the pool's top is its radius less that drop and half the slot above the slot.
-// Light's is 12 dp, dark's 35 dp.
-internal fun headTopRoomDp(dark: Boolean): Float {
-    val r = spotRadius(HEAD_PET_DP.toFloat(), HEAD_STAGE_W_DP.toFloat(), dark)
-    return (r - spotDrop(HEAD_PET_DP.toFloat(), dead = false) - HEAD_SLOT_DP / 2f).coerceAtLeast(0f)
-}
+// How far above the slot the pool reaches. The light is centred spotDrop below the pet's middle, which is the
+// slot's middle, so a pool's top is its radius less that drop and half the slot above the slot: light's is
+// 12 dp, dark's 35 dp. The page leaves the larger for both themes, so switching theme never moves the content.
+internal fun headTopRoomDp(): Float =
+    listOf(false, true).maxOf { dark ->
+        val r = spotRadius(HEAD_PET_DP.toFloat(), HEAD_STAGE_W_DP.toFloat(), dark)
+        r - spotDrop(HEAD_PET_DP.toFloat(), dead = false) - HEAD_SLOT_DP / 2f
+    }.coerceAtLeast(0f)
 
 @Composable
 fun AccessibilityScreen(
@@ -123,7 +124,7 @@ fun AccessibilityScreen(
                 .padding(horizontal = RcDimens.ScreenPadding),
         ) {
             // Room for the pool above the slot: the scroll viewport would cut it with a hard line
-            Spacer(Modifier.height(headTopRoomDp(c.isDark).dp))
+            Spacer(Modifier.height(headTopRoomDp().dp))
             HeadRow(name, prepare)
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 READS.forEach { ReadItem(it) }
