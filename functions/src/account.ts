@@ -1,22 +1,31 @@
 // Deleting an account: everything the server keeps under a uid goes, except purchase records, which are the record
 // of sales (the privacy policy says so). A scene still being made stops when its job document goes, and isn't
 // refunded. A frame it saved just before noticing can still land in Storage, so a tombstone lets the daily clean-up
-// sweep the account's folders once more an hour later. No client rule matches deletedAccounts.
+// sweep the account once more an hour later. While the tombstone stands, a sign-in token issued before the deletion
+// (valid for up to an hour, perhaps on another phone) can't buy credits or start a job: every call that charges or
+// grants credits checks it in the same transaction. No client rule matches deletedAccounts.
 
-import { FieldValue, Firestore, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Firestore, Timestamp, Transaction } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
+import { HttpsError } from "firebase-functions/v2/https";
 import type { Deps } from "./sceneJobs";
 
 export interface AccountDeps extends Pick<Deps, "db" | "bucket" | "now"> {
   deleteUser(uid: string): Promise<void>;
 }
 
-// How long after a deletion its folders are swept again: longer than a running job takes to notice
+// How long after a deletion the account is swept again: longer than a running job takes to notice
 export const SWEEP_AFTER_MS = 60 * 60_000;
 const BATCH = 500;
 
-const tombstone = (deps: AccountDeps, uid: string) => deps.db.collection("deletedAccounts").doc(uid);
+const tombstone = (db: Firestore, uid: string) => db.collection("deletedAccounts").doc(uid);
 const prefixes = (uid: string) => [`uploads/${uid}/`, `results/${uid}/`, `sceneData/${uid}/`];
+
+// The first read of a transaction that charges or grants credits. The deletion writes its tombstone before it looks
+// for jobs, so either this sees the tombstone, or the job it writes is there for the deletion to find.
+export async function refuseDeleted(tx: Transaction, db: Firestore, uid: string): Promise<void> {
+  if ((await tx.get(tombstone(db, uid))).exists) throw new HttpsError("unauthenticated", "Sign in first");
+}
 
 async function deleteFolders(deps: AccountDeps, uid: string) {
   for (const prefix of prefixes(uid)) await deps.bucket.deleteFiles({ prefix });
@@ -36,42 +45,73 @@ async function deleteOwned(deps: AccountDeps, collection: string, uid: string): 
   }
 }
 
-// In this order, so a call cut off anywhere can simply be made again. The jobs go before the user document: that
-// stops a running one, and a job that fails after it finds no job to refund, so it can't bring the user back.
-export async function deleteAccount(deps: AccountDeps, uid: string): Promise<{ deleted: true }> {
-  // A retry moves the time later, which only delays the sweep
-  await tombstone(deps, uid).set({ at: Timestamp.fromMillis(deps.now()) });
-  const scenes = await deleteOwned(deps, "sceneJobs", uid);
-  const jobs = await deleteOwned(deps, "jobs", uid);
-  await deps.db.collection("users").doc(uid).delete();
-  await deleteFolders(deps, uid);
+async function deleteSignIn(deps: AccountDeps, uid: string) {
   try {
     await deps.deleteUser(uid);
   } catch (e) {
     // Already gone: an earlier call got this far
     if ((e as { code?: unknown }).code !== "auth/user-not-found") throw e;
   }
+}
+
+// In this order, so a call cut off anywhere can simply be made again. The jobs go before the user document: that
+// stops a running one, and a job that fails after it finds no job to refund, so it can't bring the user back.
+export async function deleteAccount(deps: AccountDeps, uid: string): Promise<{ deleted: true }> {
+  // A retry moves the time later, which only delays the sweep
+  await tombstone(deps.db, uid).set({ at: Timestamp.fromMillis(deps.now()) });
+  const scenes = await deleteOwned(deps, "sceneJobs", uid);
+  const jobs = await deleteOwned(deps, "jobs", uid);
+  await deps.db.collection("users").doc(uid).delete();
+  await deleteFolders(deps, uid);
+  await deleteSignIn(deps, uid);
   logger.info("Deleted an account", { scenes, jobs });
   return { deleted: true };
 }
 
-// Daily: sweeps the folders of accounts deleted over SWEEP_AFTER_MS ago once more, for files a stopping job saved late.
-// The user document goes again too, in case a phone still holding a sign-in wrote its push token back.
-// Returns how many tombstones it cleared; one that fails stays for the next run.
+// Daily: runs the deletion once more for accounts deleted over SWEEP_AFTER_MS ago: files a stopping job saved late, a
+// user document a phone still holding a sign-in wrote back (its push token), a job that slipped in, and a sign-in
+// whose delete failed. A job found means something may still be running, so its tombstone stays and moves forward
+// for another sweep. Returns how many tombstones it cleared; one that fails stays for the next run.
 export async function sweepDeleted(deps: AccountDeps): Promise<number> {
   const due = await deps.db.collection("deletedAccounts").where("at", "<", Timestamp.fromMillis(deps.now() - SWEEP_AFTER_MS)).limit(BATCH).get();
   let cleared = 0;
   for (const doc of due.docs) {
     try {
-      await deleteFolders(deps, doc.id);
+      const late = (await deleteOwned(deps, "sceneJobs", doc.id)) + (await deleteOwned(deps, "jobs", doc.id));
       await deps.db.collection("users").doc(doc.id).delete();
-      await doc.ref.delete();
-      cleared++;
+      await deleteFolders(deps, doc.id);
+      await deleteSignIn(deps, doc.id);
+      if (late > 0) {
+        await doc.ref.set({ at: Timestamp.fromMillis(deps.now()) });
+        logger.info("Swept a deleted account's late jobs", { late });
+      } else {
+        await doc.ref.delete();
+        cleared++;
+      }
     } catch (e) {
       logger.warn("Couldn't sweep a deleted account", { name: (e as Error).name });
     }
   }
   return cleared;
+}
+
+// Records a Play purchase as granted to this account and adds its credits, once per purchase. Returns the credits
+// granted: 0 if this purchase was granted before. A deleted account is refused, so it can't come back with a balance;
+// the purchase stays unconsumed, and Play refunds it.
+export async function grantPurchase(db: Firestore, uid: string, purchaseId: string, sale: { productId: string; credits: number; orderId: string | null }): Promise<number> {
+  const purchaseRef = db.collection("purchases").doc(purchaseId);
+  const userRef = db.collection("users").doc(uid);
+  return db.runTransaction(async (tx) => {
+    await refuseDeleted(tx, db, uid);
+    const done = await tx.get(purchaseRef);
+    if (done.exists) {
+      if (done.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your purchase");
+      return 0;
+    }
+    tx.set(purchaseRef, { uid, ...sale, voided: false, at: FieldValue.serverTimestamp() });
+    tx.set(userRef, { credits: FieldValue.increment(sale.credits) }, { merge: true });
+    return sale.credits;
+  });
 }
 
 // Marks a purchase Google Play voided and takes its credits back. An account deleted since keeps no balance: without

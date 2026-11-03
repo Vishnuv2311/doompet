@@ -21,7 +21,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { google } from "googleapis";
 import OpenAI, { toFile } from "openai";
-import { AccountDeps, deleteAccount as removeAccount, sweepDeleted, voidPurchase } from "./account";
+import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import { imageType } from "./mime";
 import { openaiServices } from "./openaiDeps";
 import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
@@ -85,6 +85,7 @@ export const startJob = onCall({ enforceAppCheck: true, region: "us-central1" },
   const jobRef = db.collection("jobs").doc(jobId);
   const userRef = db.collection("users").doc(uid);
   const created = await db.runTransaction(async (tx) => {
+    await refuseDeleted(tx, db, uid);
     const job = await tx.get(jobRef);
     if (job.exists) {
       if (job.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your job");
@@ -248,18 +249,8 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   if (data.purchaseState !== 0) throw new HttpsError("failed-precondition", "The purchase isn't complete");
   if (data.obfuscatedExternalAccountId !== accountTag(uid)) throw new HttpsError("permission-denied", "Not your purchase");
 
-  const purchaseRef = db.collection("purchases").doc(createHash("sha256").update(token).digest("hex"));
   const userRef = db.collection("users").doc(uid);
-  const granted = await db.runTransaction(async (tx) => {
-    const done = await tx.get(purchaseRef);
-    if (done.exists) {
-      if (done.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your purchase");
-      return 0;
-    }
-    tx.set(purchaseRef, { uid, productId, credits, orderId: data.orderId ?? null, voided: false, at: FieldValue.serverTimestamp() });
-    tx.set(userRef, { credits: FieldValue.increment(credits) }, { merge: true });
-    return credits;
-  });
+  const granted = await grantPurchase(db, uid, createHash("sha256").update(token).digest("hex"), { productId, credits, orderId: data.orderId ?? null });
   if (data.consumptionState === 0) {
     await publisher.purchases.products
       .consume({ packageName: PACKAGE_NAME, productId, token })
@@ -384,4 +375,5 @@ const accountDeps = (): AccountDeps => ({
 });
 
 // Deletes the caller's account: everything under its uid except purchase records, then its sign-in. Safe to call again.
-export const deleteAccount = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => removeAccount(accountDeps(), signedIn(req.auth?.uid)));
+// A big account's folders take a while; the app waits as long
+export const deleteAccount = onCall({ enforceAppCheck: true, region: "us-central1", timeoutSeconds: 300 }, (req) => removeAccount(accountDeps(), signedIn(req.auth?.uid)));

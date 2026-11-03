@@ -15,6 +15,7 @@ import com.google.firebase.firestore.snapshots
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -93,9 +94,9 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
     }
 
     // Deletes this account on the server: everything under it except purchase records, then the sign-in itself.
-    // Safe to call again after a failure.
+    // Safe to call again after a failure. Waits as long as the function may run (its timeoutSeconds).
     suspend fun callDeleteAccount() {
-        FirebaseFunctions.getInstance().getHttpsCallable("deleteAccount").call().await()
+        FirebaseFunctions.getInstance().getHttpsCallable("deleteAccount").withTimeout(DELETE_TIMEOUT_S, TimeUnit.SECONDS).call().await()
     }
 
     // Where Our AI sends "your images are ready"
@@ -111,5 +112,7 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
 
     private companion object {
         const val SAVED_TOKEN = "saved_token"
+        // deleteAccount's timeoutSeconds in functions/src/index.ts
+        const val DELETE_TIMEOUT_S = 300L
     }
 }

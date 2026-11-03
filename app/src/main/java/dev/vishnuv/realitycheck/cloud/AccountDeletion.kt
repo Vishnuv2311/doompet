@@ -70,6 +70,11 @@ class AccountDeleter @Inject constructor(private val account: Account, private v
         override suspend fun signOut() = account.signOut()
     }
 
+    init {
+        // Done (or Failed) belongs to the account it was about: the next sign-in starts from Idle
+        scope.launch { account.user.collect { if (it != null) reset() } }
+    }
+
     fun start() {
         val now = _state.value
         if (now == DeleteState.Working || !_state.compareAndSet(now, DeleteState.Working)) return

@@ -55,6 +55,11 @@ import kotlinx.coroutines.flow.StateFlow
 class DeleteAccountViewModel @Inject constructor(private val deleter: AccountDeleter) : ViewModel() {
     val state: StateFlow<DeleteState> = deleter.state
 
+    // A deletion that ended before this screen opened isn't news here; one still running carries on
+    init {
+        deleter.reset()
+    }
+
     fun delete() = deleter.start()
 
     fun reset() = deleter.reset()
