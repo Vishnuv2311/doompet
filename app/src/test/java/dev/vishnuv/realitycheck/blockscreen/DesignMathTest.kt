@@ -60,4 +60,18 @@ class DesignMathTest {
         assertNull(stack.pop())
         assertFalse(stack.canUndo)
     }
+
+    private fun layerAt(id: String, cx: Float, cy: Float) =
+        TextLayer(id, id, 0, DesignFont.BOLD, Pill.NONE, Align.CENTER, cx, cy, 1f, 0f)
+
+    @Test
+    fun readingOrderTopToBottom() {
+        // Drawn bottom, top, right-middle, left-middle, and a tie with "top" further right
+        val layers = listOf(
+            layerAt("bottom", 0.5f, 0.8f), layerAt("top", 0.5f, 0.1f),
+            layerAt("midRight", 0.7f, 0.4f), layerAt("midLeft", 0.3f, 0.4f), layerAt("topRight", 0.9f, 0.1f),
+        )
+        assertEquals(listOf("top", "topRight", "midLeft", "midRight", "bottom"), readingOrder(layers))
+        assertEquals(emptyList<String>(), readingOrder(emptyList()))
+    }
 }

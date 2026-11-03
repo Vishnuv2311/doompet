@@ -26,6 +26,13 @@ fun overBin(pointerX: Float, pointerY: Float, binCx: Float, binCy: Float, radius
     return dx * dx + dy * dy <= radius * radius
 }
 
+/**
+ * The layer ids in the order a screen reader should speak them: top to bottom on screen (by [TextLayer.cy]),
+ * then left to right (by [TextLayer.cx]), then in `layers` order. Drawing order stays `layers` order.
+ */
+fun readingOrder(layers: List<TextLayer>): List<String> =
+    layers.sortedWith(compareBy<TextLayer> { it.cy }.thenBy { it.cx }).map { it.id }
+
 /** Undo history that forgets its oldest step past [cap]. There is no redo. */
 class UndoStack<T>(private val cap: Int = 50) {
     private val items = ArrayDeque<T>()
