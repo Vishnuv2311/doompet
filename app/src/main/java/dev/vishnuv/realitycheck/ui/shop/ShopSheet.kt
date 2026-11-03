@@ -1,0 +1,299 @@
+package dev.vishnuv.realitycheck.ui.shop
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import dev.vishnuv.realitycheck.cloud.Pack
+import dev.vishnuv.realitycheck.cloud.PackPrice
+import dev.vishnuv.realitycheck.cloud.bestValueIndex
+import dev.vishnuv.realitycheck.cloud.rateText
+import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.rcButton
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
+
+// What one pack row shows. rate is null when there's no honest price a credit; best is set on one row at most.
+internal data class PackLine(val productId: String, val credits: Int, val price: String, val rate: String?, val best: Boolean)
+
+// The app's one packs sheet. With a price (need) it is the "not enough credits" sheet over the composer and Fix;
+// with need = null it is Settings' "Buy credits". Nothing is pre-selected, and "Best value" goes only on the
+// lowest rate a credit, when it is clearly lower than every other (bestValueIndex).
+@Composable
+fun ShopSheet(
+    need: Int?,
+    have: Int?,
+    routes: List<FreeRoute>,
+    onRoute: (FreeRoute) -> Unit,
+    onDismiss: () -> Unit,
+    model: ShopViewModel = hiltViewModel(),
+) {
+    val packs by model.packs.collectAsState()
+    val loaded by model.packsLoaded.collectAsState()
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val lines = remember(packs, locale) {
+        val best = bestValueIndex(packs.map { PackPrice(it.credits, it.priceMicros) })
+        packs.mapIndexed { i, p ->
+            PackLine(p.productId, p.credits, p.price, rateText(p.priceMicros, p.credits, p.currencyCode, locale), i == best)
+        }
+    }
+    LaunchedEffect(Unit) { model.open() }
+    LaunchedEffect(need, have) { if (shouldClose(need, have)) onDismiss() }
+    ShopSheetContent(
+        need = need,
+        have = have,
+        lines = lines,
+        loaded = loaded,
+        routes = routes,
+        onBuy = { line ->
+            val pack: Pack? = packs.firstOrNull { it.productId == line.productId }
+            val activity = context.findActivity()
+            if (pack != null && activity != null) model.buy(activity, pack)
+        },
+        onRoute = onRoute,
+        onDismiss = onDismiss,
+    )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ShopSheetContent(
+    need: Int?,
+    have: Int?,
+    lines: List<PackLine>,
+    loaded: Boolean,
+    routes: List<FreeRoute>,
+    onBuy: (PackLine) -> Unit,
+    onRoute: (FreeRoute) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = RcTheme.colors
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = c.sheet) {
+        ShopBody(need, have, lines, loaded, routes, onBuy, onRoute)
+    }
+}
+
+// The sheet's content. Scrolls in landscape and at large fonts, so the last row is always reachable.
+@Composable
+private fun ShopBody(
+    need: Int?,
+    have: Int?,
+    lines: List<PackLine>,
+    loaded: Boolean,
+    routes: List<FreeRoute>,
+    onBuy: (PackLine) -> Unit,
+    onRoute: (FreeRoute) -> Unit,
+) {
+    val c = RcTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = RcDimens.ScreenPadding)
+            .padding(bottom = 16.dp),
+    ) {
+        Text(shopTitle(need, have), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), color = c.textPrimary)
+        Spacer(Modifier.height(6.dp))
+        Text(shopLine(need, have), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+        Spacer(Modifier.height(16.dp))
+        when {
+            !loaded -> Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp).semantics { contentDescription = "Loading packs" },
+                    color = c.textSecondary,
+                    strokeWidth = 2.5.dp,
+                )
+            }
+            lines.isEmpty() -> Text(
+                "Packs aren't on sale on this phone right now.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.textSecondary,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                lines.forEach { PackRow(it, onBuy) }
+            }
+        }
+        if (routes.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            Text("Or without buying", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            Spacer(Modifier.height(6.dp))
+            routes.forEachIndexed { i, route ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                RouteRow(route, onRoute)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
+    val c = RcTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(c.card)
+            .padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${line.credits} credits",
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                color = c.textPrimary,
+            )
+            // No rate line when there's no usable price; a best-value pill only on the one clear winner
+            if (line.rate != null || line.best) {
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (line.rate != null) {
+                        Text(line.rate, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+                    }
+                    if (line.best) {
+                        Box(
+                            Modifier.height(20.dp).clip(CircleShape).background(c.ink).padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Best value", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = c.onInk, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier
+                .height(44.dp)
+                .defaultMinSize(minWidth = 92.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(c.ink)
+                .rcButton("Buy ${line.credits} credits for ${line.price}") { onBuy(line) }
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(line.price, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = c.onInk, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun RouteRow(route: FreeRoute, onRoute: (FreeRoute) -> Unit) {
+    val c = RcTheme.colors
+    val (title, sub) = routeText(route)
+    val icon: ImageVector = if (route is FreeRoute.YourAi) Icons.Rounded.AutoFixHigh else Icons.Rounded.Layers
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .rcButton("$title. $sub") { onRoute(route) }
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(c.card), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+            Text(sub, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+    }
+}
+
+private val PREVIEW_LINES = listOf(
+    PackLine("credits_5", 5, "₹149.00", "₹30 a credit", false),
+    PackLine("credits_15", 15, "₹349.00", "₹23 a credit", false),
+    PackLine("credits_40", 40, "₹799.00", "₹20 a credit", true),
+)
+private val PREVIEW_ROUTES = listOf(FreeRoute.FewerFrames(10, 1), FreeRoute.YourAi)
+
+@Composable
+private fun PreviewSheet(dark: Boolean, need: Int?, have: Int?, lines: List<PackLine>, loaded: Boolean = true, routes: List<FreeRoute>) =
+    DoomPetTheme(darkTheme = dark) {
+        Box(Modifier.background(RcTheme.colors.sheet).fillMaxWidth().padding(top = 16.dp)) {
+            ShopBody(need, have, lines, loaded, routes, onBuy = {}, onRoute = {})
+        }
+    }
+
+@Preview(name = "Not enough, light", widthDp = 390)
+@Composable
+private fun NotEnoughLight() = PreviewSheet(false, 2, 1, PREVIEW_LINES, routes = PREVIEW_ROUTES)
+
+@Preview(name = "Not enough, dark", widthDp = 390)
+@Composable
+private fun NotEnoughDark() = PreviewSheet(true, 2, 1, PREVIEW_LINES, routes = PREVIEW_ROUTES)
+
+@Preview(name = "Settings, light", widthDp = 390)
+@Composable
+private fun SettingsLight() = PreviewSheet(false, null, 9, PREVIEW_LINES, routes = emptyList())
+
+@Preview(name = "Settings, dark", widthDp = 390)
+@Composable
+private fun SettingsDark() = PreviewSheet(true, null, 1, PREVIEW_LINES, routes = emptyList())
+
+@Preview(name = "No packs, light", widthDp = 390)
+@Composable
+private fun NoPacksLight() = PreviewSheet(false, 2, 1, emptyList(), routes = PREVIEW_ROUTES)
+
+@Preview(name = "No packs, dark", widthDp = 390)
+@Composable
+private fun NoPacksDark() = PreviewSheet(true, null, null, emptyList(), routes = emptyList())
+
+@Preview(name = "Loading, dark", widthDp = 390)
+@Composable
+private fun LoadingDark() = PreviewSheet(true, 2, 1, emptyList(), loaded = false, routes = PREVIEW_ROUTES)
