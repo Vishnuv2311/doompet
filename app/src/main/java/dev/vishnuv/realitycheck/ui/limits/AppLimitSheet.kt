@@ -442,7 +442,9 @@ internal fun useThePetQuestion(shown: Shown, sharedExists: Boolean, app: String,
 
 // From here up the card's words go under the phone
 private const val STACK_FONT_SCALE = 1.5f
-private val RaisedDark = Color(0xFF3A3A3D)
+// A step above the dark card (sheetWell, 0xFF3A3A3D), as the mockup's buttons are a step above its card;
+// at the card's own colour the buttons vanished into it
+private val RaisedDark = Color(0xFF4A4A4E)
 
 @Composable
 private fun StepButton(icon: ImageVector, description: String, fill: Color, onClick: () -> Unit) {
