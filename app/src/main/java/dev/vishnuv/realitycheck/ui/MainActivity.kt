@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.ui
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -785,7 +786,10 @@ class MainActivity : ComponentActivity() {
                 val date = LocalDate.now()
                 val card = obituaryCard(today, perApp, date) ?: return@launch
                 val uri = obituaryExporter.export(ref, card, date)
-                startActivity(Intent.createChooser(obituaryShareIntent(uri), "Share the obituary"))
+                // Our own image inbox takes pictures for the scene builder; offering it for the obituary is noise
+                val chooser = Intent.createChooser(obituaryShareIntent(uri), "Share the obituary")
+                    .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this@MainActivity, ShareInActivity::class.java)))
+                startActivity(chooser)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
