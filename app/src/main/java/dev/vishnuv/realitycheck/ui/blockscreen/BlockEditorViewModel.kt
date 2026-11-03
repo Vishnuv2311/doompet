@@ -2,7 +2,6 @@ package dev.vishnuv.realitycheck.ui.blockscreen
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -27,6 +26,7 @@ import dev.vishnuv.realitycheck.blockscreen.PHOTO_FILE
 import dev.vishnuv.realitycheck.blockscreen.Pill
 import dev.vishnuv.realitycheck.blockscreen.TextLayer
 import dev.vishnuv.realitycheck.blockscreen.UndoStack
+import dev.vishnuv.realitycheck.blockscreen.decodeBounded
 import dev.vishnuv.realitycheck.blockscreen.newDesign
 import dev.vishnuv.realitycheck.blockscreen.parseDesign
 import dev.vishnuv.realitycheck.blockscreen.toJson
@@ -86,7 +86,7 @@ private class AndroidEditorIo(private val context: Context) : EditorIo {
         dev.vishnuv.realitycheck.blockscreen.importPhoto(input, out)
     }
 
-    override fun decode(file: File): ImageBitmap? = BitmapFactory.decodeFile(file.path)?.asImageBitmap()
+    override fun decode(file: File): ImageBitmap? = decodeBounded(file)?.asImageBitmap()
 
     override fun appLabel(packageName: String): String = try {
         val pm = context.packageManager
@@ -352,6 +352,10 @@ class BlockEditorViewModel internal constructor(
             } catch (e: Exception) {
                 io.log("photo import failed", e)
                 null
+            } catch (e: OutOfMemoryError) {
+                // An Error, so uncaught it would kill the process, and ReelService with it
+                io.log("photo import failed", e)
+                null
             }
             val design = _state.value.design
             if (picked == null || design == null) {
@@ -464,6 +468,9 @@ class BlockEditorViewModel internal constructor(
     private fun decodeSafely(file: File): ImageBitmap? = try {
         io.decode(file)
     } catch (e: Exception) {
+        io.log("photo decode failed", e)
+        null
+    } catch (e: OutOfMemoryError) {
         io.log("photo decode failed", e)
         null
     }

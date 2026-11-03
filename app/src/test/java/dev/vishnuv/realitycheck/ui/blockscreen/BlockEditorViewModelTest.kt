@@ -330,6 +330,27 @@ class BlockEditorViewModelTest {
         assertTrue(io.logged.contains("photo import failed"))
     }
 
+    // Out of memory is an Error, not an Exception: uncaught it would kill the process, and ReelService with it
+    @Test fun photoOutOfMemorySaysSoAndKeepsTheDesign() = runTest(dispatcher) {
+        val vm = opened()
+        val before = vm.state.value.design
+        vm.takePhoto { throw OutOfMemoryError("too big") }
+        advanceUntilIdle()
+        assertEquals(before, vm.state.value.design)
+        assertEquals(EditorFailure.PHOTO, vm.state.value.failure)
+        assertTrue(io.logged.contains("photo import failed"))
+    }
+
+    @Test fun decodeOutOfMemoryShowsNoPhoto() = runTest(dispatcher) {
+        val vm = opened()
+        io.decodeError = OutOfMemoryError("too big")
+        vm.takePhoto { it.writeText("one") }
+        advanceUntilIdle()
+        assertTrue(vm.state.value.design!!.background is Background.Photo)
+        assertNull(vm.state.value.photo)
+        assertTrue(io.logged.contains("photo decode failed"))
+    }
+
     @Test fun failedLoadNeverOverwrites() = runTest(dispatcher) {
         val picture = File(root, "picture.jpg").apply { writeText("mine") }
         store.save(Owner.App(pkg), design("Mine").copy(background = Background.Photo()), picture)
@@ -389,7 +410,11 @@ class BlockEditorViewModelTest {
         override fun draftDir(packageName: String) = File(cache, "block_draft/$packageName")
         // A Uri can't be made on the JVM, so the tests hand pictures in through takePhoto
         override fun importPhoto(uri: Uri, out: File) = error("Not used")
-        override fun decode(file: File): ImageBitmap? = if (file.isFile) StubPhoto else null
+        var decodeError: Throwable? = null
+        override fun decode(file: File): ImageBitmap? {
+            decodeError?.let { throw it }
+            return if (file.isFile) StubPhoto else null
+        }
         override fun appLabel(packageName: String) = "Instagram"
         override fun log(what: String, e: Throwable) {
             logged += what
