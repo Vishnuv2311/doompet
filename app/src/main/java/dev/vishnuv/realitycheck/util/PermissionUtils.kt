@@ -4,7 +4,6 @@ import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import dev.vishnuv.realitycheck.service.ReelService
@@ -43,10 +42,6 @@ object PermissionUtils {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    fun hasOverlayPermission(context: Context): Boolean {
-        return Settings.canDrawOverlays(context)
-    }
-
     // Android can turn the service off after an app update, so this is checked on every resume
     fun isReelServiceEnabled(context: Context): Boolean {
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
@@ -60,14 +55,6 @@ object PermissionUtils {
 
     fun launchUsageStatsSettings(context: Context, extraFlags: Int = 0) {
         val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or extraFlags
-        }
-        context.startActivity(intent)
-    }
-
-    fun launchOverlaySettings(context: Context, extraFlags: Int = 0) {
-        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-            data = Uri.parse("package:${context.packageName}")
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or extraFlags
         }
         context.startActivity(intent)

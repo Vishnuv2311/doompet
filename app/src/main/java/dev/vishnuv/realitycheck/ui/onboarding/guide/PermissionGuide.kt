@@ -38,7 +38,6 @@ object PermissionGuide {
         val clear = Intent.FLAG_ACTIVITY_CLEAR_TASK
         when (kind) {
             GuideKind.USAGE -> PermissionUtils.launchUsageStatsSettings(activity, clear)
-            GuideKind.OVERLAY -> PermissionUtils.launchOverlaySettings(activity, clear)
             GuideKind.ACCESSIBILITY -> PermissionUtils.launchAccessibilitySettings(activity, clear)
         }
     }

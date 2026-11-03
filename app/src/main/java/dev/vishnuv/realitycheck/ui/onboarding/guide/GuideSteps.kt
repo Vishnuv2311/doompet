@@ -3,7 +3,7 @@ package dev.vishnuv.realitycheck.ui.onboarding.guide
 import androidx.annotation.StringRes
 import dev.vishnuv.realitycheck.R
 
-enum class GuideKind { USAGE, OVERLAY, ACCESSIBILITY }
+enum class GuideKind { USAGE, ACCESSIBILITY }
 
 enum class Brand { GENERIC, SAMSUNG, XIAOMI }
 
@@ -32,16 +32,6 @@ fun guideSteps(kind: GuideKind, brand: Brand): List<GuideStep> = when (kind) {
         tap(R.string.guide_find_app),
         toggle(if (brand == Brand.SAMSUNG) R.string.guide_samsung_usage_2 else R.string.guide_generic_usage_2),
     )
-    GuideKind.OVERLAY -> listOf(
-        tap(R.string.guide_find_app),
-        toggle(
-            when (brand) {
-                Brand.SAMSUNG -> R.string.guide_samsung_overlay_2
-                Brand.XIAOMI -> R.string.guide_xiaomi_overlay_2
-                Brand.GENERIC -> R.string.guide_generic_overlay_2
-            }
-        ),
-    )
     GuideKind.ACCESSIBILITY -> when (brand) {
         Brand.SAMSUNG -> listOf(
             tap(R.string.guide_samsung_accessibility_1, R.string.guide_row_installed_apps),
@@ -65,7 +55,6 @@ fun guideSteps(kind: GuideKind, brand: Brand): List<GuideStep> = when (kind) {
 @StringRes
 fun guideTitle(kind: GuideKind): Int = when (kind) {
     GuideKind.USAGE -> R.string.guide_title_usage
-    GuideKind.OVERLAY -> R.string.guide_title_overlay
     GuideKind.ACCESSIBILITY -> R.string.guide_title_accessibility
 }
 

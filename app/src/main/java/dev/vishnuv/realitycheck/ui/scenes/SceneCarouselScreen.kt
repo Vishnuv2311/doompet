@@ -218,6 +218,7 @@ private fun CarouselContent(
                                     petY = PET_Y,
                                     petSize = PET_SIZE,
                                     modifier = Modifier.fillMaxSize(),
+                                    edge = RcTheme.colors.tile,
                                 )
                             } else {
                                 StillArt(card.ref, count, limit, dead, revision, resumes, stillOf)

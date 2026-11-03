@@ -2,21 +2,17 @@
 <resources>
     <!-- Permission guide: steps shown over system Settings. Samsung/Xiaomi labels need checking on real devices. -->
     <string name="guide_title_usage">Turn on Usage access</string>
-    <string name="guide_title_overlay">Turn on Display over other apps</string>
     <string name="guide_title_accessibility">Turn on DoomPet in Accessibility</string>
     <string name="guide_got_it">Got it</string>
     <string name="guide_find_app">Find DoomPet in the list</string>
     <string name="guide_generic_usage_2">Turn on Permit usage access</string>
-    <string name="guide_generic_overlay_2">Turn on Allow display over other apps</string>
     <string name="guide_generic_accessibility_1">Tap DoomPet under Downloaded apps</string>
     <string name="guide_generic_accessibility_2">Turn on Use DoomPet</string>
     <string name="guide_generic_accessibility_3">Tap Allow</string>
     <string name="guide_samsung_usage_2">Turn on Allow usage tracking</string>
-    <string name="guide_samsung_overlay_2">Turn on the switch</string>
     <string name="guide_samsung_accessibility_1">Tap Installed apps</string>
     <string name="guide_samsung_accessibility_2">Tap DoomPet</string>
     <string name="guide_samsung_accessibility_3">Turn on the switch, then tap Allow</string>
-    <string name="guide_xiaomi_overlay_2">Turn on Display pop-up windows</string>
     <string name="guide_xiaomi_accessibility_1">Tap Downloaded apps</string>
     <string name="guide_xiaomi_accessibility_2">Tap DoomPet</string>
     <string name="guide_xiaomi_accessibility_3">Turn on Use DoomPet</string>

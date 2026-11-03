@@ -33,7 +33,7 @@ class GuideStepsTest {
     }
 
     @Test
-    fun `usage and overlay start at our row and end on the switch`() = listOf(GuideKind.USAGE, GuideKind.OVERLAY).forEach { k ->
+    fun `usage starts at our row and ends on the switch`() = listOf(GuideKind.USAGE).forEach { k ->
         Brand.entries.forEach { b ->
             val steps = guideSteps(k, b)
             assertEquals("$k/$b", GuideStep(R.string.guide_find_app, StepAction.TAP_ROW), steps.first())

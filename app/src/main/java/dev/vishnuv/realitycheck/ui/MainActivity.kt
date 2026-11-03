@@ -16,6 +16,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -530,14 +532,20 @@ class MainActivity : ComponentActivity() {
                             onBack = ::pop,
                         )
                         Route.Scenes -> {
-                            val scene by model.scene.collectAsStateWithLifecycle()
+                            val picked by model.picked.collectAsStateWithLifecycle()
                             val packs by model.packs.collectAsStateWithLifecycle()
+                            val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
                             val packFrames by model.packFrames.collectAsStateWithLifecycle()
                             val labScenes by model.labScenes.collectAsStateWithLifecycle()
+                            val labLoaded by model.labLoaded.collectAsStateWithLifecycle()
                             val count by model.today.collectAsStateWithLifecycle()
                             val limit by model.limit.collectAsStateWithLifecycle()
-                            SceneCarouselScreen(
-                                scene = scene,
+                            // The carousel opens on the scene in use, so it waits until that and the lists it sits in are known
+                            val pickedNow = picked
+                            if (pickedNow == null || !packsLoaded || !labLoaded) {
+                                Box(Modifier.fillMaxSize().background(RcTheme.colors.background))
+                            } else SceneCarouselScreen(
+                                scene = pickedNow.ref,
                                 count = count ?: 0,
                                 limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
                                 packs = packs,

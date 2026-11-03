@@ -168,11 +168,11 @@ class PermissionGuideActivity : ComponentActivity() {
     }
 
     private fun watchForGrant(kind: GuideKind) {
-        val op = if (kind == GuideKind.USAGE) AppOpsManager.OPSTR_GET_USAGE_STATS else AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW
+        val op = AppOpsManager.OPSTR_GET_USAGE_STATS
         val listener = AppOpsManager.OnOpChangedListener { _, pkg -> if (pkg == packageName) runOnUiThread { checkGranted(kind) } }
         getSystemService(AppOpsManager::class.java).startWatchingMode(op, packageName, listener)
         opWatcher = listener
-        // The op callback is unreliable on some versions, and canDrawOverlays can lag behind it
+        // The op callback is unreliable on some versions
         lifecycleScope.launch {
             while (isActive) {
                 delay(500)
@@ -184,7 +184,6 @@ class PermissionGuideActivity : ComponentActivity() {
     private fun checkGranted(kind: GuideKind) {
         val granted = when (kind) {
             GuideKind.USAGE -> PermissionUtils.hasUsageStatsPermission(this)
-            GuideKind.OVERLAY -> PermissionUtils.hasOverlayPermission(this)
             GuideKind.ACCESSIBILITY -> false
         }
         if (granted && !returned) {

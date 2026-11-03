@@ -89,6 +89,8 @@ fun ReadyScreen(
                     petY = stageHeight - READY_FLOOR - pet / 2,
                     petSize = pet,
                     modifier = Modifier.fillMaxWidth().height(stageHeight),
+                    // The light is gone where the text starts, not cut there
+                    floorY = stageHeight,
                 )
                 Column(
                     Modifier

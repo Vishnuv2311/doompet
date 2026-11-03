@@ -279,6 +279,7 @@ internal fun SceneDetailContent(
                     petY = (STAGE_DP - PET_FLOOR_DP - PET_DP / 2f).dp,
                     petSize = PET_DP.dp,
                     modifier = Modifier.matchParentSize(),
+                    edge = c.tile,
                 )
             }
             Spacer(Modifier.height(18.dp))

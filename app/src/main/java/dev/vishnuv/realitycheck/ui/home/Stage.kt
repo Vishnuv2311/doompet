@@ -50,10 +50,12 @@ fun Stage(
     modifier: Modifier = Modifier,
     // Where a card starts under the stage, if any: the light is gone by then
     floorY: Dp? = null,
+    // What the light fades to: the page, or the colour of the card the stage sits in
+    edge: Color = RcTheme.colors.stageEdge,
 ) {
     val c = RcTheme.colors
     val pool = if (dead) c.stageCold else c.stagePool
-    val stops = spotlight(pool, c.stageEdge, c.isDark)
+    val stops = spotlight(pool, edge, c.isDark)
     val density = LocalDensity.current
     val petYPx = with(density) { petY.toPx() }
     val petPx = with(density) { petSize.toPx() }
@@ -69,8 +71,8 @@ fun Stage(
                 if (floorPx != null) {
                     drawRect(
                         Brush.verticalGradient(
-                            0f to c.stageEdge.copy(alpha = 0f),
-                            1f to c.stageEdge,
+                            0f to edge.copy(alpha = 0f),
+                            1f to edge,
                             startY = floorPx - floorFadePx,
                             endY = floorPx,
                         ),
