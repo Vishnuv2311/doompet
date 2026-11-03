@@ -538,6 +538,7 @@ class MainActivity : ComponentActivity() {
                             onOpenUsageAccess = { PermissionGuide.open(this, GuideKind.USAGE, showCard = false) },
                             // The Accessibility route is the Play disclosure, so it is never opened straight from here
                             onTurnOnAccessibility = { stack.add(Route.Accessibility(firstRun = false)) },
+                            onOpenEditor = { pkg, limitToSave, shared -> stack.add(Route.BlockEditor(pkg, limitToSave, shared)) },
                             onBack = ::pop,
                         )
                         Route.Scenes -> {
