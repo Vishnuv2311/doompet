@@ -4,18 +4,20 @@ import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,7 @@ import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.canRedo
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.data.ThemeMode
 import dev.vishnuv.realitycheck.overlay.FrameRange
 import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
@@ -44,6 +47,8 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
 import dev.vishnuv.realitycheck.ui.builder.RedoScreen
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
+import dev.vishnuv.realitycheck.ui.theme.isDark
 import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
@@ -68,6 +73,7 @@ class MainViewModel @Inject constructor(
     val today = reelDays.total(LocalDate.now().toString()).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val limit = settings.dailyLimit.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_LIMIT)
     val scene = settings.scene.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SceneRef.DEFAULT)
+    val themeMode = settings.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
     val livingAlwaysOn = settings.livingAlwaysOn.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     // The picked scene's "Frames shown" (null: all of them)
     val framesShown = settings.picked.map { it.framesShown }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -218,7 +224,17 @@ class MainActivity : ComponentActivity() {
         handleOpenedFile(intent)
         openBuilderIfAsked(intent)
         setContent {
-            MaterialTheme {
+            val mode by model.themeMode.collectAsState()
+            val dark = mode.isDark()
+            // The status and navigation bar icons follow the app's theme, not only the phone's
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                )
+                onDispose {}
+            }
+            DoomPetTheme(darkTheme = dark) {
                 Surface(Modifier.fillMaxSize()) {
                     val current = screen
                     if (current != Screen.Home) BackHandler { goHome() }

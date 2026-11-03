@@ -52,6 +52,12 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         context.settings.edit { it[LIVING_ALWAYS_ON] = on }
     }
 
+    val themeMode: Flow<ThemeMode> = context.settings.data.map { ThemeMode.decode(it[THEME_MODE]) }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.settings.edit { it[THEME_MODE] = mode.name }
+    }
+
     suspend fun setScene(ref: SceneRef) {
         context.settings.edit { it[SCENE] = ref.encode() }
     }
@@ -67,6 +73,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         private val DAILY_LIMIT = intPreferencesKey("daily_limit")
         private val SCENE = stringPreferencesKey("scene")
         private val SCENE_EDITION = intPreferencesKey("scene_edition")
+        private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val LIVING_ALWAYS_ON = booleanPreferencesKey("living_always_on")
         private fun framesShownKey(ref: SceneRef) = intPreferencesKey("frames_shown:${ref.encode()}")
     }
