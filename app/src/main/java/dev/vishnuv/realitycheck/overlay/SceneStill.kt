@@ -103,15 +103,18 @@ object SceneStill {
 
     private fun SceneFile.shown(framesShown: Int?) = framesShown?.let(::showing) ?: this
 
-    // One Lottie load for every pose asked; the drawable and its atlas (about 6 MB) are dropped on return,
-    // so only one is ever in memory. A pet that won't load gives no stills rather than a crash.
+    // One Lottie load for every pose asked; the drawable and its atlas (about 9 MB decoded) are dropped on
+    // return. Screens may ask for several stills at once, so a lock keeps one atlas in memory across the
+    // whole process. A pet that won't load gives no stills rather than a crash.
     private fun pet(context: Context, choice: SceneChoice, sizePx: Int, stages: Set<Int>?): SceneStills {
         val asked = PET_MARKERS.indices.filter { stages == null || it in stages }
         val poses = arrayOfNulls<Bitmap>(PET_MARKERS.size)
         if (asked.isNotEmpty()) {
             try {
-                val drawable = PoseRenderer(context, choice.petRes ?: R.raw.animal_cat).load()
-                for (i in asked) poses[i] = drawable.renderMarker(PET_MARKERS[i], sizePx)
+                synchronized(PET_LOCK) {
+                    val drawable = PoseRenderer(context, choice.petRes ?: R.raw.animal_cat).load()
+                    for (i in asked) poses[i] = drawable.renderMarker(PET_MARKERS[i], sizePx)
+                }
             } catch (e: Exception) {
                 // The poses drawn before the failure stay
             }
@@ -121,8 +124,15 @@ object SceneStill {
 
     private fun car(context: Context, sizePx: Int, stages: Set<Int>?): SceneStills {
         val res = context.resources
-        val stills = CAR_ART.mapIndexed { i, id -> if (stages == null || i in stages) square(SceneArt.decode(res, id, sizePx), sizePx) else null }
-        return SceneStills(StillKind.CAR, null, stills)
+        val stills = arrayOfNulls<Bitmap>(CAR_ART.size)
+        try {
+            CAR_ART.forEachIndexed { i, id -> if (stages == null || i in stages) stills[i] = square(SceneArt.decode(res, id, sizePx), sizePx) }
+        } catch (e: Exception) {
+            // The cat stands in; let go of what was decoded
+            stills.forEach { it?.recycle() }
+            throw e
+        }
+        return SceneStills(StillKind.CAR, null, stills.toList())
     }
 
     // Decodes only the frames the asked stages hold, each once even when stages share it. A frame that
@@ -157,6 +167,8 @@ object SceneStill {
 
     // FrameScenes keeps the test scenes here in the assets
     private const val LAB_DIR = "scenes"
+    // Held while a pet's Lottie and its atlas are loaded and rendered
+    private val PET_LOCK = Any()
     private val CAR_ART = listOf(R.drawable.scene_car_intact, R.drawable.scene_car_final)
 }
 
