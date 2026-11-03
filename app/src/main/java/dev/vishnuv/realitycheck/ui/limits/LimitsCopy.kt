@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.ui.limits
 
 import dev.vishnuv.realitycheck.limits.Access
+import dev.vishnuv.realitycheck.limits.OPEN_GRACE_MIN
 
 // The words and the list order of the Limits screens. Pure, so the copy is tested on the JVM.
 data class AppRow(val packageName: String, val label: String, val usedMs: Long?, val limitMinutes: Int?)
@@ -63,6 +64,13 @@ fun limitHelper(app: String, minutes: Int, usedMs: Long?): String =
 fun blockLine(usedMs: Long, limitMinutes: Int): String {
     val used = minOf(usedMs, limitMinutes * 60_000L)
     return "${formatDuration(used)} of ${formatMinutes(limitMinutes)}. It opens again at midnight."
+}
+
+// The block screen's Open pill: a countdown, then how long the app opens for. [last] is the day's last open.
+fun openLabel(secondsLeft: Int, last: Boolean = false): String = when {
+    secondsLeft > 0 -> "Open in ${secondsLeft}s"
+    last -> "Open for $OPEN_GRACE_MIN minutes, last one today"
+    else -> "Open for $OPEN_GRACE_MIN minutes"
 }
 
 fun pausedLine(reason: Access): String = when (reason) {

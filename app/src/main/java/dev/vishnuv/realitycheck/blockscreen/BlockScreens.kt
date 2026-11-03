@@ -44,6 +44,10 @@ class BlockScreens(private val root: File) {
         else -> Shown.PET
     }
 
+    /** What the block screen shows for an app: its own design, else the shared one; null means the pet. */
+    @Synchronized
+    fun resolve(packageName: String): Loaded? = read(name(Owner.App(packageName))) ?: read(SHARED)
+
     // Written under a -tmp name and renamed when complete: a crash mid-save leaves the old design.
     // [photo] is a JPEG to copy in; it may be this owner's current one, which stays until the swap.
     @Synchronized

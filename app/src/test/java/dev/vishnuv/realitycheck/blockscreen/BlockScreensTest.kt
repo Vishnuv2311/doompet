@@ -204,4 +204,19 @@ class BlockScreensTest {
         store.load(app)
         assertEquals(settled, store.changes.value)
     }
+
+    @Test fun resolveIsOwnThenSharedThenNone() {
+        assertNull(store.resolve("com.example.reels"))
+        store.save(Owner.Shared, colour(1), null)
+        assertEquals(colour(1), store.resolve("com.example.reels")!!.design)
+        store.save(app, colour(2), null)
+        assertEquals(colour(2), store.resolve("com.example.reels")!!.design)
+        assertEquals(colour(1), store.resolve("com.example.other")!!.design)
+        // A broken own design falls through to the shared one, as shown() does
+        File(root, "com.example.reels/design.json").writeText("{")
+        assertEquals(colour(1), store.resolve("com.example.reels")!!.design)
+        val settled = store.changes.value
+        store.resolve("com.example.reels")
+        assertEquals(settled, store.changes.value)
+    }
 }

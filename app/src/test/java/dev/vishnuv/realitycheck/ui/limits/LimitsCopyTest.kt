@@ -83,4 +83,19 @@ class LimitsCopyTest {
         assertEquals("By time today", sortLabel(Sort.TIME, true))
         assertEquals("By name", sortLabel(Sort.NAME, true))
     }
+
+    @Test fun openLabelCounts() {
+        assertEquals("Open in 5s", openLabel(5))
+        assertEquals("Open in 1s", openLabel(1))
+    }
+
+    @Test fun openLabelAtZero() {
+        assertEquals("Open for 15 minutes", openLabel(0))
+        assertEquals("Open for 15 minutes", openLabel(-1))
+    }
+
+    @Test fun openLabelLast() {
+        assertEquals("Open for 15 minutes, last one today", openLabel(0, last = true))
+        assertEquals("Open in 3s", openLabel(3, last = true))
+    }
 }
