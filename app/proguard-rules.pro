@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# play-review-ktx refers to an annotation that ships in no Play services artifact we use; it's only a marker
+-dontwarn com.google.android.gms.common.annotation.NoNullnessRewrite
