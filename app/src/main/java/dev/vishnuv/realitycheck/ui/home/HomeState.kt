@@ -1,6 +1,11 @@
 package dev.vishnuv.realitycheck.ui.home
 
+import androidx.compose.ui.graphics.Color
 import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.ui.theme.RcColors
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 // The home's words and numbers, kept out of the composables so they can be tested on the JVM
 
@@ -20,9 +25,25 @@ fun backAtMidnight(untilMidnight: Long): String = "Back at midnight, in ${durati
 
 fun healthLabel(today: Today): String = "Health ${today.left} of ${today.limit}"
 
-// One press of the limit sheet's − or +, within what the settings store
-fun stepLimit(value: Int, direction: Int): Int =
-    (value + direction * LIMIT_STEP).coerceIn(SettingsRepository.MIN_LIMIT, SettingsRepository.MAX_LIMIT)
+// What the stage says to TalkBack; the status line above it is read on its own
+fun stageDescription(today: Today): String =
+    if (today.dead) "${today.name}, dead" else "${today.name}, ${today.count} of ${today.limit} reels"
+
+// One press of the limit sheet's − or +, within what the settings store and never below floor
+fun stepLimit(value: Int, direction: Int, floor: Int = SettingsRepository.MIN_LIMIT): Int =
+    (value + direction * LIMIT_STEP).coerceIn(max(floor, SettingsRepository.MIN_LIMIT), SettingsRepository.MAX_LIMIT)
+
+// The lowest limit the sheet offers: dead, the next multiple of 5 above today's count, so saving always
+// brings the pet back
+fun limitFloor(today: Today): Int =
+    if (today.dead) min((today.count / LIMIT_STEP + 1) * LIMIT_STEP, SettingsRepository.MAX_LIMIT) else SettingsRepository.MIN_LIMIT
+
+// Dead, a preset at or under today's count would leave the pet dead
+fun presetEnabled(today: Today, preset: Int): Boolean = !today.dead || preset > today.count
+
+// The stepper's and presets' fill on the sheet. Dark cardRaised on the dark sheet is about 1.07:1, so dark
+// uses the switch's off track (#3A3A3D, about 1.3:1); light keeps the grey card on the white sheet.
+fun sheetWell(c: RcColors): Color = if (c.isDark) c.switchTrackOff else c.card
 
 // Alive, the sheet opens on today's limit. Dead, it opens past today's count, so saving brings the pet back.
 fun limitSheetStart(today: Today): Int {
@@ -32,6 +53,27 @@ fun limitSheetStart(today: Today): Int {
 }
 
 val LIMIT_PRESETS = listOf(15, 30, 50, 100)
+
+// Home layout. The stage slot sits between the top block (wordmark, title, pill) and the count or
+// obituary; the doors are on the floor. Where there's room the pet is PET_MAX_DP and centred at PET_Y of
+// the screen, with the count right under it; on short screens and big fonts it shrinks to fit, and below
+// minSlot the home scrolls instead. All sizes in px.
+fun stageSlot(viewport: Int, top: Int, below: Int, doors: Int, gap: Int, maxPet: Int, minSlot: Int): Int {
+    val ideal = (viewport * PET_Y + maxPet / 2f).roundToInt() - top
+    val free = viewport - top - below - doors - gap
+    return min(max(ideal, maxPet), free).coerceAtLeast(minSlot)
+}
+
+data class PetSpot(val centerY: Float, val size: Float)
+
+fun petSpot(slotTop: Float, slotHeight: Float, viewport: Float, maxPet: Float): PetSpot {
+    val size = min(maxPet, slotHeight)
+    return PetSpot((viewport * PET_Y).coerceIn(slotTop + size / 2, slotTop + slotHeight - size / 2), size)
+}
+
+const val PET_MAX_DP = 210
+const val PET_MIN_SLOT_DP = 120
+private const val PET_Y = 0.42f
 
 private const val LIMIT_STEP = 5
 private const val MINUTE_MS = 60_000L

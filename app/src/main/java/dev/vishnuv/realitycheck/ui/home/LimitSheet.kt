@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +27,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -34,8 +38,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -46,8 +52,8 @@ import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlinx.coroutines.launch
 
-// The daily limit: a stepper and four presets. Opened over a dead pet it offers to bring it back, starting
-// past today's count.
+// The daily limit: a stepper and four presets. Opened over a dead pet it offers to bring it back: it starts
+// past today's count and never goes to or below it, so Save always revives.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
@@ -55,8 +61,9 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var value by rememberSaveable { mutableIntStateOf(limitSheetStart(today)) }
-    // Wells on the sheet: grey on the white sheet, a step up from the dark one
-    val well = if (c.isDark) c.cardRaised else c.card
+    var saving by remember { mutableStateOf(false) }
+    val floor = limitFloor(today)
+    val well = sheetWell(c)
     val name = today.name
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = c.sheet) {
@@ -68,7 +75,7 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
             )
             Spacer(Modifier.height(22.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StepButton(Icons.Rounded.Remove, "Fewer", well) { value = stepLimit(value, -1) }
+                StepButton(Icons.Rounded.Remove, "Fewer", well) { value = stepLimit(value, -1, floor) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         "$value",
@@ -79,29 +86,36 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                             fontFeatureSettings = "tnum",
                         ),
                         color = c.textPrimary,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     Text("reels a day", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 }
-                StepButton(Icons.Rounded.Add, "More", well) { value = stepLimit(value, +1) }
+                StepButton(Icons.Rounded.Add, "More", well) { value = stepLimit(value, +1, floor) }
             }
             Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LIMIT_PRESETS.forEach { preset ->
                     val on = preset == value
+                    // Dead, a preset at or under today's count would leave the pet dead
+                    val enabled = presetEnabled(today, preset)
                     Box(
                         Modifier
                             .weight(1f)
                             .height(48.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (on) c.ink else well)
-                            .semantics { selected = on }
-                            .clickable(role = Role.Button) { value = preset },
+                            .selectable(selected = on, enabled = enabled, role = Role.RadioButton) { value = preset }
+                            .then(if (enabled) Modifier else Modifier.semantics { stateDescription = "not available" }),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             "$preset",
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            color = if (on) c.onInk else c.textPrimary,
+                            color = when {
+                                on -> c.onInk
+                                enabled -> c.textPrimary
+                                else -> c.textTertiary
+                            },
                         )
                     }
                 }
@@ -120,7 +134,7 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                         append(" $name is done for the day. It's back at midnight, and nothing gets blocked.")
                     }
                 },
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary,
             )
             Spacer(Modifier.height(20.dp))
@@ -131,7 +145,11 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                     .clip(RoundedCornerShape(RcDimens.ButtonRadius))
                     .background(c.accent)
                     .clickable(role = Role.Button) {
-                        scope.launch { state.hide() }.invokeOnCompletion { onSet(value) }
+                        // One save per opening, however fast the taps
+                        if (!saving) {
+                            saving = true
+                            scope.launch { state.hide() }.invokeOnCompletion { onSet(value) }
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) {

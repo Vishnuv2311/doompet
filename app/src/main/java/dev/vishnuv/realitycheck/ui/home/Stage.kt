@@ -22,9 +22,8 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.doOnLayout
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.vishnuv.realitycheck.overlay.LayoutHost
 import dev.vishnuv.realitycheck.overlay.PreparedScene
@@ -41,7 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // The home's stage: the live scene in a spotlight, played by the same overlay code that sits over the reel
-// apps. A reel counted while the home is on screen lands as a hit; any other change just shows the new state.
+// apps. The pet is petSize square, centred across the stage and petY down it; the spotlight is centred on it.
+// A reel counted while the home is on screen lands as a hit; any other change just shows the new state.
 @Composable
 fun Stage(
     prepare: suspend (Int) -> PreparedScene?,
@@ -49,18 +49,22 @@ fun Stage(
     limit: Int,
     dead: Boolean,
     description: String,
+    petY: Dp,
+    petSize: Dp,
     modifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors
     val pool = if (dead) c.stageCold else c.stagePool
     val stops = spotlight(pool, c.stageEdge, c.isDark)
+    val density = LocalDensity.current
+    val petYPx = with(density) { petY.toPx() }
     BoxWithConstraints(
         modifier
             .drawBehind {
                 drawRect(
                     Brush.radialGradient(
                         colorStops = stops,
-                        center = Offset(size.width / 2, size.height * PET_Y),
+                        center = Offset(size.width / 2, petYPx),
                         radius = size.width * SPOT_RADIUS,
                     ),
                 )
@@ -68,15 +72,14 @@ fun Stage(
             .semantics { contentDescription = description },
     ) {
         if (LocalInspectionMode.current) return@BoxWithConstraints
-        val density = LocalDensity.current
-        val sizePx = with(density) { PET_DP.dp.roundToPx() }
-        val host = hostRect(constraints.maxWidth, constraints.maxHeight, sizePx, SceneOverlay.MARGIN_DP * density.density)
+        val sizePx = with(density) { petSize.roundToPx() }.coerceAtLeast(1)
+        val host = hostRect(constraints.maxWidth, constraints.maxHeight, petYPx, sizePx, SceneOverlay.MARGIN_DP * density.density)
         val context = LocalContext.current
-        val player = remember { StagePlayer(sizePx) }
+        val player = remember { StagePlayer() }
         DisposableEffect(Unit) { onDispose(player::release) }
-        // A new prepare (another scene was picked) builds the scene again
-        LaunchedEffect(prepare) {
-            player.setScene(prepare(sizePx) ?: withContext(Dispatchers.IO) { defaultScene(context, sizePx) })
+        // A new prepare (another scene was picked) or a new size builds the scene again
+        LaunchedEffect(prepare, sizePx) {
+            player.setScene(prepare(sizePx) ?: withContext(Dispatchers.IO) { defaultScene(context, sizePx) }, sizePx)
         }
         // Off screen nothing plays: the built-in scenes' idle moves would keep running behind other apps
         LifecycleStartEffect(Unit) {
@@ -94,14 +97,14 @@ fun Stage(
     }
 }
 
-// Where the overlay's host goes so the pet lands centred at PET_Y. The overlay puts its widget MARGIN_DP in
+// Where the overlay's host goes so the pet lands centred at petY. The overlay puts its widget MARGIN_DP in
 // from the host's left and at TARGET_Y of its height, so the host starts just left of the pet and runs to the
 // stage's right and bottom edges (shots fly in from there); it can start above the stage.
 private class HostRect(val left: Int, val top: Int, val width: Int, val height: Int)
 
-private fun hostRect(stageW: Int, stageH: Int, sizePx: Int, marginPx: Float): HostRect {
+private fun hostRect(stageW: Int, stageH: Int, petY: Float, sizePx: Int, marginPx: Float): HostRect {
     val left = (stageW / 2f - sizePx / 2f - marginPx).roundToInt()
-    val petTop = stageH * PET_Y - sizePx / 2f
+    val petTop = petY - sizePx / 2f
     val height = ((stageH - petTop) / (1 - SceneOverlay.TARGET_Y)).roundToInt().coerceAtLeast(1)
     return HostRect(left, stageH - height, (stageW - left).coerceAtLeast(1), height)
 }
@@ -118,14 +121,19 @@ private fun spotlight(pool: Color, edge: Color, dark: Boolean): Array<Pair<Float
 private fun defaultScene(context: Context, sizePx: Int): PreparedScene =
     Scenes.prepare(context, SceneRef.DEFAULT, sizePx, PackStore(File(context.noBackupFilesDir, "packs")))
 
-// Owns the stage's scene player, like the builder's preview. The player is made after the host's first
-// layout (views added during it are never measured) and again for each new scene.
-private class StagePlayer(private val sizePx: Int) {
+// Owns the stage's scene player, like the builder's preview. The player is made once the host is laid out
+// (views added during layout are never measured), and again for each new scene or host size.
+// Only a count seen going up on screen is a hit: the first change after the player is made or comes back
+// on screen only shows (a cold start reads 0 before today's count arrives; reels counted in the reel apps
+// played there).
+private class StagePlayer {
     private var layout: FrameLayout? = null
     private var laidOut = false
     private var scene: PreparedScene? = null
+    private var sizePx = 1
     private var overlay: ScenePlayer? = null
     private var visible = true
+    private var rebase = true
     private var count = 0
     private var limit = 1
     // What the player shows now
@@ -135,11 +143,14 @@ private class StagePlayer(private val sizePx: Int) {
     fun attach(context: Context): FrameLayout = FrameLayout(context).also {
         it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         layout = it
-        it.doOnLayout { v -> v.post { laidOut = true; start() } }
+        it.addOnLayoutChangeListener { v, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) v.post { laidOut = true; start() }
+        }
     }
 
-    fun setScene(prepared: PreparedScene) {
+    fun setScene(prepared: PreparedScene, sizePx: Int) {
         scene = prepared
+        this.sizePx = sizePx
         start()
     }
 
@@ -148,7 +159,8 @@ private class StagePlayer(private val sizePx: Int) {
         this.limit = limit
         val o = overlay ?: return
         if (!visible || (count == shownCount && limit == shownLimit)) return
-        if (count > shownCount) o.hit(count, limit, Motion.FULL, spaced = true) else o.show(count, limit)
+        if (count > shownCount && !rebase) o.hit(count, limit, Motion.FULL, spaced = true) else o.show(count, limit)
+        rebase = false
         shownCount = count
         shownLimit = limit
     }
@@ -183,11 +195,9 @@ private class StagePlayer(private val sizePx: Int) {
         player.show(count, limit)
         shownCount = count
         shownLimit = limit
+        rebase = true
     }
 }
 
-// The pet's size on the stage, and where its centre sits down the stage
-internal const val PET_DP = 210
-internal const val PET_Y = 0.42f
 // The spotlight's radius as a share of the stage's width
 private const val SPOT_RADIUS = 0.7f
