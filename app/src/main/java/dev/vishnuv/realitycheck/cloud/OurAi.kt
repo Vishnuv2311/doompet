@@ -118,7 +118,8 @@ class OurAi @Inject constructor(
     }
 
     // The most recent scene this phone started, to show its progress again after the app was closed
-    val lastSceneId: String? get() = prefs.getString(LAST_SCENE, null)
+    // (null when the user deleted that scene, so the builder doesn't show a job they threw away)
+    val lastSceneId: String? get() = prefs.getString(LAST_SCENE, null)?.takeUnless(links::isDropped)
 
     fun sceneJob(id: String): Flow<SceneJob?> =
         db.collection(SCENE_JOBS).document(id).snapshots().map(::sceneJobOf).catch { emit(null) }
@@ -150,6 +151,9 @@ class OurAi @Inject constructor(
     fun localIdFor(jobId: String): String? = links.localIdFor(jobId)
 
     fun jobFor(localId: String): String? = links.jobFor(localId)
+
+    // The job of a whole remake still running for this scene, if any: deleting the scene loses it too
+    fun remakeFor(localId: String): String? = links.pendingRemake(localId)
 
     suspend fun forget(localId: String) = installer.forget(localId)
 

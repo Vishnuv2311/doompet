@@ -115,6 +115,33 @@ class SceneInstallerTest {
         assertTrue(store.list().isEmpty())
     }
 
+    // The remake runs on the server while the user deletes the scene; its link goes, so only the drop remembers it
+    @Test fun remakeOfDeletedSceneStaysAway() = runBlocking {
+        val id = fetch(1, "old")!!
+        links.setLink("remake", id)
+        installer.forget(id)
+        store.delete(id)
+        assertNull(fetch(1, "remake"))
+        assertTrue(store.list().isEmpty())
+    }
+
+    @Test fun `a running remake is found until the scene is deleted`() = runBlocking {
+        val id = fetch(1, "old")!!
+        links.setLink("remake", id)
+        assertEquals("remake", links.pendingRemake(id))
+        installer.forget(id)
+        assertNull(links.pendingRemake(id))
+        assertTrue(links.isDropped("remake"))
+        assertTrue(links.isDropped("old"))
+        assertEquals(listOf("old", "remake").sorted(), unlinked.sorted())
+    }
+
+    @Test fun `a scene with no remake running has none pending`() = runBlocking {
+        val id = fetch(1, "old")!!
+        assertNull(links.pendingRemake(id))
+        assertFalse(links.isDropped("old"))
+    }
+
     @Test fun `a finished scene is news until it's been seen`() = runBlocking {
         assertTrue(links.isNews("job"))
         links.markSeen("job")

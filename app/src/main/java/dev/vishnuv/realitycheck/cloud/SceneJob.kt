@@ -123,8 +123,10 @@ sealed interface FetchPlan {
 }
 
 // What a finished job means on this phone. linkedLocalId: the scene it belongs to here. A job fetched before that
-// has no link any more was deleted by the user, and stays deleted.
-fun fetchPlan(job: SceneJob, fetchedRevision: Int, linkedLocalId: String?): FetchPlan = when {
+// has no link any more was deleted by the user, and stays deleted. dropped: the user deleted the scene while this
+// job still ran for it, even a whole remake that had fetched nothing yet.
+fun fetchPlan(job: SceneJob, fetchedRevision: Int, linkedLocalId: String?, dropped: Boolean = false): FetchPlan = when {
+    dropped -> FetchPlan.Skip
     job.status != "done" || job.packPath == null || job.revision <= fetchedRevision -> FetchPlan.Skip
     linkedLocalId != null -> FetchPlan.Replace(linkedLocalId)
     fetchedRevision > 0 -> FetchPlan.Skip
