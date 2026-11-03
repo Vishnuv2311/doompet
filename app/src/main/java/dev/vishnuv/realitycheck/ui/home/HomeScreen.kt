@@ -1,0 +1,340 @@
+package dev.vishnuv.realitycheck.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.vishnuv.realitycheck.data.AppCount
+import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.ui.components.RcCardShape
+import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcIconButton
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
+
+// The home: the live pet on a full-bleed stage, today's count under it, and the doors to the rest of the
+// app on the floor. Dead, the count gives way to the obituary and the stage goes cold.
+@Composable
+fun NightHome(
+    today: Today,
+    perApp: List<AppCount>,
+    untilMidnight: Long,
+    prepare: suspend (Int) -> PreparedScene?,
+    onOpenLimit: () -> Unit,
+    onTurnOn: () -> Unit,
+    onScenes: () -> Unit,
+    onMake: () -> Unit,
+    onSettings: () -> Unit,
+    onSetLimit: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = RcTheme.colors
+    var limitOpen by rememberSaveable { mutableStateOf(false) }
+    val openLimit = {
+        limitOpen = true
+        onOpenLimit()
+    }
+    BoxWithConstraints(modifier.fillMaxSize().background(c.stageEdge)) {
+        val petBottom = maxHeight * PET_Y + (PET_DP / 2).dp
+        Stage(prepare, today.count, today.limit, today.dead, "${today.name}, ${today.status}", Modifier.fillMaxSize())
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(56.dp).padding(start = RcDimens.ScreenPadding, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("DoomPet", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
+                RcIconButton(Icons.Outlined.Settings, "Settings", onSettings, Modifier.size(48.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                if (today.dead) today.title else today.status,
+                style = MaterialTheme.typography.headlineSmall,
+                color = c.textPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
+            )
+            Spacer(Modifier.height(6.dp))
+            WatchingPill(today, onTurnOn)
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = petBottom)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (today.dead) Obituary(today, perApp, untilMidnight, openLimit) else Count(today, openLimit)
+        }
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)))
+                .padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Door(Icons.Outlined.Layers, "Scenes", onScenes, Modifier.weight(1f))
+            Door(Icons.Rounded.Add, "Make", onMake, Modifier.weight(1f))
+        }
+    }
+    if (limitOpen) {
+        LimitSheet(
+            today,
+            onSet = {
+                onSetLimit(it)
+                limitOpen = false
+            },
+            onDismiss = { limitOpen = false },
+        )
+    }
+}
+
+// Tapped while not watching, it goes to turn the service on
+@Composable
+private fun WatchingPill(today: Today, onTurnOn: () -> Unit) {
+    val c = RcTheme.colors
+    Box(
+        Modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .then(if (today.watching) Modifier else Modifier.clickable(role = Role.Button, onClick = onTurnOn)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .height(36.dp)
+                .border(1.dp, c.border, CircleShape)
+                .padding(start = 12.dp, end = if (today.watching) 14.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(7.dp).background(if (today.watching) c.textPrimary else c.danger, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                watchingLabel(today),
+                style = MaterialTheme.typography.labelMedium,
+                color = c.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!today.watching) {
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = c.textSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Count(today: Today, onOpenLimit: () -> Unit) {
+    val c = RcTheme.colors
+    Text(
+        "${today.count}",
+        style = MaterialTheme.typography.displaySmall.copy(
+            fontSize = 80.sp,
+            lineHeight = 80.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-3).sp,
+            fontFeatureSettings = "tnum",
+        ),
+        color = c.textPrimary,
+        modifier = Modifier.semantics { contentDescription = "${today.count} reels today" },
+    )
+    Spacer(Modifier.height(2.dp))
+    Box(
+        Modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onOpenLimit)
+            .semantics { contentDescription = "Daily limit ${today.limit} reels, change" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.height(36.dp).border(1.dp, c.textTertiary, CircleShape).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "of ${today.limit} reels",
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = c.textPrimary,
+            )
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.Outlined.Edit, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(15.dp))
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    val health = today.left.toFloat() / today.limit.coerceAtLeast(1)
+    Box(
+        Modifier
+            .width(160.dp)
+            .height(4.dp)
+            .clip(CircleShape)
+            .background(c.switchTrackOff)
+            .progressSemantics(health),
+    ) {
+        Box(Modifier.fillMaxWidth(health.coerceIn(0f, 1f)).fillMaxHeight().background(c.accent))
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        healthLabel(today),
+        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+        color = c.textSecondary,
+    )
+}
+
+@Composable
+private fun Obituary(today: Today, perApp: List<AppCount>, untilMidnight: Long, onOpenLimit: () -> Unit) {
+    val c = RcTheme.colors
+    val lines = obituary(perApp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding)) {
+        Spacer(Modifier.height(8.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RcCardShape)
+                .background(c.sheet)
+                // The light sheet is the page's white, so a hairline marks the card
+                .then(if (c.isDark) Modifier else Modifier.border(1.dp, c.border, RcCardShape))
+                .padding(18.dp),
+        ) {
+            Text("Obituary", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textPrimary)
+            Spacer(Modifier.height(8.dp))
+            if (lines.isNotEmpty()) {
+                Text(lines, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = c.textPrimary)
+            }
+            Text(
+                backAtMidnight(untilMidnight),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
+                color = c.textSecondary,
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClick = onOpenLimit),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Raise the limit to bring ${today.name} back", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+        }
+    }
+}
+
+// A door off the home: icon over label
+@Composable
+private fun Door(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    Column(
+        modifier
+            .height(64.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.card)
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
+    }
+}
+
+private val previewApps = listOf(AppCount("com.instagram.android", 23), AppCount("com.google.android.youtube", 11))
+private const val PREVIEW_UNTIL_MIDNIGHT = (5 * 60 + 14) * 60_000L
+
+@Composable
+private fun PreviewHome(today: Today, dark: Boolean) = DoomPetTheme(darkTheme = dark) {
+    NightHome(
+        today, previewApps, PREVIEW_UNTIL_MIDNIGHT, prepare = { null },
+        onOpenLimit = {}, onTurnOn = {}, onScenes = {}, onMake = {}, onSettings = {}, onSetLimit = {},
+    )
+}
+
+@Preview(name = "Alive, light", widthDp = 390, heightDp = 844)
+@Composable
+private fun AliveLight() = PreviewHome(Today(18, 30, "Cat", true), dark = false)
+
+@Preview(name = "Alive, dark", widthDp = 390, heightDp = 844)
+@Composable
+private fun AliveDark() = PreviewHome(Today(18, 30, "Panda", true), dark = true)
+
+@Preview(name = "Dead, light", widthDp = 390, heightDp = 844)
+@Composable
+private fun DeadLight() = PreviewHome(Today(34, 30, "Cat", true), dark = false)
+
+@Preview(name = "Dead, dark", widthDp = 390, heightDp = 844)
+@Composable
+private fun DeadDark() = PreviewHome(Today(34, 30, "Panda", true), dark = true)
+
+@Preview(name = "Not watching, light", widthDp = 390, heightDp = 844)
+@Composable
+private fun NotWatchingLight() = PreviewHome(Today(18, 30, "Cat", false), dark = false)
+
+@Preview(name = "Not watching, dark", widthDp = 390, heightDp = 844)
+@Composable
+private fun NotWatchingDark() = PreviewHome(Today(18, 30, "Cat", false), dark = true)
+
+@Preview(name = "Dead, long name", widthDp = 390, heightDp = 844)
+@Composable
+private fun DeadLongName() = PreviewHome(Today(34, 30, "A very long scene name that keeps going", true), dark = true)
