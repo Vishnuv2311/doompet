@@ -52,6 +52,9 @@ fun Stage(
     floorY: Dp? = null,
     // What the light fades to: the page, or the colour of the card the stage sits in
     edge: Color = RcTheme.colors.stageEdge,
+    // The pet holds its pose for today's count: no idle moves, and a new count only changes the pose. The
+    // block screen sits for minutes and must not redraw.
+    still: Boolean = false,
 ) {
     val c = RcTheme.colors
     val pool = if (dead) c.stageCold else c.stagePool
@@ -82,7 +85,7 @@ fun Stage(
     ) {
         val sizePx = with(density) { petSize.roundToPx() }.coerceAtLeast(1)
         if (!LocalInspectionMode.current) {
-            StagePlayerView(prepare, count, limit, petYPx, sizePx, constraints.maxWidth, constraints.maxHeight)
+            StagePlayerView(prepare, count, limit, petYPx, sizePx, constraints.maxWidth, constraints.maxHeight, still)
         }
         // TalkBack finds the pet where it stands, not as the whole screen. It comes after the player's view,
         // which would otherwise cover it and hide it from accessibility.
@@ -109,9 +112,10 @@ private fun StagePlayerView(
     sizePx: Int,
     stageW: Int,
     stageH: Int,
+    still: Boolean,
 ) {
     val host = hostRect(stageW, stageH, petYPx, sizePx, SceneOverlay.MARGIN_DP * LocalDensity.current.density)
-    val player = remember { StagePlayer() }
+    val player = remember { StagePlayer(still) }
     DisposableEffect(Unit) { onDispose(player::release) }
     // A new prepare (another scene was picked) or a new size builds the scene again. Scenes.prepare already
     // falls back to the cat for a missing or broken pack; if even that failed, the light shows alone.
@@ -186,7 +190,7 @@ internal fun spotlight(pool: Color, edge: Color, dark: Boolean): Array<Pair<Floa
 // Only a count seen going up on screen is a hit: the first change after the player is made or comes back
 // on screen only shows (a cold start reads 0 before today's count arrives; reels counted in the reel apps
 // played there).
-private class StagePlayer {
+private class StagePlayer(private val still: Boolean) {
     private var layout: FrameLayout? = null
     private var laidOut = false
     private var scene: PreparedScene? = null
@@ -225,7 +229,7 @@ private class StagePlayer {
         if (!visible || (count == shownCount && limit == shownLimit)) return
         // Died off screen (or before today's count arrived): a fresh view starts dead, with no death replayed
         if (rebase && diesOffScreen()) return startSoon()
-        if (count > shownCount && !rebase) o.hit(count, limit, Motion.FULL, spaced = true) else o.show(count, limit)
+        if (!still && count > shownCount && !rebase) o.hit(count, limit, Motion.FULL, spaced = true) else o.show(count, limit)
         rebase = false
         shownCount = count
         shownLimit = limit
@@ -267,7 +271,7 @@ private class StagePlayer {
         val scene = scene ?: return
         if (!laidOut) return
         overlay?.release()
-        overlay = scene.player(layout.context, LayoutHost(layout), sizePx, motion = { Motion.FULL }, alwaysOn = false)
+        overlay = scene.player(layout.context, LayoutHost(layout), sizePx, motion = { if (still) Motion.OFF else Motion.FULL }, alwaysOn = false)
             .also { if (visible) show(it) }
     }
 

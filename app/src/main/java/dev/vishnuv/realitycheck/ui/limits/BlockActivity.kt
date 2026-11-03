@@ -438,6 +438,7 @@ private fun BlockStage(data: BlockData, prepare: suspend (Int) -> PreparedScene?
             petY = maxHeight / 2 - lift,
             petSize = size,
             modifier = Modifier.fillMaxSize(),
+            still = true,
         )
     }
 }
