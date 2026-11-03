@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -30,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,7 +66,9 @@ private val PICK_PET_MAX = 220.dp
 private const val PICK_PET_SHARE = 0.30f
 private val TILE_SIZE = 60.dp
 private val TILE_ART = 48.dp
-private val TILE_GAP = 12.dp
+// Five tiles and their gaps and margins come to 356 dp, so they fit a 360 dp screen
+private val TILE_GAP = 8.dp
+private val TILE_EDGE = 12.dp
 
 // Second screen: Welcome's frame with a row of victims to choose from. Each newly picked victim takes one
 // hit on its own, AUTO_THROW_MS after it appears; there's no throw pill here.
@@ -100,7 +104,8 @@ fun PickScreen(
                             throws = throws,
                             petSize = petSize,
                             petY = with(density) { centre.toDp() },
-                            description = choice.label,
+                            // The name is read once, with the line under the pet; the tile reads it again as the chosen one
+                            description = "",
                             modifier = Modifier.matchParentSize(),
                             onReady = {
                                 if (throws == 0) {
@@ -137,15 +142,21 @@ fun PickScreen(
                         },
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text(choice.label, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        pickLine(limit),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.textSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
-                    )
+                    // One node for TalkBack: the name and its line
+                    Column(
+                        Modifier.semantics(mergeDescendants = true) {},
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(choice.label, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            pickLine(limit),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
+                        )
+                    }
                     Spacer(Modifier.height(24.dp))
                     TileRow(choice, onPick)
                 }
@@ -160,7 +171,7 @@ fun PickScreen(
 private fun TileRow(selected: SceneChoice, onPick: (SceneRef) -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = RcDimens.ScreenPadding),
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = TILE_EDGE),
             horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
         ) {
             PICK_CHOICES.forEach { choice ->
@@ -174,8 +185,12 @@ private fun TileRow(selected: SceneChoice, onPick: (SceneRef) -> Unit) {
 private fun Tile(choice: SceneChoice, selected: Boolean, onClick: () -> Unit) {
     val c = RcTheme.colors
     val shape = RoundedCornerShape(16.dp)
+    // The chosen tile scrolls into view if the row is cut off
+    val inView = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) { if (selected) inView.bringIntoView() }
     Box(
         Modifier
+            .bringIntoViewRequester(inView)
             .size(TILE_SIZE)
             .clip(shape)
             .background(c.card)
