@@ -67,8 +67,11 @@ import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.ui.components.RcCardShape
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.rcButton
+import dev.vishnuv.realitycheck.ui.share.ShareObituaryButton
+import dev.vishnuv.realitycheck.ui.share.obituaryDate
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import java.time.LocalDate
 
 // The home: the live pet on a full-bleed stage, today's count under it, and the doors to the rest of the
 // app on the floor. Dead, the count gives way to the obituary and the stage goes cold.
@@ -86,6 +89,8 @@ fun NightHome(
     onStats: () -> Unit = {},
     onSettings: () -> Unit,
     onSetLimit: (Int) -> Unit,
+    onShareObituary: () -> Unit = {},
+    sharing: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors
@@ -129,7 +134,7 @@ fun NightHome(
                         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (today.dead) Obituary(today, perApp, untilMidnight, openLimit) else Count(today, openLimit)
+                        if (today.dead) Obituary(today, perApp, untilMidnight, openLimit, onShareObituary, sharing) else Count(today, openLimit)
                     }
                 },
                 doors = {
@@ -327,9 +332,17 @@ private fun Count(today: Today, onOpenLimit: () -> Unit) {
 }
 
 @Composable
-private fun Obituary(today: Today, perApp: List<AppCount>, untilMidnight: Long, onOpenLimit: () -> Unit) {
+private fun Obituary(
+    today: Today,
+    perApp: List<AppCount>,
+    untilMidnight: Long,
+    onOpenLimit: () -> Unit,
+    onShare: () -> Unit,
+    sharing: Boolean,
+) {
     val c = RcTheme.colors
     val lines = obituary(perApp)
+    val date = remember { obituaryDate(LocalDate.now()) }
     Column(Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding)) {
         Spacer(Modifier.height(OBITUARY_TOP_DP.dp))
         Column(
@@ -339,7 +352,10 @@ private fun Obituary(today: Today, perApp: List<AppCount>, untilMidnight: Long, 
                 .background(if (c.isDark) c.sheet else c.card)
                 .padding(18.dp),
         ) {
-            Text("Obituary", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textPrimary)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Obituary", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textPrimary, modifier = Modifier.weight(1f))
+                Text(date, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+            }
             Spacer(Modifier.height(8.dp))
             if (lines.isNotEmpty()) {
                 Text(lines, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = c.textPrimary)
@@ -349,6 +365,8 @@ private fun Obituary(today: Today, perApp: List<AppCount>, untilMidnight: Long, 
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
                 color = c.textSecondary,
             )
+            Spacer(Modifier.height(14.dp))
+            ShareObituaryButton(busy = sharing, onClick = onShare)
         }
         Box(
             Modifier

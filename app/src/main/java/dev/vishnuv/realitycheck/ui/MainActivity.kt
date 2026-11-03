@@ -4,9 +4,11 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -88,8 +90,17 @@ import dev.vishnuv.realitycheck.ui.onboarding.withRequested
 import dev.vishnuv.realitycheck.ui.record.RecordScreen
 import dev.vishnuv.realitycheck.ui.scenes.ImportDialogs
 import dev.vishnuv.realitycheck.ui.scenes.ScenesScreen
+import dev.vishnuv.realitycheck.ui.settings.accessibilityRow
+import dev.vishnuv.realitycheck.ui.share.ObituaryExporter
+import dev.vishnuv.realitycheck.ui.share.clearable
+import dev.vishnuv.realitycheck.ui.share.obituaryCard
+import dev.vishnuv.realitycheck.ui.share.obituaryShareIntent
 import dev.vishnuv.realitycheck.ui.settings.SettingsScreen
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
+import dev.vishnuv.realitycheck.ui.theme.ThemeMirror
+import dev.vishnuv.realitycheck.ui.theme.darkFor
+import dev.vishnuv.realitycheck.ui.theme.systemDark
+import dev.vishnuv.realitycheck.ui.theme.windowBackground
 import dev.vishnuv.realitycheck.ui.theme.isDark
 import dev.vishnuv.realitycheck.util.PermissionUtils
 import java.io.File
@@ -321,7 +332,9 @@ class MainViewModel @Inject constructor(
     // A .doompet in the app's cache, offered to other apps through FileProvider
     suspend fun exportPack(localId: String): Uri = withContext(Dispatchers.IO) {
         val pack = store.get(localId) ?: error("No pack")
-        val dir = File(context.cacheDir, SHARED_DIR).apply { deleteRecursively(); mkdirs() }
+        val dir = File(context.cacheDir, SHARED_DIR).apply { mkdirs() }
+        // An obituary card that a chat app hasn't read yet stays
+        clearable(dir.list().orEmpty().toList(), "", ".doompet", keep = null).forEach { File(dir, it).delete() }
         val safeName = pack.manifest.name.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "scene" }
         val file = File(dir, "$safeName.doompet")
         file.outputStream().use { store.export(localId, it) }
@@ -341,14 +354,23 @@ class MainActivity : ComponentActivity() {
     private val resumes = mutableIntStateOf(0)
     // A route asked for from outside composition (an intent); the back stack takes it on the next frame
     private val requestedRoute = mutableStateOf<Route?>(null)
+    @Inject lateinit var obituaryExporter: ObituaryExporter
+    // One card is written at a time
+    private val obituaryBusy = mutableStateOf(false)
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importPack(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // The stored theme is read from its mirror (no blocking), so the bars and the window are right before Compose draws
+        val startDark = ThemeMirror.read(this).darkFor(systemDark(resources.configuration))
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { startDark },
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { startDark },
+        )
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(windowBackground(startDark)))
         // After a rotation the intent is the one that started the activity; its route is already on the saved stack
         if (savedInstanceState == null) {
             handleOpenedFile(intent)
@@ -364,6 +386,8 @@ class MainActivity : ComponentActivity() {
             val firstScreen = start ?: return@setContent
             val done = onboardingDone ?: return@setContent
             val dark = mode.isDark()
+            // Keeps the mirror current, and fills it on the first start after this update
+            LaunchedEffect(mode) { ThemeMirror.write(applicationContext, mode) }
             // The status and navigation bar icons follow the app's theme, not only the phone's
             DisposableEffect(dark) {
                 enableEdgeToEdge(
@@ -372,6 +396,7 @@ class MainActivity : ComponentActivity() {
                 )
                 // enableEdgeToEdge asks for a scrim behind an auto navigation bar; the home's doors sit under it
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+                window.setBackgroundDrawable(ColorDrawable(windowBackground(dark)))
                 onDispose {}
             }
             DoomPetTheme(darkTheme = dark) {
@@ -451,14 +476,19 @@ class MainActivity : ComponentActivity() {
                             onOpenSettings = { stack.add(Route.Settings) },
                         )
                         Route.Settings -> {
+                            val picked by model.picked.collectAsStateWithLifecycle()
+                            val packs by model.packs.collectAsStateWithLifecycle()
+                            val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
+                            val labScenes by model.labScenes.collectAsStateWithLifecycle()
+                            val name = picked?.let { sceneName(it.ref, packs, packsLoaded, labScenes) } ?: SceneChoice.CAT.label
+                            // Turning the service off needs no disclosure; turning it on always goes through it
+                            val openAccessibility: () -> Unit = {
+                                if (trackingOn.value) PermissionUtils.launchAccessibilitySettings(this) else stack.add(Route.Accessibility(false))
+                            }
                             SettingsScreen(
                                 themeMode = mode,
                                 onThemeMode = model::setThemeMode,
-                                trackingOn = trackingOn.value,
-                                // Turning the service off needs no disclosure; turning it on always goes through it
-                                onOpenAccessibility = {
-                                    if (trackingOn.value) PermissionUtils.launchAccessibilitySettings(this) else stack.add(Route.Accessibility(false))
-                                },
+                                permissions = listOf(accessibilityRow(trackingOn.value, name, openAccessibility)),
                                 onBack = ::pop,
                             )
                         }
@@ -542,6 +572,8 @@ class MainActivity : ComponentActivity() {
                                     onStats = { stack.add(Route.Record) },
                                     onSettings = { stack.add(Route.Settings) },
                                     onSetLimit = model::setLimit,
+                                    onShareObituary = { shareObituary(pick.ref, today, rows) },
+                                    sharing = obituaryBusy.value,
                                 )
                             }
                         }
@@ -645,6 +677,25 @@ class MainActivity : ComponentActivity() {
         val uri = intent.data ?: return
         if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority == "$packageName.files") return
         model.importPack(uri)
+    }
+
+    private fun shareObituary(ref: SceneRef, today: Today, perApp: List<AppCount>) {
+        if (obituaryBusy.value) return
+        obituaryBusy.value = true
+        lifecycleScope.launch {
+            try {
+                val date = LocalDate.now()
+                val card = obituaryCard(today, perApp, date) ?: return@launch
+                val uri = obituaryExporter.export(ref, card, date)
+                startActivity(Intent.createChooser(obituaryShareIntent(uri), "Share the obituary"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "Couldn't write the obituary. Try again.", Toast.LENGTH_SHORT).show()
+            } finally {
+                obituaryBusy.value = false
+            }
+        }
     }
 
     private fun share(localId: String) {

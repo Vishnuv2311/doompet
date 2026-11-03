@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,7 +58,6 @@ import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.data.ThemeMode
 import dev.vishnuv.realitycheck.ui.components.RcChevron
 import dev.vishnuv.realitycheck.ui.components.RcDimens
-import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcRowShape
 import dev.vishnuv.realitycheck.ui.components.RcListRow
 import dev.vishnuv.realitycheck.ui.components.RcSectionLabel
@@ -99,7 +99,17 @@ fun SettingsContent(
                 .rcButton("Back", onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, null, onBack)
+            // Drawn only: the 48 dp box above is the one button TalkBack finds
+            Box(
+                Modifier
+                    .size(RcDimens.IconButtonSize)
+                    .clip(RoundedCornerShape(RcDimens.IconButtonRadius))
+                    .background(c.background)
+                    .border(1.dp, c.border, RoundedCornerShape(RcDimens.IconButtonRadius)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(20.dp))
+            }
         }
         Text(
             "Settings",
