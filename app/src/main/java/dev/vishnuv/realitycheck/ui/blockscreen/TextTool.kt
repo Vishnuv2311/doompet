@@ -271,7 +271,14 @@ private fun Field(
             decorationBox = { inner ->
                 var box = Modifier.padding(horizontal = fontDp * PILL_PAD_X, vertical = fontDp * PILL_PAD_Y)
                 if (fill != null) box = Modifier.background(fill, RoundedCornerShape(CornerSize(corner))).then(box)
-                Box(box) {
+                // An empty field is still a text field's minimum width, so the hint takes the text's alignment
+                // and sits on the cursor rather than at the field's start
+                val hintAt = when (align) {
+                    Align.CENTER -> Alignment.Center
+                    Align.START -> Alignment.CenterStart
+                    Align.END -> Alignment.CenterEnd
+                }
+                Box(box, contentAlignment = hintAt) {
                     if (value.text.isEmpty()) {
                         BasicText("Add text", style = style.copy(color = textColour.copy(alpha = 0.5f)))
                     }
