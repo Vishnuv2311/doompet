@@ -2,7 +2,6 @@ package dev.vishnuv.realitycheck.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +52,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +65,7 @@ import dev.vishnuv.realitycheck.data.AppCount
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.ui.components.RcCardShape
 import dev.vishnuv.realitycheck.ui.components.RcDimens
-import dev.vishnuv.realitycheck.ui.components.RcIconButton
+import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
@@ -77,7 +77,8 @@ fun NightHome(
     perApp: List<AppCount>,
     untilMidnight: Long,
     prepare: suspend (Int) -> PreparedScene?,
-    onOpenLimit: () -> Unit,
+    // Unused: the home opens its own limit sheet. Kept, with a default, until the caller stops passing it.
+    onOpenLimit: () -> Unit = {},
     onTurnOn: () -> Unit,
     onScenes: () -> Unit,
     onMake: () -> Unit,
@@ -88,22 +89,24 @@ fun NightHome(
     val c = RcTheme.colors
     val density = LocalDensity.current
     var limitOpen by rememberSaveable { mutableStateOf(false) }
-    val openLimit = {
-        limitOpen = true
-        onOpenLimit()
-    }
+    val openLimit = { limitOpen = true }
     // Where the pet goes, from the stage slot's place once it is laid out
     var spot by remember { mutableStateOf<PetSpot?>(null) }
+    // Where the obituary card starts, so the light is gone by then
+    var floor by remember { mutableFloatStateOf(0f) }
     BoxWithConstraints(modifier.fillMaxSize().background(c.stageEdge)) {
         val viewport = constraints.maxHeight
         // Scrolls only when even the smallest stage doesn't fit (landscape, very large fonts)
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             spot?.let { s ->
                 with(density) {
+                    // A dead pet lies at the bottom of its box; lifted, it lies in the light, clear of the card
+                    val lift = if (today.dead) s.size * DEAD_LIFT else 0f
                     Stage(
                         prepare, today.count, today.limit, today.dead, stageDescription(today),
-                        petY = s.centerY.toDp(), petSize = s.size.toDp(),
+                        petY = (s.centerY - lift).toDp(), petSize = s.size.toDp(),
                         modifier = Modifier.matchParentSize(),
+                        floorY = if (today.dead) (floor + OBITUARY_TOP_DP.dp.toPx()).toDp() else null,
                     )
                 }
             }
@@ -115,6 +118,7 @@ fun NightHome(
                         Modifier.onPlaced { coords ->
                             val maxPet = with(density) { PET_MAX_DP.dp.toPx() }
                             spot = petSpot(coords.positionInParent().y, coords.size.height.toFloat(), viewport.toFloat(), maxPet)
+                            floor = coords.positionInParent().y + coords.size.height
                         },
                     )
                 },
@@ -200,7 +204,13 @@ private fun TopBlock(today: Today, onTurnOn: () -> Unit, onSettings: () -> Unit)
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("DoomPet", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
-            RcIconButton(Icons.Outlined.Settings, "Settings", onSettings, Modifier.size(48.dp))
+            // A bare icon, as in the mockup: the stage is the only thing with a fill up here
+            Box(
+                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).rcButton("Settings", onClick = onSettings),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Settings, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(24.dp))
+            }
         }
         Spacer(Modifier.height(12.dp))
         Text(
@@ -225,7 +235,7 @@ private fun WatchingPill(today: Today, onTurnOn: () -> Unit) {
         Modifier
             .height(48.dp)
             .clip(CircleShape)
-            .then(if (today.watching) Modifier else Modifier.clickable(role = Role.Button, onClick = onTurnOn)),
+            .then(if (today.watching) Modifier else Modifier.rcButton(watchingLabel(today), onClick = onTurnOn)),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -277,8 +287,7 @@ private fun Count(today: Today, onOpenLimit: () -> Unit) {
         Modifier
             .height(48.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onOpenLimit)
-            .semantics { contentDescription = "Daily limit ${today.limit} reels, change" },
+            .rcButton("Daily limit ${today.limit} reels, change", onClick = onOpenLimit),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -319,7 +328,7 @@ private fun Obituary(today: Today, perApp: List<AppCount>, untilMidnight: Long, 
     val c = RcTheme.colors
     val lines = obituary(perApp)
     Column(Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding)) {
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(OBITUARY_TOP_DP.dp))
         Column(
             Modifier
                 .fillMaxWidth()
@@ -341,12 +350,21 @@ private fun Obituary(today: Today, perApp: List<AppCount>, untilMidnight: Long, 
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .clickable(role = Role.Button, onClick = onOpenLimit),
+                .rcButton("Raise the limit to bring ${today.name} back", onClick = onOpenLimit),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Raise the limit to bring ${today.name} back", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+            // A long scene name wraps once, then ends in an ellipsis
+            Text(
+                "Raise the limit to bring ${today.name} back",
+                style = MaterialTheme.typography.labelLarge,
+                color = c.textSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
         }
     }
 }
@@ -360,7 +378,7 @@ private fun Door(icon: ImageVector, label: String, onClick: () -> Unit, modifier
             .height(64.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.card)
-            .clickable(role = Role.Button, onClick = onClick),
+            .rcButton(label, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -373,13 +391,17 @@ private fun Door(icon: ImageVector, label: String, onClick: () -> Unit, modifier
 private val previewApps = listOf(AppCount("com.instagram.android", 23), AppCount("com.google.android.youtube", 11))
 // The least room between the count or obituary and the doors
 private const val BELOW_GAP_DP = 16
+// The room above the obituary card
+private const val OBITUARY_TOP_DP = 8
+// How far a dead pet is lifted, as a share of its size
+private const val DEAD_LIFT = 0.1f
 private const val PREVIEW_UNTIL_MIDNIGHT = (5 * 60 + 14) * 60_000L
 
 @Composable
 private fun PreviewHome(today: Today, dark: Boolean) = DoomPetTheme(darkTheme = dark) {
     NightHome(
         today, previewApps, PREVIEW_UNTIL_MIDNIGHT, prepare = { null },
-        onOpenLimit = {}, onTurnOn = {}, onScenes = {}, onMake = {}, onSettings = {}, onSetLimit = {},
+        onTurnOn = {}, onScenes = {}, onMake = {}, onSettings = {}, onSetLimit = {},
     )
 }
 

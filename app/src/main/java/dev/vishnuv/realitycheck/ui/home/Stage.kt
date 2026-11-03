@@ -3,6 +3,7 @@ package dev.vishnuv.realitycheck.ui.home
 import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -16,31 +17,26 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.vishnuv.realitycheck.overlay.LayoutHost
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
 import dev.vishnuv.realitycheck.overlay.ScenePlayer
-import dev.vishnuv.realitycheck.overlay.Scenes
-import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.Motion
-import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
-import java.io.File
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 // The home's stage: the live scene in a spotlight, played by the same overlay code that sits over the reel
-// apps. The pet is petSize square, centred across the stage and petY down it; the spotlight is centred on it.
+// apps. The pet is petSize square, centred across the stage and petY down it; the spotlight is centred just
+// below it.
 // A reel counted while the home is on screen lands as a hit; any other change just shows the new state.
 @Composable
 fun Stage(
@@ -52,49 +48,87 @@ fun Stage(
     petY: Dp,
     petSize: Dp,
     modifier: Modifier = Modifier,
+    // Where a card starts under the stage, if any: the light is gone by then
+    floorY: Dp? = null,
 ) {
     val c = RcTheme.colors
     val pool = if (dead) c.stageCold else c.stagePool
     val stops = spotlight(pool, c.stageEdge, c.isDark)
     val density = LocalDensity.current
     val petYPx = with(density) { petY.toPx() }
+    val petPx = with(density) { petSize.toPx() }
+    val floorPx = floorY?.let { with(density) { it.toPx() } }
+    val floorFadePx = with(density) { FLOOR_FADE_DP.dp.toPx() }
     BoxWithConstraints(
         modifier
             .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        colorStops = stops,
-                        center = Offset(size.width / 2, petYPx),
-                        radius = size.width * SPOT_RADIUS,
-                    ),
-                )
-            }
-            .semantics { contentDescription = description },
-    ) {
-        if (LocalInspectionMode.current) return@BoxWithConstraints
-        val sizePx = with(density) { petSize.roundToPx() }.coerceAtLeast(1)
-        val host = hostRect(constraints.maxWidth, constraints.maxHeight, petYPx, sizePx, SceneOverlay.MARGIN_DP * density.density)
-        val context = LocalContext.current
-        val player = remember { StagePlayer() }
-        DisposableEffect(Unit) { onDispose(player::release) }
-        // A new prepare (another scene was picked) or a new size builds the scene again
-        LaunchedEffect(prepare, sizePx) {
-            player.setScene(prepare(sizePx) ?: withContext(Dispatchers.IO) { defaultScene(context, sizePx) }, sizePx)
-        }
-        // Off screen nothing plays: the built-in scenes' idle moves would keep running behind other apps
-        LifecycleStartEffect(Unit) {
-            player.resume()
-            onStopOrDispose { player.pause() }
-        }
-        SideEffect { player.update(count, limit) }
-        AndroidView(
-            factory = player::attach,
-            modifier = Modifier.layout { measurable, constraints ->
-                val placeable = measurable.measure(Constraints.fixed(host.width, host.height))
-                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(host.left, host.top) }
+                val centre = Offset(size.width / 2, petYPx + spotDrop(petPx, dead))
+                val radius = spotRadius(petPx, size.width, c.isDark)
+                drawRect(Brush.radialGradient(colorStops = stops, center = centre, radius = radius))
+                // Whatever is left of the light fades to the page before the floor, so a card there never cuts it
+                if (floorPx != null) {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to c.stageEdge.copy(alpha = 0f),
+                            1f to c.stageEdge,
+                            startY = floorPx - floorFadePx,
+                            endY = floorPx,
+                        ),
+                    )
+                }
             },
+    ) {
+        val sizePx = with(density) { petSize.roundToPx() }.coerceAtLeast(1)
+        if (!LocalInspectionMode.current) {
+            StagePlayerView(prepare, count, limit, petYPx, sizePx, constraints.maxWidth, constraints.maxHeight)
+        }
+        // TalkBack finds the pet where it stands, not as the whole screen. It comes after the player's view,
+        // which would otherwise cover it and hide it from accessibility.
+        Box(
+            Modifier
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(Constraints.fixed(sizePx, sizePx))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.place(((constraints.maxWidth - sizePx) / 2f).roundToInt(), (petYPx - sizePx / 2f).roundToInt())
+                    }
+                }
+                .semantics { contentDescription = description },
         )
     }
+}
+
+// The scene itself, played in the overlay's own views
+@Composable
+private fun StagePlayerView(
+    prepare: suspend (Int) -> PreparedScene?,
+    count: Int,
+    limit: Int,
+    petYPx: Float,
+    sizePx: Int,
+    stageW: Int,
+    stageH: Int,
+) {
+    val host = hostRect(stageW, stageH, petYPx, sizePx, SceneOverlay.MARGIN_DP * LocalDensity.current.density)
+    val player = remember { StagePlayer() }
+    DisposableEffect(Unit) { onDispose(player::release) }
+    // A new prepare (another scene was picked) or a new size builds the scene again. Scenes.prepare already
+    // falls back to the cat for a missing or broken pack; if even that failed, the light shows alone.
+    LaunchedEffect(prepare, sizePx) {
+        prepare(sizePx)?.let { player.setScene(it, sizePx) }
+    }
+    // Off screen nothing plays: the built-in scenes' idle moves would keep running behind other apps
+    LifecycleStartEffect(Unit) {
+        player.resume()
+        onStopOrDispose { player.pause() }
+    }
+    SideEffect { player.update(count, limit) }
+    AndroidView(
+        factory = player::attach,
+        modifier = Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(Constraints.fixed(host.width, host.height))
+            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(host.left, host.top) }
+        },
+    )
 }
 
 // Where the overlay's host goes so the pet lands centred at petY. The overlay puts its widget MARGIN_DP in
@@ -109,17 +143,41 @@ private fun hostRect(stageW: Int, stageH: Int, petY: Float, sizePx: Int, marginP
     return HostRect(left, stageH - height, (stageW - left).coerceAtLeast(1), height)
 }
 
-// Flat across the victim so its art stands clear of the pool, then fading to the page. In dark the pool is
-// dimmer, so it fades from the centre.
-private fun spotlight(pool: Color, edge: Color, dark: Boolean): Array<Pair<Float, Color>> {
-    val mid = lerp(edge, pool, 0.55f)
-    return if (dark) arrayOf(0f to pool, 0.42f to mid, 1f to edge)
-    else arrayOf(0f to pool, 0.44f to pool, 0.58f to mid, 0.76f to edge)
+// How far below the pet's middle the light centres, as the mockup has it
+internal fun spotDrop(petPx: Float, dead: Boolean): Float = petPx * if (dead) DEAD_SPOT_DROP else SPOT_DROP
+
+// The light's radius: it follows the pet and always ends inside the stage's width
+internal fun spotRadius(petPx: Float, widthPx: Float, dark: Boolean): Float =
+    if (dark) minOf(petPx * DARK_SPOT, widthPx * DARK_SPOT_MAX) else minOf(petPx * LIGHT_SPOT, widthPx * LIGHT_SPOT_MAX)
+
+// The colour the light paints at a share of its radius. The gradient shader blends neighbouring stops
+// channel by channel in sRGB, so this does too.
+internal fun spotColorAt(stops: Array<Pair<Float, Color>>, fraction: Float): Color {
+    val f = fraction.coerceIn(0f, 1f)
+    val i = stops.indexOfFirst { it.first >= f }.coerceAtLeast(1)
+    val (f0, c0) = stops[i - 1]
+    val (f1, c1) = stops[i]
+    val t = if (f1 > f0) (f - f0) / (f1 - f0) else 1f
+    return Color(
+        red = c0.red + (c1.red - c0.red) * t,
+        green = c0.green + (c1.green - c0.green) * t,
+        blue = c0.blue + (c1.blue - c0.blue) * t,
+    )
 }
 
-// The cat, as Scenes.prepare falls back to; a built-in scene never reads the packs
-private fun defaultScene(context: Context, sizePx: Int): PreparedScene =
-    Scenes.prepare(context, SceneRef.DEFAULT, sizePx, PackStore(File(context.noBackupFilesDir, "packs")))
+// Light: flat across the victim's footprint so its art stands clear of the pool, then an eased fall to the
+// page with no visible rim. Dark: the pool is dimmer, so it eases from the centre. The share of the radius
+// that stays flat, and the eased stops after it.
+internal fun spotlight(pool: Color, edge: Color, dark: Boolean): Array<Pair<Float, Color>> {
+    val flat = if (dark) 0f else LIGHT_FLAT
+    val fall = (1..SPOT_STEPS).map { i ->
+        val t = i / SPOT_STEPS.toFloat()
+        // Smoothstep: no step where the flat part ends, and the tail thins out instead of ending in a ring
+        val eased = t * t * (3 - 2 * t)
+        (flat + (1 - flat) * t) to lerp(pool, edge, eased)
+    }
+    return (listOf(0f to pool, flat to pool) + fall).toTypedArray()
+}
 
 // Owns the stage's scene player, like the builder's preview. The player is made once the host is laid out
 // (views added during layout are never measured), and again for each new scene or host size.
@@ -134,6 +192,7 @@ private class StagePlayer {
     private var overlay: ScenePlayer? = null
     private var visible = true
     private var rebase = true
+    private var startPending = false
     private var count = 0
     private var limit = 1
     // What the player shows now
@@ -143,8 +202,11 @@ private class StagePlayer {
     fun attach(context: Context): FrameLayout = FrameLayout(context).also {
         it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         layout = it
-        it.addOnLayoutChangeListener { v, l, t, r, b, oldL, oldT, oldR, oldB ->
-            if (r - l != oldR - oldL || b - t != oldB - oldT) v.post { laidOut = true; start() }
+        it.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                laidOut = true
+                startSoon()
+            }
         }
     }
 
@@ -159,6 +221,8 @@ private class StagePlayer {
         this.limit = limit
         val o = overlay ?: return
         if (!visible || (count == shownCount && limit == shownLimit)) return
+        // Died off screen (or before today's count arrived): a fresh view starts dead, with no death replayed
+        if (rebase && diesOffScreen()) return startSoon()
         if (count > shownCount && !rebase) o.hit(count, limit, Motion.FULL, spaced = true) else o.show(count, limit)
         rebase = false
         shownCount = count
@@ -168,7 +232,9 @@ private class StagePlayer {
     fun resume() {
         if (visible) return
         visible = true
-        overlay?.let { show(it) }
+        val o = overlay ?: return
+        // The pet died in the reel apps: showing the old view would play its death again
+        if (diesOffScreen()) startSoon() else show(o)
     }
 
     fun pause() {
@@ -182,6 +248,18 @@ private class StagePlayer {
         layout = null
     }
 
+    // After this frame's layout, once however many asked: a death seen late also lifts the pet, which moves
+    // and resizes the host, so one fresh player at the new place instead of one at each
+    private fun startSoon() {
+        val layout = layout ?: return
+        if (startPending) return
+        startPending = true
+        layout.post {
+            startPending = false
+            start()
+        }
+    }
+
     private fun start() {
         val layout = layout ?: return
         val scene = scene ?: return
@@ -191,6 +269,10 @@ private class StagePlayer {
             .also { if (visible) show(it) }
     }
 
+    // Shown alive, and dead now
+    private fun diesOffScreen(): Boolean =
+        shownCount >= 0 && shownCount < shownLimit.coerceAtLeast(1) && count >= limit.coerceAtLeast(1)
+
     private fun show(player: ScenePlayer) {
         player.show(count, limit)
         shownCount = count
@@ -199,5 +281,17 @@ private class StagePlayer {
     }
 }
 
-// The spotlight's radius as a share of the stage's width
-private const val SPOT_RADIUS = 0.7f
+// The spotlight, as in the mockup (a 236 dp pet in a light that is gone at 175 dp light, 230 dp dark): its
+// radius as a share of the pet's size, never past a share of the stage's width; how far below the pet's
+// middle it centres; how much of it stays flat in light; and its eased stops
+private const val LIGHT_SPOT = 0.74f
+private const val LIGHT_SPOT_MAX = 0.46f
+private const val DARK_SPOT = 0.97f
+private const val DARK_SPOT_MAX = 0.62f
+private const val SPOT_DROP = 0.1f
+// Dead poses lie low in their box
+private const val DEAD_SPOT_DROP = 0.18f
+private const val LIGHT_FLAT = 0.5f
+private const val SPOT_STEPS = 8
+// How far above the floor the light fades out
+private const val FLOOR_FADE_DP = 56

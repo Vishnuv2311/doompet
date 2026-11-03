@@ -1,7 +1,6 @@
 package dev.vishnuv.realitycheck.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,10 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlinx.coroutines.launch
 
@@ -67,7 +69,14 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
     val name = today.name
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = c.sheet) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding).padding(bottom = 16.dp)) {
+        // Scrolls in landscape and at large fonts, so Save is always reachable
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = RcDimens.ScreenPadding)
+                .padding(bottom = 16.dp),
+        ) {
             Text(
                 if (today.dead) "Bring $name back?" else "How many reels can $name take?",
                 style = MaterialTheme.typography.headlineSmall,
@@ -144,7 +153,7 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                     .height(RcDimens.ButtonHeight)
                     .clip(RoundedCornerShape(RcDimens.ButtonRadius))
                     .background(c.accent)
-                    .clickable(role = Role.Button) {
+                    .rcButton("Save") {
                         // One save per opening, however fast the taps
                         if (!saving) {
                             saving = true
@@ -166,9 +175,9 @@ private fun StepButton(icon: ImageVector, description: String, fill: Color, onCl
             .size(64.dp)
             .clip(CircleShape)
             .background(fill)
-            .clickable(role = Role.Button, onClick = onClick),
+            .rcButton(description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription = null, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(28.dp))
     }
 }
