@@ -24,6 +24,9 @@ class RouteTest {
         Route.Limits("com.instagram.android"),
         Route.Limits(""),
         Route.SceneDetail(SceneRef.Installed("a1b2c3d4")),
+        Route.BlockEditor("com.instagram.android", limitToSave = null, shared = false),
+        Route.BlockEditor("com.instagram.android", limitToSave = 45, shared = false),
+        Route.BlockEditor("com.google.android.youtube", limitToSave = 30, shared = true),
     )
 
     @Test fun roundTrips() {
@@ -51,8 +54,21 @@ class RouteTest {
     }
 
     @Test fun unknownOrMalformedIsHome() {
-        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x", "limits", "limits|x", "limits||x")) {
+        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x", "limits", "limits|x", "limits||x", "blockeditor", "blockeditor|com.a.b|x|0", "blockeditor|com.a.b||2", "blockeditor||5|0", "blockeditor|com.a.b|0|0", "blockeditor|com.a.b|5|0|x")) {
             assertEquals(s, Route.Home, Route.decode(s))
         }
+    }
+
+    @Test fun leavingTheEditorReopensTheSheetBelowIt() {
+        val pkg = "com.instagram.android"
+        val editor = Route.BlockEditor(pkg, limitToSave = 30, shared = false)
+        // Pushed above Limits: the Limits entry becomes the one that opens this app's sheet, no second Limits
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg))
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits("com.other.app"), editor), pkg))
+        // Below it is something else: Limits is pushed
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, editor), pkg))
+        assertEquals(listOf(Route.Limits(pkg)), leaveBlockEditor(listOf(editor), pkg))
+        val result = leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg)
+        assertEquals(1, result.count { it is Route.Limits })
     }
 }
