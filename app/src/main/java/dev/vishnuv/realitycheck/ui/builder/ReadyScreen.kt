@@ -7,6 +7,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,10 +42,14 @@ import dev.vishnuv.realitycheck.ui.home.Stage
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
-// The scene stands on the stage at full size, alive; the stage's own height leaves 6 dp under it
+// The scene stands on the stage at 300 dp, alive, with 6 dp under it. The stage is 400 dp where the screen has
+// room; on a short one it gives up height so the name stays above the fold (the text under it takes about 140 dp),
+// and the scene shrinks to fit.
 private val READY_PET = 300.dp
-private val READY_STAGE_HEIGHT = 400.dp
-private val READY_PET_Y = READY_STAGE_HEIGHT - 6.dp - READY_PET / 2
+private val READY_STAGE_MAX = 400.dp
+private val READY_STAGE_MIN = 220.dp
+private val READY_TEXT = 140.dp
+private val READY_FLOOR = 6.dp
 
 private const val PREVIEW_LABEL = "Preview over a reel"
 private const val FIX_LABEL = "Fix frames"
@@ -61,39 +71,50 @@ fun ReadyScreen(
     val c = RcTheme.colors
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(c.background)) {
-        RcTopBar(title = "", navigation = { BackButton(onBack) })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Stage(
-                prepare = prepare,
-                count = 0,
-                limit = 1,
-                dead = false,
-                description = "$name, your new scene",
-                petY = READY_PET_Y,
-                petSize = READY_PET,
-                modifier = Modifier.fillMaxWidth().height(READY_STAGE_HEIGHT),
-            )
-            Column(
-                Modifier.rcContentWidth().padding(horizontal = RcDimens.ScreenPadding, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("Your scene is ready", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = c.textPrimary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+        RcTopBar(
+            title = "",
+            navigation = { BackButton(onBack) },
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        )
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val stageHeight = (maxHeight - READY_TEXT).coerceIn(READY_STAGE_MIN, READY_STAGE_MAX)
+            val pet = minOf(READY_PET, stageHeight - READY_FLOOR * 2)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Stage(
+                    prepare = prepare,
+                    count = 0,
+                    limit = 1,
+                    dead = false,
+                    description = "$name, your new scene",
+                    petY = stageHeight - READY_FLOOR - pet / 2,
+                    petSize = pet,
+                    modifier = Modifier.fillMaxWidth().height(stageHeight),
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    kind,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = c.textSecondary,
-                    textAlign = TextAlign.Center,
-                )
+                Column(
+                    Modifier
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .rcContentWidth()
+                        .padding(horizontal = RcDimens.ScreenPadding, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("Your scene is ready", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = c.textPrimary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        kind,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = c.textSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
         NightFooter {
@@ -156,6 +177,10 @@ private fun ReadyDark() = PreviewReady(true, onFix = {})
 @Composable
 private fun ReadyNoFixLight() = PreviewReady(false, onFix = null)
 
-@Preview(name = "Ready, narrow, dark", widthDp = 320, heightDp = 640)
+@Preview(name = "Ready, 360x640, dark", widthDp = 360, heightDp = 640)
 @Composable
 private fun ReadyNarrowDark() = PreviewReady(true, onFix = {})
+
+@Preview(name = "Ready, font 2.0, light", widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun ReadyBigFontLight() = PreviewReady(false, onFix = {})

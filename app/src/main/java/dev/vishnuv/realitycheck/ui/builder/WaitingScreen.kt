@@ -15,6 +15,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,7 +52,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -82,10 +93,18 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 private val NoPet: suspend (Int) -> PreparedScene? = { null }
 
 // The light is a small pool behind the number. The lines of grey text sit outside it, where it has faded to the page.
-private val STAGE_HEIGHT = 318.dp
-private val NUMBER_TOP = 125.dp
-private val LIGHT_SIZE = 110.dp
-private val LIGHT_Y = 154.dp
+// The stage is at least 318 dp and grows with the text. The light follows the number: its radius (0.74 of
+// its size) reaches the number's half height plus LIGHT_REACH, which stops just short of the "of N frames
+// drawn" line, 38 dp under the number.
+private val STAGE_MIN = 318.dp
+private val LINE_TO_NUMBER = 67.dp
+private val NUMBER_TO_OF = 38.dp
+private val LIGHT_MIN = 110.dp
+private val LIGHT_REACH = 44.dp
+private const val LIGHT_RADIUS_SHARE = 0.74f
+private const val LIGHT_DROP_SHARE = 0.1f
+// Where the number's middle is at font scale 1, until it has been measured
+private val DEFAULT_NUMBER_MID = 165.dp
 
 /**
  * A job that is being made. [job] is null until the first read of a job picked up again; [arriving] is set
@@ -116,59 +135,16 @@ fun WaitingScreen(
         RcTopBar(
             title = "Being made",
             navigation = { BackButton(onBack) },
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().height(STAGE_HEIGHT)) {
-                Stage(
-                    prepare = NoPet,
-                    count = 0,
-                    limit = 1,
-                    dead = false,
-                    description = "",
-                    petY = LIGHT_Y,
-                    petSize = LIGHT_SIZE,
-                    modifier = Modifier.matchParentSize().clearAndSetSemantics {},
-                )
-                Text(
-                    "The stage is ready. The victim is still being drawn.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = c.textSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 18.dp, start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding),
-                )
-                Column(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = NUMBER_TOP)
-                        .semantics(mergeDescendants = true) {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = if (done == 0) "Planning the scene first" else "$done of $total frames drawn"
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        "$done",
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 80.sp,
-                            lineHeight = 80.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-3).sp,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = c.textPrimary,
-                    )
-                    Spacer(Modifier.height(30.dp))
-                    Text(
-                        if (done == 0) "Planning the scene first." else "of $total frames drawn",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                        color = c.textSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-            Column(Modifier.rcContentWidth().padding(horizontal = RcDimens.ScreenPadding)) {
+            WaitingStage(done, total)
+            Column(
+                Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .rcContentWidth()
+                    .padding(horizontal = RcDimens.ScreenPadding),
+            ) {
                 Spacer(Modifier.height(16.dp))
                 RcProgressBar(
                     progress,
@@ -182,6 +158,70 @@ fun WaitingScreen(
             }
         }
         NotifyFooter()
+    }
+}
+
+@Composable
+private fun WaitingStage(done: Int, total: Int) {
+    val c = RcTheme.colors
+    val density = LocalDensity.current
+    var numberTop by remember { mutableFloatStateOf(Float.NaN) }
+    var numberHeight by remember { mutableFloatStateOf(0f) }
+    val numberDp = if (numberHeight == 0f) 80.dp else with(density) { numberHeight.toDp() }
+    val mid = if (numberTop.isNaN()) DEFAULT_NUMBER_MID else with(density) { (numberTop + numberHeight / 2f).toDp() }
+    val light = maxOf(LIGHT_MIN, (numberDp / 2 + LIGHT_REACH) / LIGHT_RADIUS_SHARE)
+    Box(Modifier.fillMaxWidth().heightIn(min = STAGE_MIN)) {
+        Stage(
+            prepare = NoPet,
+            count = 0,
+            limit = 1,
+            dead = false,
+            description = "",
+            petY = mid - light * LIGHT_DROP_SHARE,
+            petSize = light,
+            modifier = Modifier.matchParentSize().clearAndSetSemantics {},
+        )
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "The stage is ready. The victim is still being drawn.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 18.dp, start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding),
+            )
+            Spacer(Modifier.height(LINE_TO_NUMBER))
+            // One node for TalkBack. It isn't a live region: the figure changes with every frame, and the status line is the one that speaks.
+            Column(
+                Modifier
+                    .onPlaced { numberTop = it.positionInParent().y }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = if (done == 0) "Planning the scene first" else "$done of $total frames drawn"
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "$done",
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontSize = 80.sp,
+                        lineHeight = 80.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-3).sp,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = c.textPrimary,
+                    modifier = Modifier.onSizeChanged { numberHeight = it.height.toFloat() },
+                )
+                Spacer(Modifier.height(NUMBER_TO_OF))
+                Text(
+                    if (done == 0) "Planning the scene first." else "of $total frames drawn",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = c.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
@@ -294,6 +334,7 @@ private fun NotifyFooter() {
                 },
                 Modifier.fillMaxWidth(),
                 icon = Icons.Rounded.Notifications,
+                maxLines = 2,
             )
         } else {
             RcAccentButton(
@@ -301,6 +342,7 @@ private fun NotifyFooter() {
                 { if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 Modifier.fillMaxWidth(),
                 icon = Icons.Rounded.Notifications,
+                maxLines = 2,
             )
         }
     }
@@ -357,3 +399,11 @@ private fun FetchFailedLight() = PreviewWaiting(false, previewJob(20).copy(statu
 @Preview(name = "Fetch failed, dark", widthDp = 390, heightDp = 844)
 @Composable
 private fun FetchFailedDark() = PreviewWaiting(true, previewJob(20).copy(status = "done"), MakePhase.Arriving(failed = true))
+
+@Preview(name = "12 of 20, font 2.0, light", widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun TwelveOfTwentyBigFontLight() = PreviewWaiting(false, previewJob(12), photo = true)
+
+@Preview(name = "Fetch failed, font 1.3, dark", widthDp = 360, heightDp = 640, fontScale = 1.3f)
+@Composable
+private fun FetchFailedBigFontDark() = PreviewWaiting(true, previewJob(20).copy(status = "done"), MakePhase.Arriving(failed = true))
