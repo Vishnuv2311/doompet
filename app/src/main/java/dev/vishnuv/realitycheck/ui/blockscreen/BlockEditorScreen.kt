@@ -82,11 +82,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -126,6 +133,7 @@ private val ChromeFill = Color.Black.copy(alpha = 0.35f)
 private val BinRed = Color(0xFFE5484D)
 private val Ink = Color(0xFF1C1C1E)
 private const val DIM = 0.45f
+private const val SWITCH_TEXT = "Use for all limited apps"
 private const val FADE_MS = 150
 
 private val BIN = 64.dp
@@ -299,6 +307,7 @@ internal fun BlockEditorContent(state: EditorState, actions: EditorActions, onRe
         val layers by rememberUpdatedState(design.layers)
         val selected by rememberUpdatedState(state.selectedId)
         val act by rememberUpdatedState(actions)
+        val a11y = remember { LayerA11y(act = { act }, selectedId = { selected }, live = { geo != null }) }
 
         LaunchedEffect(drag.movingId) {
             if (drag.movingId != null) drag.lift.animateTo(1.04f, tween(100, easing = EditorEase)) else drag.lift.snapTo(1f)
@@ -351,10 +360,12 @@ internal fun BlockEditorContent(state: EditorState, actions: EditorActions, onRe
             ),
             selectedId = state.selectedId.takeIf { editing == null && !state.saving },
             hiddenId = state.editingId,
-            layerModifier = { drag.layerModifier(it) },
+            layerModifier = { drag.layerModifier(it).then(a11y.modifier(it.id, it.id == state.selectedId)) },
+            describe = { "Text: ${it.text}" },
         )
         SideEffect {
             drag.forget(design.layers)
+            a11y.forget(design.layers)
             onRecompose?.invoke()
         }
 
@@ -389,6 +400,46 @@ internal fun BlockEditorContent(state: EditorState, actions: EditorActions, onRe
         if (editing != null) {
             TextTool(editing, onDone = { text, font, argb, pill, align -> act.commit(editing.id, text, font, argb, pill, align) })
         }
+    }
+}
+
+/**
+ * What a screen reader can do with each text, as it can't drag: the text is a button that selects it, or edits it
+ * once selected, as a tap does, with Edit and Delete as actions (Delete goes through undo, as the bin does). Nothing
+ * works while the text tool is open or the design is saving ([live]). One modifier per text and selection, so a
+ * recomposition hands DesignCanvas the same one.
+ */
+private class LayerA11y(
+    private val act: () -> EditorActions,
+    private val selectedId: () -> String?,
+    private val live: () -> Boolean,
+) {
+    private val made = HashMap<String, Pair<Boolean, Modifier>>()
+
+    // A cached instance per text, not a modifier factory, as LayerDrag.layerModifier
+    @Suppress("ModifierFactoryExtensionFunction")
+    fun modifier(id: String, isSelected: Boolean): Modifier {
+        made[id]?.let { (was, modifier) -> if (was == isSelected) return modifier }
+        val modifier = Modifier.semantics {
+            role = Role.Button
+            // Said, not "checked": a button's selected state reads as checked
+            if (isSelected) stateDescription = "Selected"
+            onClick(label = if (isSelected) "Edit" else "Select") {
+                if (!live()) return@onClick false
+                if (selectedId() == id) act().edit(id) else act().select(id)
+                true
+            }
+            customActions = listOf(
+                CustomAccessibilityAction("Edit") { live().also { if (it) act().edit(id) } },
+                CustomAccessibilityAction("Delete") { live().also { if (it) act().delete(id) } },
+            )
+        }
+        made[id] = isSelected to modifier
+        return modifier
+    }
+
+    fun forget(layers: List<TextLayer>) {
+        if (made.size > layers.size) made.keys.retainAll(layers.mapTo(HashSet()) { it.id })
     }
 }
 
@@ -589,7 +640,12 @@ internal fun EditorPillButton(label: String, onClick: () -> Unit, modifier: Modi
     Box(
         modifier
             .heightIn(min = 48.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+            // Its words as the label, set here: with the text merged in, the node didn't say it is a button
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.heightIn(min = 40.dp).clip(CircleShape).background(ChromeFill).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
@@ -608,7 +664,13 @@ private fun SwitchChip(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modif
         modifier
             .heightIn(min = 48.dp)
             .widthIn(max = 360.dp)
-            .toggleable(value = on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Switch, onValueChange = onChange),
+            .toggleable(value = on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Switch, onValueChange = onChange)
+            // One switch with its words, on or off; the toggle's own click stays
+            .clearAndSetSemantics {
+                contentDescription = SWITCH_TEXT
+                role = Role.Switch
+                toggleableState = ToggleableState(on)
+            },
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -623,7 +685,7 @@ private fun SwitchChip(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modif
                 },
             )
             Spacer(Modifier.width(8.dp))
-            Text("Use for all limited apps", style = chromeText(13, FontWeight.SemiBold), color = Color.White, maxLines = 2)
+            Text(SWITCH_TEXT, style = chromeText(13, FontWeight.SemiBold), color = Color.White, maxLines = 2)
         }
     }
 }

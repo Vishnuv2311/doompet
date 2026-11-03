@@ -44,7 +44,7 @@ class BlockEditorRecompositionTest {
         var compositions = 0
         rule.setContent { DoomPetTheme { BlockEditorContent(state, actions) { compositions++ } } }
 
-        val text = rule.onNodeWithContentDescription("Put it down.")
+        val text = rule.onNodeWithContentDescription("Text: Put it down.")
         text.performTouchInput {
             down(center)
             moveBy(Offset(viewConfiguration.touchSlop + 8f, 0f))

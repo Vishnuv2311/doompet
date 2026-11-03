@@ -88,7 +88,8 @@ fun contrasting(argb: Int): Int = if (Color(argb).luminance() > 0.5f) Color.Blac
  * one screen looks the same, scaled, on another. Text ignores the system font size.
  *
  * [selectedId] gets a hairline frame; [hiddenId] is left out (the layer being typed into). [layerModifier]
- * is applied to each layer's box, for the editor's gestures. The caller's [modifier] must give a bounded size.
+ * is applied to each layer's box, for the editor's gestures and actions; [describe] is what a screen reader
+ * says for a layer (its text; the editor adds what it is). The caller's [modifier] must give a bounded size.
  */
 @Composable
 fun DesignCanvas(
@@ -98,6 +99,7 @@ fun DesignCanvas(
     selectedId: String? = null,
     hiddenId: String? = null,
     layerModifier: (TextLayer) -> Modifier = { Modifier },
+    describe: (TextLayer) -> String = { it.text },
 ) {
     // Text is sized in px from the canvas width; reading sp with the font scale left out keeps it that size
     val system = LocalDensity.current
@@ -124,7 +126,7 @@ fun DesignCanvas(
                 content = {
                     shown.forEach { (_, layer) ->
                         key(layer.id) {
-                            LayerBox(layer, reading.indexOf(layer.id), box.width * BASE_TEXT * layer.scale, layer.id == selectedId, layerModifier(layer))
+                            LayerBox(layer, reading.indexOf(layer.id), box.width * BASE_TEXT * layer.scale, layer.id == selectedId, layerModifier(layer), describe(layer))
                         }
                     }
                 },
@@ -147,7 +149,7 @@ fun DesignCanvas(
 }
 
 @Composable
-private fun LayerBox(layer: TextLayer, readingIndex: Int, basePx: Float, selected: Boolean, extra: Modifier) {
+private fun LayerBox(layer: TextLayer, readingIndex: Int, basePx: Float, selected: Boolean, extra: Modifier, description: String) {
     val fontPx = basePx * layer.font.sizeFactor()
     val density = LocalDensity.current
     val (textColor, fill) = when (layer.pill) {
@@ -178,7 +180,7 @@ private fun LayerBox(layer: TextLayer, readingIndex: Int, basePx: Float, selecte
         .graphicsLayer { rotationZ = layer.rotation }
         .then(extra)
         .clearAndSetSemantics {
-            contentDescription = layer.text
+            contentDescription = description
             traversalIndex = readingIndex.toFloat()
         }
         .width(IntrinsicSize.Max)
