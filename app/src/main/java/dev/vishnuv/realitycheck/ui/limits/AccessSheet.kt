@@ -73,8 +73,6 @@ fun AccessSheet(access: Access, app: String, onGo: () -> Unit, onDismiss: () -> 
                 }
                 Access.ACCESSIBILITY -> {
                     Text("To close $app on time, DoomPet needs Accessibility", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-                    Spacer(Modifier.height(14.dp))
-                    Text("It's the same switch your pet uses to count reels.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 }
             }
             Spacer(Modifier.height(20.dp))

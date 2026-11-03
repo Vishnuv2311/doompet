@@ -269,7 +269,7 @@ fun BlockScreen(
             ) {
                 Spacer(Modifier.height(20.dp))
                 Text(
-                    blockTitle(app),
+                    app,
                     modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium,
                     color = c.textPrimary,

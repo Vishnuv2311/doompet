@@ -243,16 +243,6 @@ internal fun LimitsContent(
                         }
                     }
                 } else {
-                    if (!anyLimit) {
-                        item(key = "note") {
-                            Text(
-                                "Pick an app to give it a daily limit. DoomPet asks for usage access when you set the first one.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = c.textSecondary,
-                                modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding).padding(top = 16.dp),
-                            )
-                        }
-                    }
                     if (arranged.limited.isNotEmpty()) {
                         item(key = "limited") {
                             RcSectionLabel(

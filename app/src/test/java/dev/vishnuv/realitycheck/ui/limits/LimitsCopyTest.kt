@@ -26,7 +26,7 @@ class LimitsCopyTest {
 
     @Test fun helperWhenAlreadyOver() {
         assertEquals(
-            "At 45m Instagram closes until midnight. You can change this any time.",
+            "At 45m Instagram closes until midnight.",
             limitHelper("Instagram", 45, 20 * 60_000L),
         )
         assertEquals(
@@ -37,12 +37,11 @@ class LimitsCopyTest {
 
     @Test fun helperWithoutUsageIsTheUsualLine() =
         assertEquals(
-            "At 45m Instagram closes until midnight. You can change this any time.",
+            "At 45m Instagram closes until midnight.",
             limitHelper("Instagram", 45, null),
         )
 
     @Test fun blockCopy() {
-        assertEquals("That's Instagram for today.", blockTitle("Instagram"))
         assertEquals("45m of 45m. It opens again at midnight.", blockLine(45 * 60_000L + 30_000, 45))
     }
 
@@ -52,7 +51,7 @@ class LimitsCopyTest {
             pausedLine(Access.USAGE),
         )
         assertEquals(
-            "Limits are paused. They need Accessibility, the same switch your pet uses.",
+            "Limits are paused. They need Accessibility.",
             pausedLine(Access.ACCESSIBILITY),
         )
     }

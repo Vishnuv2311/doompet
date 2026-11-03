@@ -56,10 +56,8 @@ fun limitHelper(app: String, minutes: Int, usedMs: Long?): String =
     if (usedMs != null && usedMs >= minutes * 60_000L) {
         "$app has had ${formatDuration(usedMs)} today, so it closes the next time it opens."
     } else {
-        "At ${formatMinutes(minutes)} $app closes until midnight. You can change this any time."
+        "At ${formatMinutes(minutes)} $app closes until midnight."
     }
-
-fun blockTitle(app: String): String = "That's $app for today."
 
 // The used time stops at the limit, so the screen never reads "47m of 45m"
 fun blockLine(usedMs: Long, limitMinutes: Int): String {
@@ -69,5 +67,5 @@ fun blockLine(usedMs: Long, limitMinutes: Int): String {
 
 fun pausedLine(reason: Access): String = when (reason) {
     Access.USAGE -> "Limits are paused. DoomPet can't see app time without usage access."
-    Access.ACCESSIBILITY -> "Limits are paused. They need Accessibility, the same switch your pet uses."
+    Access.ACCESSIBILITY -> "Limits are paused. They need Accessibility."
 }
