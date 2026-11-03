@@ -18,6 +18,7 @@ import dev.vishnuv.realitycheck.cloud.SceneDeletedException
 import dev.vishnuv.realitycheck.cloud.StartFailure
 import dev.vishnuv.realitycheck.cloud.startFailure
 import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.overlay.SceneArt
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
@@ -68,12 +69,59 @@ data class MakeState(
     val fetchFailed: Boolean = false,
     // The installed scene this one will replace
     val remaking: String? = null,
+    // This build can sign in, so Our AI can be used at all
+    val available: Boolean = true,
+    // Frame count to the fewest and most minutes a job usually takes, from the server
+    val waitMinutes: Map<Int, IntRange> = emptyMap(),
+    // The price of each frame count below the chosen one, for the shop's "fewer frames" route
+    val stopPrices: Map<Int, Int> = emptyMap(),
+    // The finished scene's name, once it is on this phone
+    val madeName: String? = null,
+    // The photo of a job picked up again, for the waiting screen. Never sent: `photo` is what a new job sends.
+    val briefPhoto: ImageBitmap? = null,
 ) {
     // A remade scene keeps its frame count, even one that isn't offered for a new scene
     val stops: List<Int> get() = (serverStops + listOfNotNull(frames)).distinct().sorted()
     val busy: Boolean get() = starting || job?.running == true
     val canMake: Boolean get() =
         signedIn && !busy && frames != null && (description.isNotBlank() || photo != null) && price != null && (credits ?: 0) >= price
+}
+
+// What the one big button does
+enum class MakeAction { UNAVAILABLE, SIGN_IN, WAIT, MAKE, SHOP }
+
+val MakeState.action: MakeAction get() = when {
+    !available -> MakeAction.UNAVAILABLE
+    !signedIn -> MakeAction.SIGN_IN
+    busy || frames == null || price == null || (description.isBlank() && photo == null) -> MakeAction.WAIT
+    (credits ?: 0) < price -> MakeAction.SHOP
+    else -> MakeAction.MAKE
+}
+
+// Which screen the Make flow shows
+sealed interface MakePhase {
+    data object Compose : MakePhase
+    data class Waiting(val job: SceneJob) : MakePhase
+    // The job is done and the scene is on its way to this phone (or failed to come)
+    data class Arriving(val failed: Boolean) : MakePhase
+    data class Ready(val localId: String) : MakePhase
+}
+
+val MakeState.phase: MakePhase get() {
+    val job = job ?: return MakePhase.Compose
+    return when {
+        job.running -> MakePhase.Waiting(job)
+        job.status != "done" -> MakePhase.Compose
+        madeLocalId != null -> MakePhase.Ready(madeLocalId)
+        else -> MakePhase.Arriving(fetchFailed)
+    }
+}
+
+// Why the last job failed, or null if it didn't
+val MakeState.failure: String? get() {
+    val job = job ?: return null
+    if (job.running || job.status == "done") return null
+    return (job.error ?: "Couldn't make your scene").trimEnd('.') + "." + if (job.refunded) " Your credits are back." else ""
 }
 
 @HiltViewModel
@@ -83,12 +131,15 @@ class MakeViewModel @Inject constructor(
     private val ourAi: OurAi,
     private val store: PackStore,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(MakeState())
+    private val _state = MutableStateFlow(MakeState(available = account.signInReady))
     val state = _state.asStateFlow()
     val signInReady: Boolean get() = account.signInReady
     private val ids = ClientIds { UUID.randomUUID().toString() }
     private var pricing: Job? = null
     private var watching: Job? = null
+    private var quoting: Job? = null
+    // The job whose kept photo was already tried, so one that won't decode isn't retried on every update
+    private var photoTriedFor: String? = null
     // Asked again each time the builder opens: the admin portal may have changed them
     private var optionsFresh = false
 
@@ -120,7 +171,7 @@ class MakeViewModel @Inject constructor(
             return
         }
         watching?.cancel()
-        _state.update { MakeState(signedIn = it.signedIn, credits = it.credits, remaking = remaking, serverStops = it.serverStops) }
+        _state.update { it.fresh(remaking) }
         if (remaking != null) viewModelScope.launch { prefill(remaking) }
         refreshPrice()
     }
@@ -142,7 +193,7 @@ class MakeViewModel @Inject constructor(
     }
 
     fun setUltra(on: Boolean) {
-        _state.update { it.copy(ultra = on) }
+        _state.update { it.copy(ultra = on, stopPrices = emptyMap()) }
         refreshPrice()
     }
 
@@ -162,7 +213,13 @@ class MakeViewModel @Inject constructor(
         val options = ourAi.options()
         check(options.frameStops.isNotEmpty()) { "Nothing on offer" }
         optionsFresh = true
-        _state.update { it.copy(serverStops = options.frameStops, frames = it.frames ?: options.defaultFrames ?: options.frameStops.first()) }
+        _state.update {
+            it.copy(
+                serverStops = options.frameStops,
+                waitMinutes = options.waitMinutes,
+                frames = it.frames ?: options.defaultFrames ?: options.frameStops.first(),
+            )
+        }
     }
 
     // The last question wins: an older answer for another frame count is dropped with its coroutine. Frame counts show
@@ -184,6 +241,24 @@ class MakeViewModel @Inject constructor(
         }
     }
 
+    // The price of each frame count below the chosen one, for the shop's "fewer frames" route. A stop whose quote
+    // fails is left out, and one answered after the choice changed is dropped.
+    fun quoteStops() {
+        val s = _state.value
+        val frames = s.frames ?: return
+        if (!s.signedIn) return
+        quoting?.cancel()
+        val below = s.stops.filter { it < frames }
+        quoting = viewModelScope.launch {
+            val prices = below.mapNotNull { stop ->
+                runCatching { ourAi.quote(stop, redo = false, ultra = s.ultra) }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrNull()?.let { stop to it }
+            }.toMap()
+            _state.update { if (it.frames == frames && it.ultra == s.ultra) it.copy(stopPrices = prices) else it }
+        }
+    }
+
     // activityContext: the sign-in sheet shows over the activity
     fun signIn(activityContext: Context) = viewModelScope.launch {
         runCatching { account.signIn(activityContext) }
@@ -198,7 +273,7 @@ class MakeViewModel @Inject constructor(
         val description = s.description.trim()
         // A failed call may have reached the server: the same request keeps its id, so it can't pay twice
         val jobId = ids.idFor(listOf(description, s.style, frames, s.ultra, price, s.photo, s.remaking))
-        _state.update { it.copy(starting = true, error = null, job = null, madeLocalId = null, fetchFailed = false) }
+        _state.update { it.copy(starting = true, error = null, job = null, madeLocalId = null, madeName = null, briefPhoto = null, fetchFailed = false) }
         viewModelScope.launch {
             runCatching { ourAi.startScene(jobId, description, s.style.name, frames, price, s.ultra, s.photo, s.remaking) }
                 .onSuccess {
@@ -229,7 +304,7 @@ class MakeViewModel @Inject constructor(
         if (job.running) return
         ourAi.markSeen(job.id)
         watching?.cancel()
-        _state.update { it.copy(job = null, madeLocalId = null, fetchFailed = false) }
+        _state.update { it.copy(job = null, madeLocalId = null, madeName = null, briefPhoto = null, fetchFailed = false) }
     }
 
     // quiet: a job already seen isn't news, so it shows only if it's still running
@@ -240,14 +315,36 @@ class MakeViewModel @Inject constructor(
             ourAi.sceneJob(jobId).collect { job ->
                 shown = shown || job?.running == true
                 if (shown) _state.update { it.copy(job = job) }
+                if (shown && job != null) loadBriefPhoto(job)
                 if (shown && job?.status == "done") fetch(jobId)
             }
         }
     }
 
+    // A job picked up again (no words in the state) shows its own photo on the waiting screen
+    private suspend fun loadBriefPhoto(job: SceneJob) {
+        val s = _state.value
+        if (s.description.isNotBlank() || s.photo != null || s.briefPhoto != null || !job.hasPhoto || photoTriedFor == job.id) return
+        photoTriedFor = job.id
+        val photo = withContext(Dispatchers.IO) {
+            ourAi.keptPhoto(job.id)?.let { file -> runCatching { SceneArt.decodeFile(file, THUMB_PX).asImageBitmap() }.getOrNull() }
+        } ?: return
+        _state.update { if (it.job?.id == job.id) it.copy(briefPhoto = photo) else it }
+    }
+
     private suspend fun fetch(jobId: String) {
         runCatching { ourAi.fetchScene(jobId) }
-            .onSuccess { _state.update { it.copy(madeLocalId = ourAi.localIdFor(jobId), fetchFailed = false) } }
+            .onSuccess {
+                val localId = ourAi.localIdFor(jobId)
+                if (localId == null) {
+                    // Nothing was installed and no scene is linked (it was deleted while this ran): show the failure,
+                    // which the user can leave with Back
+                    _state.update { it.copy(fetchFailed = true) }
+                    return@onSuccess
+                }
+                val name = withContext(Dispatchers.IO) { store.get(localId)?.manifest?.name }?.takeIf { it.isNotBlank() }
+                _state.update { it.copy(madeLocalId = localId, madeName = name, fetchFailed = false) }
+            }
             .onFailure { _state.update { it.copy(fetchFailed = true) } }
     }
 
@@ -260,12 +357,18 @@ class MakeViewModel @Inject constructor(
     fun finish() {
         _state.value.job?.let { ourAi.markSeen(it.id) }
         watching?.cancel()
-        _state.update { MakeState(signedIn = it.signedIn, credits = it.credits, serverStops = it.serverStops) }
+        _state.update { it.fresh(null) }
         refreshPrice()
     }
 
     suspend fun preview(localId: String, sizePx: Int): PreparedScene =
         withContext(Dispatchers.IO) { Scenes.prepare(context, SceneRef.Installed(localId), sizePx, store) }
+
+    // A new scene's state: what the account and the server say stays
+    private fun MakeState.fresh(remaking: String?) = MakeState(
+        signedIn = signedIn, credits = credits, remaking = remaking, serverStops = serverStops,
+        available = available, waitMinutes = waitMinutes,
+    )
 
     private companion object {
         const val MAX_DESCRIPTION = 500
