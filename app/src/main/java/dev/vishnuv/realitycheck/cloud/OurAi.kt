@@ -10,6 +10,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
@@ -24,6 +25,7 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -87,22 +89,37 @@ class OurAi @Inject constructor(
     // again with the same job id: the photo goes up once and the server finds the job it already started.
     suspend fun startScene(jobId: String, description: String, style: String, frames: Int, credits: Int, ultra: Boolean, photo: Uri?, replacing: String?) {
         val uid = account.uid ?: error("Sign in first")
-        if (photo != null) {
-            uploadOnce(
-                uploaded = prefs.getBoolean(UPLOADED + jobId, false),
-                refused = { (it as? StorageException)?.errorCode == StorageException.ERROR_NOT_AUTHORIZED },
-                mark = { prefs.edit().putBoolean(UPLOADED + jobId, true).apply() },
-            ) {
-                val bytes = withContext(Dispatchers.Default) { photoBytes(photo) }
-                withContext(Dispatchers.IO) { photos.mkdirs(); photoFile(jobId).writeBytes(bytes) }
-                FirebaseStorage.getInstance().reference.child("uploads/$uid/$jobId")
-                    .putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+        // Linked before the upload, which takes seconds: deleting the scene meanwhile has to find this remake
+        if (replacing != null && !installer.link(jobId, replacing)) throw SceneDeletedException()
+        try {
+            if (photo != null) {
+                uploadOnce(
+                    uploaded = prefs.getBoolean(UPLOADED + jobId, false),
+                    refused = { (it as? StorageException)?.errorCode == StorageException.ERROR_NOT_AUTHORIZED },
+                    mark = { prefs.edit().putBoolean(UPLOADED + jobId, true).apply() },
+                ) {
+                    val bytes = withContext(Dispatchers.Default) { photoBytes(photo) }
+                    withContext(Dispatchers.IO) { photos.mkdirs(); photoFile(jobId).writeBytes(bytes) }
+                    FirebaseStorage.getInstance().reference.child("uploads/$uid/$jobId")
+                        .putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+                }
             }
+            // Deleted during the upload: stop before the server charges for a result nobody wants
+            if (replacing != null && !installer.stillWanted(jobId)) throw SceneDeletedException()
+        } catch (e: Throwable) {
+            // Nothing was started, so nothing may later replace the scene
+            if (replacing != null) withContext(NonCancellable) { installer.unlinkStart(jobId) }
+            throw e
         }
-        if (replacing != null) links.setLink(jobId, replacing)
-        functions.getHttpsCallable("startSceneJob").call(
-            mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits, "ultra" to ultra),
-        ).await()
+        try {
+            functions.getHttpsCallable("startSceneJob").call(
+                mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits, "ultra" to ultra),
+            ).await()
+        } catch (e: FirebaseFunctionsException) {
+            // Only a refusal ends the link; a lost reply or a cut-off call may have started (and charged) the job
+            if (replacing != null && startRefused(e.code.name)) withContext(NonCancellable) { installer.unlinkStart(jobId) }
+            throw e
+        }
         prefs.edit().putString(LAST_SCENE, jobId).remove(UPLOADED + jobId).apply()
     }
 
@@ -118,7 +135,8 @@ class OurAi @Inject constructor(
     }
 
     // The most recent scene this phone started, to show its progress again after the app was closed
-    val lastSceneId: String? get() = prefs.getString(LAST_SCENE, null)
+    // (null when the user deleted that scene, so the builder doesn't show a job they threw away)
+    val lastSceneId: String? get() = prefs.getString(LAST_SCENE, null)?.takeUnless(links::isDropped)
 
     fun sceneJob(id: String): Flow<SceneJob?> =
         db.collection(SCENE_JOBS).document(id).snapshots().map(::sceneJobOf).catch { emit(null) }
@@ -150,6 +168,9 @@ class OurAi @Inject constructor(
     fun localIdFor(jobId: String): String? = links.localIdFor(jobId)
 
     fun jobFor(localId: String): String? = links.jobFor(localId)
+
+    // The job of a whole remake still running for this scene, if any: deleting the scene loses it too
+    fun remakeFor(localId: String): String? = links.pendingRemake(localId)
 
     suspend fun forget(localId: String) = installer.forget(localId)
 

@@ -30,6 +30,11 @@ class FetchPlanTest {
         assertEquals(FetchPlan.Skip, fetchPlan(job(revision = 2), 1, null))
     }
 
+    @Test fun `a job dropped with its deleted scene is never fetched`() {
+        assertEquals(FetchPlan.Skip, fetchPlan(job(revision = 1), 0, null, dropped = true))
+        assertEquals(FetchPlan.Skip, fetchPlan(job(revision = 1), 0, "old", dropped = true))
+    }
+
     @Test fun `a whole remake replaces the scene it was started from`() {
         assertEquals(FetchPlan.Replace("old"), fetchPlan(job(), 0, "old"))
     }

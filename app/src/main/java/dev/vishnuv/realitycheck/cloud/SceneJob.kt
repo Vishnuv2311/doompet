@@ -123,8 +123,10 @@ sealed interface FetchPlan {
 }
 
 // What a finished job means on this phone. linkedLocalId: the scene it belongs to here. A job fetched before that
-// has no link any more was deleted by the user, and stays deleted.
-fun fetchPlan(job: SceneJob, fetchedRevision: Int, linkedLocalId: String?): FetchPlan = when {
+// has no link any more was deleted by the user, and stays deleted. dropped: the user deleted the scene while this
+// job still ran for it, even a whole remake that had fetched nothing yet.
+fun fetchPlan(job: SceneJob, fetchedRevision: Int, linkedLocalId: String?, dropped: Boolean = false): FetchPlan = when {
+    dropped -> FetchPlan.Skip
     job.status != "done" || job.packPath == null || job.revision <= fetchedRevision -> FetchPlan.Skip
     linkedLocalId != null -> FetchPlan.Replace(linkedLocalId)
     fetchedRevision > 0 -> FetchPlan.Skip
@@ -177,8 +179,18 @@ sealed interface StartFailure {
     data object NoCredits : StartFailure
     data object Paused : StartFailure
     data object SignedOut : StartFailure
+    data object SceneDeleted : StartFailure
     data object Other : StartFailure
 }
+
+// The scene a whole remake was for was deleted before the job started, so nothing was charged
+class SceneDeletedException : IllegalStateException("That scene was deleted")
+
+// Whether a failed startSceneJob call certainly didn't start the job. A lost reply or a call cut off may have reached
+// the server, which charged for it, and then the link must stay for the result to land on the scene.
+fun startRefused(code: String?): Boolean = code != null && code !in MAYBE_STARTED
+
+private val MAYBE_STARTED = setOf("UNAVAILABLE", "DEADLINE_EXCEEDED", "INTERNAL", "UNKNOWN", "CANCELLED")
 
 // code: the name of a FirebaseFunctionsException.Code. details: what the server sent with it.
 fun startFailure(code: String?, details: Any?): StartFailure = when (code) {
