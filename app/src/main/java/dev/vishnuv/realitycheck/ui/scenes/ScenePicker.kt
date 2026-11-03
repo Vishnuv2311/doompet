@@ -41,7 +41,7 @@ import dev.vishnuv.realitycheck.ui.builder.ScenePreviewDialog
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlin.math.roundToInt
 
-// The scene picker the old home had, shared by it and the Scenes screen: the choices, the picked scene's
+// The scene picker on the Scenes screen (the old home's, moved there): the choices, the picked scene's
 // actions, the frame scene's switch and slider, and the Create and Import buttons. Padding and the card
 // around it are the caller's.
 @OptIn(ExperimentalLayoutApi::class)

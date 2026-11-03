@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -76,7 +77,8 @@ fun NightHome(
     perApp: List<AppCount>,
     untilMidnight: Long,
     prepare: suspend (Int) -> PreparedScene?,
-    onOpenLimit: () -> Unit,
+    // Unused: the home opens its own limit sheet. Kept, with a default, until the caller stops passing it.
+    onOpenLimit: () -> Unit = {},
     onTurnOn: () -> Unit,
     onScenes: () -> Unit,
     onMake: () -> Unit,
@@ -87,10 +89,7 @@ fun NightHome(
     val c = RcTheme.colors
     val density = LocalDensity.current
     var limitOpen by rememberSaveable { mutableStateOf(false) }
-    val openLimit = {
-        limitOpen = true
-        onOpenLimit()
-    }
+    val openLimit = { limitOpen = true }
     // Where the pet goes, from the stage slot's place once it is laid out
     var spot by remember { mutableStateOf<PetSpot?>(null) }
     // Where the obituary card starts, so the light is gone by then
@@ -351,12 +350,21 @@ private fun Obituary(today: Today, perApp: List<AppCount>, untilMidnight: Long, 
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .rcButton("Raise the limit to bring ${today.name} back", onClick = onOpenLimit),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Raise the limit to bring ${today.name} back", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+            // A long scene name wraps once, then ends in an ellipsis
+            Text(
+                "Raise the limit to bring ${today.name} back",
+                style = MaterialTheme.typography.labelLarge,
+                color = c.textSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
         }
     }
 }
@@ -393,7 +401,7 @@ private const val PREVIEW_UNTIL_MIDNIGHT = (5 * 60 + 14) * 60_000L
 private fun PreviewHome(today: Today, dark: Boolean) = DoomPetTheme(darkTheme = dark) {
     NightHome(
         today, previewApps, PREVIEW_UNTIL_MIDNIGHT, prepare = { null },
-        onOpenLimit = {}, onTurnOn = {}, onScenes = {}, onMake = {}, onSettings = {}, onSetLimit = {},
+        onTurnOn = {}, onScenes = {}, onMake = {}, onSettings = {}, onSetLimit = {},
     )
 }
 

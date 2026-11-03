@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
@@ -67,7 +69,14 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
     val name = today.name
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = c.sheet) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding).padding(bottom = 16.dp)) {
+        // Scrolls in landscape and at large fonts, so Save is always reachable
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = RcDimens.ScreenPadding)
+                .padding(bottom = 16.dp),
+        ) {
             Text(
                 if (today.dead) "Bring $name back?" else "How many reels can $name take?",
                 style = MaterialTheme.typography.headlineSmall,
