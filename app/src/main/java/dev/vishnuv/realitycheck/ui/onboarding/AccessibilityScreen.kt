@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,8 @@ import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcTextAction
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
+import dev.vishnuv.realitycheck.ui.home.spotDrop
+import dev.vishnuv.realitycheck.ui.home.spotRadius
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.Manrope
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
@@ -72,7 +75,7 @@ val READS: List<ReadRow> = listOf(
 // The head row's stage. The pet is 100 dp in a 104 dp slot, and its light is drawn inside the stage's box, so
 // the box is bigger than the slot and spills past it (the slot keeps its size in the layout). The box holds
 // the pool in both themes: spotRadius gives the dark pool 97 dp, the light one 74 dp, and the light is
-// centred spotDrop below the pet, so the pet sits 97 dp down a 194 dp box and the box is 2 x 97 across.
+// centred spotDrop below the pet, so the pet sits 87 dp down a 194 dp box and the light 97 dp down it.
 internal const val HEAD_PET_DP = 100
 internal const val HEAD_SLOT_DP = 104
 internal const val HEAD_STAGE_W_DP = 196
@@ -82,9 +85,17 @@ internal const val HEAD_PET_Y_DP = 87
 // The demo needs a limit; with no throws the pet is at its first pose whatever it is
 private const val HEAD_LIMIT = 30
 
-// How far above the slot the box reaches (35 dp) less what the page leaves free there. Light's pool ends
-// 12 dp above the slot; dark's faint tail ends 35 dp above, so the page leaves 24 and dark's cut is under 4%.
-private val TOP_ROOM = 24.dp
+// The stage is centred on the slot and then moved down (HEAD_STAGE_H_DP / 2 - HEAD_PET_Y_DP) so the pet's
+// middle is the slot's middle. Its box then starts HEAD_PET_Y_DP - HEAD_SLOT_DP / 2 = 35 dp above the slot.
+private const val STAGE_DROP_DP = HEAD_STAGE_H_DP / 2 - HEAD_PET_Y_DP
+
+// How far above the slot a theme's pool reaches. The light is centred spotDrop below the pet's middle, which
+// is the slot's middle, so the pool's top is its radius less that drop and half the slot above the slot.
+// Light's is 12 dp, dark's 35 dp.
+internal fun headTopRoomDp(dark: Boolean): Float {
+    val r = spotRadius(HEAD_PET_DP.toFloat(), HEAD_STAGE_W_DP.toFloat(), dark)
+    return (r - spotDrop(HEAD_PET_DP.toFloat(), dead = false) - HEAD_SLOT_DP / 2f).coerceAtLeast(0f)
+}
 
 @Composable
 fun AccessibilityScreen(
@@ -111,7 +122,8 @@ fun AccessibilityScreen(
                 .rcContentWidth()
                 .padding(horizontal = RcDimens.ScreenPadding),
         ) {
-            Spacer(Modifier.height(TOP_ROOM))
+            // Room for the pool above the slot: the scroll viewport would cut it with a hard line
+            Spacer(Modifier.height(headTopRoomDp(c.isDark).dp))
             HeadRow(name, prepare)
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 READS.forEach { ReadItem(it) }
@@ -159,7 +171,7 @@ private fun HeadRow(name: String, prepare: suspend (Int) -> PreparedScene?) {
                 petSize = HEAD_PET_DP.dp,
                 petY = HEAD_PET_Y_DP.dp,
                 description = name,
-                modifier = Modifier.requiredSize(HEAD_STAGE_W_DP.dp, HEAD_STAGE_H_DP.dp),
+                modifier = Modifier.requiredSize(HEAD_STAGE_W_DP.dp, HEAD_STAGE_H_DP.dp).offset(y = STAGE_DROP_DP.dp),
             )
         }
         Spacer(Modifier.width(10.dp))
