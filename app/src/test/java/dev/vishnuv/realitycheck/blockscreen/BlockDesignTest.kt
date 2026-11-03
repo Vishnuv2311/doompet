@@ -92,6 +92,13 @@ class BlockDesignTest {
         assertEquals(0.45f, design.aspect, 0f)
     }
 
+    // A very wide or tall window (freeform, split screen) still makes a design that reads back
+    @Test fun newDesignAspectIsClampedToWhatReadsBack() {
+        assertEquals(MIN_ASPECT, newDesign(0.05f, Random(1)).aspect, 0f)
+        assertEquals(MAX_ASPECT, newDesign(9f, Random(1)).aspect, 0f)
+        assertNotNull(parseDesign(newDesign(0.05f, Random(1)).toJson()))
+    }
+
     @Test fun paletteHas17() {
         assertEquals(17, PALETTE.size)
         assertEquals(17, PALETTE.toSet().size)

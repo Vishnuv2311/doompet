@@ -112,8 +112,11 @@ fun parseDesign(json: String): BlockDesign? {
     )
 }
 
-/** A fresh design: one palette colour (never white, which the mockup also skips) and no text. */
+/**
+ * A fresh design: one palette colour (never white, which the mockup also skips) and no text. The aspect is
+ * clamped to what [parseDesign] reads back, so a very wide window's design isn't lost.
+ */
 fun newDesign(aspect: Float, random: Random): BlockDesign {
     val colours = PALETTE.filter { it != WHITE }
-    return BlockDesign(aspect = aspect, background = Background.Colour(colours[random.nextInt(colours.size)]), layers = emptyList())
+    return BlockDesign(aspect = aspect.coerceIn(MIN_ASPECT, MAX_ASPECT), background = Background.Colour(colours[random.nextInt(colours.size)]), layers = emptyList())
 }
