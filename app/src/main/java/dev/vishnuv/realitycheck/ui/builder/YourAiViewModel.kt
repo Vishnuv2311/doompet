@@ -38,6 +38,8 @@ data class YourAiState(
     // The image tapped first, waiting for a second tap to swap with
     val selected: File? = null,
     val saving: Boolean = false,
+    // The prompt was copied as it now stands; editing the words, style or count clears it
+    val copied: Boolean = false,
     val error: String? = null,
 ) {
     val text: SceneText? get() = pasted.takeIf { it.isNotBlank() }?.let(::readSceneText)
@@ -69,9 +71,12 @@ class YourAiViewModel @Inject constructor(
         }
     }
 
-    fun setDescription(text: String) = _state.update { it.copy(description = text.take(MAX_DESCRIPTION)) }
-    fun setStyle(style: KitStyle) = _state.update { it.copy(style = style) }
-    fun setFrames(frames: Int) = _state.update { it.copy(frames = frames) }
+    fun setDescription(text: String) = _state.update { it.describe(description = text.take(MAX_DESCRIPTION)) }
+    fun setStyle(style: KitStyle) = _state.update { it.describe(style = style) }
+    fun setFrames(frames: Int) = _state.update { it.describe(frames = frames) }
+    fun markCopied() = _state.update { it.copy(copied = true) }
+    fun prefill(description: String, style: KitStyle, frames: Int?) =
+        _state.update { it.prefilled(description.take(MAX_DESCRIPTION), style, frames) }
     fun setPasted(text: String) = _state.update { it.copy(pasted = text, error = null) }
 
     suspend fun prompt(): String {
