@@ -55,6 +55,9 @@ data class RedoUiState(
     val canRemake: Boolean get() = action == RedoAction.REMAKE
 }
 
+// Opening the scene this model already shows, and is following, changes nothing
+internal fun alreadyOpen(shownId: String?, localId: String, watching: Boolean): Boolean = shownId == localId && watching
+
 // What the big button does: nothing yet (PICK, WAIT) or the remake, or open the shop when the balance is short
 enum class RedoAction { PICK, WAIT, REMAKE, SHOP }
 
@@ -91,6 +94,8 @@ class RedoViewModel @Inject constructor(
     }
 
     fun open(localId: String) {
+        // The screen asks again when the activity is recreated (rotation): what was chosen and typed stays
+        if (alreadyOpen(_state.value.localId, localId, watching?.isActive == true)) return
         watching?.cancel()
         _state.update { RedoUiState(localId = localId, credits = it.credits) }
         viewModelScope.launch { load(localId) }

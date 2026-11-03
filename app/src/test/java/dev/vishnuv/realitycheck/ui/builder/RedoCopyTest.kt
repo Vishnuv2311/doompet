@@ -40,6 +40,7 @@ class RedoCopyTest {
     @Test fun `the button acts by what is chosen, running and owned`() {
         assertEquals(RedoAction.PICK, state().action)
         assertEquals(RedoAction.WAIT, state(selected = 2, price = 2, credits = 5, starting = true).action)
+        assertEquals(RedoAction.WAIT, state(starting = true).action)
         assertEquals(RedoAction.WAIT, state(selected = 2).action)
         assertEquals(RedoAction.WAIT, state(selected = 2, price = 2).action)
         assertEquals(RedoAction.SHOP, state(selected = 2, price = 2, credits = 1).action)
@@ -51,5 +52,12 @@ class RedoCopyTest {
         assertEquals("Remake the whole scene · 2 credits", wholeText(2))
         assertEquals("Remake the whole scene · 1 credit", wholeText(1))
         assertEquals("Remake the whole scene", wholeText(null))
+    }
+
+    @Test fun `opening the scene already open keeps what was chosen`() {
+        assertEquals(true, alreadyOpen("a", "a", watching = true))
+        assertEquals(false, alreadyOpen("a", "b", watching = true))
+        assertEquals(false, alreadyOpen("a", "a", watching = false))
+        assertEquals(false, alreadyOpen(null, "a", watching = false))
     }
 }

@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.ui.builder
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,13 +35,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -81,9 +88,9 @@ fun RedoScreen(
     model: RedoViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
-    var previewing by remember { mutableStateOf(false) }
-    var showShop by remember { mutableStateOf(false) }
-    var playingRow by remember { mutableStateOf<String?>(null) }
+    var previewing by rememberSaveable { mutableStateOf(false) }
+    var showShop by rememberSaveable { mutableStateOf(false) }
+    var playingRow by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(localId) { model.open(localId) }
 
     RedoContent(
@@ -183,23 +190,30 @@ internal fun RedoContent(
     }
 }
 
-// Words about what went wrong with the frames, sent to the server with the remake
+// Words about what went wrong with the frames, sent to the server with the remake. The whole card focuses the field.
 @Composable
 private fun NoteField(value: String, onValueChange: (String) -> Unit) {
     val c = RcTheme.colors
+    val focus = remember { FocusRequester() }
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(c.card)
+            // A tap gesture, not clickable(): that would merge the field into one node and hide its set-text action
+            .pointerInput(Unit) { detectTapGestures { focus.requestFocus() } }
             .padding(horizontal = 14.dp, vertical = 8.dp)
-            .heightIn(min = 48.dp)
-            .semantics(mergeDescendants = true) {},
+            .heightIn(min = 48.dp),
     ) {
-        Text("What's wrong with them? Optional", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+        Text(NOTE_LABEL, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.clearAndSetSemantics {})
         Box(Modifier.padding(top = 2.dp)) {
             if (value.isEmpty()) {
-                Text("The spanner floats instead of hitting", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                Text(
+                    "The spanner floats instead of hitting",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.textSecondary,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
             BasicTextField(
                 value = value,
@@ -208,11 +222,13 @@ private fun NoteField(value: String, onValueChange: (String) -> Unit) {
                 cursorBrush = SolidColor(c.textPrimary),
                 maxLines = 3,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = NOTE_LABEL },
             )
         }
     }
 }
+
+private const val NOTE_LABEL = "What's wrong with them? Optional"
 
 @Composable
 private fun RedoProgress(state: RedoUiState, onRetryFetch: () -> Unit, onPreview: () -> Unit) {
