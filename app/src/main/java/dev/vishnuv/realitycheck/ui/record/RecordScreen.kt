@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -77,7 +78,6 @@ import dev.vishnuv.realitycheck.ui.theme.Manrope
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import java.time.LocalDate
 import java.time.format.TextStyle as DayStyle
-import java.util.Locale
 import kotlin.math.roundToInt
 
 // The record: 28 days of the pet's faces, the longest run, the worst app and this week against the limit.
@@ -232,7 +232,7 @@ private fun DayGrid(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit) {
         val density = LocalDensity.current
         val cellPx = with(density) { ((maxWidth - CellGap * 6) / 7).roundToPx() }
         LaunchedEffect(cellPx) { if (cellPx > 0) onCellPx(cellPx) }
-        val locale = Locale.getDefault()
+        val locale = LocalConfiguration.current.locales[0]
         Column(verticalArrangement = Arrangement.spacedBy(CellGap)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CellGap)) {
                 record.days.take(7).forEach { d ->
