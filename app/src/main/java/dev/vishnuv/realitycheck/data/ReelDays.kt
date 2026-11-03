@@ -47,13 +47,18 @@ interface ReelDayDao {
 
 // The name is kept from the first release on purpose; the schema started over at version 1.
 // Never version 4: builds of the first release left this database there, with other tables.
-@Database(entities = [ReelDay::class, LimitDay::class, WatchDay::class], version = 2)
+// A rebuild at 4 would fail Room's identity check on those phones, so they downgrade to the
+// current version destructively instead (buildDatabase). After 3 comes 5, with
+// fallbackToDestructiveMigrationFrom(dropAllTables = true, 4). SchemaVersionTest fails on a 4.json.
+@Database(entities = [ReelDay::class, LimitDay::class, WatchDay::class, AppLimit::class], version = 3)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun reelDays(): ReelDayDao
 
     abstract fun limitDays(): LimitDayDao
 
     abstract fun watchDays(): WatchDayDao
+
+    abstract fun appLimits(): AppLimitDao
 
     companion object {
         const val NAME = "reality_check_db"

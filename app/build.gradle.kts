@@ -69,6 +69,8 @@ android {
     sourceSets {
         getByName("debug").assets.directories += "src/labScenes/assets"
         getByName("profile").assets.directories += "src/labScenes/assets"
+        // MigrationTestHelper reads the exported Room schemas
+        getByName("androidTest").assets.directories += "$projectDir/schemas"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -136,6 +138,7 @@ dependencies {
     testImplementation(libs.json.schema.validator)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
