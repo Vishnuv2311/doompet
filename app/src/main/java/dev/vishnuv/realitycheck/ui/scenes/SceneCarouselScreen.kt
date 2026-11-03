@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -63,6 +64,7 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -124,7 +126,13 @@ fun SceneCarouselScreen(
     var resumes by remember { mutableIntStateOf(0) }
     LaunchedEffect(packs) { model.load(packs) }
     LaunchedEffect(Unit) { model.refreshMaking() }
+    // The first resume is the screen's own start, which the first composition already covers
+    var started by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!started) {
+            started = true
+            return@LifecycleEventEffect
+        }
         resumes++
         // Facts are read once per scene; a link, job or remake may have changed while another screen was open
         pager.layoutInfo.visiblePagesInfo.forEach { page ->
@@ -268,8 +276,12 @@ private fun SceneCardView(
         Column(
             Modifier
                 .fillMaxSize()
-                .clickable(onClickLabel = "Use ${card.name}", role = Role.Button, onClick = onPick)
-                .clearAndSetSemantics { contentDescription = label },
+                // The scene in use has nothing to pick; it says so instead of offering an action that does nothing
+                .then(if (card.inUse) Modifier else Modifier.clickable(onClickLabel = "Use ${card.name}", role = Role.Button, onClick = onPick))
+                .clearAndSetSemantics {
+                    contentDescription = label
+                    if (card.inUse) selected = true
+                },
         ) {
             Box(Modifier.fillMaxWidth().height(STAGE_H)) { art() }
             Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
@@ -335,9 +347,13 @@ private fun StillArt(
     val petPx = with(density) { PET_SIZE.toPx() }
     val petYPx = with(density) { PET_Y.toPx() }
     val stops = spotlight(if (dead) c.stageCold else c.stagePool, c.tile, c.isDark)
-    // Asked for once per scene, count, size, revision and return to the screen. A scene that fails keeps whatever
-    // it showed before, and nothing asks again by itself.
-    val still by produceState<ImageBitmap?>(null, ref, count, limit, px, revision, resumes) { value = stillOf(ref, px) }
+    // Asked for once per scene, count, size, revision and return to the screen; nothing asks again by itself. The
+    // picture is kept with the count and limit it was drawn for and shown only while they are today's, so a pet
+    // never stands happy in the cold light while the new one decodes. A scene that fails shows no picture.
+    val drawn by produceState<DrawnStill?>(null, ref, count, limit, px, revision, resumes) {
+        value = stillOf(ref, px)?.let { DrawnStill(count, limit, px, it) }
+    }
+    val still = drawn?.takeIf { it.count == count && it.limit == limit && it.px == px }?.image
     Box(
         Modifier
             .fillMaxSize()
@@ -477,6 +493,8 @@ private fun JobCardView(job: JobCard, onClick: () -> Unit, modifier: Modifier = 
         }
     }
 }
+
+private class DrawnStill(val count: Int, val limit: Int, val px: Int, val image: ImageBitmap)
 
 private val CARD_W: Dp = 236.dp
 private val CARD_H: Dp = 392.dp
