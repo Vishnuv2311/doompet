@@ -1,0 +1,279 @@
+package dev.vishnuv.realitycheck.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.vishnuv.realitycheck.data.ThemeMode
+import dev.vishnuv.realitycheck.ui.components.RcChevron
+import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcIconButton
+import dev.vishnuv.realitycheck.ui.components.RcRowShape
+import dev.vishnuv.realitycheck.ui.components.RcListRow
+import dev.vishnuv.realitycheck.ui.components.RcSectionLabel
+import dev.vishnuv.realitycheck.ui.components.rcButton
+import dev.vishnuv.realitycheck.ui.components.rcContentWidth
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
+import dev.vishnuv.realitycheck.ui.theme.Manrope
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
+
+// The full Settings screen, stateless. Permissions arrive as a list so a new permission is one more row, and
+// the account group is a slot the caller fills. The mockup is `settings` in options/c.js.
+
+@Composable
+fun SettingsContent(
+    themeMode: ThemeMode,
+    onThemeMode: (ThemeMode) -> Unit,
+    permissions: List<PermissionRow>,
+    account: @Composable () -> Unit,
+    version: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = RcTheme.colors
+    val context = LocalContext.current
+    var showReads by rememberSaveable { mutableStateOf(false) }
+    Column(
+        modifier
+            .background(c.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+            .verticalScroll(rememberScrollState())
+            .rcContentWidth(),
+    ) {
+        // The 44 dp bordered square is the look; the 48 dp box around it is the button
+        Box(
+            Modifier
+                .padding(horizontal = 18.dp, vertical = 4.dp)
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(RoundedCornerShape(RcDimens.IconButtonRadius))
+                .rcButton("Back", onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, null, onBack)
+        }
+        Text(
+            "Settings",
+            style = TextStyle(
+                fontFamily = Manrope,
+                fontSize = 34.sp,
+                lineHeight = 40.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.8).sp,
+            ),
+            color = c.textPrimary,
+            modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
+        )
+
+        Section("Theme", first = true) {
+            ThemeSegments(themeMode, onThemeMode)
+        }
+        Section("Permissions") {
+            SettingsGroup {
+                permissions.forEach { p ->
+                    GroupRow(
+                        title = p.title,
+                        subtitle = p.subtitle,
+                        trailing = { if (p.on) OnState() else PillButton("Turn on", ink = false, onClick = p.onOpen) },
+                        label = p.label,
+                        onClick = p.onOpen,
+                    )
+                }
+            }
+        }
+        Section("Account and credits") { account() }
+        Section("About and privacy") {
+            SettingsGroup {
+                GroupRow(
+                    title = "What DoomPet reads",
+                    subtitle = "And what it never reads",
+                    leading = { RowIcon(Icons.Outlined.Visibility) },
+                    trailing = { RcChevron() },
+                    label = "What DoomPet reads. And what it never reads",
+                    onClick = { showReads = true },
+                )
+                GroupRow(
+                    title = "Privacy policy",
+                    leading = { RowIcon(Icons.Outlined.Description) },
+                    trailing = { OpenIcon() },
+                    onClick = { openLink(context, PRIVACY_POLICY_URL) },
+                )
+                // Nothing behind this one, so no chevron and no action
+                GroupRow(
+                    title = "About DoomPet",
+                    subtitle = "Version $version",
+                    leading = { RowIcon(Icons.Outlined.Info) },
+                )
+            }
+        }
+        RcListRow(
+            title = "Rate DoomPet",
+            subtitle = "On Google Play",
+            leading = { RowCircle { Icon(Icons.Outlined.StarOutline, null, tint = c.textPrimary, modifier = Modifier.size(20.dp)) } },
+            trailing = { OpenIcon() },
+            modifier = Modifier
+                .padding(horizontal = RcDimens.ScreenPadding)
+                .padding(top = 12.dp)
+                .clip(RcRowShape)
+                .rcButton("Rate DoomPet. On Google Play") { openStoreListing(context) },
+        )
+        Spacer(Modifier.navigationBarsPadding().height(32.dp))
+    }
+    if (showReads) ReadsSheet(onDismiss = { showReads = false })
+}
+
+// 18 dp above each block's label and 10 dp under it; the first sits under the title
+@Composable
+private fun Section(label: String, first: Boolean = false, content: @Composable () -> Unit) {
+    RcSectionLabel(label, Modifier.padding(top = if (first) 22.dp else 18.dp, bottom = 10.dp))
+    Box(Modifier.padding(horizontal = RcDimens.ScreenPadding)) { content() }
+}
+
+@Composable
+private fun RowIcon(icon: ImageVector) = RowCircle {
+    Icon(icon, contentDescription = null, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(20.dp))
+}
+
+@Composable
+private fun OpenIcon() {
+    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(20.dp))
+}
+
+// System, Light, Dark: three equal segments with an icon each, the chosen one filled with ink
+@Composable
+private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    val c = RcTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.card)
+            .padding(horizontal = 2.dp)
+            .selectableGroup(),
+    ) {
+        ThemeMode.entries.forEach { mode ->
+            val on = mode == selected
+            val (icon, name) = when (mode) {
+                ThemeMode.SYSTEM -> Icons.Outlined.Contrast to "System"
+                ThemeMode.LIGHT -> Icons.Outlined.LightMode to "Light"
+                ThemeMode.DARK -> Icons.Outlined.DarkMode to "Dark"
+            }
+            val tint = if (on) c.onInk else c.textSecondary
+            // The segment fills the bar's height so the whole 52 dp is the target; the pill is inset inside it
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(mode) })
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (on) c.ink else c.card)
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                    Text(name, style = MaterialTheme.typography.titleSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                }
+            }
+        }
+    }
+}
+
+// ---- Previews: light and dark, Accessibility on and off, a fake account slot, and large text ----
+
+@Composable
+private fun PreviewSettings(dark: Boolean, accessibilityOn: Boolean) {
+    DoomPetTheme(darkTheme = dark) {
+        SettingsContent(
+            themeMode = ThemeMode.SYSTEM,
+            onThemeMode = {},
+            permissions = listOf(
+                accessibilityRow(accessibilityOn, "Cat") {},
+                PermissionRow("Notifications", "Tells you when a scene is ready", on = false) {},
+            ),
+            account = {
+                SettingsGroup {
+                    GroupRow(title = "Signed in with Google", subtitle = "asha.k@example.com", trailing = { RcChevron() }, onClick = {})
+                    GroupRow(title = "12 credits", subtitle = "Spent on Our AI scenes", trailing = { PillButton("Buy credits", ink = true) {} })
+                }
+            },
+            version = "2.0",
+            onBack = {},
+        )
+    }
+}
+
+@Preview(name = "Light, accessibility on", widthDp = 360, heightDp = 900)
+@Composable
+private fun LightOn() = PreviewSettings(dark = false, accessibilityOn = true)
+
+@Preview(name = "Light, accessibility off", widthDp = 360, heightDp = 900)
+@Composable
+private fun LightOff() = PreviewSettings(dark = false, accessibilityOn = false)
+
+@Preview(name = "Dark, accessibility on", widthDp = 360, heightDp = 900)
+@Composable
+private fun DarkOn() = PreviewSettings(dark = true, accessibilityOn = true)
+
+@Preview(name = "Dark, accessibility off", widthDp = 360, heightDp = 900)
+@Composable
+private fun DarkOff() = PreviewSettings(dark = true, accessibilityOn = false)
+
+@Preview(name = "Large text", widthDp = 360, heightDp = 640, fontScale = 1.3f)
+@Composable
+private fun LargeText() = PreviewSettings(dark = false, accessibilityOn = false)
