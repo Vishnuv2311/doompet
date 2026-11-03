@@ -13,6 +13,7 @@ sealed interface Route {
     data class Make(val remaking: String? = null, val yourAi: Boolean = false) : Route
     data class Redo(val localId: String) : Route
     data object Settings : Route
+    data object Record : Route
 
     // Onboarding: Welcome, then Pick, then Accessibility. firstRun: the onboarding step (no back arrow, leaving
     // ends onboarding); otherwise the disclosure pushed from Home or Settings before turning the service on.
@@ -31,6 +32,7 @@ fun Route.encode(): String = when (this) {
     Route.Home -> "home"
     Route.Scenes -> "scenes"
     Route.Settings -> "settings"
+    Route.Record -> "record"
     is Route.Make -> listOf("make", if (remaking == null) "" else "=" + escape(remaking), if (yourAi) "1" else "0")
         .joinToString(SEP.toString())
     is Route.Redo -> "redo$SEP${escape(localId)}"
@@ -48,6 +50,7 @@ fun Route.Companion.decode(s: String): Route {
             "home" -> Route.Home
             "scenes" -> if (parts.size == 1) Route.Scenes else Route.Home
             "settings" -> if (parts.size == 1) Route.Settings else Route.Home
+            "record" -> if (parts.size == 1) Route.Record else Route.Home
             "make" -> {
                 if (parts.size != 3 || parts[2] !in listOf("0", "1")) return Route.Home
                 val remaking = when {

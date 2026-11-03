@@ -18,6 +18,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.data.WatchDay
+import dev.vishnuv.realitycheck.data.WatchDayDao
+import dev.vishnuv.realitycheck.data.WatchGuard
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
 import dev.vishnuv.realitycheck.overlay.ScenePlayer
@@ -51,6 +54,7 @@ import kotlinx.coroutines.withContext
 @AndroidEntryPoint
 class ReelService : AccessibilityService() {
     @Inject lateinit var reelDays: ReelDayDao
+    @Inject lateinit var watchDays: WatchDayDao
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var packs: PackStore
 
@@ -60,6 +64,7 @@ class ReelService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pacer = ReadPacer()
     private val counter = ReelCounter() // reader thread only
+    private val watchGuard = WatchGuard() // main thread only
     private val motion = MotionPolicy()
     private var overlay: ScenePlayer? = null // main thread only
     private var foreground: String? = null
@@ -69,6 +74,7 @@ class ReelService : AccessibilityService() {
     override fun onServiceConnected() {
         dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide.onAccessibilityConnected(this)
         listenForReels(false)
+        markWatching()
         // The overlay is rebuilt whenever another scene is picked, its files or frames shown change, or
         // always-on motion is switched
         scope.launch {
@@ -143,6 +149,7 @@ class ReelService : AccessibilityService() {
 
     private fun onAppInFront(pkg: String) {
         if (BuildConfig.DEBUG) Log.d(TAG, "in front: $pkg")
+        markWatching()
         if (pkg == foreground) return
         foreground = pkg
         val reelApp = Detectors.forPackage(pkg) != null
@@ -153,6 +160,16 @@ class ReelService : AccessibilityService() {
             pacer.cancel()
             main.removeCallbacks(readNow)
             overlay?.hide()
+        }
+    }
+
+    // Notes that the service was on today, so a day with no reels can be told from a day nobody watched.
+    // Once a day: after the first call each one is a date lookup and a compare, with no write.
+    private fun markWatching() {
+        val day = LocalDate.now()
+        if (!watchGuard.shouldWrite(day.toEpochDay())) return
+        scope.launch(Dispatchers.IO) {
+            try { watchDays.mark(WatchDay(day.toString())) } catch (e: Exception) { watchGuard.forget() }
         }
     }
 

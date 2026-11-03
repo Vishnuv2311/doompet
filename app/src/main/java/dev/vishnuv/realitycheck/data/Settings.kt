@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.scene.SceneRef
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -25,7 +26,10 @@ data class PickedScene(val ref: SceneRef, val framesShown: Int?, val edition: In
 data class FirstLaunchPrefs(val done: Boolean, val checked: Boolean, val firstDay: String?, val reviewAsked: Boolean, val touched: Boolean)
 
 @Singleton
-class SettingsRepository @Inject constructor(@ApplicationContext private val context: Context) {
+class SettingsRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val limitDays: LimitDayDao,
+) {
     val dailyLimit: Flow<Int> = context.settings.data.map { it[DAILY_LIMIT] ?: DEFAULT_LIMIT }
 
     val scene: Flow<SceneRef> = context.settings.data.map { SceneRef.decode(it[SCENE]) }
@@ -67,7 +71,14 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     }
 
     suspend fun setDailyLimit(value: Int) {
-        context.settings.edit { it[DAILY_LIMIT] = value.coerceIn(MIN_LIMIT, MAX_LIMIT) }
+        var old = DEFAULT_LIMIT
+        val new = value.coerceIn(MIN_LIMIT, MAX_LIMIT)
+        context.settings.edit {
+            old = it[DAILY_LIMIT] ?: DEFAULT_LIMIT
+            it[DAILY_LIMIT] = new
+        }
+        // The record judges each day by the limit it had, so a change is kept with its date
+        if (new != old) limitDays.recordChange(LocalDate.now().toString(), old, new)
     }
 
     val firstLaunch: Flow<FirstLaunchPrefs> = context.settings.data.map { prefs ->
