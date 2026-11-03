@@ -323,7 +323,8 @@ private fun SceneCardView(
                 Icons.Rounded.MoreHoriz,
                 "${card.name}: options",
                 onOpen,
-                Modifier.align(Alignment.TopEnd).padding(2.dp).minimumInteractiveComponentSize(),
+                Modifier.align(Alignment.TopEnd).padding(2.dp),
+                container = c.tile,
             )
         }
     }

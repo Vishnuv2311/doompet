@@ -183,9 +183,9 @@ class OurAi @Inject constructor(
 
     // After the account is deleted: its jobs are gone from the server, so nothing here can be fixed, remade or fetched
     // from them. Drops the job-to-scene links, fetched revisions, seen marks, the last scene and upload marks, and the
-    // kept photos. The installed scenes stay in PackStore. Blocking: call it off the main thread.
-    fun forgetAccount() {
-        prefs.edit().clear().apply()
+    // kept photos. The installed scenes stay in PackStore. Waits for a fetch in flight; call it off the main thread.
+    suspend fun forgetAccount() {
+        installer.forgetAll { prefs.edit().clear().apply() }
         photos.deleteRecursively()
     }
 

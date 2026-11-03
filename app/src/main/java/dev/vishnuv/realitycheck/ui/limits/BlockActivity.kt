@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -61,6 +62,10 @@ import dev.vishnuv.realitycheck.ui.home.Today
 import dev.vishnuv.realitycheck.ui.home.stageDescription
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import dev.vishnuv.realitycheck.ui.theme.ThemeMirror
+import dev.vishnuv.realitycheck.ui.theme.darkFor
+import dev.vishnuv.realitycheck.ui.theme.systemDark
+import dev.vishnuv.realitycheck.ui.theme.windowBackground
 import dev.vishnuv.realitycheck.ui.theme.isDark
 import java.time.LocalDate
 import javax.inject.Inject
@@ -135,8 +140,14 @@ class BlockActivity : ComponentActivity() {
     private val model: BlockViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // The stored theme is read from its mirror (no blocking), so the bars and the window are right before Compose draws
+        val startDark = ThemeMirror.read(this).darkFor(systemDark(resources.configuration))
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { startDark },
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { startDark },
+        )
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(windowBackground(startDark)))
         val packageName = intent.getStringExtra(EXTRA_PACKAGE)
         val usedMs = intent.getLongExtra(EXTRA_USED_MS, -1L)
         val limitMinutes = intent.getIntExtra(EXTRA_LIMIT_MIN, -1)

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -100,13 +101,15 @@ fun RcIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    container: Color = RcTheme.colors.background,
 ) {
     val c = RcTheme.colors
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .size(RcDimens.IconButtonSize)
             .clip(RoundedCornerShape(RcDimens.IconButtonRadius))
-            .background(c.background)
+            .background(container)
             .border(1.dp, c.border, RoundedCornerShape(RcDimens.IconButtonRadius))
             .then(if (contentDescription != null) Modifier.rcButton(contentDescription, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick)),
         contentAlignment = Alignment.Center
@@ -538,7 +541,7 @@ fun RcDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
-                .background(c.background)
+                .background(if (c.isDark) c.sheet else c.background)
                 .border(BorderStroke(1.dp, c.border), RoundedCornerShape(28.dp))
                 .padding(24.dp)
         ) {

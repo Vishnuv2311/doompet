@@ -95,6 +95,8 @@ import dev.vishnuv.realitycheck.ui.scenes.ImportDialogs
 import dev.vishnuv.realitycheck.ui.scenes.SceneCarouselScreen
 import dev.vishnuv.realitycheck.ui.scenes.SceneDetailScreen
 import dev.vishnuv.realitycheck.ui.settings.accessibilityRow
+import dev.vishnuv.realitycheck.limits.Access
+import dev.vishnuv.realitycheck.ui.limits.AccessSheet
 import dev.vishnuv.realitycheck.ui.limits.BlockActivity
 import dev.vishnuv.realitycheck.ui.limits.LimitsScreen
 import dev.vishnuv.realitycheck.ui.limits.usageAccessRow
@@ -489,15 +491,28 @@ class MainActivity : ComponentActivity() {
                             val openAccessibility: () -> Unit = {
                                 if (trackingOn.value) PermissionUtils.launchAccessibilitySettings(this) else stack.add(Route.Accessibility(false))
                             }
+                            var usageSheet by rememberSaveable { mutableStateOf(false) }
                             SettingsScreen(
                                 themeMode = mode,
                                 onThemeMode = model::setThemeMode,
                                 permissions = listOf(
                                     accessibilityRow(trackingOn.value, name, openAccessibility),
-                                    usageAccessRow(usageOn.value) { PermissionGuide.open(this, GuideKind.USAGE, showCard = false) },
+                                    usageAccessRow(usageOn.value) { usageSheet = true },
                                 ),
                                 onBack = ::pop,
                             )
+                            // The same explanation as when a limit is saved, before the guide
+                            if (usageSheet) {
+                                AccessSheet(
+                                    access = Access.USAGE,
+                                    app = "your apps",
+                                    onGo = {
+                                        usageSheet = false
+                                        PermissionGuide.open(this, GuideKind.USAGE, showCard = false)
+                                    },
+                                    onDismiss = { usageSheet = false },
+                                )
+                            }
                         }
                         Route.Record -> RecordScreen(onBack = ::pop)
                         is Route.Limits -> LimitsScreen(
@@ -613,7 +628,6 @@ class MainActivity : ComponentActivity() {
                                     perApp = rows,
                                     untilMidnight = untilMidnight,
                                     prepare = prepare,
-                                    onOpenLimit = {},
                                     onTurnOn = { stack.add(Route.Accessibility(false)) },
                                     onScenes = { stack.add(Route.Scenes) },
                                     onMake = { stack.add(Route.Make()) },

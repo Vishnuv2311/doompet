@@ -115,6 +115,29 @@ class SceneInstallerTest {
         assertTrue(store.list().isEmpty())
     }
 
+    @Test fun `forgetting the account waits for a fetch in flight and leaves no link`() = runBlocking(Dispatchers.Default) {
+        val downloading = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val fetching = launch {
+            installer.fetch("job", read = { job(1) }, download = {
+                downloading.complete(Unit)
+                finish.await()
+                packBytes(1)
+            })
+        }
+        downloading.await()
+        var cleared = false
+        val forgetting = launch { installer.forgetAll { values.map.clear(); cleared = true } }
+        delay(100)
+        assertFalse(cleared)
+        finish.complete(Unit)
+        fetching.join()
+        forgetting.join()
+        assertTrue(cleared)
+        assertNull(links.link("job"))
+        assertEquals(0, links.fetchedRevision("job"))
+    }
+
     // The remake runs on the server while the user deletes the scene; its link goes, so only the drop remembers it
     @Test fun remakeOfDeletedSceneStaysAway() = runBlocking {
         val id = fetch(1, "old")!!

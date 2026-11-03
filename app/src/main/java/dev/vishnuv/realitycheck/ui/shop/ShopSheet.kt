@@ -1,8 +1,5 @@
 package dev.vishnuv.realitycheck.ui.shop
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +53,7 @@ import dev.vishnuv.realitycheck.cloud.Pack
 import dev.vishnuv.realitycheck.cloud.PackPrice
 import dev.vishnuv.realitycheck.cloud.bestValueIndex
 import dev.vishnuv.realitycheck.cloud.rateText
+import dev.vishnuv.realitycheck.ui.components.findActivity
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
@@ -112,12 +110,6 @@ fun ShopSheet(
         onRoute = onRoute,
         onDismiss = onDismiss,
     )
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

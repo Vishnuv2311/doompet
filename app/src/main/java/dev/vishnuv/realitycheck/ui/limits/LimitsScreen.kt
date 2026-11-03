@@ -1,8 +1,5 @@
 package dev.vishnuv.realitycheck.ui.limits
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,6 +65,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vishnuv.realitycheck.limits.Access
 import dev.vishnuv.realitycheck.limits.missingAccess
+import dev.vishnuv.realitycheck.ui.components.findActivity
 import dev.vishnuv.realitycheck.ui.components.RcCheckBadge
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
@@ -81,15 +79,6 @@ import dev.vishnuv.realitycheck.ui.components.RcSectionLabel
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
-
-private fun Context.findActivity(): Activity? {
-    var c: Context? = this
-    while (c is ContextWrapper) {
-        if (c is Activity) return c
-        c = c.baseContext
-    }
-    return null
-}
 
 private fun Boolean?.orFalse(): Boolean = this ?: false
 
@@ -150,7 +139,15 @@ fun LimitsScreen(
         onSort = { sort = it },
         iconOf = model::icon,
         onOpenApp = { sheetFor = it.packageName },
-        onFix = { if (it == Access.USAGE) onOpenUsageAccess() else onTurnOnAccessibility() },
+        // Usage access gets its explanation first, as when a limit is saved
+        onFix = {
+            if (it == Access.USAGE) {
+                accessApp = "your apps"
+                accessFor = it
+            } else {
+                onTurnOnAccessibility()
+            }
+        },
         onBack = onBack,
     )
 

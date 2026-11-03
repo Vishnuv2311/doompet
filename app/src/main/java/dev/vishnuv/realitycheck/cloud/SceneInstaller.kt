@@ -99,6 +99,9 @@ class SceneInstaller(
         withContext(Dispatchers.IO) { store.delete(localId) }
     }
 
+    // The account is gone: clears every link inside the lock, so a fetch mid-download can't record one afterwards
+    suspend fun forgetAll(clear: () -> Unit) = lock.withLock { clear() }
+
     // A whole remake of this scene is starting, and its photo upload takes seconds. False: the scene is already
     // deleted, so the job is dropped and must not be started.
     suspend fun link(jobId: String, localId: String): Boolean = lock.withLock {

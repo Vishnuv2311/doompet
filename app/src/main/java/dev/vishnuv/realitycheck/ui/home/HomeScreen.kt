@@ -82,8 +82,6 @@ fun NightHome(
     perApp: List<AppCount>,
     untilMidnight: Long,
     prepare: suspend (Int) -> PreparedScene?,
-    // Unused: the home opens its own limit sheet. Kept, with a default, until the caller stops passing it.
-    onOpenLimit: () -> Unit = {},
     onTurnOn: () -> Unit,
     onScenes: () -> Unit,
     onMake: () -> Unit,
