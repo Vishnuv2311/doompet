@@ -134,9 +134,9 @@ private fun StagePlayerView(
 // Where the overlay's host goes so the pet lands centred at petY. The overlay puts its widget MARGIN_DP in
 // from the host's left and at TARGET_Y of its height, so the host starts just left of the pet and runs to the
 // stage's right and bottom edges (shots fly in from there); it can start above the stage.
-private class HostRect(val left: Int, val top: Int, val width: Int, val height: Int)
+internal class HostRect(val left: Int, val top: Int, val width: Int, val height: Int)
 
-private fun hostRect(stageW: Int, stageH: Int, petY: Float, sizePx: Int, marginPx: Float): HostRect {
+internal fun hostRect(stageW: Int, stageH: Int, petY: Float, sizePx: Int, marginPx: Float): HostRect {
     val left = (stageW / 2f - sizePx / 2f - marginPx).roundToInt()
     val petTop = petY - sizePx / 2f
     val height = ((stageH - petTop) / (1 - SceneOverlay.TARGET_Y)).roundToInt().coerceAtLeast(1)
