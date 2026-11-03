@@ -32,6 +32,9 @@ import kotlinx.coroutines.withContext
 
 data class RedoUiState(
     val localId: String? = null,
+    val name: String = "",
+    // How many frames the first fix of a sheet scene covers for free; 0 when the server doesn't say
+    val freeFixFrames: Int = 0,
     val rows: List<ClipRow> = emptyList(),
     // Small enough that up to 300 fit in memory; shared by every row that shows a frame
     val thumbs: Map<Int, ImageBitmap> = emptyMap(),
@@ -49,8 +52,26 @@ data class RedoUiState(
     val fetchFailed: Boolean = false,
 ) {
     val busy: Boolean get() = starting || job?.redo?.running == true
-    val canRemake: Boolean get() = !busy && selected.isNotEmpty() && price != null && (credits ?: 0) >= price
+    val canRemake: Boolean get() = action == RedoAction.REMAKE
 }
+
+// What the big button does: nothing yet (PICK, WAIT) or the remake, or open the shop when the balance is short
+enum class RedoAction { PICK, WAIT, REMAKE, SHOP }
+
+val RedoUiState.action: RedoAction
+    get() {
+        val price = price
+        val credits = credits
+        return when {
+            busy -> RedoAction.WAIT
+            selected.isEmpty() -> RedoAction.PICK
+            price == null -> RedoAction.WAIT
+            price == 0 -> RedoAction.REMAKE
+            credits == null -> RedoAction.WAIT
+            credits >= price -> RedoAction.REMAKE
+            else -> RedoAction.SHOP
+        }
+    }
 
 @HiltViewModel
 class RedoViewModel @Inject constructor(
@@ -73,6 +94,10 @@ class RedoViewModel @Inject constructor(
         watching?.cancel()
         _state.update { RedoUiState(localId = localId, credits = it.credits) }
         viewModelScope.launch { load(localId) }
+        // Read once; a server without the field, or no network, shows no free note
+        viewModelScope.launch {
+            runCatching { ourAi.options() }.onSuccess { o -> _state.update { it.copy(freeFixFrames = o.freeFixFrames) } }
+        }
         val jobId = ourAi.jobFor(localId)
         if (jobId == null) {
             _state.update { it.copy(error = "This scene can't be fixed here.") }
@@ -93,15 +118,16 @@ class RedoViewModel @Inject constructor(
     }
 
     private suspend fun load(localId: String) {
-        val (rows, thumbs) = withContext(Dispatchers.IO) {
-            val scene = store.scene(localId) ?: return@withContext Pair(emptyList(), emptyMap())
+        val loaded = withContext(Dispatchers.IO) {
+            val scene = store.scene(localId) ?: return@withContext null
             val decoded = scene.frames.withIndex().mapNotNull { (i, name) ->
                 val file = store.file(localId, name) ?: return@mapNotNull null
                 runCatching { i to SceneArt.decodeBytes(file.readBytes(), THUMB_PX).asImageBitmap() }.getOrNull()
             }.toMap()
-            Pair(clipRows(scene), decoded)
+            Triple(scene.name, clipRows(scene), decoded)
         }
-        _state.update { it.copy(rows = rows, thumbs = thumbs) }
+        val (name, rows, thumbs) = loaded ?: Triple("", emptyList(), emptyMap())
+        _state.update { it.copy(name = name, rows = rows, thumbs = thumbs) }
     }
 
     private suspend fun fetch(job: SceneJob, localId: String) {
