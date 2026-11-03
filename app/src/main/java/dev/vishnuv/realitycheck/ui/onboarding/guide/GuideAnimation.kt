@@ -112,7 +112,8 @@ internal fun GuideAnimation(
         }
     }
     BoxWithConstraints(
-        modifier.clip(RoundedCornerShape(20.dp)).background(c.ink),
+        // Dark has no white slab: the panel is the sheet colour and the text on it is the normal text colours
+        modifier.clip(RoundedCornerShape(20.dp)).background(if (c.isDark) c.sheet else c.ink),
         contentAlignment = Alignment.Center,
     ) {
         val scale = min(maxWidth / DESIGN_WIDTH, maxHeight / DESIGN_HEIGHT)
@@ -141,7 +142,7 @@ internal fun GuideAnimation(
                 Text(
                     stringResource(steps[index].text),
                     style = MaterialTheme.typography.bodySmall,
-                    color = c.onInk,
+                    color = if (c.isDark) c.textPrimary else c.onInk,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -327,7 +328,10 @@ private fun StepDots(count: Int, current: Int) {
                 Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(if (i == current) c.onInk else c.onInkSecondary)
+                    .background(
+                        if (c.isDark) (if (i == current) c.textPrimary else c.textSecondary)
+                        else (if (i == current) c.onInk else c.onInkSecondary)
+                    )
             )
         }
     }

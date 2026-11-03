@@ -71,3 +71,10 @@ fun guideTitle(kind: GuideKind): Int = when (kind) {
 
 // The service also connects after app updates or when enabled from the Doom Scroll tab; only a guide we opened may pull the app forward
 fun shouldReturnOnAccessibilityConnect(pending: GuideKind?): Boolean = pending == GuideKind.ACCESSIBILITY
+
+/**
+ * Direct mode (no card) must never sit on screen as an empty window. Once Settings has been opened, any resume
+ * outside picture-in-picture (the PiP window was expanded, or the activity was restored after the process died)
+ * means there is nothing left to show.
+ */
+fun directModeShouldFinish(leavingForSettings: Boolean, inPip: Boolean): Boolean = leavingForSettings && !inPip

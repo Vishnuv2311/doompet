@@ -64,4 +64,12 @@ class GuideStepsTest {
     @Test
     fun `accessibility connect without pending guide does not return`() =
         assertFalse(shouldReturnOnAccessibilityConnect(null))
+
+    @Test
+    fun `direct mode finishes after Settings opened unless it is in PiP`() {
+        assertFalse(directModeShouldFinish(leavingForSettings = false, inPip = false))
+        assertFalse(directModeShouldFinish(leavingForSettings = true, inPip = true))
+        assertTrue(directModeShouldFinish(leavingForSettings = true, inPip = false))
+        assertFalse(directModeShouldFinish(leavingForSettings = false, inPip = true))
+    }
 }

@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.ui.onboarding.guide
 
 import android.app.AppOpsManager
 import android.app.PictureInPictureParams
+import android.content.ActivityNotFoundException
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -61,6 +62,9 @@ import javax.inject.Inject
  * Translucent card with a mock Settings screen acting out the steps. "Got it" opens the Settings screen and shrinks
  * this into a picture-in-picture window that keeps playing them while the user works in Settings.
  */
+// Task 7 (manifest): android:configChanges must include uiMode|locale|layoutDirection besides the PiP ones
+// (screenSize|smallestScreenSize|screenLayout|orientation), or a theme or language change in PiP recreates the
+// activity; also android:excludeFromRecents="true" so the guide never shows as its own task in Recents.
 @AndroidEntryPoint
 class PermissionGuideActivity : ComponentActivity() {
 
@@ -83,6 +87,10 @@ class PermissionGuideActivity : ComponentActivity() {
             return
         }
         showCard = intent.getBooleanExtra(EXTRA_SHOW_CARD, true)
+        // Direct mode shows nothing before Settings opens, so there is nothing to dim behind
+        if (!showCard) window.setDimAmount(0f)
+        // Recreated while already in PiP: the exit check in onPictureInPictureModeChanged needs to know
+        inPip = isInPictureInPictureMode
         leavingForSettings = savedInstanceState?.getBoolean(STATE_LEFT) ?: false
         current = WeakReference(this)
         val steps = guideSteps(kind, brandOf(Build.MANUFACTURER))
@@ -103,10 +111,13 @@ class PermissionGuideActivity : ComponentActivity() {
         if (kind != GuideKind.ACCESSIBILITY) watchForGrant(kind)
     }
 
-    // Direct mode: the first resume is the "Got it". Coming back after Settings (not in PiP) leaves nothing to show
+    // Direct mode: the first resume is the "Got it". A later resume outside PiP (restored after process death, or
+    // the PiP window expanded) would be a blank full-screen window that eats touches, so it finishes
     override fun onResume() {
         super.onResume()
-        if (!showCard && !leavingForSettings) onGotIt()
+        if (showCard) return
+        if (directModeShouldFinish(leavingForSettings, isInPictureInPictureMode)) finish()
+        else if (!leavingForSettings) onGotIt()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -124,15 +135,22 @@ class PermissionGuideActivity : ComponentActivity() {
     override fun onDestroy() {
         opWatcher?.let { getSystemService(AppOpsManager::class.java).stopWatchingMode(it) }
         if (current?.get() === this) current = null
-        // Closed before Settings opened (Back on the card): nothing is pending any more
-        if (!leavingForSettings && PermissionGuide.pending == kind) PermissionGuide.pending = null
+        // Closed without the permission granted (Back on the card, the PiP window closed): nothing is pending any
+        // more. A recreation is not a close, and a grant clears it through PermissionGuide.dismiss()
+        if (isFinishing && !returned && PermissionGuide.pending == kind) PermissionGuide.pending = null
         super.onDestroy()
     }
 
     private fun onGotIt() {
         val kind = kind ?: return
         leavingForSettings = true
-        PermissionGuide.launchSettings(this, kind)
+        try {
+            PermissionGuide.launchSettings(this, kind)
+        } catch (e: ActivityNotFoundException) {
+            // No Settings screen to open on this phone: nothing for the guide to float over
+            leavingForSettings = false
+            finish()
+        }
     }
 
     // Entering PiP as Settings takes over (rather than before) means our own screen never resumes in between
