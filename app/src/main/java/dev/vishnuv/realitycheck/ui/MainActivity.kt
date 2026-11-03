@@ -80,6 +80,7 @@ import dev.vishnuv.realitycheck.ui.home.Today
 import dev.vishnuv.realitycheck.ui.home.dayFlow
 import dev.vishnuv.realitycheck.ui.home.stageMaxDp
 import dev.vishnuv.realitycheck.ui.home.millisToMidnight
+import dev.vishnuv.realitycheck.ui.home.sceneName
 import dev.vishnuv.realitycheck.ui.onboarding.AccessibilityScreen
 import dev.vishnuv.realitycheck.ui.onboarding.FirstScreen
 import dev.vishnuv.realitycheck.ui.onboarding.LaunchFacts
@@ -826,15 +827,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_YOUR_AI = "dev.vishnuv.realitycheck.YOUR_AI"
         private const val PACK_MIME = "application/octet-stream"
     }
-}
-
-// The picked scene's name: a built-in pet, an installed pack or a test scene
-// A pack that is gone plays the cat, so it is named for the cat once the packs are listed
-private fun sceneName(scene: SceneRef, packs: List<InstalledPack>, packsLoaded: Boolean, labScenes: List<LabScene>): String = when (scene) {
-    is SceneRef.BuiltIn -> SceneChoice.from(scene).label
-    is SceneRef.Installed -> packs.firstOrNull { it.localId == scene.localId }?.manifest?.name
-        ?: if (packsLoaded) SceneChoice.CAT.label else "Your scene"
-    is SceneRef.Lab -> labScenes.firstOrNull { it.id == scene.id }?.name ?: "Test scene"
 }
 
 private const val MIDNIGHT_TICK_MS = 60_000L
