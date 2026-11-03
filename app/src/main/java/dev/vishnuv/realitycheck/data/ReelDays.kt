@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.Flow
 @Entity(tableName = "reel_days", primaryKeys = ["day", "packageName"])
 data class ReelDay(val day: String, val packageName: String, val count: Int)
 
+// One app's share of a day, as the obituary lists it
+data class AppCount(val packageName: String, val count: Int)
+
 @Dao
 interface ReelDayDao {
     // Not an upsert: ON CONFLICT ... DO UPDATE needs SQLite 3.24 (API 30), minSdk is 26
@@ -29,6 +32,9 @@ interface ReelDayDao {
 
     @Query("SELECT COALESCE(SUM(count), 0) FROM reel_days WHERE day = :day")
     fun total(day: String): Flow<Int>
+
+    @Query("SELECT packageName, count FROM reel_days WHERE day = :day ORDER BY count DESC")
+    fun perApp(day: String): Flow<List<AppCount>>
 
     @Query("SELECT COALESCE(SUM(count), 0) FROM reel_days WHERE day = :day")
     suspend fun totalNow(day: String): Int
