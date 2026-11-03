@@ -37,6 +37,7 @@ import dev.vishnuv.realitycheck.scene.MotionPolicy
 import dev.vishnuv.realitycheck.scene.PowerState
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,7 +65,7 @@ class ReelService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pacer = ReadPacer()
     private val counter = ReelCounter() // reader thread only
-    private val watchGuard = WatchGuard() // main thread only
+    private val watchGuard = WatchGuard() // shouldWrite on the main thread, forget on IO
     private val motion = MotionPolicy()
     private var overlay: ScenePlayer? = null // main thread only
     private var foreground: String? = null
@@ -169,7 +170,14 @@ class ReelService : AccessibilityService() {
         val day = LocalDate.now()
         if (!watchGuard.shouldWrite(day.toEpochDay())) return
         scope.launch(Dispatchers.IO) {
-            try { watchDays.mark(WatchDay(day.toString())) } catch (e: Exception) { watchGuard.forget() }
+            try {
+                watchDays.mark(WatchDay(day.toString()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                watchGuard.forget()
+                if (BuildConfig.DEBUG) Log.w(TAG, "watch day not saved", e)
+            }
         }
     }
 

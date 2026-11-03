@@ -1,16 +1,19 @@
 package dev.vishnuv.realitycheck.data
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.scene.SceneRef
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -78,7 +81,16 @@ class SettingsRepository @Inject constructor(
             it[DAILY_LIMIT] = new
         }
         // The record judges each day by the limit it had, so a change is kept with its date
-        if (new != old) limitDays.recordChange(LocalDate.now().toString(), old, new)
+        if (new != old) {
+            try {
+                limitDays.recordChange(LocalDate.now().toString(), old, new)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The setting is saved; a missing history row only makes the record use the setting
+                if (BuildConfig.DEBUG) Log.w("Settings", "limit history not saved", e)
+            }
+        }
     }
 
     val firstLaunch: Flow<FirstLaunchPrefs> = context.settings.data.map { prefs ->
