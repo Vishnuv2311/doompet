@@ -66,7 +66,9 @@ fun BuilderScreen(
     DisposableEffect(Unit) { onDispose { model.left() } }
     val c = RcTheme.colors
 
-    when (val phase = state.phase) {
+    // A job's screens show on the Our AI side; on Your AI the tabs stay reachable, and switching back shows the job
+    val phase = if (remaking != null || tab == OUR_AI) state.phase else MakePhase.Compose
+    when (phase) {
         MakePhase.Compose -> Column(
             Modifier
                 .fillMaxSize()

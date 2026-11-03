@@ -227,7 +227,8 @@ private fun FailureCard(text: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .clip(FIELD_RADIUS)
-            .background(c.card)
+            .background(c.tile)
+            .border(BorderStroke(1.dp, c.tileLine), FIELD_RADIUS)
             .padding(16.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
     )
