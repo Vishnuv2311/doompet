@@ -1,8 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only to say Our AI images are ready (asked for when the user starts a job) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- App limits read how long each app has been open (granted by the user in Usage access settings) -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- App limits list the apps the user can open, and leave the home screen and the dialer alone, so those
+         are visible on Android 11 and up. There is deliberately no SYSTEM_ALERT_WINDOW (the block screen is
+         an activity, not a window drawn over other apps), no foreground service (the accessibility service
+         already runs) and no QUERY_ALL_PACKAGES (these intents list what the screen needs). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+    </queries>
 
     <application
         android:name=".DoomPetApp"
@@ -62,6 +86,14 @@
             android:supportsPictureInPicture="true"
             android:taskAffinity=""
             android:theme="@style/Theme.DoomPet.Guide" />
+
+        <!-- Shown when an app's daily time is up. Its own task, out of Recents. -->
+        <activity
+            android:name=".ui.limits.BlockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.vishnuv.realitycheck.block" />
 
         <!-- Our AI: "your images are ready" data messages -->
         <service

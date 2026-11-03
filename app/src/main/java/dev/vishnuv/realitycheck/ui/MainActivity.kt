@@ -95,6 +95,9 @@ import dev.vishnuv.realitycheck.ui.scenes.ImportDialogs
 import dev.vishnuv.realitycheck.ui.scenes.SceneCarouselScreen
 import dev.vishnuv.realitycheck.ui.scenes.SceneDetailScreen
 import dev.vishnuv.realitycheck.ui.settings.accessibilityRow
+import dev.vishnuv.realitycheck.ui.limits.BlockActivity
+import dev.vishnuv.realitycheck.ui.limits.LimitsScreen
+import dev.vishnuv.realitycheck.ui.limits.usageAccessRow
 import dev.vishnuv.realitycheck.ui.share.ObituaryExporter
 import dev.vishnuv.realitycheck.ui.share.clearable
 import dev.vishnuv.realitycheck.ui.share.obituaryCard
@@ -351,6 +354,7 @@ class MainViewModel @Inject constructor(
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
     private val trackingOn = mutableStateOf(false)
+    private val usageOn = mutableStateOf(false)
     // Goes up on every resume, for what's checked when the user comes back (a grant made in Settings, the review)
     private val resumes = mutableIntStateOf(0)
     // A route asked for from outside composition (an intent); the back stack takes it on the next frame
@@ -376,6 +380,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleOpenedFile(intent)
             openBuilderIfAsked(intent)
+            openLimitsIfAsked(intent)
         }
         setContent {
             // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's,
@@ -487,11 +492,23 @@ class MainActivity : ComponentActivity() {
                             SettingsScreen(
                                 themeMode = mode,
                                 onThemeMode = model::setThemeMode,
-                                permissions = listOf(accessibilityRow(trackingOn.value, name, openAccessibility)),
+                                permissions = listOf(
+                                    accessibilityRow(trackingOn.value, name, openAccessibility),
+                                    usageAccessRow(usageOn.value) { PermissionGuide.open(this, GuideKind.USAGE, showCard = false) },
+                                ),
                                 onBack = ::pop,
                             )
                         }
                         Route.Record -> RecordScreen(onBack = ::pop)
+                        is Route.Limits -> LimitsScreen(
+                            accessibilityOn = trackingOn.value,
+                            openApp = current.open,
+                            onOpenAppConsumed = { replaceTop(Route.Limits()) },
+                            onOpenUsageAccess = { PermissionGuide.open(this, GuideKind.USAGE, showCard = false) },
+                            // The Accessibility route is the Play disclosure, so it is never opened straight from here
+                            onTurnOnAccessibility = { stack.add(Route.Accessibility(firstRun = false)) },
+                            onBack = ::pop,
+                        )
                         Route.Scenes -> {
                             val scene by model.scene.collectAsStateWithLifecycle()
                             val packs by model.packs.collectAsStateWithLifecycle()
@@ -601,6 +618,7 @@ class MainActivity : ComponentActivity() {
                                     onScenes = { stack.add(Route.Scenes) },
                                     onMake = { stack.add(Route.Make()) },
                                     onStats = { stack.add(Route.Record) },
+                                    onLimits = { stack.add(Route.Limits()) },
                                     onSettings = { stack.add(Route.Settings) },
                                     onSetLimit = model::setLimit,
                                     maxPetDp = stageMaxDp(pick.ref),
@@ -670,11 +688,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handleOpenedFile(intent)
         openBuilderIfAsked(intent)
+        openLimitsIfAsked(intent)
     }
 
     // Images shared in (ShareInActivity) wait on the builder's Your AI tab; a finished scene's notification opens Our AI
     private fun openBuilderIfAsked(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_OPEN_BUILDER, false) == true) requestedRoute.value = Route.Make(yourAi = intent.getBooleanExtra(EXTRA_YOUR_AI, false))
+    }
+
+    // The block screen's "Change the limit" opens that app's limit
+    private fun openLimitsIfAsked(intent: Intent?) {
+        intent?.getStringExtra(BlockActivity.EXTRA_OPEN_LIMITS)?.let { requestedRoute.value = Route.Limits(it) }
     }
 
     // Android can turn the service off (updates, force stops), so this is checked on every return
@@ -683,6 +707,7 @@ class MainActivity : ComponentActivity() {
         // Back from Settings, by the guide or by hand: the floating guide has done its job
         PermissionGuide.dismiss()
         trackingOn.value = PermissionUtils.isReelServiceEnabled(this)
+        usageOn.value = PermissionUtils.hasUsageStatsPermission(this)
         model.resumed()
         resumes.intValue++
     }

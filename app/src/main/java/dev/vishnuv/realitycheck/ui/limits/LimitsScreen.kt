@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.limits
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -77,6 +82,17 @@ import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+private fun Boolean?.orFalse(): Boolean = this ?: false
+
 private val TNUM = TextStyle(fontFeatureSettings = "tnum")
 private val CardRadius = RoundedCornerShape(24.dp)
 
@@ -102,15 +118,18 @@ fun LimitsScreen(
     var accessApp by rememberSaveable { mutableStateOf("") }
 
     // Access may have changed in Settings, and apps and times move on. A rotation resumes too, but the
-    // view model still holds the answer, so only the first resume of a screen that wasn't restored and a
-    // resume after a pause load again.
-    var entered by rememberSaveable { mutableStateOf(false) }
+    // view model still holds the answer, so only the first resume of a screen the user opened again and a
+    // resume after a pause load again. The view model outlives the screen, so it is told when the screen is
+    // left for good (a rotation doesn't count).
     var paused by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
-        if (!entered || paused) model.refresh()
-        entered = true
+        if (paused) model.refresh() else model.refreshIfStale()
         paused = false
         onPauseOrDispose { paused = true }
+    }
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        onDispose { if (!context.findActivity()?.isChangingConfigurations.orFalse()) model.markStale() }
     }
 
     // Opens the app's sheet once the list is there. An app that has no row (not installed, exempt) is dropped.

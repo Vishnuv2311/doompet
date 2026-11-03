@@ -49,6 +49,21 @@ class LimitsViewModel @Inject constructor(
 
     fun icon(packageName: String): ImageBitmap? = iconCache[packageName]
 
+    // This view model lives with the activity, so it outlasts the screen: a screen that was left (not rotated)
+    // marks what it holds as old, and the next one to open loads again.
+    private var stale = true
+
+    fun markStale() {
+        stale = true
+    }
+
+    /** The first resume of a screen: loads again only if the last screen was left for good. */
+    fun refreshIfStale() {
+        if (!stale) return
+        stale = false
+        refresh()
+    }
+
     // Called on every resume: access may have changed in Settings, and apps may have come or gone.
     fun refresh() {
         // The first load is already under way and reads the same things.

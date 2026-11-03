@@ -20,6 +20,9 @@ class RouteTest {
         Route.Accessibility(true),
         Route.Accessibility(false),
         Route.Record,
+        Route.Limits(),
+        Route.Limits("com.instagram.android"),
+        Route.Limits(""),
         Route.SceneDetail(SceneRef.Installed("a1b2c3d4")),
     )
 
@@ -31,6 +34,7 @@ class RouteTest {
         for (id in listOf("a|b", "|", "||x", "100%", "=", "sp ace", "é|☃", "make|1|0")) {
             assertEquals(Route.Make(id, true), Route.decode(Route.Make(id, true).encode()))
             assertEquals(Route.Redo(id), Route.decode(Route.Redo(id).encode()))
+            assertEquals(Route.Limits(id), Route.decode(Route.Limits(id).encode()))
         }
     }
 
@@ -47,7 +51,7 @@ class RouteTest {
     }
 
     @Test fun unknownOrMalformedIsHome() {
-        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x")) {
+        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x", "limits", "limits|x", "limits||x")) {
             assertEquals(s, Route.Home, Route.decode(s))
         }
     }

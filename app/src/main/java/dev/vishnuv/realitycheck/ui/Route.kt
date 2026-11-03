@@ -15,6 +15,9 @@ sealed interface Route {
     data class Redo(val localId: String) : Route
     data object Settings : Route
     data object Record : Route
+
+    // open: the app whose limit opens once the list is there (the block screen's "Change the limit")
+    data class Limits(val open: String? = null) : Route
     data class SceneDetail(val ref: SceneRef) : Route
 
     // Onboarding: Welcome, then Pick, then Accessibility. firstRun: the onboarding step (no back arrow, leaving
@@ -35,6 +38,7 @@ fun Route.encode(): String = when (this) {
     Route.Scenes -> "scenes"
     Route.Settings -> "settings"
     Route.Record -> "record"
+    is Route.Limits -> "limits$SEP${if (open == null) "" else "=" + escape(open)}"
     is Route.SceneDetail -> "scene$SEP${escape(ref.encode())}"
     is Route.Make -> listOf("make", if (remaking == null) "" else "=" + escape(remaking), if (yourAi) "1" else "0")
         .joinToString(SEP.toString())
@@ -54,6 +58,14 @@ fun Route.Companion.decode(s: String): Route {
             "scenes" -> if (parts.size == 1) Route.Scenes else Route.Home
             "settings" -> if (parts.size == 1) Route.Settings else Route.Home
             "record" -> if (parts.size == 1) Route.Record else Route.Home
+            "limits" -> {
+                if (parts.size != 2) return Route.Home
+                when {
+                    parts[1].isEmpty() -> Route.Limits()
+                    parts[1].startsWith("=") -> Route.Limits(unescape(parts[1].substring(1)))
+                    else -> Route.Home
+                }
+            }
             "scene" -> if (parts.size == 2) Route.SceneDetail(SceneRef.decode(unescape(parts[1]))) else Route.Home
             "make" -> {
                 if (parts.size != 3 || parts[2] !in listOf("0", "1")) return Route.Home

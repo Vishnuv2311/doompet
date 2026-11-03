@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +88,7 @@ fun NightHome(
     onScenes: () -> Unit,
     onMake: () -> Unit,
     onStats: () -> Unit = {},
+    onLimits: () -> Unit = {},
     onSettings: () -> Unit,
     onSetLimit: (Int) -> Unit,
     // The largest the stage draws the scene; frame scenes and the car fill their box, so they get less than a pet
@@ -151,6 +153,7 @@ fun NightHome(
                         Door(Icons.Outlined.Layers, "Scenes", onScenes, Modifier.weight(1f))
                         Door(Icons.Rounded.Add, "Make", onMake, Modifier.weight(1f))
                         Door(Icons.Outlined.BarChart, "Stats", onStats, Modifier.weight(1f))
+                        Door(Icons.Outlined.Timer, "Limits", onLimits, Modifier.weight(1f))
                     }
                 },
             )
@@ -426,7 +429,7 @@ private const val PREVIEW_UNTIL_MIDNIGHT = (5 * 60 + 14) * 60_000L
 private fun PreviewHome(today: Today, dark: Boolean) = DoomPetTheme(darkTheme = dark) {
     NightHome(
         today, previewApps, PREVIEW_UNTIL_MIDNIGHT, prepare = { null },
-        onTurnOn = {}, onScenes = {}, onMake = {}, onStats = {}, onSettings = {}, onSetLimit = {},
+        onTurnOn = {}, onScenes = {}, onMake = {}, onStats = {}, onLimits = {}, onSettings = {}, onSetLimit = {},
     )
 }
 
