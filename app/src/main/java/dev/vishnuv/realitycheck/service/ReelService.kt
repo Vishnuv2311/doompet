@@ -39,6 +39,8 @@ import dev.vishnuv.realitycheck.ui.limits.BlockActivity
 import dev.vishnuv.realitycheck.util.PermissionUtils
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,11 +64,11 @@ class ReelService : AccessibilityService() {
     @Inject lateinit var appLimits: AppLimitDao
     @Inject lateinit var usage: UsageToday
 
-    // App limits. The exempt apps are a PackageManager query, so they're read once, and only when a
-    // limited app comes to the front.
-    private val limitScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // App limits. A failed check is logged and dropped, never a crash of the service.
+    private val limitScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> Log.w(TAG, "limit check failed", e) },
+    )
     private lateinit var limitWatch: LimitWatch
-    private val exemptApps by lazy { exemptPackages(this) }
 
     private val main = Handler(Looper.getMainLooper())
     private val readerThread = HandlerThread("reel-reader").apply { start() }
@@ -98,23 +100,37 @@ class ReelService : AccessibilityService() {
             limitScope,
             appLimits.all().map { rows -> rows.associate { it.packageName to it.minutes } },
             usedToday = { pkg ->
-                withContext(Dispatchers.IO) {
-                    // Access taken away mid-read reads as 0 used, not null: ask again after
-                    usage.used(pkg, System.currentTimeMillis())?.takeIf { PermissionUtils.hasUsageStatsPermission(this@ReelService) }
+                try {
+                    withContext(Dispatchers.IO) {
+                        // Access taken away mid-read reads as 0 used, not null: ask again after
+                        usage.used(pkg, System.currentTimeMillis())?.takeIf { PermissionUtils.hasUsageStatsPermission(this@ReelService) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (BuildConfig.DEBUG) Log.w(TAG, "usage read failed", e)
+                    null // unknown: never block on it
                 }
             },
-            exempt = { it in exemptApps || it == LOCK_SCREEN },
+            // A PackageManager query, but it runs only for a limited app, at entry and when its timer
+            // fires, so a new default dialer or launcher is never blocked
+            exempt = { it == LOCK_SCREEN || it in exemptPackages(this) },
             block = ::closeApp,
         )
     }
 
     // The last look before closing an app: it must still be the active window (System UI or the keyboard
-    // over it counts), so a lagging front app never closes something else, an exempt app least of all
+    // over it counts), so a lagging front app never closes something else, an exempt app least of all.
+    // An unknown active window closes nothing: the next entry into the app checks again.
     private fun closeApp(pkg: String, usedMs: Long, limitMinutes: Int) {
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        val active = rootInActiveWindow?.packageName?.toString()
-        if (active != null && active != pkg && active !in PASS_THROUGH && active != keyboard()) return
-        startActivity(BlockActivity.intent(this, pkg, usedMs, limitMinutes))
+        val active = rootInActiveWindow?.packageName?.toString() ?: return
+        if (active != pkg && active !in PASS_THROUGH && active != keyboard()) return
+        try {
+            startActivity(BlockActivity.intent(this, pkg, usedMs, limitMinutes))
+        } catch (e: RuntimeException) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "couldn't open the block screen", e)
+        }
     }
 
     private fun useScene(scene: PreparedScene, px: Int, alwaysOn: Boolean) {
