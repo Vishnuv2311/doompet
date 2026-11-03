@@ -497,7 +497,10 @@ class MainActivity : ComponentActivity() {
                                 onThemeMode = model::setThemeMode,
                                 permissions = listOf(
                                     accessibilityRow(trackingOn.value, name, openAccessibility),
-                                    usageAccessRow(usageOn.value) { usageSheet = true },
+                                    // Off: the explanation first. On: straight to the guide, to check or turn it off
+                                    usageAccessRow(usageOn.value) {
+                                        if (usageOn.value) PermissionGuide.open(this, GuideKind.USAGE, showCard = false) else usageSheet = true
+                                    },
                                 ),
                                 onBack = ::pop,
                             )
