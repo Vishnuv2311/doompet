@@ -10,6 +10,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
@@ -89,7 +90,7 @@ class OurAi @Inject constructor(
     suspend fun startScene(jobId: String, description: String, style: String, frames: Int, credits: Int, ultra: Boolean, photo: Uri?, replacing: String?) {
         val uid = account.uid ?: error("Sign in first")
         // Linked before the upload, which takes seconds: deleting the scene meanwhile has to find this remake
-        if (replacing != null) check(installer.link(jobId, replacing)) { "That scene was deleted" }
+        if (replacing != null && !installer.link(jobId, replacing)) throw SceneDeletedException()
         try {
             if (photo != null) {
                 uploadOnce(
@@ -103,12 +104,20 @@ class OurAi @Inject constructor(
                         .putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
                 }
             }
+            // Deleted during the upload: stop before the server charges for a result nobody wants
+            if (replacing != null && !installer.stillWanted(jobId)) throw SceneDeletedException()
+        } catch (e: Throwable) {
+            // Nothing was started, so nothing may later replace the scene
+            if (replacing != null) withContext(NonCancellable) { installer.unlinkStart(jobId) }
+            throw e
+        }
+        try {
             functions.getHttpsCallable("startSceneJob").call(
                 mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits, "ultra" to ultra),
             ).await()
-        } catch (e: Throwable) {
-            // Nothing started, so nothing may later replace the scene
-            if (replacing != null) withContext(NonCancellable) { installer.unlinkStart(jobId) }
+        } catch (e: FirebaseFunctionsException) {
+            // Only a refusal ends the link; a lost reply or a cut-off call may have started (and charged) the job
+            if (replacing != null && startRefused(e.code.name)) withContext(NonCancellable) { installer.unlinkStart(jobId) }
             throw e
         }
         prefs.edit().putString(LAST_SCENE, jobId).remove(UPLOADED + jobId).apply()

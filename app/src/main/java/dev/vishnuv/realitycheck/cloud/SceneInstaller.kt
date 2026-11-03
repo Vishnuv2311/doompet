@@ -107,6 +107,9 @@ class SceneInstaller(
         there
     }
 
+    // False once the scene was deleted: its remake's job was dropped
+    suspend fun stillWanted(jobId: String): Boolean = lock.withLock { !links.isDropped(jobId) }
+
     // The remake never started. Its photo stays, since a retry with the same job id doesn't upload it again.
     suspend fun unlinkStart(jobId: String) = lock.withLock { links.unlink(jobId) }
 

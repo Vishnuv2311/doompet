@@ -145,6 +145,14 @@ class SceneInstallerTest {
         assertTrue(store.list().isEmpty())
     }
 
+    @Test fun `a remake is still wanted until its scene is deleted`() = runBlocking {
+        val id = fetch(1, "old")!!
+        assertTrue(installer.link("remake", id))
+        assertTrue(installer.stillWanted("remake"))
+        installer.forget(id)
+        assertFalse(installer.stillWanted("remake"))
+    }
+
     @Test fun `a remake that failed to start leaves the scene alone`() = runBlocking {
         val id = fetch(1, "old")!!
         assertTrue(installer.link("remake", id))

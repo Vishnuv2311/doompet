@@ -14,6 +14,7 @@ import dev.vishnuv.realitycheck.cloud.ClientIds
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.ResultsWorker
 import dev.vishnuv.realitycheck.cloud.SceneJob
+import dev.vishnuv.realitycheck.cloud.SceneDeletedException
 import dev.vishnuv.realitycheck.cloud.StartFailure
 import dev.vishnuv.realitycheck.cloud.startFailure
 import dev.vishnuv.realitycheck.overlay.PreparedScene
@@ -39,6 +40,7 @@ internal fun StartFailure.text(): String = when (this) {
     StartFailure.NoCredits -> "No credits left. Buy a pack in Settings."
     StartFailure.Paused -> "Our AI is paused for this account."
     StartFailure.SignedOut -> "Sign in first."
+    StartFailure.SceneDeleted -> "That scene was deleted."
     StartFailure.Other -> "Couldn't start. Check your connection and try again."
 }
 
@@ -210,7 +212,7 @@ class MakeViewModel @Inject constructor(
 
     private fun failed(e: Throwable) {
         val functions = e as? FirebaseFunctionsException
-        val failure = startFailure(functions?.code?.name, functions?.details)
+        val failure = if (e is SceneDeletedException) StartFailure.SceneDeleted else startFailure(functions?.code?.name, functions?.details)
         _state.update { it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = failure.text()) }
     }
 

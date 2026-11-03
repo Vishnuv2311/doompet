@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.cloud
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -105,5 +106,17 @@ class SceneJobTest {
         assertEquals(StartFailure.SignedOut, startFailure("UNAUTHENTICATED", null))
         assertEquals(StartFailure.Other, startFailure("UNAVAILABLE", null))
         assertEquals(StartFailure.Other, startFailure(null, null))
+    }
+
+    @Test fun `only a certain refusal ends a remake's link`() {
+        assertTrue(startRefused("FAILED_PRECONDITION"))
+        assertTrue(startRefused("RESOURCE_EXHAUSTED"))
+        assertTrue(startRefused("PERMISSION_DENIED"))
+        assertFalse(startRefused("UNAVAILABLE"))
+        assertFalse(startRefused("DEADLINE_EXCEEDED"))
+        assertFalse(startRefused("INTERNAL"))
+        assertFalse(startRefused("UNKNOWN"))
+        assertFalse(startRefused("CANCELLED"))
+        assertFalse(startRefused(null))
     }
 }
