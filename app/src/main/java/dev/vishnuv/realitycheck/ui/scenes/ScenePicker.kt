@@ -1,17 +1,11 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -20,7 +14,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -36,7 +29,6 @@ import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.scene.SceneRef
-import dev.vishnuv.realitycheck.ui.PendingPack
 import dev.vishnuv.realitycheck.ui.builder.ScenePreviewDialog
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlin.math.roundToInt
@@ -146,44 +138,6 @@ private fun SceneChip(label: String, selected: Boolean, onClick: () -> Unit) {
             selectedBorderColor = c.ink,
         ),
     )
-}
-
-// The dialogs the picker's Import leads to: the pack to confirm, and why a file was refused
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ImportDialogs(
-    pending: PendingPack?,
-    message: String?,
-    onConfirmImport: (Boolean) -> Unit,
-    onDismissMessage: () -> Unit,
-) {
-    if (pending != null) {
-        AlertDialog(
-            onDismissRequest = { onConfirmImport(false) },
-            title = { Text("Add “${pending.pack.manifest.name}”?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This scene came from outside DoomPet. It will show over your reel apps.")
-                    if (pending.pack.scene != null) Text("${pending.previews.size} frames")
-                    // A frame scene can have 300 of these, and every one has to be reachable
-                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pending.previews.forEach { Image(it, contentDescription = null, modifier = Modifier.size(72.dp)) }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { onConfirmImport(true) }) { Text("Add") } },
-            dismissButton = { TextButton(onClick = { onConfirmImport(false) }) { Text("Cancel") } },
-        )
-    }
-    if (message != null) {
-        AlertDialog(
-            onDismissRequest = onDismissMessage,
-            confirmButton = { TextButton(onClick = onDismissMessage) { Text("OK") } },
-            text = { Text(message) },
-        )
-    }
 }
 
 // How many of a frame scene's frames show, from all down to the fewest that keep every clip. Saved when
