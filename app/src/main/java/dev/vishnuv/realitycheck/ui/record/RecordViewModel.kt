@@ -17,6 +17,7 @@ import dev.vishnuv.realitycheck.ui.home.dayFlow
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,9 +82,15 @@ class RecordViewModel @Inject constructor(
     // The picked scene's stills at the cell's size; null until the grid has been measured and decoded
     val faces: StateFlow<DayFaces?> = combine(settings.picked.distinctUntilChanged(), cellPx.filter { it > 0 }) { picked, px -> picked to px }
         .mapLatest { (picked, px) ->
-            withContext(Dispatchers.IO) { loadFaces(context, picked.ref, store, px, picked.framesShown) }
+            // A scene that can't be drawn leaves the cells without faces; it doesn't end the flow
+            try {
+                withContext(Dispatchers.IO) { loadFaces(context, picked.ref, store, px, picked.framesShown) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
         }
-        .map<DayFaces, DayFaces?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setCellPx(px: Int) {

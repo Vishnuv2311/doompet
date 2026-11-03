@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,6 +48,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -99,6 +103,7 @@ fun RecordScreen(onBack: () -> Unit, model: RecordViewModel = hiltViewModel()) {
     RecordContent(r, faces, model::setCellPx, onBack)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onBack: () -> Unit) {
     val c = RcTheme.colors
@@ -127,13 +132,14 @@ fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onB
                 Spacer(Modifier.height(16.dp))
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     RcCard(Modifier.fillMaxWidth()) {
-                        Row(
+                        // Side by side while they fit, stacked when they don't (large fonts)
+                        FlowRow(
                             Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Text("Last 4 weeks", Modifier.weight(1f), style = ts(16, 22, FontWeight.SemiBold), color = c.textPrimary)
-                            Text(survived, style = ts(15, 20, FontWeight.Bold, tnum = true), color = c.textPrimary, textAlign = TextAlign.End)
+                            Text("Last 4 weeks", Modifier.padding(end = 12.dp).semantics { heading() }, style = ts(16, 22, FontWeight.SemiBold), color = c.textPrimary)
+                            Text(survived, style = ts(15, 20, FontWeight.Bold, tnum = true), color = c.textPrimary)
                         }
                         DayGrid(record, faces, onCellPx)
                         if (legend != null) {
@@ -166,7 +172,7 @@ fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onB
                     }
                     Spacer(Modifier.height(12.dp))
                     RcCard(Modifier.fillMaxWidth()) {
-                        Text("This week", style = ts(13, 18, FontWeight.Medium), color = c.textSecondary)
+                        Text("This week", Modifier.semantics { heading() }, style = ts(13, 18, FontWeight.Medium), color = c.textSecondary)
                         Text(
                             buildAnnotatedString {
                                 append(total.toString())
