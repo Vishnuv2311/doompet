@@ -36,6 +36,10 @@ data class SceneJob(
     val redo: RedoState?,
     // Made one image per frame, rather than from sprite sheets
     val ultra: Boolean = true,
+    // The credits it cost; null on a job the server hasn't priced (or from before prices were kept)
+    val price: Int? = null,
+    // The first fix of a sheet scene has been used, so the next one pays for every frame
+    val freeFixUsed: Boolean = false,
 ) {
     val running: Boolean get() = status == "queued" || status == "running"
 }
