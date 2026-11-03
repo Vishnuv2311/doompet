@@ -42,7 +42,8 @@ data class YourAiState(
     val copied: Boolean = false,
     val error: String? = null,
 ) {
-    val text: SceneText? get() = pasted.takeIf { it.isNotBlank() }?.let(::readSceneText)
+    // Parsed once per state: the steps, the buttons and the grid all ask for it on every recomposition
+    val text: SceneText? by lazy { pasted.takeIf { it.isNotBlank() }?.let(::readSceneText) }
     val wanted: Int? get() = (text as? SceneText.Ok)?.scene?.frames?.size
     val canSave: Boolean get() = !saving && wanted != null && wanted == images.size
 }

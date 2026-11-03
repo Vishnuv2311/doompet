@@ -59,6 +59,16 @@ class YourAiStepsTest {
         assertEquals(StepMark.NOW, yourAiSteps(read.copy(images = files + File("extra.png")))[3].mark)
     }
 
+    // Emptying the words reopens step 1, but what the user already did further down stays done
+    @Test fun doneStaysDoneWhileAnEarlierStepIsOpen() {
+        val s = fresh.copy(copied = true, pasted = pasted, images = files)
+        val steps = yourAiSteps(s)
+        assertEquals(listOf(StepMark.NOW, StepMark.DONE, StepMark.DONE, StepMark.DONE, StepMark.LATER), steps.map { it.mark })
+        assertEquals(null, steps[0].summary)
+        assertTrue(steps[1].summary != null && steps[2].summary != null && steps[3].summary != null)
+        assertEquals(null, steps[4].summary)
+    }
+
     @Test fun badTextIsNotRead() {
         val s = fresh.describe(description = "x").copy(copied = true, pasted = "not json")
         assertEquals(StepMark.NOW, yourAiSteps(s)[2].mark)
