@@ -81,9 +81,10 @@ fun RcAccentButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    maxLines: Int = 1,
 ) {
     val c = RcTheme.colors
-    NightButton(text, onClick, modifier, enabled, icon, container = c.accent, content = c.onAccent)
+    NightButton(text, onClick, modifier, enabled, icon, container = c.accent, content = c.onAccent, maxLines = maxLines)
 }
 
 // The shape of RcPrimaryButton and RcSecondaryButton with the colours given; the label may wrap to two lines.
@@ -112,7 +113,7 @@ private fun NightButton(
             Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = content, maxLines = maxLines, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = content, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
