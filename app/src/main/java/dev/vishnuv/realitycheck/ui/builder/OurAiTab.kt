@@ -1,184 +1,430 @@
 package dev.vishnuv.realitycheck.ui.builder
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import dev.vishnuv.realitycheck.ui.components.NightFooter
+import dev.vishnuv.realitycheck.ui.components.RcAccentButton
+import dev.vishnuv.realitycheck.ui.components.RcChoiceChip
+import dev.vishnuv.realitycheck.ui.components.RcDialog
+import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcSwitch
+import dev.vishnuv.realitycheck.ui.components.RcTextAction
+import dev.vishnuv.realitycheck.ui.components.rcButton
+import dev.vishnuv.realitycheck.ui.components.tile
+import dev.vishnuv.realitycheck.ui.components.tileLine
+import dev.vishnuv.realitycheck.ui.shop.FreeRoute
+import dev.vishnuv.realitycheck.ui.shop.ShopSheet
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
-// Words and/or a photo, a frame count with its price, then Make. Progress and the finished scene show here too.
-@OptIn(ExperimentalLayoutApi::class)
+private val FIELD_RADIUS = RoundedCornerShape(20.dp)
+private const val FRAME_COLUMNS = 3
+
+// The words a suggestion chip shows, and what it puts in the field
+private val SUGGESTIONS = listOf(
+    "A snowman · snowballs" to "A snowman. Kids throw snowballs at it.",
+    "A birthday cake · forks" to "A birthday cake. Forks stab it.",
+    "A sandcastle · waves" to "A sandcastle. Waves crash into it.",
+    "A jelly · spoons" to "A jelly. Spoons dig into it.",
+)
+
+// The composer: words and/or a photo, a style, a frame count, then Make. The screen around it (BuilderScreen) opens
+// and leaves the model, because the waiting and ready screens replace this one while the job lives.
+// onDone and onFixFrames are the screen's; the composer itself only needs onYourAi.
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun OurAiTab(
     remaking: String?,
     onDone: (String?) -> Unit,
     onFixFrames: ((String) -> Unit)?,
-    onOpenSettings: () -> Unit,
+    onYourAi: () -> Unit,
+    modifier: Modifier = Modifier,
     model: MakeViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
     val context = LocalContext.current
-    var previewing by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(remaking) { model.open(remaking) }
-    DisposableEffect(Unit) { onDispose { model.left() } }
+    var shopOpen by rememberSaveable { mutableStateOf(false) }
+    var ultraInfo by rememberSaveable { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) model.setPhoto(uri)
     }
-    // "Your scene is ready" comes as a notification. Whatever the answer, the job goes ahead.
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.make() }
-    val made = state.madeLocalId
+    val action = state.action
+    // The "fewer frames" route needs the price of the smaller counts; ask when the sheet opens, also after a restore
+    LaunchedEffect(shopOpen) { if (shopOpen) model.quoteStops() }
+    val pad = Modifier.padding(horizontal = RcDimens.ScreenPadding)
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("DoomPet's AI makes every frame from your words, your photo, or both.")
-        OutlinedTextField(
-            value = state.description,
-            onValueChange = model::setDescription,
-            label = { Text("What's the scene?") },
-            placeholder = { Text("my red car, people throw stones at it") },
-            minLines = 2,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            state.photoThumb?.let {
-                Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
+    Column(modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            state.failure?.let {
+                Spacer(Modifier.height(8.dp))
+                FailureCard(it, pad)
             }
-            OutlinedButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                Text(if (state.photo == null) "Add a photo (optional)" else "Change photo")
-            }
-            if (state.photo != null) TextButton(onClick = { model.setPhoto(null) }) { Text("Remove") }
+            Spacer(Modifier.height(16.dp))
+            WordsField(state.description, model::setDescription, pad)
+            Suggestions(model::setDescription)
+            Spacer(Modifier.height(4.dp))
+            PhotoRow(
+                state,
+                onAdd = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onRemove = { model.setPhoto(null) },
+                modifier = pad,
+            )
+            Label("Style")
+            StyleTiles(state.style, model::setStyle, pad)
+            Label("Frames", end = "More frames, smoother moves")
+            FramesSection(state, onPick = model::setFrames, onRetry = model::refreshPrice, modifier = pad)
+            Spacer(Modifier.height(12.dp))
+            UltraRow(state.ultra, onInfo = { ultraInfo = true }, onChange = model::setUltra, modifier = pad)
+            Spacer(Modifier.height(16.dp))
         }
-        Text("Style")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KitStyle.entries.forEach { style ->
-                FilterChip(selected = state.style == style, onClick = { model.setStyle(style) }, label = { Text(style.label) })
+        NightFooter {
+            balanceText(state.credits)?.let {
+                Text(
+                    boldNumber(it),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = RcTheme.colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                )
             }
-        }
-        Text("Frames")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            state.stops.forEach { frames ->
-                FilterChip(selected = state.frames == frames, onClick = { model.setFrames(frames) }, label = { Text("$frames") })
+            RcAccentButton(
+                makeButtonText(state),
+                onClick = {
+                    when (action) {
+                        MakeAction.SIGN_IN -> model.signIn(context)
+                        MakeAction.MAKE -> model.make()
+                        MakeAction.SHOP -> shopOpen = true
+                        else -> {}
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = action in setOf(MakeAction.SIGN_IN, MakeAction.MAKE, MakeAction.SHOP),
+            )
+            state.error?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = RcTheme.colors.danger,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
-        }
-        Text("More frames move more smoothly.", style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Ultra Thinking")
-                Text("Makes each frame one by one, more accurately.", style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = state.ultra, onCheckedChange = model::setUltra)
-        }
-        when {
-            !model.signInReady -> Text("Our AI isn't available in this version yet.")
-            !state.signedIn -> Button(onClick = { model.signIn(context) }) { Text("Sign in with Google") }
-            else -> {
-                val credits = state.credits
-                Text(if (credits == null) "Credits: …" else "Credits: $credits")
-                MakeButton(state) {
-                    if (Build.VERSION.SDK_INT >= 33 &&
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                    ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else model.make()
-                }
-                if (state.priceFailed) TextButton(onClick = model::refreshPrice) { Text("Try again") }
-                val price = state.price
-                if (price != null && credits != null && credits < price) {
-                    Text("Not enough credits. Buy a pack in Settings.", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onOpenSettings) { Text("Open Settings") }
-                }
-            }
-        }
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Progress(state, onRetryFetch = model::retryFetch)
-        if (made != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { previewing = made }) { Text("Preview") }
-                Button(onClick = { model.finish(); onDone(made) }) { Text("Use this scene") }
-            }
-            if (onFixFrames != null) TextButton(onClick = { onFixFrames(made) }) { Text("Fix frames") }
         }
     }
-    previewing?.let { id -> ScenePreviewDialog(prepare = { px -> model.preview(id, px) }, onDismiss = { previewing = null }) }
-}
 
-@Composable
-private fun MakeButton(state: MakeState, onClick: () -> Unit) {
     val price = state.price
-    Button(onClick = onClick, enabled = state.canMake) {
-        Text(
-            when {
-                state.priceFailed -> "Couldn't get the price"
-                price == null -> "Getting the price…"
-                price == 1 -> "Make it (1 credit)"
-                else -> "Make it ($price credits)"
+    if (shopOpen && price != null) {
+        // A remake has no Your AI tab to go to
+        val routes = freeRoutes(state).filter { remaking == null || it != FreeRoute.YourAi }
+        ShopSheet(
+            need = price,
+            have = state.credits,
+            routes = routes,
+            onRoute = { route ->
+                shopOpen = false
+                when (route) {
+                    // Nothing is spent: the user taps Make again
+                    is FreeRoute.FewerFrames -> model.setFrames(route.frames)
+                    FreeRoute.YourAi -> onYourAi()
+                }
             },
+            onDismiss = { shopOpen = false },
         )
     }
-}
-
-@Composable
-private fun Progress(state: MakeState, onRetryFetch: () -> Unit) {
-    val job = state.job
-    when {
-        state.starting -> Busy("Starting…")
-        job == null -> {}
-        job.running -> Busy(
-            (if (job.framesDone == 0) "Planning your scene…" else "${job.framesDone} of ${job.framesTotal} frames") +
-                " You can close DoomPet; we'll tell you when it's ready.",
-        )
-        job.status == "done" -> when {
-            state.madeLocalId != null -> Text("Your scene is ready.")
-            state.fetchFailed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Couldn't bring your scene to this phone.", Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = onRetryFetch) { Text("Try again") }
-            }
-            else -> Busy("Almost there…")
+    if (ultraInfo) {
+        RcDialog(
+            title = "Ultra Thinking",
+            onDismissRequest = { ultraInfo = false },
+            confirmText = "OK",
+            onConfirm = { ultraInfo = false },
+        ) {
+            Text(
+                "Draws each frame on its own instead of several on one sheet. It takes longer and costs more credits.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = RcTheme.colors.textSecondary,
+            )
         }
-        else -> Text(
-            (job.error ?: "Couldn't make your scene").trimEnd('.') + "." + if (job.refunded) " Your credits are back." else "",
-            color = MaterialTheme.colorScheme.error,
+    }
+}
+
+// The balance line with its number in bold
+private fun boldNumber(text: String): AnnotatedString = buildAnnotatedString {
+    var last = 0
+    Regex("\\d+").findAll(text).forEach { m ->
+        append(text.substring(last, m.range.first))
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(m.value) }
+        last = m.range.last + 1
+    }
+    append(text.substring(last))
+}
+
+@Composable
+private fun FailureCard(text: String, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = c.danger,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(FIELD_RADIUS)
+            .background(c.card)
+            .padding(16.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+@Composable
+private fun Label(text: String, end: String? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, top = 24.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = RcTheme.colors.textSecondary)
+        if (end != null) Text(end, style = MaterialTheme.typography.labelMedium, color = RcTheme.colors.textSecondary)
+    }
+}
+
+@Composable
+private fun WordsField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    // The label and the hint sit inside the field, so the whole card is the field and one node for a screen reader
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        minLines = 2,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.textPrimary),
+        cursorBrush = SolidColor(c.textPrimary),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        modifier = modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(FIELD_RADIUS)
+                    .background(c.card)
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
+            ) {
+                Text(
+                    "What gets hit, and with what?",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = c.textSecondary,
+                )
+                Box(Modifier.padding(top = 4.dp)) {
+                    if (value.isEmpty()) {
+                        Text("my red car, kids throw stones at it", style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    }
+                    inner()
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun Suggestions(onPick: (String) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SUGGESTIONS.forEach { (label, fill) -> RcChoiceChip(label, selected = false, onClick = { onPick(fill) }) }
+    }
+}
+
+@Composable
+private fun PhotoRow(state: MakeState, onAdd: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    val hasPhoto = state.photo != null
+    val title = if (hasPhoto) "Photo added" else "Add a photo"
+    val line = "Optional. The scene is drawn from it."
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(FIELD_RADIUS)
+            .background(c.card)
+            // With no photo the whole row is the button; with one, only the X is (no button inside a button)
+            .then(if (hasPhoto) Modifier else Modifier.rcButton("$title. $line", onClick = onAdd))
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        val thumb = state.photoThumb
+        val tileShape = RoundedCornerShape(14.dp)
+        Box(
+            Modifier.size(64.dp).clip(tileShape).background(c.tile).border(BorderStroke(1.dp, c.tileLine), tileShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumb != null) {
+                Image(thumb, contentDescription = "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp))
+            } else if (!hasPhoto) {
+                Icon(Icons.Rounded.Image, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(28.dp))
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+        }
+        if (hasPhoto) {
+            // 44 dp to look at, 48 dp to touch
+            Box(
+                Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .rcButton("Remove photo", onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FramesSection(state: MakeState, onPick: (Int) -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.stops.isEmpty()) {
+            if (!state.priceFailed) {
+                Text("Getting what's on offer…", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+            }
+        } else {
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.stops.chunked(FRAME_COLUMNS).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { frames -> FrameCountTile(frames, state.frames == frames, onPick, Modifier.weight(1f)) }
+                        // A short last row keeps the tiles' width
+                        repeat(FRAME_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        // The frame counts and the price come from the server; either can fail
+        if (state.priceFailed) RcTextAction("Try again", onRetry)
+    }
+}
+
+@Composable
+private fun FrameCountTile(frames: Int, selected: Boolean, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .heightIn(min = 52.dp)
+            .clip(shape)
+            .background(c.card)
+            .then(if (selected) Modifier.border(BorderStroke(2.5.dp, c.textPrimary), shape) else Modifier)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = { onPick(frames) }),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            "$frames",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+            color = c.textPrimary,
+        )
+        Text(
+            "frames",
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+            color = c.textSecondary,
         )
     }
 }
 
 @Composable
-private fun Busy(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        Text(text)
+private fun UltraRow(on: Boolean, onInfo: () -> Unit, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(FIELD_RADIUS)
+            .background(c.card)
+            .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ultra Thinking", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                // 18 dp to look at, 48 dp to touch
+                Box(
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(role = Role.Button, onClick = onInfo)
+                        .semantics { contentDescription = "About Ultra Thinking" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Info, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
+                }
+            }
+            Text("Draws each frame on its own. Costs more.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        }
+        // The switch has no text of its own: the box gives it its name
+        Box(Modifier.semantics(mergeDescendants = true) { contentDescription = "Ultra Thinking" }) {
+            RcSwitch(on, onChange, Modifier.minimumInteractiveComponentSize())
+        }
     }
 }

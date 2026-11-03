@@ -4,56 +4,162 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import dev.vishnuv.realitycheck.cloud.SceneJob
+import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcSegmented
+import dev.vishnuv.realitycheck.ui.components.RcTopBar
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
+
+private const val OUR_AI = 0
+private const val YOUR_AI = 1
 
 // A new scene: made by Our AI, or brought in from the user's own. remaking: the installed scene whose whole
-// scene is being made again.
+// scene is being made again. The screen follows the job: composer, being made, then ready; the last two draw
+// their own bars.
 @Composable
 fun BuilderScreen(
     onDone: (String?) -> Unit,
     remaking: String? = null,
     onFixFrames: ((String) -> Unit)? = null,
     onImport: () -> Unit = {},
+    // Unused; Settings is reached from the shop sheet's own buying now
     onOpenSettings: () -> Unit = {},
     // Pictures were shared in from another app
     startOnYourAi: Boolean = false,
+    model: MakeViewModel = hiltViewModel(),
+    yourAi: YourAiViewModel = hiltViewModel(),
 ) {
-    var ourAi by remember { mutableStateOf(!startOnYourAi) }
-    Column(
-        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onDone(null) }) { Text("Back") }
-            Text(if (remaking != null) "Remake whole scene" else "New scene", style = MaterialTheme.typography.headlineSmall)
-        }
-        if (remaking == null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = ourAi, onClick = { ourAi = true }, label = { Text("Our AI") })
-                FilterChip(selected = !ourAi, onClick = { ourAi = false }, label = { Text("Your AI") })
+    val state by model.state.collectAsState()
+    var tab by rememberSaveable { mutableIntStateOf(if (startOnYourAi) YOUR_AI else OUR_AI) }
+    var previewing by rememberSaveable { mutableStateOf(false) }
+    // Opened and left here, not in the composer: the composer is off screen while the job is made, and leaving it
+    // must not clear a scene that is ready
+    LaunchedEffect(remaking) { model.open(remaking) }
+    DisposableEffect(Unit) { onDispose { model.left() } }
+    val c = RcTheme.colors
+
+    when (val phase = state.phase) {
+        MakePhase.Compose -> Column(
+            Modifier
+                .fillMaxSize()
+                .background(c.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        ) {
+            RcTopBar(
+                title = if (remaking != null) "Remake whole scene" else "Make a scene",
+                navigation = { BackButton { onDone(null) } },
+            )
+            val showYourAi = remaking == null && tab == YOUR_AI
+            if (remaking == null) {
+                RcSegmented(
+                    listOf("Our AI", "Your AI · free"),
+                    selected = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
+                )
+            }
+            if (showYourAi) {
+                // This body has no footer, so it keeps clear of the gesture bar and the keyboard itself
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                        .verticalScroll(rememberScrollState())
+                        .padding(RcDimens.ScreenPadding),
+                ) {
+                    YourAiTab(onDone, onImport, yourAi)
+                }
+            } else {
+                OurAiTab(
+                    remaking = remaking,
+                    onDone = onDone,
+                    onFixFrames = onFixFrames,
+                    onYourAi = {
+                        yourAi.prefill(state.description, state.style, state.frames)
+                        tab = YOUR_AI
+                    },
+                    modifier = Modifier.weight(1f),
+                    model = model,
+                )
             }
         }
-        if (ourAi || remaking != null) OurAiTab(remaking, onDone, onFixFrames, onOpenSettings) else YourAiTab(onDone, onImport)
+
+        is MakePhase.Waiting -> Waiting(state, phase.job, null, model, onBack = { onDone(null) })
+
+        // A scene that won't come to the phone is left with Back, which clears it and returns to the composer
+        is MakePhase.Arriving -> Waiting(
+            state, state.job, phase, model,
+            onBack = { if (phase.failed) model.left() else onDone(null) },
+        )
+
+        is MakePhase.Ready -> {
+            val id = phase.localId
+            val job = state.job
+            val prepare = remember<suspend (Int) -> PreparedScene?>(id, job?.revision) { { px -> model.preview(id, px) } }
+            ReadyScreen(
+                name = state.madeName ?: "Your scene",
+                kind = briefLine(job?.let(::styleOf) ?: state.style, framesOf(job, state), null),
+                prepare = prepare,
+                onUse = { model.finish(); onDone(id) },
+                onPreview = { previewing = true },
+                onFix = onFixFrames?.let { fix -> { fix(id) } },
+                onBack = { model.finish(); onDone(null) },
+            )
+            if (previewing) ScenePreviewDialog(prepare = prepare, onDismiss = { previewing = false })
+        }
     }
 }
+
+@Composable
+private fun Waiting(state: MakeState, job: SceneJob?, arriving: MakePhase.Arriving?, model: MakeViewModel, onBack: () -> Unit) {
+    val frames = framesOf(job, state)
+    WaitingScreen(
+        job = job,
+        arriving = arriving,
+        // A job picked up again has no words in the state; it brings its own
+        words = state.description.ifBlank { job?.description.orEmpty() },
+        briefLine = briefLine(job?.let(::styleOf) ?: state.style, frames, job?.price),
+        photo = state.photoThumb ?: state.briefPhoto,
+        // No times from the server, no line
+        waitLine = waitRange(state.waitMinutes, frames)?.let(::waitLine) ?: "",
+        onRetryFetch = model::retryFetch,
+        onBack = onBack,
+    )
+}
+
+private fun styleOf(job: SceneJob): KitStyle = KitStyle.entries.firstOrNull { it.name == job.style } ?: KitStyle.CARTOON
+
+private fun framesOf(job: SceneJob?, state: MakeState): Int =
+    job?.framesTotal?.takeIf { it > 0 } ?: job?.frames?.takeIf { it > 0 } ?: state.frames ?: 0
 
 internal fun copyPrompt(context: Context, prompt: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DoomPet prompt", prompt))
