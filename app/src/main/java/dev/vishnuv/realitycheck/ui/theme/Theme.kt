@@ -79,8 +79,4 @@ object RcTheme {
 
 /** Whether this mode shows the dark palette now; SYSTEM follows the phone. */
 @Composable
-fun ThemeMode.isDark(): Boolean = when (this) {
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    ThemeMode.LIGHT -> false
-    ThemeMode.DARK -> true
-}
+fun ThemeMode.isDark(): Boolean = darkFor(isSystemInDarkTheme())
