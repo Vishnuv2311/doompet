@@ -95,17 +95,21 @@ test("options offer frame counts and offered packs, and no rates", async () => {
     frameStops: [30, 10, 20],
     defaultFrames: 20,
     packs: { credits_40: { credits: 40, offered: true }, credits_5: { credits: 5, offered: true }, old: { credits: 9, offered: false } },
+    freeFixFrames: 3,
+    waitMinutes: { "10": [2, 6] },
   });
   const answer = await options(fakeDeps().deps);
   assert.deepEqual(answer, {
     frameStops: [10, 20, 30],
     defaultFrames: 20,
     packs: [{ productId: "credits_5", credits: 5 }, { productId: "credits_40", credits: 40 }],
+    freeFixFrames: 3,
+    waitMinutes: { "10": [2, 6] },
   });
 });
 
 test("options survive a bad or missing document", async () => {
-  const none = { frameStops: [], defaultFrames: null, packs: [] };
+  const none = { frameStops: [], defaultFrames: null, packs: [], freeFixFrames: 0, waitMinutes: {} };
   await db.collection("config").doc("pricing").delete();
   assert.deepEqual(await options(fakeDeps().deps), none);
   await setPricing({ frameStops: "many", defaultFrames: "some", packs: 3 });
