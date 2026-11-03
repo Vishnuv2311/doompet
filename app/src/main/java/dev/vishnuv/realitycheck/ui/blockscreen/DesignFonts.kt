@@ -13,18 +13,24 @@ import androidx.compose.ui.unit.TextUnitType
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.blockscreen.DesignFont
 
-// One file per face. Manrope is the app's own variable font, set to 800 here. Inter, Lora, Playfair Display
-// and Dancing Script are published only as variable fonts, so their files are the one instance a design
-// uses, cut down to Latin; the rest are the published static files. Licences: assets/licenses/fonts/.
+// One file per face. Manrope (the app's own), Lora, Playfair Display and Dancing Script are variable fonts,
+// shipped as published and set to the weight a design uses. Lora, Playfair Display and Dancing Script carry a
+// Reserved Font Name in their OFL, so their files must stay unmodified. Inter is one instance cut down to
+// Latin (no Reserved Font Name); Instrument Serif, Anton and Courier Prime are the published static files.
+// Licences: assets/licenses/fonts/.
 @OptIn(ExperimentalTextApi::class)
-private val bold = FontFamily(
-    Font(R.font.manrope, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
+private fun variable(res: Int, weight: FontWeight) = Font(
+    resId = res,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
 )
+
+private val bold = FontFamily(variable(R.font.manrope, FontWeight.ExtraBold))
 private val regular = FontFamily(Font(R.font.inter_regular, FontWeight.Normal))
-private val serif = FontFamily(Font(R.font.lora_medium, FontWeight.Medium))
-private val serifBold = FontFamily(Font(R.font.playfair_display_extrabold, FontWeight.ExtraBold))
+private val serif = FontFamily(variable(R.font.lora_medium, FontWeight.Medium))
+private val serifBold = FontFamily(variable(R.font.playfair_display_extrabold, FontWeight.ExtraBold))
 private val italic = FontFamily(Font(R.font.instrument_serif_italic, FontWeight.Normal, FontStyle.Italic))
-private val script = FontFamily(Font(R.font.dancing_script_bold, FontWeight.Bold))
+private val script = FontFamily(variable(R.font.dancing_script_bold, FontWeight.Bold))
 private val impact = FontFamily(Font(R.font.anton_regular, FontWeight.Normal))
 private val typewriter = FontFamily(Font(R.font.courier_prime_regular, FontWeight.Normal))
 
@@ -59,8 +65,10 @@ private fun DesignFont.weight(): FontWeight = when (this) {
 }
 
 /**
- * The size of this face against the base size, as in the mockup: Instrument Serif, Dancing Script and Anton
- * run small for their size and Courier Prime large, so each is nudged to look as big as the others.
+ * The size of this face against the base size: Instrument Serif, Dancing Script and Anton run small for their
+ * size and Courier Prime large, so each is nudged to look as big as the others. The values (here and in
+ * [tracking]) are the approved mockup's: `--fz` and `letter-spacing` of the `.f-*` classes in
+ * .agent/ui-polish/site/overlay.css, which overlay.js applies by font id (its FONTS list).
  */
 fun DesignFont.sizeFactor(): Float = when (this) {
     DesignFont.ITALIC -> 1.16f
