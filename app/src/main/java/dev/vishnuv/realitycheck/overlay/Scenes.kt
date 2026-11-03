@@ -82,7 +82,7 @@ object Scenes {
     private fun puff(context: Context, sizePx: Int) = SceneArt.decode(context.resources, R.drawable.effect_puff, sizePx / 2)
 
     // The flying arrow is a small Lottie; drawn once into a bitmap, it costs a plain image per frame
-    private fun arrow(context: Context, lengthPx: Int): Bitmap {
+    internal fun arrow(context: Context, lengthPx: Int): Bitmap {
         val composition = LottieCompositionFactory.fromRawResSync(context, R.raw.arrow, null).value ?: error("No arrow")
         val drawable = LottieDrawable().apply { setComposition(composition) }
         val width = lengthPx * composition.bounds.width() / composition.bounds.height()
@@ -93,5 +93,5 @@ object Scenes {
     }
 
     // Arrow length as a fraction of the pet's size
-    private const val ARROW_LENGTH = 0.5f
+    internal const val ARROW_LENGTH = 0.5f
 }
