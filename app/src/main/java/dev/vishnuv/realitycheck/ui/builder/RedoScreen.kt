@@ -1,28 +1,33 @@
 package dev.vishnuv.realitycheck.ui.builder
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,105 +35,232 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.cloud.RedoState
+import dev.vishnuv.realitycheck.cloud.SceneJob
+import dev.vishnuv.realitycheck.ui.components.FrameTile
+import dev.vishnuv.realitycheck.ui.components.NightFooter
+import dev.vishnuv.realitycheck.ui.components.RcAccentButton
+import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcIconButton
+import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
+import dev.vishnuv.realitycheck.ui.components.RcTextAction
+import dev.vishnuv.realitycheck.ui.components.RcTopBar
+import dev.vishnuv.realitycheck.ui.components.rcButton
+import dev.vishnuv.realitycheck.ui.components.rcContentWidth
+import dev.vishnuv.realitycheck.ui.shop.ShopSheet
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlinx.coroutines.delay
 
 // An Our AI scene's clips as rows of frames. The user selects the bad frames and pays to remake only those, or
-// remakes the whole scene. The scene keeps playing its old frames until the new revision arrives.
+// remakes the whole scene. The scene keeps playing its old frames until the new revision arrives. Short of
+// credits, the shop opens over this screen, so the chosen frames and the note stay.
 @Composable
 fun RedoScreen(
     localId: String,
     onDone: () -> Unit,
     onRemakeWhole: () -> Unit,
-    onOpenSettings: () -> Unit,
+    // Unused: the shop opens in place now. Task 16 removes it.
+    onOpenSettings: () -> Unit = {},
     model: RedoViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
-    var previewing by remember { mutableStateOf(false) }
-    var playingRow by remember { mutableStateOf<String?>(null) }
+    var previewing by rememberSaveable { mutableStateOf(false) }
+    var showShop by rememberSaveable { mutableStateOf(false) }
+    var playingRow by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(localId) { model.open(localId) }
 
-    Column(
-        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onDone) { Text("Back") }
-            Text("Fix frames", style = MaterialTheme.typography.headlineSmall)
-        }
-        Text("Tap the frames that look wrong. Only those get made again.")
-        state.rows.forEach { row ->
-            ClipRowView(
-                row = row,
-                thumbs = state.thumbs,
-                selected = state.selected,
-                playing = playingRow == row.name,
-                onPlay = { playingRow = if (playingRow == row.name) null else row.name },
-                onToggle = model::toggle,
-            )
-        }
-        OutlinedTextField(
-            value = state.note,
-            onValueChange = model::setNote,
-            label = { Text("Anything to keep in mind? (optional)") },
-            placeholder = { Text("keep the same dog face") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        val credits = state.credits
-        Text(if (credits == null) "Credits: …" else "Credits: $credits")
-        val price = state.price
-        Button(onClick = model::remake, enabled = state.canRemake) {
-            val count = state.selected.size
-            Text(
-                when {
-                    count == 0 -> "Select frames to remake"
-                    state.priceFailed -> "Couldn't get the price"
-                    price == null -> "Getting the price…"
-                    price == 0 -> "Remake $count ${if (count == 1) "frame" else "frames"} (free)"
-                    else -> "Remake $count ${if (count == 1) "frame" else "frames"} ($price ${if (price == 1) "credit" else "credits"})"
-                },
-            )
-        }
-        if (state.priceFailed) TextButton(onClick = model::refreshPrice) { Text("Try again") }
-        if (price != null && credits != null && credits < price) {
-            Text("Not enough credits. Buy a pack in Settings.", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = onOpenSettings) { Text("Open Settings") }
-        }
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        RedoProgress(state, onRetryFetch = model::retryFetch)
-        if (state.fixed) OutlinedButton(onClick = { previewing = true }) { Text("Preview") }
-        OutlinedButton(onClick = onRemakeWhole, enabled = !state.busy && state.job != null) {
-            val whole = state.wholePrice
-            Text(if (whole == null) "Remake whole scene" else "Remake whole scene ($whole ${if (whole == 1) "credit" else "credits"})")
-        }
-    }
+    RedoContent(
+        state = state,
+        playingRow = playingRow,
+        onPlay = { name -> playingRow = if (playingRow == name) null else name },
+        onBack = onDone,
+        onToggle = model::toggle,
+        onNote = model::setNote,
+        onRetryPrice = model::refreshPrice,
+        onRetryFetch = model::retryFetch,
+        onPreview = { previewing = true },
+        onRemakeWhole = onRemakeWhole,
+        onAction = {
+            when (state.action) {
+                RedoAction.REMAKE -> model.remake()
+                RedoAction.SHOP -> showShop = true
+                RedoAction.PICK, RedoAction.WAIT -> Unit
+            }
+        },
+    )
     if (previewing) ScenePreviewDialog(prepare = model::preview, onDismiss = { previewing = false })
+    val price = state.price
+    if (showShop && price != null) {
+        ShopSheet(need = price, have = state.credits, routes = emptyList(), onRoute = {}, onDismiss = { showShop = false })
+    }
 }
 
 @Composable
-private fun RedoProgress(state: RedoUiState, onRetryFetch: () -> Unit) {
-    val redo = state.job?.redo
-    when {
-        state.starting -> Text("Starting…")
-        redo?.running == true -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            Text("${redo.framesDone} of ${redo.frames.size} frames. You can close DoomPet; we'll tell you when they're ready.")
-        }
-        state.fetchFailed -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Couldn't bring your new frames to this phone.", Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = onRetryFetch) { Text("Try again") }
-        }
-        state.fixed -> Text("Your new frames are in.")
-        redo?.status == "failed" -> Text(
-            (redo.error ?: "Couldn't remake those frames").trimEnd('.') + "." + if (redo.refunded) " Your credits are back." else "",
-            color = MaterialTheme.colorScheme.error,
+internal fun RedoContent(
+    state: RedoUiState,
+    playingRow: String?,
+    onPlay: (String) -> Unit,
+    onBack: () -> Unit,
+    onToggle: (Int) -> Unit,
+    onNote: (String) -> Unit,
+    onRetryPrice: () -> Unit,
+    onRetryFetch: () -> Unit,
+    onPreview: () -> Unit,
+    onRemakeWhole: () -> Unit,
+    onAction: () -> Unit,
+) {
+    val c = RcTheme.colors
+    val action = state.action
+    Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding()) {
+        RcTopBar(
+            "Fix frames",
+            navigation = { RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, Modifier.minimumInteractiveComponentSize()) },
         )
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .rcContentWidth()
+                .padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            val intro = "Tap the frames that look wrong; only those are drawn again."
+            Text(
+                if (state.name.isBlank()) intro else "${state.name}. $intro",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.textSecondary,
+            )
+            state.rows.forEach { row ->
+                ClipRowView(
+                    row = row,
+                    thumbs = state.thumbs,
+                    selected = state.selected,
+                    playing = playingRow == row.name,
+                    onPlay = { onPlay(row.name) },
+                    onToggle = onToggle,
+                )
+            }
+            RedoProgress(state, onRetryFetch = onRetryFetch, onPreview = onPreview)
+            RcTextAction(
+                wholeText(state.wholePrice),
+                onRemakeWhole,
+                Modifier.fillMaxWidth(),
+                enabled = !state.busy && state.job != null,
+            )
+        }
+        NightFooter {
+            Column(Modifier.rcContentWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                NoteField(state.note, onNote)
+                if (state.priceFailed) RcTextAction("Try again", onRetryPrice, Modifier.fillMaxWidth())
+                freeFixNote(state.job, state.freeFixFrames)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+                }
+                RcAccentButton(
+                    remakeButtonText(state),
+                    onAction,
+                    Modifier.fillMaxWidth(),
+                    enabled = action == RedoAction.REMAKE || action == RedoAction.SHOP,
+                )
+            }
+        }
+    }
+}
+
+// Words about what went wrong with the frames, sent to the server with the remake. The whole card focuses the field.
+@Composable
+private fun NoteField(value: String, onValueChange: (String) -> Unit) {
+    val c = RcTheme.colors
+    val focus = remember { FocusRequester() }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.card)
+            // A tap gesture, not clickable(): that would merge the field into one node and hide its set-text action
+            .pointerInput(Unit) { detectTapGestures { focus.requestFocus() } }
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .heightIn(min = 48.dp),
+    ) {
+        Text(NOTE_LABEL, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.clearAndSetSemantics {})
+        Box(Modifier.padding(top = 2.dp)) {
+            if (value.isEmpty()) {
+                Text(
+                    "The spanner floats instead of hitting",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.textSecondary,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.textPrimary),
+                cursorBrush = SolidColor(c.textPrimary),
+                maxLines = 3,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = NOTE_LABEL },
+            )
+        }
+    }
+}
+
+private const val NOTE_LABEL = "What's wrong with them? Optional"
+
+@Composable
+private fun RedoProgress(state: RedoUiState, onRetryFetch: () -> Unit, onPreview: () -> Unit) {
+    val c = RcTheme.colors
+    val redo = state.job?.redo
+    val body = MaterialTheme.typography.bodyMedium
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        state.error?.let { Text(it, style = body, color = c.danger) }
+        when {
+            state.starting -> Text("Starting…", style = body, color = c.textSecondary)
+            redo?.running == true -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = c.textSecondary, strokeWidth = 2.dp)
+                Text(
+                    "Fixing ${redo.framesDone} of ${redo.frames.size} frames. You can leave; we'll tell you when they're in.",
+                    style = body.copy(fontFeatureSettings = "tnum"),
+                    color = c.textSecondary,
+                )
+            }
+            state.fetchFailed -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Couldn't bring your new frames to this phone.", Modifier.weight(1f), style = body, color = c.danger)
+                RcTextAction("Try again", onRetryFetch)
+            }
+            state.fixed -> {
+                Text("Your new frames are in.", style = body, color = c.textPrimary)
+                RcSecondaryButton("Preview", onPreview, Modifier.fillMaxWidth())
+            }
+            redo?.status == "failed" -> Text(
+                (redo.error ?: "Couldn't remake those frames").trimEnd('.') + "." + if (redo.refunded) " Your credits are back." else "",
+                style = body,
+                color = c.danger,
+            )
+        }
     }
 }
 
@@ -141,25 +273,54 @@ private fun ClipRowView(
     onPlay: () -> Unit,
     onToggle: (Int) -> Unit,
 ) {
+    val c = RcTheme.colors
+    val title = clipTitle(row.name)
+    val count = row.frames.size
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(row.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            if (row.playing.size > 1) TextButton(onClick = onPlay) { Text(if (playing) "Stop" else "Play") }
+            Text(
+                buildAnnotatedString {
+                    append(title)
+                    withStyle(SpanStyle(color = c.textSecondary)) { append(" · $count ${if (count == 1) "frame" else "frames"}") }
+                },
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                color = c.textPrimary,
+            )
+            if (row.playing.size > 1) PlayPill(playing, "${if (playing) "Stop" else "Play"} $title", onPlay)
         }
         if (playing) LoopingClip(row, thumbs)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.frames.forEach { frame ->
-                val on = frame in selected
-                Box(
-                    Modifier.size(FRAME_DP.dp).clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
-                        .clickable { onToggle(frame) },
-                ) {
-                    thumbs[frame]?.let { Image(it, contentDescription = "Frame ${frame + 1}", modifier = Modifier.size(FRAME_DP.dp)) }
-                }
+                FrameTile(
+                    image = thumbs[frame],
+                    description = "Frame ${frame + 1}",
+                    modifier = Modifier.size(FRAME_DP.dp),
+                    selected = frame in selected,
+                    onClick = { onToggle(frame) },
+                )
             }
         }
+    }
+}
+
+// 32 dp to look at; minimumInteractiveComponentSize makes the touch target 48 dp
+@Composable
+private fun PlayPill(playing: Boolean, label: String, onClick: () -> Unit) {
+    val c = RcTheme.colors
+    Row(
+        Modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 32.dp)
+            .clip(CircleShape)
+            .background(c.card)
+            .rcButton(label, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(if (playing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(14.dp))
+        Text(if (playing) "Stop" else "Play", style = MaterialTheme.typography.labelMedium, color = c.textPrimary, maxLines = 1)
     }
 }
 
@@ -173,10 +334,46 @@ private fun LoopingClip(row: ClipRow, thumbs: Map<Int, ImageBitmap>) {
             at = (at + 1) % row.playing.size
         }
     }
-    Box(Modifier.size(PLAY_DP.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        thumbs[row.playing[at]]?.let { Image(it, contentDescription = null, modifier = Modifier.size(PLAY_DP.dp)) }
-    }
+    FrameTile(thumbs[row.playing[at]], "${clipTitle(row.name)}, playing", Modifier.size(PLAY_DP.dp))
 }
 
 private const val FRAME_DP = 72
 private const val PLAY_DP = 96
+
+private fun previewState(): RedoUiState {
+    val job = SceneJob(
+        id = "j", status = "done", description = "A robot, people throw spanners", style = "cartoon", frames = 10, hasPhoto = false,
+        framesDone = 10, framesTotal = 10, revision = 1, packPath = null, error = null, refunded = false,
+        createdAtMillis = 0, redo = RedoState("r", emptyList(), "done", 0, null, false), ultra = false, freeFixUsed = false,
+    )
+    return RedoUiState(
+        localId = "x",
+        name = "Robot",
+        freeFixFrames = 3,
+        rows = listOf(
+            ClipRow("pristine_idle", listOf(0, 1), listOf(0, 1), 2f),
+            ClipRow("first_strike", listOf(2, 3, 4, 5, 6), listOf(2, 3, 4, 5, 6), 8f),
+            ClipRow("spanner", listOf(7), listOf(7), 1f),
+        ),
+        selected = setOf(3, 4, 5),
+        price = 0,
+        wholePrice = 6,
+        credits = 4,
+        job = job,
+    )
+}
+
+@Composable
+private fun RedoPreview(dark: Boolean) = DoomPetTheme(darkTheme = dark) {
+    val art = ImageBitmap.imageResource(R.drawable.style_cartoon)
+    val state = previewState().let { s -> s.copy(thumbs = (0..7).associateWith { art }) }
+    RedoContent(state, "first_strike", {}, {}, {}, {}, {}, {}, {}, {}, {})
+}
+
+@Preview(name = "Fix frames, light", widthDp = 390, heightDp = 800)
+@Composable
+private fun RedoLight() = RedoPreview(false)
+
+@Preview(name = "Fix frames, dark", widthDp = 390, heightDp = 800)
+@Composable
+private fun RedoDark() = RedoPreview(true)
