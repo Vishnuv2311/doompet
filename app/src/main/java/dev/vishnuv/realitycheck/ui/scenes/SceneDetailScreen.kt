@@ -319,7 +319,7 @@ internal fun SceneDetailContent(
                     Column(Modifier.weight(1f)) {
                         Text("Keep scenes moving", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                         Text(
-                            "All scenes keep moving while a reel app is open, not just after a hit. Uses more battery.",
+                            "Uses more battery",
                             style = MaterialTheme.typography.labelMedium,
                             color = c.textSecondary,
                             modifier = Modifier.padding(top = 2.dp),
@@ -400,7 +400,7 @@ private fun FramesShownCard(range: FrameRange, framesShown: Int?, onFramesShown:
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Rounded.BatteryFull, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
             Text(
-                "Fewer frames, less battery. Battery saver always plays the fewest.",
+                "Fewer frames use less battery",
                 style = MaterialTheme.typography.labelMedium,
                 color = c.textSecondary,
             )
