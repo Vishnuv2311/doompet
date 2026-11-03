@@ -353,7 +353,7 @@ private fun CheckBody(state: YourAiState, now: Boolean, actions: StepActions) {
         color = RcTheme.colors.textSecondary,
     )
     RcSecondaryButton("Preview", actions.preview, Modifier.fillMaxWidth(), enabled = state.canSave)
-    if (state.saving) SavingButton()
+    if (state.saving) SavingButton(now)
     else ActionButton("Save to my scenes", actions.save, now, Modifier.fillMaxWidth(), enabled = state.canSave)
     state.error?.let { ErrorLine(it) }
 }
@@ -365,18 +365,18 @@ private fun ActionButton(text: String, onClick: () -> Unit, accent: Boolean, mod
 }
 
 @Composable
-private fun SavingButton() {
+private fun SavingButton(accent: Boolean) {
     val c = RcTheme.colors
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
-            .background(c.accent.copy(alpha = 0.4f))
+            .background(if (accent) c.accent.copy(alpha = 0.4f) else c.card)
             .semantics { contentDescription = "Saving" },
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.onAccent)
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = if (accent) c.onAccent else c.textPrimary)
     }
 }
 
