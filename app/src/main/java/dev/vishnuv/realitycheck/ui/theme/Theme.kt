@@ -14,6 +14,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import dev.vishnuv.realitycheck.data.ThemeMode
 
 // Material components that are still used (dialogs, text fields, pickers) read these,
 // so they are mapped onto the monochrome palette instead of Material's tonal colors
@@ -88,4 +89,12 @@ fun DoomPetTheme(
 object RcTheme {
     val colors: RcColors
         @Composable @ReadOnlyComposable get() = LocalRcColors.current
+}
+
+/** Whether this mode shows the dark palette now; SYSTEM follows the phone. */
+@Composable
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
 }
