@@ -1,0 +1,57 @@
+package dev.vishnuv.realitycheck.ui.share
+
+import androidx.compose.ui.graphics.Color
+import dev.vishnuv.realitycheck.data.AppCount
+import dev.vishnuv.realitycheck.ui.home.Today
+import dev.vishnuv.realitycheck.ui.home.obituary
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+const val OBITUARY_PREFIX = "doompet-obituary-"
+
+// What the shared picture says. Null while the pet is alive: there's nothing to share.
+data class ObituaryCard(val title: String, val line: String, val date: String, val count: Int)
+
+fun obituaryCard(today: Today, perApp: List<AppCount>, date: LocalDate): ObituaryCard? {
+    if (!today.dead) return null
+    return ObituaryCard(today.title, obituary(perApp), obituaryDate(date), today.count)
+}
+
+private val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+
+// "Tue 3 Nov". The card is English whatever the phone's language, like the app's other copy.
+fun obituaryDate(date: LocalDate): String = dateFormat.format(date)
+
+// The name carries only the date
+fun obituaryFileName(date: LocalDate): String = "$OBITUARY_PREFIX$date.png"
+
+// The card has one fixed look in both themes. Sizes are pixels of the 1080 x 1350 picture.
+object CardSpec {
+    const val width = 1080f
+    const val height = 1350f
+
+    val edge = Color(0xFF0E0E0F)
+
+    // The cold light's centre. Its luminance (about 0.21) sits inside the band where cream fur and dark outlines both clear 3:1.
+    val pool = Color(0xFF788090)
+    val text = Color(0xFFF2F2F3)
+    val textDim = Color(0xFF8E8E93)
+
+    const val pad = 72f
+    const val headerTop = 72f
+
+    const val petSize = 640f
+    const val petTop = 170f
+
+    // Centred like the home's dead stage
+    const val lightCentreY = petTop + petSize / 2 + 0.18f * petSize
+    const val lightRadius = 400f
+
+    const val titleTop = 860f
+    const val titleLineHeight = 76f
+
+    // The highest the line can start (a one-line title); the painter puts it under the title's real height
+    const val lineTop = titleTop + titleLineHeight + 28f
+    const val footerTop = 1230f
+}
