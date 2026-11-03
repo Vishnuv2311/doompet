@@ -270,6 +270,18 @@ class BlockEditorViewModelTest {
         assertFalse(vm.dirty)
     }
 
+    @Test fun freshOpenIgnoresOldDraftFiles() = runTest(dispatcher) {
+        // An abandoned draft's files, with nothing in saved state
+        val dir = File(root, "cache/block_draft/$pkg").apply { mkdirs() }
+        File(dir, "photo.jpg").writeText("old")
+        File(dir, "photo-3.jpg").writeText("old")
+        val vm = opened()
+        assertTrue(vm.state.value.design!!.layers.isEmpty())
+        assertFalse(vm.dirty)
+        assertFalse(File(dir, "photo.jpg").exists())
+        assertFalse(File(dir, "photo-3.jpg").exists())
+    }
+
     private class FakeLimits : AppLimitDao {
         val saved = mutableListOf<AppLimit>()
         override fun all(): Flow<List<AppLimit>> = MutableStateFlow(saved.toList())

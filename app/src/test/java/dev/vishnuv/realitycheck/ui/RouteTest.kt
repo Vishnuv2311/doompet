@@ -58,4 +58,17 @@ class RouteTest {
             assertEquals(s, Route.Home, Route.decode(s))
         }
     }
+
+    @Test fun leavingTheEditorReopensTheSheetBelowIt() {
+        val pkg = "com.instagram.android"
+        val editor = Route.BlockEditor(pkg, limitToSave = 30, shared = false)
+        // Pushed above Limits: the Limits entry becomes the one that opens this app's sheet, no second Limits
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg))
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits("com.other.app"), editor), pkg))
+        // Below it is something else: Limits is pushed
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, editor), pkg))
+        assertEquals(listOf(Route.Limits(pkg)), leaveBlockEditor(listOf(editor), pkg))
+        val result = leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg)
+        assertEquals(1, result.count { it is Route.Limits })
+    }
 }

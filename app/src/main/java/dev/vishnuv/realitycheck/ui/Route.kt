@@ -33,6 +33,17 @@ sealed interface Route {
     companion object
 }
 
+/**
+ * The back stack once the block screen editor for [packageName] finishes (saved, discarded or closed): the
+ * editor goes, and the app's limit sheet reopens with the new preview. A Limits just below becomes
+ * `Limits(open = packageName)`, so there is never a second Limits; anything else gets one pushed.
+ */
+fun leaveBlockEditor(stack: List<Route>, packageName: String): List<Route> {
+    val below = if (stack.lastOrNull() is Route.BlockEditor) stack.dropLast(1) else stack
+    val sheet = Route.Limits(open = packageName)
+    return if (below.lastOrNull() is Route.Limits) below.dropLast(1) + sheet else below + sheet
+}
+
 private const val SEP = '|'
 
 // Ids are percent-encoded, so they can hold the separator. A missing remaking is empty; a present

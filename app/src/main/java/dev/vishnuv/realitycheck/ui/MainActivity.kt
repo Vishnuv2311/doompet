@@ -529,7 +529,7 @@ class MainActivity : ComponentActivity() {
                             packageName = current.packageName,
                             limitToSave = current.limitToSave,
                             shared = current.shared,
-                            onFinish = { replaceTop(Route.Limits(open = current.packageName)) },
+                            onFinish = { setStack(leaveBlockEditor(stack.toList(), current.packageName)) },
                         )
                         is Route.Limits -> LimitsScreen(
                             accessibilityOn = trackingOn.value,
