@@ -110,6 +110,7 @@ import dev.vishnuv.realitycheck.blockscreen.TextLayer
 import dev.vishnuv.realitycheck.blockscreen.fitCanvas
 import dev.vishnuv.realitycheck.limits.OPEN_WAIT_S
 import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
+import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.findActivity
 import dev.vishnuv.realitycheck.ui.limits.BlockLayout
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
@@ -472,8 +473,11 @@ private fun BoxScope.GhostPill(text: String, bottom: Dp, height: Dp, line: () ->
     Box(
         Modifier
             .align(Alignment.BottomCenter)
-            .padding(start = BlockLayout.ButtonSideInset, end = BlockLayout.ButtonSideInset, bottom = bottom)
+            .padding(bottom = bottom)
+            // As wide as the block screen's own buttons, which stop at the content width on a wide screen
+            .widthIn(max = RcDimens.MaxContentWidth)
             .fillMaxWidth()
+            .padding(horizontal = BlockLayout.ButtonSideInset)
             .height(height)
             .drawBehind {
                 val stroke = 1.5.dp.toPx()
