@@ -47,6 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -74,6 +77,16 @@ object RcDimens {
 val RcCardShape = RoundedCornerShape(RcDimens.CardRadius)
 val RcRowShape = RoundedCornerShape(RcDimens.RowRadius)
 
+// A button made of other composables, as one node that says what it does. Compose reports Role.Button as a
+// button (android.widget.Button) only on a node with no children, so the children's own semantics are
+// replaced by the label.
+fun Modifier.rcButton(label: String, enabled: Boolean = true, onClick: () -> Unit): Modifier =
+    clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .clearAndSetSemantics {
+            contentDescription = label
+            if (!enabled) disabled()
+        }
+
 /** Centers content no wider than [RcDimens.MaxContentWidth]. Put it after any scroll modifier so the margins still scroll. */
 fun Modifier.rcContentWidth(): Modifier = fillMaxWidth()
     .wrapContentWidth(Alignment.CenterHorizontally)
@@ -95,7 +108,7 @@ fun RcIconButton(
             .clip(RoundedCornerShape(RcDimens.IconButtonRadius))
             .background(c.background)
             .border(1.dp, c.border, RoundedCornerShape(RcDimens.IconButtonRadius))
-            .clickable(role = Role.Button, onClick = onClick),
+            .then(if (contentDescription != null) Modifier.rcButton(contentDescription, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick)),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription, tint = c.textPrimary, modifier = Modifier.size(20.dp))
@@ -329,7 +342,7 @@ private fun RcButtonBase(
             .height(RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
             .background(if (enabled) container else container.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .rcButton(text, enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically

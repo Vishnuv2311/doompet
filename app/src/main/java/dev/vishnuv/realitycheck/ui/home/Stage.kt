@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.vishnuv.realitycheck.overlay.LayoutHost
@@ -40,7 +41,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // The home's stage: the live scene in a spotlight, played by the same overlay code that sits over the reel
-// apps. The pet is petSize square, centred across the stage and petY down it; the spotlight is centred on it.
+// apps. The pet is petSize square, centred across the stage and petY down it; the spotlight is centred just
+// below it.
 // A reel counted while the home is on screen lands as a hit; any other change just shows the new state.
 @Composable
 fun Stage(
@@ -52,22 +54,36 @@ fun Stage(
     petY: Dp,
     petSize: Dp,
     modifier: Modifier = Modifier,
+    // Where a card starts under the stage, if any: the light is gone by then
+    floorY: Dp? = null,
 ) {
     val c = RcTheme.colors
     val pool = if (dead) c.stageCold else c.stagePool
     val stops = spotlight(pool, c.stageEdge, c.isDark)
     val density = LocalDensity.current
     val petYPx = with(density) { petY.toPx() }
+    val petPx = with(density) { petSize.toPx() }
+    val floorPx = floorY?.let { with(density) { it.toPx() } }
+    val floorFadePx = with(density) { FLOOR_FADE_DP.dp.toPx() }
     BoxWithConstraints(
         modifier
             .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        colorStops = stops,
-                        center = Offset(size.width / 2, petYPx),
-                        radius = size.width * SPOT_RADIUS,
-                    ),
-                )
+                // A touch below the pet's middle, as the mockup has it, and always ending inside the screen
+                val centre = Offset(size.width / 2, petYPx + petPx * if (dead) DEAD_SPOT_DROP else SPOT_DROP)
+                val radius = if (c.isDark) minOf(petPx * DARK_SPOT, size.width * DARK_SPOT_MAX)
+                else minOf(petPx * LIGHT_SPOT, size.width * LIGHT_SPOT_MAX)
+                drawRect(Brush.radialGradient(colorStops = stops, center = centre, radius = radius))
+                // Whatever is left of the light fades to the page before the floor, so a card there never cuts it
+                if (floorPx != null) {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to c.stageEdge.copy(alpha = 0f),
+                            1f to c.stageEdge,
+                            startY = floorPx - floorFadePx,
+                            endY = floorPx,
+                        ),
+                    )
+                }
             }
             .semantics { contentDescription = description },
     ) {
@@ -109,12 +125,18 @@ private fun hostRect(stageW: Int, stageH: Int, petY: Float, sizePx: Int, marginP
     return HostRect(left, stageH - height, (stageW - left).coerceAtLeast(1), height)
 }
 
-// Flat across the victim so its art stands clear of the pool, then fading to the page. In dark the pool is
-// dimmer, so it fades from the centre.
+// Light: flat across the victim's footprint so its art stands clear of the pool, then an eased fall to the
+// page with no visible rim. Dark: the pool is dimmer, so it eases from the centre. The share of the radius
+// that stays flat, and the eased stops after it.
 private fun spotlight(pool: Color, edge: Color, dark: Boolean): Array<Pair<Float, Color>> {
-    val mid = lerp(edge, pool, 0.55f)
-    return if (dark) arrayOf(0f to pool, 0.42f to mid, 1f to edge)
-    else arrayOf(0f to pool, 0.44f to pool, 0.58f to mid, 0.76f to edge)
+    val flat = if (dark) 0f else LIGHT_FLAT
+    val fall = (1..SPOT_STEPS).map { i ->
+        val t = i / SPOT_STEPS.toFloat()
+        // Smoothstep: no step where the flat part ends, and the tail thins out instead of ending in a ring
+        val eased = t * t * (3 - 2 * t)
+        (flat + (1 - flat) * t) to lerp(pool, edge, eased)
+    }
+    return (listOf(0f to pool, flat to pool) + fall).toTypedArray()
 }
 
 // The cat, as Scenes.prepare falls back to; a built-in scene never reads the packs
@@ -199,5 +221,17 @@ private class StagePlayer {
     }
 }
 
-// The spotlight's radius as a share of the stage's width
-private const val SPOT_RADIUS = 0.7f
+// The spotlight, as in the mockup (a 236 dp pet in a light that is gone at 175 dp light, 230 dp dark): its
+// radius as a share of the pet's size, never past a share of the stage's width; how far below the pet's
+// middle it centres; how much of it stays flat in light; and its eased stops
+private const val LIGHT_SPOT = 0.74f
+private const val LIGHT_SPOT_MAX = 0.46f
+private const val DARK_SPOT = 0.97f
+private const val DARK_SPOT_MAX = 0.62f
+private const val SPOT_DROP = 0.1f
+// Dead poses lie low in their box
+private const val DEAD_SPOT_DROP = 0.18f
+private const val LIGHT_FLAT = 0.5f
+private const val SPOT_STEPS = 8
+// How far above the floor the light fades out
+private const val FLOOR_FADE_DP = 56

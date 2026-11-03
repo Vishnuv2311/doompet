@@ -1,7 +1,6 @@
 package dev.vishnuv.realitycheck.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +48,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlinx.coroutines.launch
 
@@ -144,7 +144,7 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                     .height(RcDimens.ButtonHeight)
                     .clip(RoundedCornerShape(RcDimens.ButtonRadius))
                     .background(c.accent)
-                    .clickable(role = Role.Button) {
+                    .rcButton("Save") {
                         // One save per opening, however fast the taps
                         if (!saving) {
                             saving = true
@@ -166,9 +166,9 @@ private fun StepButton(icon: ImageVector, description: String, fill: Color, onCl
             .size(64.dp)
             .clip(CircleShape)
             .background(fill)
-            .clickable(role = Role.Button, onClick = onClick),
+            .rcButton(description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription = null, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(28.dp))
     }
 }

@@ -71,7 +71,9 @@ fun petSpot(slotTop: Float, slotHeight: Float, viewport: Float, maxPet: Float): 
     return PetSpot((viewport * PET_Y).coerceIn(slotTop + size / 2, slotTop + slotHeight - size / 2), size)
 }
 
-const val PET_MAX_DP = 210
+// The widget draws its art with room around it, so the home's pet is larger than the overlay's to read as
+// large as the mockup's
+const val PET_MAX_DP = 260
 const val PET_MIN_SLOT_DP = 120
 private const val PET_Y = 0.42f
 

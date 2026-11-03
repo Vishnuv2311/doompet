@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -37,6 +38,7 @@ import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.PendingPack
 import dev.vishnuv.realitycheck.ui.builder.ScenePreviewDialog
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlin.math.roundToInt
 
 // The scene picker the old home had, shared by it and the Scenes screen: the choices, the picked scene's
@@ -71,11 +73,11 @@ internal fun ScenePicker(
         Text("Scene", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SceneChoice.entries.forEach { choice ->
-                FilterChip(selected = choice.ref == scene, onClick = { onPickScene(choice.ref) }, label = { Text(choice.label) })
+                SceneChip(choice.label, choice.ref == scene) { onPickScene(choice.ref) }
             }
             packs.forEach { pack ->
                 val ref = SceneRef.Installed(pack.localId)
-                FilterChip(selected = ref == scene, onClick = { onPickScene(ref) }, label = { Text(pack.manifest.name) })
+                SceneChip(pack.manifest.name, ref == scene) { onPickScene(ref) }
             }
         }
         val picked = packs.firstOrNull { SceneRef.Installed(it.localId) == scene }
@@ -91,7 +93,7 @@ internal fun ScenePicker(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 labScenes.forEach { lab ->
                     val ref = SceneRef.Lab(lab.id)
-                    FilterChip(selected = ref == scene, onClick = { onPickScene(ref) }, label = { Text(lab.name) })
+                    SceneChip(lab.name, ref == scene) { onPickScene(ref) }
                 }
             }
         }
@@ -121,6 +123,29 @@ internal fun ScenePicker(
         }
     }
     previewing?.let { ref -> ScenePreviewDialog(prepare = { px -> preview(ref, px) }, onDismiss = { previewing = null }) }
+}
+
+// The picked scene is ink with onInk, as the Settings theme picker's selected pill; the rest are cards
+@Composable
+private fun SceneChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val c = RcTheme.colors
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = c.card,
+            labelColor = c.textPrimary,
+            selectedContainerColor = c.ink,
+            selectedLabelColor = c.onInk,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = c.border,
+            selectedBorderColor = c.ink,
+        ),
+    )
 }
 
 // The dialogs the picker's Import leads to: the pack to confirm, and why a file was refused
