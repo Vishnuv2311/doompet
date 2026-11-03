@@ -56,6 +56,7 @@ fun paintObituary(context: Context, card: ObituaryCard, pet: Bitmap): Bitmap {
             }
             val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, textWidth)
                 .setAlignment(align)
+                .setIncludePad(false)
                 .setEllipsize(TextUtils.TruncateAt.END)
                 .setMaxLines(maxLines)
             if (lineHeight != null) builder.setLineSpacing(lineHeight - (paint.fontMetrics.descent - paint.fontMetrics.ascent), 1f)

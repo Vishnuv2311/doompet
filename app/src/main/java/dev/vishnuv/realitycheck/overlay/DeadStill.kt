@@ -30,13 +30,11 @@ object DeadStill {
             val canvas = Canvas(out)
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
             val dst = RectF()
-            val still = end.at(1, 1)
-            if (still != null) {
-                dst.set(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
-                canvas.drawBitmap(still, null, dst, paint)
-            }
-            // No arrows floating on an empty card
-            if (still != null && end.kind == StillKind.PET) {
+            // A scene with nothing to show is a failure: render falls back to the cat
+            val still = end.at(1, 1) ?: error("No end still")
+            dst.set(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
+            canvas.drawBitmap(still, null, dst, paint)
+            if (end.kind == StillKind.PET) {
                 // A built-in pet is itself; anything else drawn as a pet is the cat it fell back to
                 val choice = (ref as? SceneRef.BuiltIn)?.let(SceneChoice::from)?.takeIf { it.petRes != null } ?: SceneChoice.CAT
                 val body = StuckArrowPoints.of(choice)

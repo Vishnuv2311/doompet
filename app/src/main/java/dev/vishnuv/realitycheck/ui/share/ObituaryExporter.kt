@@ -29,9 +29,9 @@ class ObituaryExporter @Inject constructor(
 ) {
     // Any failure, including one drawing the scene, leaves as an IOException; the caller says so and the user retries
     suspend fun export(ref: SceneRef, card: ObituaryCard, date: LocalDate): Uri {
-        val framesShown = settings.framesShown(ref)
         return withContext(Dispatchers.Default) {
             try {
+                val framesShown = settings.framesShown(ref)
                 val pet = DeadStill.render(context, ref, CardSpec.petSize.toInt(), packs, framesShown, card.count)
                 val image = try {
                     paintObituary(context, card, pet)
@@ -44,14 +44,24 @@ class ObituaryExporter @Inject constructor(
                     clearable(dir.list().orEmpty().toList(), OBITUARY_PREFIX, ".png", keep = null)
                         .forEach { File(dir, it).delete() }
                     val file = File(dir, obituaryFileName(date))
-                    file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    // compress reports a failed write by returning false; a half-written PNG is never shared
+                    val written = try {
+                        file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    } catch (e: IOException) {
+                        file.delete()
+                        throw e
+                    }
+                    if (!written) {
+                        file.delete()
+                        throw IOException("PNG write failed")
+                    }
                     FileProvider.getUriForFile(context, "${context.packageName}.files", file)
                 } finally {
                     image.recycle()
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Throwable) {
+            } catch (e: Exception) {
                 throw IOException("Couldn't write the obituary", e)
             }
         }
