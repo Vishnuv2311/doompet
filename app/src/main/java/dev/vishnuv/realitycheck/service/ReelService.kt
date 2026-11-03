@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dagger.hilt.android.AndroidEntryPoint
@@ -22,6 +23,7 @@ import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.data.WatchDay
 import dev.vishnuv.realitycheck.data.WatchDayDao
 import dev.vishnuv.realitycheck.data.WatchGuard
+import dev.vishnuv.realitycheck.limits.LimitGrace
 import dev.vishnuv.realitycheck.limits.UsageToday
 import dev.vishnuv.realitycheck.limits.exemptPackages
 import dev.vishnuv.realitycheck.overlay.PreparedScene
@@ -67,6 +69,7 @@ class ReelService : AccessibilityService() {
     @Inject lateinit var packs: PackStore
     @Inject lateinit var appLimits: AppLimitDao
     @Inject lateinit var usage: UsageToday
+    @Inject lateinit var grace: LimitGrace
 
     // App limits. A failed check is logged and dropped, never a crash of the service.
     private val limitScope = CoroutineScope(
@@ -121,8 +124,20 @@ class ReelService : AccessibilityService() {
             // A PackageManager query, but it runs only for a limited app, at entry and when its timer
             // fires, so a new default dialer or launcher is never blocked
             exempt = { it == LOCK_SCREEN || it in exemptPackages(this) },
+            graceLeftMs = grace::leftMs,
+            warn = ::warnClosing,
             block = ::closeApp,
         )
+    }
+
+    // One minute before an "Open anyway" ends. Runs on limitScope (the main thread), only while the app is in front.
+    private fun warnClosing(pkg: String) {
+        val label = try {
+            packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+        } catch (e: Exception) {
+            pkg
+        }
+        Toast.makeText(this, "$label closes in 1 minute", Toast.LENGTH_LONG).show()
     }
 
     // The last look before closing an app: it must still be the active window (System UI or the keyboard
