@@ -65,7 +65,7 @@ class OurAiViewModel @Inject constructor(private val account: Account, private v
     }
 }
 
-// Our AI on the home screen: sign in, see credits, buy a pack
+// Our AI in Settings' Account section: sign in, see credits, buy a pack
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OurAiCard(model: OurAiViewModel = hiltViewModel()) {

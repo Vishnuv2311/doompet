@@ -23,6 +23,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -42,6 +44,7 @@ import dev.vishnuv.realitycheck.data.ThemeMode
 import dev.vishnuv.realitycheck.overlay.FrameRange
 import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.overlay.frameRange
 import dev.vishnuv.realitycheck.pack.InstalledPack
@@ -51,7 +54,10 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
 import dev.vishnuv.realitycheck.ui.builder.RedoScreen
+import dev.vishnuv.realitycheck.ui.home.NightHome
+import dev.vishnuv.realitycheck.ui.home.Today
 import dev.vishnuv.realitycheck.ui.home.dayFlow
+import dev.vishnuv.realitycheck.ui.home.millisToMidnight
 import dev.vishnuv.realitycheck.ui.scenes.ScenesScreen
 import dev.vishnuv.realitycheck.ui.settings.SettingsScreen
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
@@ -59,8 +65,10 @@ import dev.vishnuv.realitycheck.ui.theme.isDark
 import java.io.File
 import java.time.ZonedDateTime
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,7 +97,10 @@ class MainViewModel @Inject constructor(
     val perApp = day.flatMapLatest { reelDays.perApp(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList<AppCount>())
     val limit = settings.dailyLimit.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_LIMIT)
     val scene = settings.scene.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SceneRef.DEFAULT)
-    val themeMode = settings.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
+    // null until DataStore has answered, so the first frame isn't drawn in a theme the user didn't pick
+    val themeMode = settings.themeMode.map<ThemeMode, ThemeMode?> { it }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    // Goes up when a pack under the same ref is replaced, so the home's stage is built again
+    val sceneEdition = settings.picked.map { it.edition }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val livingAlwaysOn = settings.livingAlwaysOn.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     // The picked scene's "Frames shown" (null: all of them)
     val framesShown = settings.picked.map { it.framesShown }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -160,8 +171,8 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settings.setScene(ref) }
     }
 
-    fun changeLimit(by: Int) {
-        viewModelScope.launch { settings.setDailyLimit(settings.dailyLimit.first() + by) }
+    fun setLimit(limit: Int) {
+        viewModelScope.launch { settings.setDailyLimit(limit) }
     }
 
     fun dismissMessage() {
@@ -245,7 +256,9 @@ class MainActivity : ComponentActivity() {
             openBuilderIfAsked(intent)
         }
         setContent {
-            val mode by model.themeMode.collectAsState()
+            // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's
+            val storedMode by model.themeMode.collectAsState()
+            val mode = storedMode ?: return@setContent
             val dark = mode.isDark()
             // The status and navigation bar icons follow the app's theme, not only the phone's
             DisposableEffect(dark) {
@@ -310,16 +323,15 @@ class MainActivity : ComponentActivity() {
                             onRemakeWhole = { replaceTop(Route.Make(remaking = current.localId)) },
                         )
                         Route.Settings -> {
-                            val themeMode by model.themeMode.collectAsState()
                             SettingsScreen(
-                                themeMode = themeMode,
+                                themeMode = mode,
                                 onThemeMode = model::setThemeMode,
                                 trackingOn = trackingOn.value,
                                 onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                                 onBack = ::pop,
                             )
                         }
-                        Route.Scenes, Route.Home -> {
+                        Route.Scenes -> {
                             val scene by model.scene.collectAsState()
                             val packs by model.packs.collectAsState()
                             val packFrames by model.packFrames.collectAsState()
@@ -329,61 +341,69 @@ class MainActivity : ComponentActivity() {
                             val alwaysOn by model.livingAlwaysOn.collectAsState()
                             val framesShown by model.framesShown.collectAsState()
                             val canFix by model.canFix.collectAsState()
-                            if (current == Route.Scenes) {
-                                ScenesScreen(
-                                    scene = scene,
-                                    packs = packs,
-                                    packFrames = packFrames,
-                                    labScenes = labScenes,
-                                    preview = model::preview,
-                                    livingAlwaysOn = alwaysOn,
-                                    onLivingAlwaysOn = model::setLivingAlwaysOn,
-                                    framesShown = framesShown,
-                                    onFramesShown = model::setFramesShown,
-                                    message = message,
-                                    pending = pending,
-                                    onConfirmImport = model::confirmImport,
-                                    onDismissMessage = model::dismissMessage,
-                                    onPickScene = model::pickScene,
-                                    onCreateScene = { stack.add(Route.Make()) },
-                                    onImport = { importLauncher.launch(arrayOf("*/*")) },
-                                    onShare = ::share,
-                                    onDelete = model::deletePack,
-                                    canFix = canFix,
-                                    onFix = { stack.add(Route.Redo(it)) },
-                                    onBack = ::pop,
-                                )
-                            } else {
-                                val today by model.today.collectAsState()
-                                val limit by model.limit.collectAsState()
-                                HomeScreen(
-                                    trackingOn = trackingOn.value,
-                                    today = today,
-                                    limit = limit,
-                                    scene = scene,
-                                    packs = packs,
-                                    packFrames = packFrames,
-                                    labScenes = labScenes,
-                                    preview = model::preview,
-                                    livingAlwaysOn = alwaysOn,
-                                    onLivingAlwaysOn = model::setLivingAlwaysOn,
-                                    framesShown = framesShown,
-                                    onFramesShown = model::setFramesShown,
-                                    message = message,
-                                    pending = pending,
-                                    onConfirmImport = model::confirmImport,
-                                    onDismissMessage = model::dismissMessage,
-                                    onPickScene = model::pickScene,
-                                    onTurnOn = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                                    onChangeLimit = model::changeLimit,
-                                    onCreateScene = { stack.add(Route.Make()) },
-                                    onImport = { importLauncher.launch(arrayOf("*/*")) },
-                                    onShare = ::share,
-                                    onDelete = model::deletePack,
-                                    canFix = canFix,
-                                    onFix = { stack.add(Route.Redo(it)) },
-                                )
+                            ScenesScreen(
+                                scene = scene,
+                                packs = packs,
+                                packFrames = packFrames,
+                                labScenes = labScenes,
+                                preview = model::preview,
+                                livingAlwaysOn = alwaysOn,
+                                onLivingAlwaysOn = model::setLivingAlwaysOn,
+                                framesShown = framesShown,
+                                onFramesShown = model::setFramesShown,
+                                message = message,
+                                pending = pending,
+                                onConfirmImport = model::confirmImport,
+                                onDismissMessage = model::dismissMessage,
+                                onPickScene = model::pickScene,
+                                onCreateScene = { stack.add(Route.Make()) },
+                                onImport = { importLauncher.launch(arrayOf("*/*")) },
+                                onShare = ::share,
+                                onDelete = model::deletePack,
+                                canFix = canFix,
+                                onFix = { stack.add(Route.Redo(it)) },
+                                onBack = ::pop,
+                            )
+                        }
+                        Route.Home -> {
+                            val scene by model.scene.collectAsState()
+                            val edition by model.sceneEdition.collectAsState()
+                            val packs by model.packs.collectAsState()
+                            val labScenes by model.labScenes.collectAsState()
+                            val count by model.today.collectAsState()
+                            val limit by model.limit.collectAsState()
+                            val perApp by model.perApp.collectAsState()
+                            val untilMidnight by produceState(millisToMidnight(ZonedDateTime.now())) {
+                                while (true) {
+                                    delay(MIDNIGHT_TICK_MS)
+                                    value = millisToMidnight(ZonedDateTime.now())
+                                }
                             }
+                            val today = Today(count, limit, sceneName(scene, packs, labScenes), trackingOn.value)
+                            // The stage is built again when the pick changes, or a replaced pack keeps its ref
+                            val prepare: suspend (Int) -> PreparedScene? = remember(scene, edition) {
+                                { sizePx ->
+                                    try {
+                                        model.preview(scene, sizePx)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        null
+                                    }
+                                }
+                            }
+                            NightHome(
+                                today = today,
+                                perApp = perApp,
+                                untilMidnight = untilMidnight,
+                                prepare = prepare,
+                                onOpenLimit = {},
+                                onTurnOn = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                                onScenes = { stack.add(Route.Scenes) },
+                                onMake = { stack.add(Route.Make()) },
+                                onSettings = { stack.add(Route.Settings) },
+                                onSetLimit = model::setLimit,
+                            )
                         }
                     }
                 }
@@ -436,6 +456,15 @@ class MainActivity : ComponentActivity() {
         private const val PACK_MIME = "application/octet-stream"
     }
 }
+
+// The picked scene's name: a built-in pet, an installed pack or a test scene
+private fun sceneName(scene: SceneRef, packs: List<InstalledPack>, labScenes: List<LabScene>): String = when (scene) {
+    is SceneRef.BuiltIn -> SceneChoice.from(scene).label
+    is SceneRef.Installed -> packs.firstOrNull { it.localId == scene.localId }?.manifest?.name ?: "Your scene"
+    is SceneRef.Lab -> labScenes.firstOrNull { it.id == scene.id }?.name ?: "Test scene"
+}
+
+private const val MIDNIGHT_TICK_MS = 60_000L
 
 private fun isServiceOn(context: Context): Boolean {
     val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false

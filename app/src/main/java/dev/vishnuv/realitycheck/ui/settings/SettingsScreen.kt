@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.vishnuv.realitycheck.data.ThemeMode
+import dev.vishnuv.realitycheck.ui.OurAiCard
 import dev.vishnuv.realitycheck.ui.components.RcCard
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
@@ -66,6 +67,10 @@ fun SettingsScreen(
                     trailing = { Text(if (trackingOn) "On" else "Off", style = MaterialTheme.typography.labelLarge, color = RcTheme.colors.textPrimary) },
                 )
                 RcListRow(title = "Open settings", onClick = onOpenAccessibility)
+            }
+            RcSectionLabel("Account", Modifier.padding(top = 16.dp))
+            Column(Modifier.padding(horizontal = RcDimens.ScreenPadding)) {
+                OurAiCard()
             }
         }
     }
