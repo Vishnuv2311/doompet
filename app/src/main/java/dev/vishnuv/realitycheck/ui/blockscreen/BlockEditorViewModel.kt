@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.SavedStateHandle
@@ -61,6 +62,8 @@ data class EditorState(
     val app: String = "",
     val editing: TextLayer? = null,
     val failure: EditorFailure? = null,
+    // The saved design couldn't be read: the editor says so and can only close, so nothing overwrites it
+    val loadFailed: Boolean = false,
 )
 
 enum class EditorFailure { SAVE, PHOTO }
@@ -72,6 +75,7 @@ interface EditorIo {
     fun importPhoto(uri: Uri, out: File)
     fun decode(file: File): ImageBitmap?
     fun appLabel(packageName: String): String
+    fun log(what: String, e: Throwable)
 }
 
 private class AndroidEditorIo(private val context: Context) : EditorIo {
@@ -89,6 +93,10 @@ private class AndroidEditorIo(private val context: Context) : EditorIo {
         pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
     } catch (_: PackageManager.NameNotFoundException) {
         packageName
+    }
+
+    override fun log(what: String, e: Throwable) {
+        Log.w("BlockEditor", what, e)
     }
 }
 
@@ -173,22 +181,30 @@ class BlockEditorViewModel internal constructor(
         loadJob = viewModelScope.launch {
             before?.join()
             val (draft, label, bitmap) = withContext(ioDispatcher) {
-                // A design that can't be read or copied (a full disk) starts a new one rather than crashing
+                // A design that can't be read or copied (a full disk) is reported, never swapped for a new one:
+                // a check on a blank stand-in would overwrite the design the user never saw
                 val draft = try {
                     val dir = io.draftDir(pkg).apply { deleteRecursively(); mkdirs() }
                     val own = { store.load(Owner.App(pkg)) }
                     val common = { store.load(Owner.Shared) }
                     val loaded = if (shared) common() ?: own() else own() ?: common()
-                    loaded?.let {
-                        val copy = it.photo?.let { photo -> File(dir, PHOTO_FILE).also { out -> photo.copyTo(out, overwrite = true) } }
-                        Draft(withUniqueIds(it.design), copy)
+                    if (loaded == null) {
+                        Draft(newDesign(aspect, random), null)
+                    } else {
+                        val copy = loaded.photo?.let { photo -> File(dir, PHOTO_FILE).also { out -> photo.copyTo(out, overwrite = true) } }
+                        Draft(withUniqueIds(loaded.design), copy)
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    io.log("design load failed", e)
                     null
-                } ?: Draft(newDesign(aspect, random), null)
-                Triple(draft, io.appLabel(pkg), draft.photo?.let(::decodeSafely))
+                }
+                Triple(draft, io.appLabel(pkg), draft?.photo?.let(::decodeSafely))
+            }
+            if (draft == null) {
+                _state.update { it.copy(loadFailed = true, app = label) }
+                return@launch
             }
             photoFile = draft.photo
             savedState[KEY_START] = draft.design.toJson()
@@ -315,7 +331,10 @@ class BlockEditorViewModel internal constructor(
     }
 
     /** Copies the picked picture into the draft and makes it the background. */
-    fun setPhoto(uri: Uri) {
+    fun setPhoto(uri: Uri) = takePhoto { out -> io.importPhoto(uri, out) }
+
+    // [write] puts the picture in the draft file it is given (a Uri can't be made in a JVM test)
+    internal fun takePhoto(write: (File) -> Unit) {
         val pkg = packageName ?: return
         if (_state.value.design == null) return
         val n = (savedState.get<Int>(KEY_PHOTO_N) ?: 0) + 1
@@ -325,12 +344,13 @@ class BlockEditorViewModel internal constructor(
             val picked = try {
                 withContext(ioDispatcher) {
                     val out = File(io.draftDir(pkg).apply { mkdirs() }, "photo-$n.jpg")
-                    io.importPhoto(uri, out)
+                    write(out)
                     out to decodeSafely(out)
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                io.log("photo import failed", e)
                 null
             }
             val design = _state.value.design
@@ -372,7 +392,7 @@ class BlockEditorViewModel internal constructor(
         val s = _state.value
         val design = s.design ?: return
         val pkg = packageName ?: return
-        if (s.saving || s.editing != null) return
+        if (s.saving || s.editing != null || s.loadFailed) return
         val limit = limitToSave
         val photo = photoFile
         _state.update { it.copy(saving = true, selectedId = null) }
@@ -385,7 +405,8 @@ class BlockEditorViewModel internal constructor(
                 true
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                io.log("design save failed", e)
                 false
             }
             if (saved) {
@@ -442,7 +463,8 @@ class BlockEditorViewModel internal constructor(
 
     private fun decodeSafely(file: File): ImageBitmap? = try {
         io.decode(file)
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        io.log("photo decode failed", e)
         null
     }
 

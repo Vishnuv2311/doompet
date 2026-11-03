@@ -2,6 +2,9 @@ package dev.vishnuv.realitycheck.ui.blockscreen
 
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.colorspace.ColorSpace
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.lifecycle.SavedStateHandle
 import dev.vishnuv.realitycheck.blockscreen.Align
 import dev.vishnuv.realitycheck.blockscreen.Background
@@ -32,6 +35,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -43,6 +47,7 @@ class BlockEditorViewModelTest {
     private lateinit var root: File
     private lateinit var store: BlockScreens
     private val limits = FakeLimits()
+    private val io by lazy { FakeIo(File(root, "cache")) }
 
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
@@ -56,7 +61,7 @@ class BlockEditorViewModelTest {
     }
 
     private fun model(handle: SavedStateHandle = SavedStateHandle(), random: Random = Random(7)) =
-        BlockEditorViewModel(handle, store, limits, FakeIo(File(root, "cache")), dispatcher, random)
+        BlockEditorViewModel(handle, store, limits, io, dispatcher, random)
 
     private fun TestScope.opened(
         handle: SavedStateHandle = SavedStateHandle(),
@@ -259,6 +264,91 @@ class BlockEditorViewModelTest {
         assertTrue(again.dirty)
     }
 
+    @Test fun photoDraftSurvivesRecreation() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = opened(handle)
+        first.takePhoto { it.writeText("picture one") }
+        advanceUntilIdle()
+        assertTrue(first.state.value.design!!.background is Background.Photo)
+        assertSame(StubPhoto, first.state.value.photo)
+        first.type("On top")
+
+        // The process died in the picker: the draft and the picked photo both come back
+        val again = model(handle)
+        assertTrue(again.state.value.design!!.background is Background.Photo)
+        assertEquals("On top", again.state.value.design!!.layers.single().text)
+        advanceUntilIdle()
+        assertSame(StubPhoto, again.state.value.photo)
+        again.open(pkg, null, false, aspect = 0.45f)
+        advanceUntilIdle()
+        assertTrue(again.dirty)
+        again.save {}
+        advanceUntilIdle()
+        val saved = store.load(Owner.App(pkg))!!
+        assertTrue(saved.design.background is Background.Photo)
+        assertEquals("picture one", saved.photo!!.readText())
+    }
+
+    @Test fun photoUndoGoesBackToTheLastPhoto() = runTest(dispatcher) {
+        val vm = opened()
+        vm.takePhoto { it.writeText("one") }
+        advanceUntilIdle()
+        vm.takePhoto { it.writeText("two") }
+        advanceUntilIdle()
+        vm.undo()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.design!!.background is Background.Photo)
+        assertSame(StubPhoto, vm.state.value.photo)
+        vm.save {}
+        advanceUntilIdle()
+        assertEquals("one", store.load(Owner.App(pkg))!!.photo!!.readText())
+    }
+
+    @Test fun photoUndoGoesBackToTheColour() = runTest(dispatcher) {
+        val vm = opened()
+        val colour = vm.state.value.design!!.background
+        vm.takePhoto { it.writeText("one") }
+        advanceUntilIdle()
+        vm.undo()
+        advanceUntilIdle()
+        assertEquals(colour, vm.state.value.design!!.background)
+        assertNull(vm.state.value.photo)
+    }
+
+    @Test fun badPhotoSaysSoAndKeepsTheDesign() = runTest(dispatcher) {
+        val vm = opened()
+        val before = vm.state.value.design
+        vm.takePhoto { error("not a picture") }
+        advanceUntilIdle()
+        assertEquals(before, vm.state.value.design)
+        assertEquals(EditorFailure.PHOTO, vm.state.value.failure)
+        assertTrue(io.logged.contains("photo import failed"))
+    }
+
+    @Test fun failedLoadNeverOverwrites() = runTest(dispatcher) {
+        val picture = File(root, "picture.jpg").apply { writeText("mine") }
+        store.save(Owner.App(pkg), design("Mine").copy(background = Background.Photo()), picture)
+        // The draft's photo can't be copied (as on a full disk): its folder's parent is a file
+        File(root, "cache").mkdirs()
+        File(root, "cache/block_draft").writeText("in the way")
+        val vm = opened(limitToSave = 30)
+        assertTrue(vm.state.value.loadFailed)
+        assertNull(vm.state.value.design)
+        assertFalse(vm.dirty)
+        assertTrue(io.logged.contains("design load failed"))
+        // Nothing to edit, and a check can't save a stand-in over the real design
+        vm.addText(0.5f, 0.5f)
+        assertNull(vm.state.value.editing)
+        var done = false
+        vm.save { done = true }
+        advanceUntilIdle()
+        assertFalse(done)
+        assertTrue(limits.saved.isEmpty())
+        val kept = store.load(Owner.App(pkg))!!
+        assertEquals("Mine", kept.design.layers.single().text)
+        assertEquals("mine", kept.photo!!.readText())
+    }
+
     @Test fun finishForgetsTheDraft() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val vm = opened(handle)
@@ -290,9 +380,25 @@ class BlockEditorViewModelTest {
     }
 
     private class FakeIo(private val cache: File) : EditorIo {
+        val logged = mutableListOf<String>()
         override fun draftDir(packageName: String) = File(cache, "block_draft/$packageName")
+        // A Uri can't be made on the JVM, so the tests hand pictures in through takePhoto
         override fun importPhoto(uri: Uri, out: File) = error("Not used")
-        override fun decode(file: File): ImageBitmap? = null
+        override fun decode(file: File): ImageBitmap? = if (file.isFile) StubPhoto else null
         override fun appLabel(packageName: String) = "Instagram"
+        override fun log(what: String, e: Throwable) {
+            logged += what
+        }
+    }
+
+    // Stands in for a decoded photo; nothing draws it
+    private object StubPhoto : ImageBitmap {
+        override val width = 1
+        override val height = 1
+        override val colorSpace: ColorSpace get() = ColorSpaces.Srgb
+        override val hasAlpha = false
+        override val config = ImageBitmapConfig.Argb8888
+        override fun readPixels(buffer: IntArray, startX: Int, startY: Int, width: Int, height: Int, bufferOffset: Int, stride: Int) = Unit
+        override fun prepareToDraw() = Unit
     }
 }

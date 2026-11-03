@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +85,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +97,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vishnuv.realitycheck.blockscreen.Align
 import dev.vishnuv.realitycheck.blockscreen.Background
@@ -203,6 +207,14 @@ fun BlockEditorScreen(
         BlockEditorContent(state, actions)
     }
 
+    // The model outlives the screen (it is the activity's), so a screen that leaves the stack any way at all
+    // (even replaced from outside) drops its draft; a rotation or a process death, which pass through
+    // DESTROYED, keep it
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(model, lifecycle) {
+        onDispose { if (lifecycle.currentState != Lifecycle.State.DESTROYED) model.finish() }
+    }
+
     // The text tool takes Back first (its own handler); then this asks before throwing changes away
     BackHandler(enabled = state.editing == null) { close() }
 
@@ -246,9 +258,14 @@ private fun lightDesign(design: BlockDesign): Boolean = when (val bg = design.ba
     is Background.Photo -> false
 }
 
+/** [onRecompose] runs after each recomposition of the editor's body; the recomposition test counts them. */
 @Composable
-internal fun BlockEditorContent(state: EditorState, actions: EditorActions) {
+internal fun BlockEditorContent(state: EditorState, actions: EditorActions, onRecompose: (() -> Unit)? = null) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        if (state.loadFailed) {
+            LoadFailed(actions.close)
+            return@BoxWithConstraints
+        }
         val design = state.design ?: return@BoxWithConstraints
         val density = LocalDensity.current
         val haptics = LocalHapticFeedback.current
@@ -305,14 +322,17 @@ internal fun BlockEditorContent(state: EditorState, actions: EditorActions) {
                     }
                 },
                 onStart = { id -> act.select(id) },
-                onMove = { layer -> act.transform(layer) },
-                onEnd = { act.endGesture() },
+                // The design takes the move once, at the end: one recomposition per gesture, not per event
+                onEnd = { layer ->
+                    act.transform(layer)
+                    act.endGesture()
+                },
                 onDrop = { layer ->
                     val g = geo
                     if (g == null || !animate) {
                         act.delete(layer.id)
                     } else {
-                        drag.dropping(layer.id, layer.rotation, g.binCentre)
+                        drag.dropping(layer.id, g.binCentre)
                         scope.launch {
                             try {
                                 drag.drop.snapTo(0f)
@@ -330,8 +350,12 @@ internal fun BlockEditorContent(state: EditorState, actions: EditorActions) {
             ),
             selectedId = state.selectedId.takeIf { editing == null && !state.saving },
             hiddenId = state.editingId,
-            layerModifier = { drag.layerModifier(it.id) },
+            layerModifier = { drag.layerModifier(it) },
         )
+        SideEffect {
+            drag.forget(design.layers)
+            onRecompose?.invoke()
+        }
 
         // The block screen's own bottom, so what is designed is what shows: its scrim, then ghosts of its buttons
         Scrim()
@@ -364,6 +388,25 @@ internal fun BlockEditorContent(state: EditorState, actions: EditorActions) {
         if (editing != null) {
             TextTool(editing, onDone = { text, font, argb, pill, align -> act.commit(editing.id, text, font, argb, pill, align) })
         }
+    }
+}
+
+// The saved design couldn't be read: only Close works, and the check can't save over it
+@Composable
+private fun BoxScope.LoadFailed(onClose: () -> Unit) {
+    SystemBarIcons(light = false)
+    Text(
+        "Couldn't open this design.",
+        style = chromeText(17, FontWeight.SemiBold),
+        color = Color.White,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+    )
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        EditorButton("Close", onClose) { ChromeIcon(Icons.Rounded.Close) }
+    }
+    Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = BlockLayout.EditorCheckEnd, bottom = BlockLayout.EditorCheckBottom)) {
+        Check(enabled = false, onClick = {})
     }
 }
 
@@ -583,18 +626,20 @@ private fun SwitchChip(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modif
 
 // The editor's one filled button
 @Composable
-private fun Check(onClick: () -> Unit) {
+private fun Check(onClick: () -> Unit, enabled: Boolean = true) {
     val c = RcTheme.colors
     Box(
         Modifier
             .size(BlockLayout.EditorCheckSize)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .shadow(8.dp, CircleShape)
             .clip(CircleShape)
             .background(c.accent)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = "Save"
                 role = Role.Button
+                if (!enabled) disabled()
             },
         contentAlignment = Alignment.Center,
     ) {
