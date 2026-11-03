@@ -64,7 +64,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vishnuv.realitycheck.limits.Access
+import dev.vishnuv.realitycheck.limits.DEFAULT_LIMIT_MIN
 import dev.vishnuv.realitycheck.limits.missingAccess
+import dev.vishnuv.realitycheck.ui.blockscreen.BlockPreviewScreen
 import dev.vishnuv.realitycheck.ui.components.findActivity
 import dev.vishnuv.realitycheck.ui.components.RcCheckBadge
 import dev.vishnuv.realitycheck.ui.components.RcDimens
@@ -87,8 +89,8 @@ private val CardRadius = RoundedCornerShape(24.dp)
 
 // The apps with a daily limit as cards, then every other app. Tapping one opens its limit. Permissions are
 // asked only here, when a limit is saved and something it needs is still off.
-// [openApp]: a package to open the limit of once (the block screen's "Change the limit"); [onOpenAppConsumed]
-// tells the caller it was handled.
+// [openApp]: a package to open the limit of once (the block screen's "Change the limit", or back from the editor);
+// [onOpenAppConsumed] tells the caller it was handled. [onOpenEditor] opens the block screen editor for an app.
 @Composable
 fun LimitsScreen(
     accessibilityOn: Boolean,
@@ -96,6 +98,7 @@ fun LimitsScreen(
     onOpenAppConsumed: () -> Unit,
     onOpenUsageAccess: () -> Unit,
     onTurnOnAccessibility: () -> Unit,
+    onOpenEditor: (packageName: String, limitToSave: Int?, shared: Boolean) -> Unit,
     onBack: () -> Unit,
     model: LimitsViewModel = hiltViewModel(),
 ) {
@@ -151,14 +154,27 @@ fun LimitsScreen(
         onBack = onBack,
     )
 
+    // The open sheet's block screen card; it reads again after each save or removal of a design
+    LaunchedEffect(sheetFor) { model.previewFor(sheetFor) }
+    val preview by model.preview.collectAsStateWithLifecycle()
+
     val s = state
     val row = s?.rows?.firstOrNull { it.packageName == sheetFor }
     if (s != null && row != null) {
+        val block = preview?.takeIf { it.packageName == row.packageName }
+        // The block screen shows the saved limit; a new one starts where the sheet does
+        val limit = row.limitMinutes ?: DEFAULT_LIMIT_MIN
         AppLimitSheet(
             app = row.label,
             icon = model.icon(row.packageName),
             current = row.limitMinutes,
             usedMs = row.usedMs,
+            shown = block?.shown,
+            sharedExists = block?.sharedExists == true,
+            petName = block?.petName.orEmpty(),
+            preview = { m ->
+                if (block != null) BlockPreviewScreen(row.label, limit, block.design, block.photo, block.petStill, block.dead, m)
+            },
             onSave = { minutes ->
                 model.setLimit(row.packageName, minutes)
                 sheetFor = null
@@ -170,6 +186,19 @@ fun LimitsScreen(
             onRemove = {
                 model.removeLimit(row.packageName)
                 sheetFor = null
+            },
+            // The sheet is closed by then; the editor opens it again when it is done
+            onMake = { limitToSave ->
+                sheetFor = null
+                onOpenEditor(row.packageName, limitToSave, false)
+            },
+            onEdit = { shared ->
+                sheetFor = null
+                onOpenEditor(row.packageName, null, shared)
+            },
+            onUsePet = { model.useThePet(row.packageName) },
+            onPreview = {
+                context.startActivity(BlockActivity.intent(context, row.packageName, limit * 60_000L, limit, preview = true))
             },
             onDismiss = { sheetFor = null },
         )
