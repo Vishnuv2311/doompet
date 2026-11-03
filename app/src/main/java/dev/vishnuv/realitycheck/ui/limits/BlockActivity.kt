@@ -100,6 +100,7 @@ import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.data.ThemeMode
 import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
@@ -109,6 +110,7 @@ import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
 import dev.vishnuv.realitycheck.ui.home.Stage
 import dev.vishnuv.realitycheck.ui.home.Today
+import dev.vishnuv.realitycheck.ui.home.sceneName
 import dev.vishnuv.realitycheck.ui.home.stageDescription
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
@@ -143,6 +145,8 @@ data class BlockData(
     val design: BlockDesign? = null,
     val photo: ImageBitmap? = null,
     val opensLeft: Int = 0,
+    // The picked scene's name, as the home names it
+    val sceneName: String = SceneChoice.CAT.label,
 )
 
 @HiltViewModel
@@ -180,10 +184,21 @@ class BlockViewModel @Inject constructor(
             val loaded = withContext(Dispatchers.IO) {
                 val (design, photo) = readDesign(packageName)
                 val opensLeft = if (preview) OPENS_PER_DAY else runCatching { grace.get().opensLeft(packageName) }.getOrDefault(0)
-                base.copy(design = design, photo = photo, opensLeft = opensLeft)
+                base.copy(design = design, photo = photo, opensLeft = opensLeft, sceneName = nameOf(base.ref))
             }
             if (_data.value == null) _data.value = loaded
         }
+    }
+
+    // A broken pack plays the cat, so a failed read names the cat
+    private fun nameOf(ref: SceneRef): String = try {
+        val packs = if (ref is SceneRef.Installed) store.list() else emptyList()
+        val labs = if (ref is SceneRef.Lab) Scenes.labScenes(context) else emptyList()
+        sceneName(ref, packs, true, labs)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SceneChoice.CAT.label
     }
 
     /** Uses one of today's Opens; false when none is left. */
@@ -434,7 +449,7 @@ private fun BlockStage(data: BlockData, prepare: suspend (Int) -> PreparedScene?
             count = data.count,
             limit = data.limit,
             dead = dead,
-            description = stageDescription(Today(data.count, data.limit, PET_NAME, false)),
+            description = stageDescription(Today(data.count, data.limit, data.sceneName, false)),
             petY = maxHeight / 2 - lift,
             petSize = size,
             modifier = Modifier.fillMaxSize(),
@@ -510,10 +525,10 @@ private fun DesignedBlock(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             RcAccentButton("Close $app", onClose, Modifier.fillMaxWidth().heightIn(min = BlockLayout.CloseHeight).clip(CircleShape), maxLines = 2)
-            if (open != null) {
-                Spacer(Modifier.height(closeGap))
-                open(Modifier.fillMaxWidth().heightIn(min = BlockLayout.OpenHeight), true)
-            }
+            // With no Opens left the slot stays empty, so Close sits where the editor's ghost shows it
+            Spacer(Modifier.height(closeGap))
+            if (open != null) open(Modifier.fillMaxWidth().heightIn(min = BlockLayout.OpenHeight), true)
+            else Spacer(Modifier.height(BlockLayout.OpenHeight))
             Spacer(Modifier.height(openGap))
             RcTextAction(
                 "Change the limit",
@@ -633,7 +648,6 @@ private const val STAGE_SHARE = 0.52f
 private const val PET_DP = 200
 private const val PET_SHARE = 0.8f
 private const val DEAD_LIFT = 0.1f
-private const val PET_NAME = "Pet"
 private const val FADE_MS = 200
 private const val PILL_FADE_MS = 150
 private const val CHANGE_ALPHA = 0.92f
