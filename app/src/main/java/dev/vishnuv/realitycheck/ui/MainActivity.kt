@@ -447,8 +447,10 @@ class MainActivity : ComponentActivity() {
                     }
                     val resumed = resumes.intValue
                     // Accessibility turned on while away (through the guide or by hand): its screen leaves by itself
-                    LaunchedEffect(resumed) {
-                        val screen = stack.lastOrNull() as? Route.Accessibility ?: return@LaunchedEffect
+                    // Also when the screen arrives with it already on, so it never asks for a grant already given
+                    val topNow = stack.lastOrNull()
+                    LaunchedEffect(resumed, topNow) {
+                        val screen = topNow as? Route.Accessibility ?: return@LaunchedEffect
                         if (!trackingOn.value) return@LaunchedEffect
                         if (screen.firstRun) model.finishOnboarding()
                         if (stack.lastOrNull() == screen) setStack(exitAccessibility(stack.toList(), screen.firstRun))
@@ -663,10 +665,12 @@ class MainActivity : ComponentActivity() {
                             fun leave(openGuide: Boolean) {
                                 if (leaving) return
                                 leaving = true
+                                // The guide opens first: a rotation while the write below runs ends this scope, and the
+                                // guide would be lost (the restored stack is stripped to Home, since onboarding is done)
+                                if (openGuide) PermissionGuide.open(this@MainActivity, GuideKind.ACCESSIBILITY, showCard = false)
                                 lifecycleScope.launch {
                                     if (current.firstRun) model.finishOnboarding()
                                     setStack(exitAccessibility(stack.toList(), current.firstRun))
-                                    if (openGuide) PermissionGuide.open(this@MainActivity, GuideKind.ACCESSIBILITY, showCard = false)
                                 }
                             }
                             AccessibilityScreen(

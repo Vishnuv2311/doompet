@@ -141,7 +141,8 @@ fun PickScreen(
                             slotCentre = it.positionInParent().y + it.size.height / 2f
                         },
                     )
-                    Spacer(Modifier.height(8.dp))
+                    // Past the light's lower edge: grey text on the light's mid-tone pool fails 4.5:1 in the day theme
+                    Spacer(Modifier.height(24.dp))
                     // One node for TalkBack: the name and its line
                     Column(
                         Modifier.semantics(mergeDescendants = true) {},
