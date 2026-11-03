@@ -24,6 +24,7 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -87,22 +88,29 @@ class OurAi @Inject constructor(
     // again with the same job id: the photo goes up once and the server finds the job it already started.
     suspend fun startScene(jobId: String, description: String, style: String, frames: Int, credits: Int, ultra: Boolean, photo: Uri?, replacing: String?) {
         val uid = account.uid ?: error("Sign in first")
-        if (photo != null) {
-            uploadOnce(
-                uploaded = prefs.getBoolean(UPLOADED + jobId, false),
-                refused = { (it as? StorageException)?.errorCode == StorageException.ERROR_NOT_AUTHORIZED },
-                mark = { prefs.edit().putBoolean(UPLOADED + jobId, true).apply() },
-            ) {
-                val bytes = withContext(Dispatchers.Default) { photoBytes(photo) }
-                withContext(Dispatchers.IO) { photos.mkdirs(); photoFile(jobId).writeBytes(bytes) }
-                FirebaseStorage.getInstance().reference.child("uploads/$uid/$jobId")
-                    .putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+        // Linked before the upload, which takes seconds: deleting the scene meanwhile has to find this remake
+        if (replacing != null) check(installer.link(jobId, replacing)) { "That scene was deleted" }
+        try {
+            if (photo != null) {
+                uploadOnce(
+                    uploaded = prefs.getBoolean(UPLOADED + jobId, false),
+                    refused = { (it as? StorageException)?.errorCode == StorageException.ERROR_NOT_AUTHORIZED },
+                    mark = { prefs.edit().putBoolean(UPLOADED + jobId, true).apply() },
+                ) {
+                    val bytes = withContext(Dispatchers.Default) { photoBytes(photo) }
+                    withContext(Dispatchers.IO) { photos.mkdirs(); photoFile(jobId).writeBytes(bytes) }
+                    FirebaseStorage.getInstance().reference.child("uploads/$uid/$jobId")
+                        .putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+                }
             }
+            functions.getHttpsCallable("startSceneJob").call(
+                mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits, "ultra" to ultra),
+            ).await()
+        } catch (e: Throwable) {
+            // Nothing started, so nothing may later replace the scene
+            if (replacing != null) withContext(NonCancellable) { installer.unlinkStart(jobId) }
+            throw e
         }
-        if (replacing != null) links.setLink(jobId, replacing)
-        functions.getHttpsCallable("startSceneJob").call(
-            mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits, "ultra" to ultra),
-        ).await()
         prefs.edit().putString(LAST_SCENE, jobId).remove(UPLOADED + jobId).apply()
     }
 

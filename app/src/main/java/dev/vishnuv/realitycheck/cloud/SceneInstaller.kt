@@ -92,10 +92,23 @@ class SceneInstaller(
         }
     }
 
-    // The user deleted the scene: what's still running for it must not bring it back
+    // The user deleted the scene: what's still running for it must not bring it back. The pack goes inside the lock
+    // too, so a remake being started either links before this (and is dropped here) or finds the scene gone.
     suspend fun forget(localId: String) = lock.withLock {
         links.linksTo(localId).forEach(::drop)
+        withContext(Dispatchers.IO) { store.delete(localId) }
     }
+
+    // A whole remake of this scene is starting, and its photo upload takes seconds. False: the scene is already
+    // deleted, so the job is dropped and must not be started.
+    suspend fun link(jobId: String, localId: String): Boolean = lock.withLock {
+        val there = withContext(Dispatchers.IO) { store.get(localId) != null }
+        if (there) links.setLink(jobId, localId) else drop(jobId)
+        there
+    }
+
+    // The remake never started. Its photo stays, since a retry with the same job id doesn't upload it again.
+    suspend fun unlinkStart(jobId: String) = lock.withLock { links.unlink(jobId) }
 
     private fun unlink(jobId: String) {
         links.unlink(jobId)

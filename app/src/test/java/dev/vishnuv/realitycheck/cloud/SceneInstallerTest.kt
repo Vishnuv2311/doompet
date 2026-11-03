@@ -125,6 +125,35 @@ class SceneInstallerTest {
         assertTrue(store.list().isEmpty())
     }
 
+    // The remake's photo upload takes seconds; the user deletes the scene before the job is linked
+    @Test fun `a remake started for a scene deleted meanwhile is dropped`() = runBlocking {
+        val id = fetch(1, "old")!!
+        installer.forget(id)
+        assertFalse(installer.link("remake", id))
+        assertTrue(links.isDropped("remake"))
+        assertNull(links.link("remake"))
+        assertNull(fetch(1, "remake"))
+        assertTrue(store.list().isEmpty())
+    }
+
+    // Linked first, then deleted during the upload, then the remake finishes
+    @Test fun `a scene deleted during a remake's upload stays deleted`() = runBlocking {
+        val id = fetch(1, "old")!!
+        assertTrue(installer.link("remake", id))
+        installer.forget(id)
+        assertNull(fetch(1, "remake"))
+        assertTrue(store.list().isEmpty())
+    }
+
+    @Test fun `a remake that failed to start leaves the scene alone`() = runBlocking {
+        val id = fetch(1, "old")!!
+        assertTrue(installer.link("remake", id))
+        installer.unlinkStart("remake")
+        assertNull(links.pendingRemake(id))
+        assertFalse(links.isDropped("remake"))
+        assertEquals("old", links.jobFor(id))
+    }
+
     @Test fun `a running remake is found until the scene is deleted`() = runBlocking {
         val id = fetch(1, "old")!!
         links.setLink("remake", id)
