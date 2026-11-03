@@ -16,11 +16,14 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.BuildConfig
+import dev.vishnuv.realitycheck.data.AppLimitDao
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.data.WatchDay
 import dev.vishnuv.realitycheck.data.WatchDayDao
 import dev.vishnuv.realitycheck.data.WatchGuard
+import dev.vishnuv.realitycheck.limits.UsageToday
+import dev.vishnuv.realitycheck.limits.exemptPackages
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
 import dev.vishnuv.realitycheck.overlay.ScenePlayer
@@ -35,9 +38,12 @@ import dev.vishnuv.realitycheck.reel.ReelNode
 import dev.vishnuv.realitycheck.reel.UiEvent
 import dev.vishnuv.realitycheck.scene.MotionPolicy
 import dev.vishnuv.realitycheck.scene.PowerState
+import dev.vishnuv.realitycheck.ui.limits.BlockActivity
+import dev.vishnuv.realitycheck.util.PermissionUtils
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +51,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -58,6 +65,14 @@ class ReelService : AccessibilityService() {
     @Inject lateinit var watchDays: WatchDayDao
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var packs: PackStore
+    @Inject lateinit var appLimits: AppLimitDao
+    @Inject lateinit var usage: UsageToday
+
+    // App limits. A failed check is logged and dropped, never a crash of the service.
+    private val limitScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> Log.w(TAG, "limit check failed", e) },
+    )
+    private lateinit var limitWatch: LimitWatch
 
     private val main = Handler(Looper.getMainLooper())
     private val readerThread = HandlerThread("reel-reader").apply { start() }
@@ -86,6 +101,41 @@ class ReelService : AccessibilityService() {
                 val prepared = Scenes.prepare(this@ReelService, ref, px, packs, framesShown)
                 withContext(Dispatchers.Main) { useScene(prepared, px, alwaysOn) }
             }
+        }
+        limitWatch = LimitWatch(
+            limitScope,
+            appLimits.all().map { rows -> rows.associate { it.packageName to it.minutes } },
+            usedToday = { pkg ->
+                try {
+                    withContext(Dispatchers.IO) {
+                        // Access taken away mid-read reads as 0 used, not null: ask again after
+                        usage.used(pkg, System.currentTimeMillis())?.takeIf { PermissionUtils.hasUsageStatsPermission(this@ReelService) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (BuildConfig.DEBUG) Log.w(TAG, "usage read failed", e)
+                    null // unknown: never block on it
+                }
+            },
+            // A PackageManager query, but it runs only for a limited app, at entry and when its timer
+            // fires, so a new default dialer or launcher is never blocked
+            exempt = { it == LOCK_SCREEN || it in exemptPackages(this) },
+            block = ::closeApp,
+        )
+    }
+
+    // The last look before closing an app: it must still be the active window (System UI or the keyboard
+    // over it counts), so a lagging front app never closes something else, an exempt app least of all.
+    // An unknown active window closes nothing: the next entry into the app checks again.
+    private fun closeApp(pkg: String, usedMs: Long, limitMinutes: Int) {
+        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        val active = rootInActiveWindow?.packageName?.toString() ?: return
+        if (active != pkg && active !in PASS_THROUGH && active != keyboard()) return
+        try {
+            startActivity(BlockActivity.intent(this, pkg, usedMs, limitMinutes))
+        } catch (e: RuntimeException) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "couldn't open the block screen", e)
         }
     }
 
@@ -153,6 +203,7 @@ class ReelService : AccessibilityService() {
         markWatching()
         if (pkg == foreground) return
         foreground = pkg
+        limitWatch.onFront(pkg)
         val reelApp = Detectors.forPackage(pkg) != null
         listenForReels(reelApp)
         if (reelApp) {
@@ -244,6 +295,8 @@ class ReelService : AccessibilityService() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         overlay?.release()
+        if (::limitWatch.isInitialized) limitWatch.release()
+        limitScope.cancel()
         scope.cancel()
         readerThread.quitSafely()
         super.onDestroy()
