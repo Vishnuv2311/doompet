@@ -30,18 +30,25 @@ object DeadStill {
             val canvas = Canvas(out)
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
             val dst = RectF()
-            end.at(1, 1)?.let {
-                dst.set(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
-                canvas.drawBitmap(it, null, dst, paint)
-            }
+            // A scene with nothing to show is a failure: render falls back to the cat
+            val still = end.at(1, 1) ?: error("No end still")
+            dst.set(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
+            canvas.drawBitmap(still, null, dst, paint)
             if (end.kind == StillKind.PET) {
                 // A built-in pet is itself; anything else drawn as a pet is the cat it fell back to
                 val choice = (ref as? SceneRef.BuiltIn)?.let(SceneChoice::from)?.takeIf { it.petRes != null } ?: SceneChoice.CAT
                 val body = StuckArrowPoints.of(choice)
                 if (body != null) {
-                    val arrow = Scenes.arrow(context, (sizePx * Scenes.ARROW_LENGTH).toInt())
-                    drawStuckTails(canvas, arrow, body, count, sizePx, sizePx, sizePx, paint, dst, Rect())
-                    arrow.recycle()
+                    // A pet whose arrow can't be made still shows, without them
+                    val arrow = try {
+                        Scenes.arrow(context, (sizePx * Scenes.ARROW_LENGTH).toInt())
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (arrow != null) {
+                        drawStuckTails(canvas, arrow, body, count, sizePx, sizePx, sizePx, paint, dst, Rect())
+                        arrow.recycle()
+                    }
                 }
             }
             return out
