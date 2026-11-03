@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui
 
+import dev.vishnuv.realitycheck.scene.SceneRef
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -14,6 +15,7 @@ sealed interface Route {
     data class Redo(val localId: String) : Route
     data object Settings : Route
     data object Record : Route
+    data class SceneDetail(val ref: SceneRef) : Route
 
     // Onboarding: Welcome, then Pick, then Accessibility. firstRun: the onboarding step (no back arrow, leaving
     // ends onboarding); otherwise the disclosure pushed from Home or Settings before turning the service on.
@@ -33,6 +35,7 @@ fun Route.encode(): String = when (this) {
     Route.Scenes -> "scenes"
     Route.Settings -> "settings"
     Route.Record -> "record"
+    is Route.SceneDetail -> "scene$SEP${escape(ref.encode())}"
     is Route.Make -> listOf("make", if (remaking == null) "" else "=" + escape(remaking), if (yourAi) "1" else "0")
         .joinToString(SEP.toString())
     is Route.Redo -> "redo$SEP${escape(localId)}"
@@ -51,6 +54,7 @@ fun Route.Companion.decode(s: String): Route {
             "scenes" -> if (parts.size == 1) Route.Scenes else Route.Home
             "settings" -> if (parts.size == 1) Route.Settings else Route.Home
             "record" -> if (parts.size == 1) Route.Record else Route.Home
+            "scene" -> if (parts.size == 2) Route.SceneDetail(SceneRef.decode(unescape(parts[1]))) else Route.Home
             "make" -> {
                 if (parts.size != 3 || parts[2] !in listOf("0", "1")) return Route.Home
                 val remaking = when {

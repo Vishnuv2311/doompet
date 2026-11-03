@@ -20,7 +20,6 @@ class OurAiViewModel @Inject constructor(private val account: Account, private v
     val user = account.user
     val credits = account.credits.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val packs = shop.packs
-    val shopMessage = shop.message
     val signInReady get() = account.signInReady
 
     private val _error = MutableStateFlow<String?>(null)

@@ -50,8 +50,6 @@ fun BuilderScreen(
     remaking: String? = null,
     onFixFrames: ((String) -> Unit)? = null,
     onImport: () -> Unit = {},
-    // Unused; Settings is reached from the shop sheet's own buying now
-    onOpenSettings: () -> Unit = {},
     // Pictures were shared in from another app
     startOnYourAi: Boolean = false,
     model: MakeViewModel = hiltViewModel(),
@@ -133,7 +131,8 @@ fun BuilderScreen(
                 prepare = prepare,
                 onUse = { model.finish(); onDone(id) },
                 onPreview = { previewing = true },
-                onFix = onFixFrames?.let { fix -> { fix(id) } },
+                // The next Make starts empty, not with this scene's words and photo
+                onFix = onFixFrames?.let { fix -> { model.finish(); fix(id) } },
                 onBack = { model.finish(); onDone(null) },
             )
             if (previewing) ScenePreviewDialog(prepare = prepare, onDismiss = { previewing = false })

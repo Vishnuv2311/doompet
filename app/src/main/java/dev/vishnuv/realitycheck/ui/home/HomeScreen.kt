@@ -91,6 +91,8 @@ fun NightHome(
     onSetLimit: (Int) -> Unit,
     onShareObituary: () -> Unit = {},
     sharing: Boolean = false,
+    // The largest the stage draws the scene; frame scenes and the car fill their box, so they get less than a pet
+    maxPetDp: Int = PET_MAX_DP,
     modifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors
@@ -119,11 +121,12 @@ fun NightHome(
             }
             HomeLayout(
                 viewport = viewport,
+                maxPetDp = maxPetDp,
                 top = { TopBlock(today, onTurnOn, onSettings) },
                 slot = {
                     Box(
                         Modifier.onPlaced { coords ->
-                            val maxPet = with(density) { PET_MAX_DP.dp.toPx() }
+                            val maxPet = with(density) { maxPetDp.dp.toPx() }
                             spot = petSpot(coords.positionInParent().y, coords.size.height.toFloat(), viewport.toFloat(), maxPet)
                             floor = coords.positionInParent().y + coords.size.height
                         },
@@ -171,6 +174,7 @@ fun NightHome(
 @Composable
 private fun HomeLayout(
     viewport: Int,
+    maxPetDp: Int,
     top: @Composable () -> Unit,
     slot: @Composable () -> Unit,
     below: @Composable () -> Unit,
@@ -185,7 +189,7 @@ private fun HomeLayout(
         val gap = BELOW_GAP_DP.dp.roundToPx()
         val slotH = stageSlot(
             viewport, topP.height, belowP.height, doorsP.height, gap,
-            maxPet = PET_MAX_DP.dp.roundToPx(), minSlot = PET_MIN_SLOT_DP.dp.roundToPx(),
+            maxPet = maxPetDp.dp.roundToPx(), minSlot = PET_MIN_SLOT_DP.dp.roundToPx(),
         )
         val slotP = slotM.first().measure(Constraints.fixed(width, slotH))
         val height = maxOf(viewport, topP.height + slotH + belowP.height + gap + doorsP.height)

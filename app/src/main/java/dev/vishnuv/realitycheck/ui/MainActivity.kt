@@ -17,7 +17,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +47,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.Shop
-import dev.vishnuv.realitycheck.cloud.canRedo
 import dev.vishnuv.realitycheck.data.AppCount
 import dev.vishnuv.realitycheck.data.LimitDayDao
 import dev.vishnuv.realitycheck.data.PickedScene
@@ -69,9 +70,11 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
 import dev.vishnuv.realitycheck.ui.builder.RedoScreen
+import dev.vishnuv.realitycheck.ui.components.RcDialog
 import dev.vishnuv.realitycheck.ui.home.NightHome
 import dev.vishnuv.realitycheck.ui.home.Today
 import dev.vishnuv.realitycheck.ui.home.dayFlow
+import dev.vishnuv.realitycheck.ui.home.stageMaxDp
 import dev.vishnuv.realitycheck.ui.home.millisToMidnight
 import dev.vishnuv.realitycheck.ui.onboarding.AccessibilityScreen
 import dev.vishnuv.realitycheck.ui.onboarding.FirstScreen
@@ -89,7 +92,8 @@ import dev.vishnuv.realitycheck.ui.onboarding.startStack
 import dev.vishnuv.realitycheck.ui.onboarding.withRequested
 import dev.vishnuv.realitycheck.ui.record.RecordScreen
 import dev.vishnuv.realitycheck.ui.scenes.ImportDialogs
-import dev.vishnuv.realitycheck.ui.scenes.ScenesScreen
+import dev.vishnuv.realitycheck.ui.scenes.SceneCarouselScreen
+import dev.vishnuv.realitycheck.ui.scenes.SceneDetailScreen
 import dev.vishnuv.realitycheck.ui.settings.accessibilityRow
 import dev.vishnuv.realitycheck.ui.share.ObituaryExporter
 import dev.vishnuv.realitycheck.ui.share.clearable
@@ -97,6 +101,7 @@ import dev.vishnuv.realitycheck.ui.share.obituaryCard
 import dev.vishnuv.realitycheck.ui.share.obituaryShareIntent
 import dev.vishnuv.realitycheck.ui.settings.SettingsScreen
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import dev.vishnuv.realitycheck.ui.theme.ThemeMirror
 import dev.vishnuv.realitycheck.ui.theme.darkFor
 import dev.vishnuv.realitycheck.ui.theme.systemDark
@@ -136,7 +141,7 @@ class MainViewModel @Inject constructor(
     private val store: PackStore,
     private val ourAi: OurAi,
     account: Account,
-    shop: Shop,
+    private val shop: Shop,
 ) : ViewModel() {
     // Bumped when the app comes back, so the day is read again after the phone slept through midnight
     private val resumes = MutableStateFlow(0)
@@ -155,8 +160,6 @@ class MainViewModel @Inject constructor(
     // DataStore has answered, so the home never builds the default scene first
     val picked = settings.picked.map<PickedScene, PickedScene?> { it }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val livingAlwaysOn = settings.livingAlwaysOn.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-    // The picked scene's "Frames shown" (null: all of them)
-    val framesShown = settings.picked.map { it.framesShown }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _packs = MutableStateFlow<List<InstalledPack>>(emptyList())
     val packs = _packs.asStateFlow()
     // Whether the installed packs have been listed yet
@@ -172,9 +175,8 @@ class MainViewModel @Inject constructor(
     // The frame test scenes in this build (none in release)
     private val _labScenes = MutableStateFlow<List<LabScene>>(emptyList())
     val labScenes = _labScenes.asStateFlow()
-    // Whether the picked scene can have frames remade
-    private val _canFix = MutableStateFlow(false)
-    val canFix = _canFix.asStateFlow()
+    // What the shop last did ("Added 5 credits"), shown on whatever screen is open
+    val shopMessage = shop.message
 
     // The first screen of this launch, decided once. Its writes are made before it's emitted, so nothing is
     // composed until the stored flags agree with it. null until then.
@@ -202,26 +204,13 @@ class MainViewModel @Inject constructor(
         // Something paid for but not granted (the app closed mid-way) is redeemed at start, not only when
         // Settings shows the Our AI card
         viewModelScope.launch { account.user.map { it?.uid }.distinctUntilChanged().filterNotNull().collect { shop.refresh() } }
-        viewModelScope.launch { settings.scene.collect { checkFixable(it) } }
         viewModelScope.launch { _labScenes.value = withContext(Dispatchers.IO) { Scenes.labScenes(context) } }
-    }
-
-    // Asks the server once, when a scene is picked or the screen comes back to it
-    private suspend fun checkFixable(ref: SceneRef) {
-        _canFix.value = false
-        val localId = (ref as? SceneRef.Installed)?.localId ?: return
-        val job = ourAi.jobFor(localId)?.let { ourAi.sceneJobNow(it) }
-        _canFix.value = canRedo(job, job?.let { localId }, System.currentTimeMillis())
     }
 
     // A scene ready to play in the preview dialog, showing the frames it shows over the reel apps
     suspend fun preview(ref: SceneRef, sizePx: Int): PreparedScene {
         val framesShown = settings.framesShown(ref)
         return withContext(Dispatchers.IO) { Scenes.prepare(context, ref, sizePx, store, framesShown) }
-    }
-
-    fun setFramesShown(frames: Int?) {
-        viewModelScope.launch { settings.setFramesShown(settings.scene.first(), frames) }
     }
 
     fun refreshPacks() {
@@ -232,7 +221,6 @@ class MainViewModel @Inject constructor(
                 _packs.value = packs
                 _packsLoaded.value = true
             }
-            checkFixable(settings.scene.first())
         }
     }
 
@@ -285,6 +273,10 @@ class MainViewModel @Inject constructor(
 
     fun dismissMessage() {
         _message.value = null
+    }
+
+    fun dismissShopMessage() {
+        shop.dismissMessage()
     }
 
     // A shared pack is untrusted: PackReader checks it fully before anything is installed
@@ -422,7 +414,7 @@ class MainActivity : ComponentActivity() {
                         if (stack.size > 1) {
                             val left = stack.removeAt(stack.lastIndex)
                             // A scene may have been made, fixed or deleted there
-                            if (left is Route.Make || left is Route.Redo) model.refreshPacks()
+                            if (left is Route.Make || left is Route.Redo || left is Route.SceneDetail) model.refreshPacks()
                         }
                     }
                     // The current route is replaced by another (Make to Redo and back)
@@ -466,14 +458,12 @@ class MainActivity : ComponentActivity() {
                                 pop()
                                 importLauncher.launch(arrayOf("*/*"))
                             },
-                            onOpenSettings = { stack.add(Route.Settings) },
                             startOnYourAi = current.yourAi,
                         )
                         is Route.Redo -> RedoScreen(
                             localId = current.localId,
                             onDone = ::pop,
                             onRemakeWhole = { replaceTop(Route.Make(remaking = current.localId)) },
-                            onOpenSettings = { stack.add(Route.Settings) },
                         )
                         Route.Settings -> {
                             val picked by model.picked.collectAsStateWithLifecycle()
@@ -498,26 +488,56 @@ class MainActivity : ComponentActivity() {
                             val packs by model.packs.collectAsStateWithLifecycle()
                             val packFrames by model.packFrames.collectAsStateWithLifecycle()
                             val labScenes by model.labScenes.collectAsStateWithLifecycle()
-                            val alwaysOn by model.livingAlwaysOn.collectAsStateWithLifecycle()
-                            val framesShown by model.framesShown.collectAsStateWithLifecycle()
-                            val canFix by model.canFix.collectAsStateWithLifecycle()
-                            ScenesScreen(
+                            val count by model.today.collectAsStateWithLifecycle()
+                            val limit by model.limit.collectAsStateWithLifecycle()
+                            SceneCarouselScreen(
                                 scene = scene,
+                                count = count ?: 0,
+                                limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
                                 packs = packs,
                                 packFrames = packFrames,
                                 labScenes = labScenes,
                                 preview = model::preview,
+                                onPickScene = model::pickScene,
+                                onOpenScene = { stack.add(Route.SceneDetail(it)) },
+                                onMake = { stack.add(Route.Make()) },
+                                onOpenJob = { stack.add(Route.Make()) },
+                                onImport = { importLauncher.launch(arrayOf("*/*")) },
+                                onBack = ::pop,
+                            )
+                        }
+                        is Route.SceneDetail -> {
+                            val scene by model.scene.collectAsStateWithLifecycle()
+                            val picked by model.picked.collectAsStateWithLifecycle()
+                            val packs by model.packs.collectAsStateWithLifecycle()
+                            val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
+                            val packFrames by model.packFrames.collectAsStateWithLifecycle()
+                            val labScenes by model.labScenes.collectAsStateWithLifecycle()
+                            val alwaysOn by model.livingAlwaysOn.collectAsStateWithLifecycle()
+                            val count by model.today.collectAsStateWithLifecycle()
+                            val limit by model.limit.collectAsStateWithLifecycle()
+                            // One lambda per scene edition: a remake that replaces the files builds the stage again,
+                            // and a recomposition doesn't
+                            val edition = picked?.edition
+                            val preview = remember<suspend (SceneRef, Int) -> PreparedScene>(current.ref, edition) {
+                                { ref, px -> model.preview(ref, px) }
+                            }
+                            SceneDetailScreen(
+                                ref = current.ref,
+                                count = count ?: 0,
+                                limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
+                                inUse = scene == current.ref,
+                                packs = packs,
+                                packsLoaded = packsLoaded,
+                                packFrames = packFrames,
+                                labScenes = labScenes,
                                 livingAlwaysOn = alwaysOn,
                                 onLivingAlwaysOn = model::setLivingAlwaysOn,
-                                framesShown = framesShown,
-                                onFramesShown = model::setFramesShown,
-                                onPickScene = model::pickScene,
-                                onCreateScene = { stack.add(Route.Make()) },
-                                onImport = { importLauncher.launch(arrayOf("*/*")) },
+                                preview = preview,
+                                onUse = { model.pickScene(current.ref) },
                                 onShare = ::share,
-                                onDelete = model::deletePack,
-                                canFix = canFix,
                                 onFix = { stack.add(Route.Redo(it)) },
+                                onDelete = model::deletePack,
                                 onBack = ::pop,
                             )
                         }
@@ -574,6 +594,7 @@ class MainActivity : ComponentActivity() {
                                     onSetLimit = model::setLimit,
                                     onShareObituary = { shareObituary(pick.ref, today, rows) },
                                     sharing = obituaryBusy.value,
+                                    maxPetDp = stageMaxDp(pick.ref),
                                 )
                             }
                         }
@@ -617,6 +638,18 @@ class MainActivity : ComponentActivity() {
                     val pending by model.pending.collectAsStateWithLifecycle()
                     val message by model.message.collectAsStateWithLifecycle()
                     ImportDialogs(pending, message, model::confirmImport, model::dismissMessage)
+                    // What the shop did, wherever it was started or redeemed (a purchase finished at start too)
+                    val shopMessage by model.shopMessage.collectAsStateWithLifecycle()
+                    shopMessage?.let { text ->
+                        RcDialog(
+                            title = "Our AI",
+                            onDismissRequest = model::dismissShopMessage,
+                            confirmText = "OK",
+                            onConfirm = model::dismissShopMessage,
+                        ) {
+                            Text(text, style = MaterialTheme.typography.bodyMedium, color = RcTheme.colors.textSecondary)
+                        }
+                    }
                 }
             }
         }

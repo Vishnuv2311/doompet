@@ -83,8 +83,6 @@ fun RedoScreen(
     localId: String,
     onDone: () -> Unit,
     onRemakeWhole: () -> Unit,
-    // Unused: the shop opens in place now. Task 16 removes it.
-    onOpenSettings: () -> Unit = {},
     model: RedoViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()

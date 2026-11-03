@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui
 
+import dev.vishnuv.realitycheck.scene.SceneRef
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -19,6 +20,7 @@ class RouteTest {
         Route.Accessibility(true),
         Route.Accessibility(false),
         Route.Record,
+        Route.SceneDetail(SceneRef.Installed("a1b2c3d4")),
     )
 
     @Test fun roundTrips() {
@@ -34,6 +36,14 @@ class RouteTest {
 
     @Test fun nullRemakingStaysNull() {
         assertEquals(null, (Route.decode(Route.Make(null, true).encode()) as Route.Make).remaking)
+    }
+
+    @Test fun sceneRoutes() {
+        for (ref in listOf(SceneRef.Installed("a1b2c3d4"), SceneRef.Lab("dog"), SceneRef.BuiltIn("CAT"))) {
+            assertEquals(Route.SceneDetail(ref), Route.decode(Route.SceneDetail(ref).encode()))
+        }
+        assertEquals(Route.Home, Route.decode("scene"))
+        assertEquals(Route.Home, Route.decode("scene|a|b"))
     }
 
     @Test fun unknownOrMalformedIsHome() {

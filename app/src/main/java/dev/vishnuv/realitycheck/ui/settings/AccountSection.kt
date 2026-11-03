@@ -51,7 +51,6 @@ fun AccountSection(
     val user by model.user.collectAsStateWithLifecycle()
     val credits by model.credits.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
-    val shopMessage by model.shopMessage.collectAsStateWithLifecycle()
     val deleteState by deleting.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var buyOpen by rememberSaveable { mutableStateOf(false) }
@@ -105,8 +104,8 @@ fun AccountSection(
             },
         )
     }
-    // While the packs sheet is open it shows the shop's message itself
-    (error ?: if (buyOpen) null else shopMessage)?.let { text ->
+    // The shop's messages are shown by the activity, on any screen
+    error?.let { text ->
         RcDialog(
             title = "Our AI",
             onDismissRequest = model::dismiss,
