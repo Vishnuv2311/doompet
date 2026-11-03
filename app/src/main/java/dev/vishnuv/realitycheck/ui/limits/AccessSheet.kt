@@ -22,7 +22,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,6 +47,8 @@ fun AccessSheet(access: Access, app: String, onGo: () -> Unit, onDismiss: () -> 
     val c = RcTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    // One answer per opening, however fast the taps
+    var answered by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = c.sheet) {
         Column(
@@ -74,13 +80,23 @@ fun AccessSheet(access: Access, app: String, onGo: () -> Unit, onDismiss: () -> 
             Spacer(Modifier.height(20.dp))
             RcAccentButton(
                 if (access == Access.USAGE) "Open Settings" else "Turn on",
-                onClick = onGo,
+                onClick = {
+                    if (!answered) {
+                        answered = true
+                        onGo()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(4.dp))
             RcTextAction(
                 "Not now",
-                onClick = { scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } },
+                onClick = {
+                    if (!answered) {
+                        answered = true
+                        scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         }

@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -48,7 +49,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.limits.DEFAULT_LIMIT_MIN
 import dev.vishnuv.realitycheck.limits.LIMIT_PRESETS_MIN
 import dev.vishnuv.realitycheck.limits.stepMinutes
@@ -77,7 +77,7 @@ fun AppLimitSheet(
     val c = RcTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    var value by rememberSaveable { mutableIntStateOf(current ?: DEFAULT_LIMIT_MIN) }
+    var value by rememberSaveable(app) { mutableIntStateOf(current ?: DEFAULT_LIMIT_MIN) }
     var finished by remember { mutableStateOf(false) }
     val well = sheetWell(c)
 
@@ -115,13 +115,19 @@ fun AppLimitSheet(
                 StepButton(Icons.Rounded.Remove, "Shorter", well) { value = stepMinutes(value, -1) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     val text = formatMinutes(value)
-                    // "11h 45m" at 72 sp is wider than the room between the buttons, so the long ones step down
+                    // Sized in dp, not sp: a big font setting would push "1h 15m" past the room between the
+                    // buttons and clip it. The longer the text, the smaller it is.
+                    val size = when {
+                        text.length <= 4 -> 72.dp
+                        text.length <= 6 -> 44.dp
+                        else -> 38.dp
+                    }
                     Box(Modifier.height(80.dp), contentAlignment = Alignment.Center) {
                         Text(
                             text,
                             style = MaterialTheme.typography.displaySmall.copy(
-                                fontSize = if (text.length <= 4) 72.sp else 48.sp,
-                                lineHeight = if (text.length <= 4) 76.sp else 52.sp,
+                                fontSize = with(LocalDensity.current) { size.toSp() },
+                                lineHeight = with(LocalDensity.current) { (size + 4.dp).toSp() },
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = "tnum",
                             ),

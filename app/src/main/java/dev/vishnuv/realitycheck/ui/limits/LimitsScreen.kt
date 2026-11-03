@@ -386,7 +386,7 @@ private fun LimitCard(app: AppRow, icon: ImageBitmap?, modifier: Modifier, onCli
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(cardLine(app.usedMs, limit), style = MaterialTheme.typography.bodySmall, color = line, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(cardLine(app.usedMs, limit), style = MaterialTheme.typography.bodySmall, color = line, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
             LimitBar(progress, if (c.isDark) Color(0xFF3E3E42) else Color.White.copy(alpha = 0.16f), if (c.isDark) c.textPrimary else c.onInk)
         }

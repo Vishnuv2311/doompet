@@ -15,6 +15,7 @@ import dev.vishnuv.realitycheck.limits.exemptPackages
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,7 +44,7 @@ class LimitsViewModel @Inject constructor(
 
     // Null while the first load runs. A new limit list or a resume loads again; the newest load wins.
     val state: StateFlow<LimitsState?> = combine(dao.all(), resumes) { limits, _ -> limits }
-        .mapLatest { limits -> withContext(Dispatchers.IO) { load(limits) } }
+        .mapLatest { limits -> withContext(Dispatchers.IO) { loadSafely(limits) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun icon(packageName: String): ImageBitmap? = iconCache[packageName]
@@ -60,6 +61,15 @@ class LimitsViewModel @Inject constructor(
 
     fun removeLimit(packageName: String) {
         viewModelScope.launch { dao.remove(packageName) }
+    }
+
+    // A failure in the package manager or the usage read shows an empty list, not a crash
+    private fun loadSafely(limits: List<AppLimit>): LimitsState = try {
+        load(limits)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        LimitsState(emptyList(), runCatching { usageSource.granted() }.getOrDefault(false))
     }
 
     private fun load(limits: List<AppLimit>): LimitsState {
