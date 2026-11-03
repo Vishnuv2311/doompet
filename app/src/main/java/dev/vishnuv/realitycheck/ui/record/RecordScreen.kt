@@ -70,6 +70,7 @@ import dev.vishnuv.realitycheck.overlay.SceneStills
 import dev.vishnuv.realitycheck.overlay.StillKind
 import dev.vishnuv.realitycheck.data.ReelDay
 import dev.vishnuv.realitycheck.ui.components.RcCard
+import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcLargeTitle
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
@@ -116,7 +117,8 @@ fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onB
     val weekText = remember(record) { weekLine(record) }
     val week = remember(record) { record.week }
     val chartText = remember(record) {
-        "Reels per day this week against the limit of ${record.todayLimit}. " + week.joinToString(". ") { dayDescription(it) }
+        // The days themselves are the grid's last seven cells; reading them again here would say each twice
+        "Reels per day this week against the limit of ${record.todayLimit}. The days are read in the grid above."
     }
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
         RcTopBar(
@@ -130,7 +132,7 @@ fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onB
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
                 RcLargeTitle("The record")
                 Spacer(Modifier.height(16.dp))
-                Column(Modifier.padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(horizontal = RcDimens.ScreenPadding)) {
                     RcCard(Modifier.fillMaxWidth()) {
                         // Side by side while they fit, stacked when they don't (large fonts)
                         FlowRow(
@@ -238,7 +240,8 @@ private fun DayGrid(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit) {
                 record.days.take(7).forEach { d ->
                     Text(
                         d.date.dayOfWeek.getDisplayName(DayStyle.NARROW, locale),
-                        Modifier.weight(1f).padding(bottom = 2.dp),
+                        // Every cell names its own weekday, so the letters would only be seven stops of noise
+                        Modifier.weight(1f).padding(bottom = 2.dp).clearAndSetSemantics {},
                         style = ts(11, 14, FontWeight.SemiBold),
                         color = c.textSecondary,
                         textAlign = TextAlign.Center,
