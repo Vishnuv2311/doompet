@@ -71,6 +71,8 @@ fun GroupRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     label: String = title,
+    subtitleLines: Int = 2,
+    tabularTitle: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val c = RcTheme.colors
@@ -93,7 +95,7 @@ fun GroupRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.let { if (tabularTitle) it.copy(fontFeatureSettings = "tnum") else it },
                 color = c.textPrimary,
             )
             if (subtitle != null) {
@@ -101,7 +103,7 @@ fun GroupRow(
                     subtitle,
                     style = MaterialTheme.typography.labelMedium,
                     color = c.textSecondary,
-                    maxLines = 2,
+                    maxLines = subtitleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
