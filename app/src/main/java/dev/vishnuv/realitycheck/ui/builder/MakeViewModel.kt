@@ -138,6 +138,8 @@ class MakeViewModel @Inject constructor(
     private var pricing: Job? = null
     private var watching: Job? = null
     private var quoting: Job? = null
+    // The job whose kept photo was already tried, so one that won't decode isn't retried on every update
+    private var photoTriedFor: String? = null
     // Asked again each time the builder opens: the admin portal may have changed them
     private var optionsFresh = false
 
@@ -322,7 +324,8 @@ class MakeViewModel @Inject constructor(
     // A job picked up again (no words in the state) shows its own photo on the waiting screen
     private suspend fun loadBriefPhoto(job: SceneJob) {
         val s = _state.value
-        if (s.description.isNotBlank() || s.photo != null || s.briefPhoto != null || !job.hasPhoto) return
+        if (s.description.isNotBlank() || s.photo != null || s.briefPhoto != null || !job.hasPhoto || photoTriedFor == job.id) return
+        photoTriedFor = job.id
         val photo = withContext(Dispatchers.IO) {
             ourAi.keptPhoto(job.id)?.let { file -> runCatching { SceneArt.decodeFile(file, THUMB_PX).asImageBitmap() }.getOrNull() }
         } ?: return
@@ -333,7 +336,13 @@ class MakeViewModel @Inject constructor(
         runCatching { ourAi.fetchScene(jobId) }
             .onSuccess {
                 val localId = ourAi.localIdFor(jobId)
-                val name = localId?.let { id -> withContext(Dispatchers.IO) { store.get(id)?.manifest?.name } }?.takeIf { it.isNotBlank() }
+                if (localId == null) {
+                    // Nothing was installed and no scene is linked (it was deleted while this ran): show the failure,
+                    // which the user can leave with Back
+                    _state.update { it.copy(fetchFailed = true) }
+                    return@onSuccess
+                }
+                val name = withContext(Dispatchers.IO) { store.get(localId)?.manifest?.name }?.takeIf { it.isNotBlank() }
                 _state.update { it.copy(madeLocalId = localId, madeName = name, fetchFailed = false) }
             }
             .onFailure { _state.update { it.copy(fetchFailed = true) } }
