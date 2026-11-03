@@ -5,6 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -156,6 +159,7 @@ class BlockActivity : ComponentActivity() {
             return
         }
         model.load(packageName)
+        silenceBlockedApp()
         setContent {
             // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's
             val storedMode by model.themeMode.collectAsStateWithLifecycle()
@@ -191,6 +195,25 @@ class BlockActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // The blocked app's video or music would play on under this screen. Taking audio focus for good makes a media app
+    // pause, and a permanent loss tells it not to resume by itself; the focus is given back when this screen goes.
+    private var focus: AudioFocusRequest? = null
+
+    private fun silenceBlockedApp() {
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+            .setOnAudioFocusChangeListener { }
+            .build()
+        val audio = getSystemService(AudioManager::class.java) ?: return
+        if (audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focus = request
+    }
+
+    override fun onDestroy() {
+        focus?.let { getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(it) }
+        focus = null
+        super.onDestroy()
     }
 
     private fun goHome() {
