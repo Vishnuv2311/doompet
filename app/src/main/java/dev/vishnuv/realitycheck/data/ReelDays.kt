@@ -6,6 +6,8 @@ import androidx.room.Entity
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 // Reels counted per local day (ISO date) and app
@@ -35,14 +37,39 @@ interface ReelDayDao {
 
     @Query("SELECT COALESCE(SUM(count), 0) FROM reel_days WHERE day = :day")
     suspend fun totalNow(day: String): Int
+
+    @Query("SELECT * FROM reel_days WHERE day >= :from AND day <= :to")
+    fun between(from: String, to: String): Flow<List<ReelDay>>
+
+    @Query("SELECT MIN(day) FROM reel_days")
+    fun firstDay(): Flow<String?>
 }
 
-// The name is kept from the first release on purpose; the schema starts over at version 1
-@Database(entities = [ReelDay::class], version = 1)
+// The name is kept from the first release on purpose; the schema started over at version 1.
+// Never version 4: builds of the first release left this database there, with other tables.
+@Database(entities = [ReelDay::class, LimitDay::class, WatchDay::class], version = 2)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun reelDays(): ReelDayDao
 
+    abstract fun limitDays(): LimitDayDao
+
+    abstract fun watchDays(): WatchDayDao
+
     companion object {
         const val NAME = "reality_check_db"
+    }
+}
+
+// Room's createSql for both new tables, from schemas/.../2.json with ${TABLE_NAME} filled in.
+// MigrationSqlTest fails if they drift apart.
+val MIGRATION_1_2_SQL: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS `limit_days` (`day` TEXT NOT NULL, `dailyLimit` INTEGER NOT NULL, PRIMARY KEY(`day`))",
+    "CREATE TABLE IF NOT EXISTS `watch_days` (`day` TEXT NOT NULL, PRIMARY KEY(`day`))",
+)
+
+// v2 adds limit_days and watch_days; reel_days is untouched
+val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_1_2_SQL.forEach(db::execSQL)
     }
 }
