@@ -18,10 +18,16 @@ enum class Shown { OWN, SHARED, PET }
 /** [photo] is set only for a photo background whose file exists; a missing photo is already a colour in [design]. */
 data class Loaded(val design: BlockDesign, val photo: File?)
 
-// Saved designs, one directory each under root (the app keeps root outside backup): the app's package
-// name or "shared", holding design.json and, for a photo background, photo.jpg. Everything read here is
-// untrusted: a bad file reads as "no design", and the photo is always PHOTO_FILE inside the owner's own
-// directory, whatever the JSON names.
+/**
+ * Saved designs, one directory each under root (the app keeps root outside backup): the app's package
+ * name or "shared", holding design.json and, for a photo background, photo.jpg. Everything read here is
+ * untrusted: a bad file reads as "no design", and the photo is always PHOTO_FILE inside the owner's own
+ * directory, whatever the JSON names.
+ *
+ * Disk I/O: call off the main thread. Every call except [changes] reads or writes files under a lock.
+ * A save with a photo background and no photo file keeps no photo (it reads back as a colour); pass the
+ * current design's [Loaded.photo] to keep it.
+ */
 class BlockScreens(private val root: File) {
     private val bumps = MutableStateFlow(0)
 
