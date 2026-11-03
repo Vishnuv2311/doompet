@@ -16,8 +16,9 @@ sealed interface Route {
     data object Settings : Route
     data object Record : Route
 
-    // open: the app whose limit opens once the list is there (the block screen's "Change the limit")
-    data class Limits(val open: String? = null) : Route
+    // open: the app whose limit opens once the list is there (the block screen's "Change the limit");
+    // askAccess: the editor just saved a limit for it, so ask for what it still needs, as the sheet's Save does
+    data class Limits(val open: String? = null, val askAccess: Boolean = false) : Route
     data class SceneDetail(val ref: SceneRef) : Route
 
     // The block screen editor for one limited app. limitToSave: the sheet's new limit, saved with the design;
@@ -36,11 +37,12 @@ sealed interface Route {
 /**
  * The back stack once the block screen editor for [packageName] finishes (saved, discarded or closed): the
  * editor goes, and the app's limit sheet reopens with the new preview. A Limits just below becomes
- * `Limits(open = packageName)`, so there is never a second Limits; anything else gets one pushed.
+ * `Limits(open = packageName)`, so there is never a second Limits; anything else gets one pushed. [askAccess]:
+ * the editor saved a limit, so the Limits screen asks for any access the limit still needs.
  */
-fun leaveBlockEditor(stack: List<Route>, packageName: String): List<Route> {
+fun leaveBlockEditor(stack: List<Route>, packageName: String, askAccess: Boolean): List<Route> {
     val below = if (stack.lastOrNull() is Route.BlockEditor) stack.dropLast(1) else stack
-    val sheet = Route.Limits(open = packageName)
+    val sheet = Route.Limits(open = packageName, askAccess = askAccess)
     return if (below.lastOrNull() is Route.Limits) below.dropLast(1) + sheet else below + sheet
 }
 
@@ -53,7 +55,8 @@ fun Route.encode(): String = when (this) {
     Route.Scenes -> "scenes"
     Route.Settings -> "settings"
     Route.Record -> "record"
-    is Route.Limits -> "limits$SEP${if (open == null) "" else "=" + escape(open)}"
+    is Route.Limits -> listOf("limits", if (open == null) "" else "=" + escape(open), if (askAccess) "1" else "0")
+        .joinToString(SEP.toString())
     is Route.SceneDetail -> "scene$SEP${escape(ref.encode())}"
     is Route.Make -> listOf("make", if (remaking == null) "" else "=" + escape(remaking), if (yourAi) "1" else "0")
         .joinToString(SEP.toString())
@@ -75,11 +78,13 @@ fun Route.Companion.decode(s: String): Route {
             "scenes" -> if (parts.size == 1) Route.Scenes else Route.Home
             "settings" -> if (parts.size == 1) Route.Settings else Route.Home
             "record" -> if (parts.size == 1) Route.Record else Route.Home
+            // Two parts: a stack saved before askAccess
             "limits" -> {
-                if (parts.size != 2) return Route.Home
+                if (parts.size !in 2..3 || (parts.size == 3 && parts[2] !in listOf("0", "1"))) return Route.Home
+                val ask = parts.size == 3 && parts[2] == "1"
                 when {
-                    parts[1].isEmpty() -> Route.Limits()
-                    parts[1].startsWith("=") -> Route.Limits(unescape(parts[1].substring(1)))
+                    parts[1].isEmpty() -> Route.Limits(askAccess = ask)
+                    parts[1].startsWith("=") -> Route.Limits(unescape(parts[1].substring(1)), ask)
                     else -> Route.Home
                 }
             }

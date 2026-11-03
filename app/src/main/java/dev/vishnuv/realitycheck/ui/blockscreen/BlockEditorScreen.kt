@@ -161,14 +161,14 @@ internal class EditorActions(
 
 /**
  * The block screen editor for one limited app, full screen in the WhatsApp status model. [onFinish] runs when
- * it closes, saved or not (the caller goes back to the app's limit sheet).
+ * it closes, saved or not (the caller goes back to the app's limit sheet), told whether a limit was saved.
  */
 @Composable
 fun BlockEditorScreen(
     packageName: String,
     limitToSave: Int?,
     shared: Boolean,
-    onFinish: () -> Unit,
+    onFinish: (savedLimit: Boolean) -> Unit,
     model: BlockEditorViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -179,7 +179,7 @@ fun BlockEditorScreen(
     val finished by rememberUpdatedState(onFinish)
 
     fun leave() {
-        finished()
+        finished(false)
         model.finish()
     }
 
@@ -191,7 +191,7 @@ fun BlockEditorScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // A new design takes the window's portrait shape, whichever way the phone is held
         val aspect = (minOf(maxWidth, maxHeight) / maxOf(maxWidth, maxHeight)).takeIf { it > 0f } ?: 0.45f
-        LaunchedEffect(packageName) { if (!model.open(packageName, limitToSave, shared, aspect)) finished() }
+        LaunchedEffect(packageName) { if (!model.open(packageName, limitToSave, shared, aspect)) finished(false) }
 
         val actions = remember(model) {
             EditorActions(
@@ -210,7 +210,7 @@ fun BlockEditorScreen(
                 delete = model::delete,
                 commit = model::commitText,
                 shared = model::setShared,
-                save = { model.save { finished() } },
+                save = { model.save { savedLimit -> finished(savedLimit) } },
             )
         }
         BlockEditorContent(state, actions)

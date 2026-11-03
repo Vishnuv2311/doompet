@@ -197,10 +197,13 @@ class BlockEditorViewModelTest {
         val vm = opened(limitToSave = 30)
         vm.type("Mine")
         var done = false
-        vm.save { done = true }
+        var savedLimit = false
+        vm.save { done = true; savedLimit = it }
         assertTrue(vm.state.value.saving)
         advanceUntilIdle()
         assertTrue(done)
+        // The limits screen asks for any missing access, as the sheet's Save does
+        assertTrue(savedLimit)
         assertEquals(listOf(AppLimit(pkg, 30)), limits.saved)
         assertEquals("Mine", store.load(Owner.App(pkg))!!.design.layers.single().text)
         assertNull(store.load(Owner.Shared))
@@ -209,8 +212,10 @@ class BlockEditorViewModelTest {
     @Test fun saveWithoutLimitLeavesItAlone() = runTest(dispatcher) {
         val vm = opened(limitToSave = null)
         vm.type("Mine")
-        vm.save {}
+        var savedLimit: Boolean? = null
+        vm.save { savedLimit = it }
         advanceUntilIdle()
+        assertEquals(false, savedLimit)
         assertTrue(limits.saved.isEmpty())
         assertNotNull(store.load(Owner.App(pkg)))
     }

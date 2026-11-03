@@ -529,11 +529,12 @@ class MainActivity : ComponentActivity() {
                             packageName = current.packageName,
                             limitToSave = current.limitToSave,
                             shared = current.shared,
-                            onFinish = { setStack(leaveBlockEditor(stack.toList(), current.packageName)) },
+                            onFinish = { savedLimit -> setStack(leaveBlockEditor(stack.toList(), current.packageName, savedLimit)) },
                         )
                         is Route.Limits -> LimitsScreen(
                             accessibilityOn = trackingOn.value,
                             openApp = current.open,
+                            askAccess = current.askAccess,
                             onOpenAppConsumed = { replaceTop(Route.Limits()) },
                             onOpenUsageAccess = { PermissionGuide.open(this, GuideKind.USAGE, showCard = false) },
                             // The Accessibility route is the Play disclosure, so it is never opened straight from here

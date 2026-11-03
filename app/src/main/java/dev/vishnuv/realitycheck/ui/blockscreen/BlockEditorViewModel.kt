@@ -385,10 +385,10 @@ class BlockEditorViewModel internal constructor(
 
     /**
      * Saves the limit (when the sheet had a new one) and then the design: as the shared design with the switch
-     * on, which drops this app's own, or as this app's own. [onDone] runs once both are written; a failure keeps
-     * the editor open and says so.
+     * on, which drops this app's own, or as this app's own. [onDone] runs once both are written, told whether a
+     * limit was saved (so the caller can ask for the access it needs); a failure keeps the editor open and says so.
      */
-    fun save(onDone: () -> Unit) {
+    fun save(onDone: (savedLimit: Boolean) -> Unit) {
         val s = _state.value
         val design = s.design ?: return
         val pkg = packageName ?: return
@@ -410,7 +410,7 @@ class BlockEditorViewModel internal constructor(
                 false
             }
             if (saved) {
-                onDone()
+                onDone(limit != null)
                 finish()
             } else {
                 _state.update { it.copy(saving = false, failure = EditorFailure.SAVE) }

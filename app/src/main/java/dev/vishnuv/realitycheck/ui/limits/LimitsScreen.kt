@@ -90,11 +90,13 @@ private val CardRadius = RoundedCornerShape(24.dp)
 // The apps with a daily limit as cards, then every other app. Tapping one opens its limit. Permissions are
 // asked only here, when a limit is saved and something it needs is still off.
 // [openApp]: a package to open the limit of once (the block screen's "Change the limit", or back from the editor);
-// [onOpenAppConsumed] tells the caller it was handled. [onOpenEditor] opens the block screen editor for an app.
+// with [askAccess] (the editor saved its limit) the same access check as Save runs then too. [onOpenAppConsumed]
+// tells the caller both were handled. [onOpenEditor] opens the block screen editor for an app.
 @Composable
 fun LimitsScreen(
     accessibilityOn: Boolean,
     openApp: String?,
+    askAccess: Boolean,
     onOpenAppConsumed: () -> Unit,
     onOpenUsageAccess: () -> Unit,
     onTurnOnAccessibility: () -> Unit,
@@ -125,10 +127,18 @@ fun LimitsScreen(
     }
 
     // Opens the app's sheet once the list is there. An app that has no row (not installed, exempt) is dropped.
+    // A limit the editor saved asks for what it still needs, over the reopened sheet, as Save does.
     LaunchedEffect(openApp, state != null) {
         val s = state
         if (openApp != null && s != null) {
-            if (s.rows.any { it.packageName == openApp }) sheetFor = openApp
+            val row = s.rows.firstOrNull { it.packageName == openApp }
+            if (row != null) sheetFor = openApp
+            if (askAccess) {
+                missingAccess(s.usageGranted, accessibilityOn).firstOrNull()?.let {
+                    accessApp = row?.label ?: "your apps"
+                    accessFor = it
+                }
+            }
             onOpenAppConsumed()
         }
     }

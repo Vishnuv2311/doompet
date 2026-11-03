@@ -23,6 +23,8 @@ class RouteTest {
         Route.Limits(),
         Route.Limits("com.instagram.android"),
         Route.Limits(""),
+        Route.Limits("com.instagram.android", askAccess = true),
+        Route.Limits(null, askAccess = true),
         Route.SceneDetail(SceneRef.Installed("a1b2c3d4")),
         Route.BlockEditor("com.instagram.android", limitToSave = null, shared = false),
         Route.BlockEditor("com.instagram.android", limitToSave = 45, shared = false),
@@ -38,6 +40,7 @@ class RouteTest {
             assertEquals(Route.Make(id, true), Route.decode(Route.Make(id, true).encode()))
             assertEquals(Route.Redo(id), Route.decode(Route.Redo(id).encode()))
             assertEquals(Route.Limits(id), Route.decode(Route.Limits(id).encode()))
+            assertEquals(Route.Limits(id, askAccess = true), Route.decode(Route.Limits(id, askAccess = true).encode()))
         }
     }
 
@@ -54,21 +57,36 @@ class RouteTest {
     }
 
     @Test fun unknownOrMalformedIsHome() {
-        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x", "limits", "limits|x", "limits||x", "blockeditor", "blockeditor|com.a.b|x|0", "blockeditor|com.a.b||2", "blockeditor||5|0", "blockeditor|com.a.b|0|0", "blockeditor|com.a.b|5|0|x")) {
+        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x", "limits", "limits|x", "limits||x", "limits||2", "limits|=a|1|x", "limits|x|1", "blockeditor", "blockeditor|com.a.b|x|0", "blockeditor|com.a.b||2", "blockeditor||5|0", "blockeditor|com.a.b|0|0", "blockeditor|com.a.b|5|0|x")) {
             assertEquals(s, Route.Home, Route.decode(s))
         }
+    }
+
+    // A back stack saved by the build before askAccess still reads
+    @Test fun limitsWithoutTheAccessFlag() {
+        assertEquals(Route.Limits(), Route.decode("limits|"))
+        assertEquals(Route.Limits("com.instagram.android"), Route.decode("limits|=com.instagram.android"))
+    }
+
+    @Test fun leavingTheEditorAfterSavingALimitAsksForAccess() {
+        val pkg = "com.instagram.android"
+        val editor = Route.BlockEditor(pkg, limitToSave = 30, shared = false)
+        assertEquals(listOf(Route.Home, Route.Limits(pkg, askAccess = true)), leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg, askAccess = true))
+        assertEquals(listOf(Route.Home, Route.Limits(pkg, askAccess = true)), leaveBlockEditor(listOf(Route.Home, editor), pkg, askAccess = true))
+        // Closed or saved without a limit: nothing to ask
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg, askAccess = false))
     }
 
     @Test fun leavingTheEditorReopensTheSheetBelowIt() {
         val pkg = "com.instagram.android"
         val editor = Route.BlockEditor(pkg, limitToSave = 30, shared = false)
         // Pushed above Limits: the Limits entry becomes the one that opens this app's sheet, no second Limits
-        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg))
-        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits("com.other.app"), editor), pkg))
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg, askAccess = false))
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits("com.other.app"), editor), pkg, askAccess = false))
         // Below it is something else: Limits is pushed
-        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, editor), pkg))
-        assertEquals(listOf(Route.Limits(pkg)), leaveBlockEditor(listOf(editor), pkg))
-        val result = leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg)
+        assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, editor), pkg, askAccess = false))
+        assertEquals(listOf(Route.Limits(pkg)), leaveBlockEditor(listOf(editor), pkg, askAccess = false))
+        val result = leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg, askAccess = false)
         assertEquals(1, result.count { it is Route.Limits })
     }
 }
