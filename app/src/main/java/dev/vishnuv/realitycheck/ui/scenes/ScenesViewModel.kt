@@ -32,9 +32,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -70,16 +72,28 @@ class ScenesViewModel @Inject constructor(
                 val ids = packs.map { it.localId }
                 val known = _facts.value.filterKeys { it in ids }
                 val now = System.currentTimeMillis()
-                val fresh = ids.filter { it !in known }.map { localId ->
-                    async {
-                        val jobId = ourAi.jobFor(localId)
-                        val job = jobId?.let { ourAi.sceneJobNow(it) }
-                        sceneFacts(localId, job, linked = jobId != null, remakeRunning = ourAi.remakeFor(localId) != null, nowMillis = now)
-                    }
-                }.awaitAll()
+                val fresh = ids.filter { it !in known }.map { async { readFacts(it, now) } }.awaitAll()
                 _facts.value = known + fresh.associateBy { it.localId }
             }
         }
+    }
+
+    // Reads one scene's facts again: its link, job or remake may have changed since load (the screen calls this on
+    // resume, and the model does when a scene's files are replaced)
+    fun refreshFacts(localId: String) {
+        viewModelScope.launch {
+            loading.withLock {
+                if (localId !in _facts.value) return@withLock
+                val fresh = readFacts(localId, System.currentTimeMillis())
+                _facts.update { if (localId in it) it + (localId to fresh) else it }
+            }
+        }
+    }
+
+    private suspend fun readFacts(localId: String, now: Long): SceneFacts {
+        val jobId = ourAi.jobFor(localId)
+        val job = jobId?.let { ourAi.sceneJobNow(it) }
+        return sceneFacts(localId, job, linked = jobId != null, remakeRunning = ourAi.remakeFor(localId) != null, nowMillis = now)
     }
 
     // The last job this phone started, while it runs
@@ -106,26 +120,30 @@ class ScenesViewModel @Inject constructor(
     // Stills are decoded one at a time, so two pet atlases are never in memory at once (SceneStill holds a
     // process-wide lock for them too, since other screens decode as well).
     private val decoding = Mutex()
-    // Guards the three maps below; never held while decoding
+    // Guards the stills, the scene files, the edition and the generation; never held while decoding
     private val known = Any()
-    // The last few stills drawn, by "scene|index|size"
+    // The last few stills drawn, by "scene|index|size|edition"
     private val stills = object : LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>) = size > STILLS_KEPT
     }
     // A frame scene's file is read once, for its stage count; null is a scene that won't read
     private val sceneFiles = HashMap<String, SceneFile?>()
-    // Scenes that drew the cat, since what they ask for is not what they got
-    private val drewCat = HashSet<String>()
+    // Which files the scenes have; part of every key, so a still from before a replacement can't be found
+    private var edition = 0
+    // Goes up whenever what is known is let go; a decode that began before can't store its result
+    @Volatile private var generation = 0
 
     // The scene's still at today's count, or null on any failure. The cache is keyed on the kind that was
-    // drawn, not on the kind asked for: a broken pack draws the cat, whose stages are not the pack's.
+    // drawn, not on the kind asked for: a broken pack draws the cat, whose stages are not the pack's. A still that
+    // fell back to the cat isn't kept, since the failure may not last.
     suspend fun still(ref: SceneRef, count: Int, limit: Int, sizePx: Int): ImageBitmap? = try {
         withContext(Dispatchers.Default) {
             cached(ref, count, limit, sizePx) ?: run {
+                val began = generation
                 val shown = settings.framesShown(ref)
                 decoding.withLock {
                     // Another card may have drawn it while this one waited
-                    cached(ref, count, limit, sizePx) ?: draw(ref, count, limit, sizePx, shown)
+                    cached(ref, count, limit, sizePx) ?: draw(ref, count, limit, sizePx, shown, began)
                 }
             }
         }
@@ -138,37 +156,38 @@ class ScenesViewModel @Inject constructor(
     private fun cached(ref: SceneRef, count: Int, limit: Int, sizePx: Int): ImageBitmap? {
         val encoded = ref.encode()
         val scene = sceneFile(ref, encoded)
-        val key = keyOf(encoded, kindOf(ref, encoded, scene), scene, count, limit, sizePx)
-        return synchronized(known) { stills[key] }
+        return synchronized(known) { stills[keyOf(encoded, kindOf(ref, scene), scene, count, limit, sizePx)] }
     }
 
-    private fun draw(ref: SceneRef, count: Int, limit: Int, sizePx: Int, shown: Int?): ImageBitmap? {
+    private fun draw(ref: SceneRef, count: Int, limit: Int, sizePx: Int, shown: Int?, began: Int): ImageBitmap? {
         val encoded = ref.encode()
         val scene = sceneFile(ref, encoded)
-        val kind = kindOf(ref, encoded, scene)
+        val kind = kindOf(ref, scene)
         val index = stillIndex(kind, scene.takeIf { kind == StillKind.FRAMES }, count, limit)
         val drawn = SceneStill.render(context, ref, store, sizePx, stages = setOf(index), framesShown = shown)
         val bitmap = drawn.at(count, limit)?.asImageBitmap() ?: return null
         synchronized(known) {
-            if (drawn.kind != kind) drewCat += encoded
-            stills[keyOf(encoded, drawn.kind, drawn.scene, count, limit, sizePx)] = bitmap
+            if (drawn.kind == kind && generation == began) stills[keyOf(encoded, drawn.kind, drawn.scene, count, limit, sizePx)] = bitmap
         }
         return bitmap
     }
 
-    // What the scene should draw: its own kind, or the cat once it is known to fall back
-    private fun kindOf(ref: SceneRef, encoded: String, scene: SceneFile?): StillKind {
-        if (synchronized(known) { encoded in drewCat }) return StillKind.PET
+    // What the scene should draw: its own kind, or the cat when its pack or file is gone
+    private fun kindOf(ref: SceneRef, scene: SceneFile?): StillKind {
         val kind = stillKindFor(ref, packExists = ref !is SceneRef.Installed || scene != null)
         return if (kind == StillKind.FRAMES && scene == null) StillKind.PET else kind
     }
 
     private fun keyOf(encoded: String, kind: StillKind, scene: SceneFile?, count: Int, limit: Int, sizePx: Int) =
-        "$encoded|${stillIndex(kind, scene.takeIf { kind == StillKind.FRAMES }, count, limit)}|$sizePx"
+        "$encoded|${stillIndex(kind, scene.takeIf { kind == StillKind.FRAMES }, count, limit)}|$sizePx|$edition"
 
     private fun sceneFile(ref: SceneRef, encoded: String): SceneFile? {
         if (ref is SceneRef.BuiltIn) return null
-        synchronized(known) { if (sceneFiles.containsKey(encoded)) return sceneFiles[encoded] }
+        val began: Int
+        synchronized(known) {
+            if (sceneFiles.containsKey(encoded)) return sceneFiles[encoded]
+            began = generation
+        }
         val read = when (ref) {
             is SceneRef.Installed -> store.scene(ref.localId)
             is SceneRef.Lab -> runCatching {
@@ -177,7 +196,7 @@ class ScenesViewModel @Inject constructor(
             }.getOrNull()
             is SceneRef.BuiltIn -> null
         }
-        synchronized(known) { sceneFiles[encoded] = read }
+        synchronized(known) { if (generation == began) sceneFiles[encoded] = read }
         return read
     }
 
@@ -199,7 +218,31 @@ class ScenesViewModel @Inject constructor(
         synchronized(known) {
             stills.keys.removeAll { it.startsWith("$encoded|") }
             sceneFiles.remove(encoded)
-            drewCat.remove(encoded)
+            generation++
+        }
+    }
+
+    // Callers hold known
+    private fun clearKnown() {
+        stills.clear()
+        sceneFiles.clear()
+        generation++
+    }
+
+    init {
+        // A scene replaced under the same local id (a remake, a fix) bumps the edition; what was known of any scene
+        // is then out of date
+        viewModelScope.launch {
+            settings.picked.map { it.edition }.distinctUntilChanged().collect { next ->
+                val changed = synchronized(known) {
+                    if (next == edition) false else {
+                        edition = next
+                        clearKnown()
+                        true
+                    }
+                }
+                if (changed) _facts.value.keys.forEach(::refreshFacts)
+            }
         }
     }
 
