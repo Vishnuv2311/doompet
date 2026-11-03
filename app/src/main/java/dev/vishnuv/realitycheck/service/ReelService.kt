@@ -12,7 +12,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import android.widget.Toast
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dagger.hilt.android.AndroidEntryPoint
@@ -76,6 +75,7 @@ class ReelService : AccessibilityService() {
         SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> Log.w(TAG, "limit check failed", e) },
     )
     private lateinit var limitWatch: LimitWatch
+    private val closingNotice by lazy { ClosingNotice(this) } // main thread only
 
     private val main = Handler(Looper.getMainLooper())
     private val readerThread = HandlerThread("reel-reader").apply { start() }
@@ -131,13 +131,14 @@ class ReelService : AccessibilityService() {
     }
 
     // One minute before an "Open anyway" ends. Runs on limitScope (the main thread), only while the app is in front.
+    // Not a Toast: Android drops a background app's toasts while its notifications are off (ClosingNotice).
     private fun warnClosing(pkg: String) {
         val label = try {
             packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
         } catch (e: Exception) {
             pkg
         }
-        Toast.makeText(this, "$label closes in 1 minute", Toast.LENGTH_LONG).show()
+        closingNotice.show("$label closes in 1 minute")
     }
 
     // The last look before closing an app: it must still be the active window (System UI or the keyboard
@@ -309,6 +310,7 @@ class ReelService : AccessibilityService() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        closingNotice.dismiss()
         overlay?.release()
         if (::limitWatch.isInitialized) limitWatch.release()
         limitScope.cancel()
