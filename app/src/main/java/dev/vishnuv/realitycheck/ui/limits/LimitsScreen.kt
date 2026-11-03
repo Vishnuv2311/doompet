@@ -192,9 +192,9 @@ fun LimitsScreen(
                 sheetFor = null
                 onOpenEditor(row.packageName, limitToSave, false)
             },
-            onEdit = { shared ->
+            onEdit = { shared, limitToSave ->
                 sheetFor = null
-                onOpenEditor(row.packageName, null, shared)
+                onOpenEditor(row.packageName, limitToSave, shared)
             },
             onUsePet = { model.useThePet(row.packageName) },
             onPreview = {

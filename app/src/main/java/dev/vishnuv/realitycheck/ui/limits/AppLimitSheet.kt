@@ -98,7 +98,7 @@ fun AppLimitSheet(
     onSave: (Int) -> Unit,
     onRemove: () -> Unit,
     onMake: (limitToSave: Int?) -> Unit,
-    onEdit: (shared: Boolean) -> Unit,
+    onEdit: (shared: Boolean, limitToSave: Int?) -> Unit,
     onUsePet: () -> Unit,
     onPreview: () -> Unit,
     onDismiss: () -> Unit,
@@ -132,8 +132,8 @@ fun AppLimitSheet(
             onSave = { finish { onSave(value) } },
             onRemove = { finish(onRemove) },
             // One save in the editor covers a new or changed limit too
-            onMake = { finish { onMake(if (current == null || value != current) value else null) } },
-            onEdit = { shared -> finish { onEdit(shared) } },
+            onMake = { finish { onMake(limitToSave(current, value)) } },
+            onEdit = { shared -> finish { onEdit(shared, limitToSave(current, value)) } },
             onUsePet = { asking = true },
             onPreview = onPreview,
         )
@@ -417,6 +417,9 @@ private fun DimAction(text: String, onClick: () -> Unit) {
     Spacer(Modifier.height(4.dp))
     RcTextAction(text, onClick, Modifier.fillMaxWidth(), color = RcTheme.colors.textSecondary)
 }
+
+// The limit the editor saves with the design: the stepper's value when it is new or changed, else null
+internal fun limitToSave(current: Int?, value: Int): Int? = if (current == null || value != current) value else null
 
 // What "Use the pet" (or "Use the shared design") asks, from the mockup: what is deleted, and what shows instead
 internal data class UsePetQuestion(val title: String, val text: String, val go: String)

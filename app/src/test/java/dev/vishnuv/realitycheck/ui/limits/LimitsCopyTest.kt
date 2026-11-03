@@ -98,4 +98,11 @@ class LimitsCopyTest {
         assertEquals("Open for 15 minutes, last one today", openLabel(0, last = true))
         assertEquals("Open in 3s", openLabel(3, last = true))
     }
+
+    // Make your own and Edit both carry the stepper's change into the editor, which saves it with the design
+    @Test fun editorTakesANewOrChangedLimit() {
+        assertEquals(45, limitToSave(current = null, value = 45))
+        assertEquals(30, limitToSave(current = 45, value = 30))
+        assertNull(limitToSave(current = 45, value = 45))
+    }
 }
