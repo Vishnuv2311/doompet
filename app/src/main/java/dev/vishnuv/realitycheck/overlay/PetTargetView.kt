@@ -12,7 +12,6 @@ import com.airbnb.lottie.LottieDrawable
 import dev.vishnuv.realitycheck.scene.LifePreset
 import dev.vishnuv.realitycheck.scene.StuckBody
 import dev.vishnuv.realitycheck.scene.petPose
-import dev.vishnuv.realitycheck.scene.stuckArrows
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -159,25 +158,8 @@ class PetTargetView(
                 dst.set(0f, 0f, width.toFloat(), height.toFloat())
                 canvas.drawBitmap(it, null, dst, paint)
             }
-            if (pose == DEAD && body != null) drawStuckArrows(canvas, body)
-        }
-    }
-
-    // Only the tail sticks out: the arrow's lower part, its cut edge on the body point, turned so the
-    // buried head points the way the arrow flew
-    private fun drawStuckArrows(canvas: Canvas, body: StuckBody) {
-        val scale = STUCK_SCALE * width / sizePx
-        val tailW = arrow.width * scale
-        val tailH = arrow.height * (1 - BURIED) * scale
-        tailSrc.set(0, (arrow.height * BURIED).toInt(), arrow.width, arrow.height)
-        for (stuck in stuckArrows(body, count)) {
-            val x = stuck.x * width
-            val y = stuck.y * height
-            canvas.save()
-            canvas.rotate(stuck.angle + 90f, x, y)
-            dst.set(x - tailW / 2, y, x + tailW / 2, y + tailH)
-            canvas.drawBitmap(arrow, tailSrc, dst, paint)
-            canvas.restore()
+            // The stuck arrows (StuckArrowDraw.kt), drawn with this view's scratch objects
+            if (pose == DEAD && body != null) drawStuckTails(canvas, arrow, body, count, width, height, sizePx, paint, dst, tailSrc)
         }
     }
 
@@ -195,8 +177,5 @@ class PetTargetView(
         val UPRIGHT = setOf("idle_0", "idle_1", "idle_2")
         // Where shots land on the body, as a fraction of the view's height
         const val BODY_Y = 0.72f
-        // Stuck arrows are drawn smaller than flying ones, with the front part buried
-        const val STUCK_SCALE = 0.45f
-        const val BURIED = 0.4f
     }
 }
