@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,7 +83,7 @@ fun GroupRow(
             .fillMaxWidth()
             .onPlaced { first = it.positionInParent().y <= pad + 0.5f }
             .drawBehind { if (!first) drawRect(line, size = Size(size.width, 1.dp.toPx())) }
-            .then(if (onClick != null) Modifier.rcButton(label, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.rcButton(label, onClick = onClick) else Modifier.semantics(mergeDescendants = true) {})
             .heightIn(min = 64.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),

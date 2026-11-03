@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,12 +90,16 @@ fun SettingsContent(
             .verticalScroll(rememberScrollState())
             .rcContentWidth(),
     ) {
-        // The 44 dp bordered square in its 48 dp touch box
+        // The 44 dp bordered square is the look; the 48 dp box around it is the button
         Box(
-            Modifier.padding(horizontal = 18.dp, vertical = 4.dp).sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            Modifier
+                .padding(horizontal = 18.dp, vertical = 4.dp)
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(RoundedCornerShape(RcDimens.IconButtonRadius))
+                .rcButton("Back", onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, null, onBack)
         }
         Text(
             "Settings",
@@ -160,7 +166,7 @@ fun SettingsContent(
                 .clip(RcRowShape)
                 .rcButton("Rate DoomPet. On Google Play") { openStoreListing(context) },
         )
-        Spacer(Modifier.height(32.dp).navigationBarsPadding())
+        Spacer(Modifier.navigationBarsPadding().height(32.dp))
     }
     if (showReads) ReadsSheet(onDismiss = { showReads = false })
 }
@@ -192,9 +198,8 @@ private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
             .height(52.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.card)
-            .padding(4.dp)
+            .padding(horizontal = 2.dp)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ThemeMode.entries.forEach { mode ->
             val on = mode == selected
@@ -204,19 +209,26 @@ private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
                 ThemeMode.DARK -> Icons.Outlined.DarkMode to "Dark"
             }
             val tint = if (on) c.onInk else c.textSecondary
-            Row(
+            // The segment fills the bar's height so the whole 52 dp is the target; the pill is inset inside it
+            Box(
                 Modifier
                     .weight(1f)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (on) c.ink else c.card)
+                    .fillMaxHeight()
                     .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(mode) })
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
             ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-                Text(name, style = MaterialTheme.typography.titleSmall, color = tint, maxLines = 1)
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (on) c.ink else c.card)
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                    Text(name, style = MaterialTheme.typography.titleSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                }
             }
         }
     }
