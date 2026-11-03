@@ -2,6 +2,8 @@ package dev.vishnuv.realitycheck.ui.record
 
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WeekChartTest {
@@ -40,5 +42,22 @@ class WeekChartTest {
 
     @Test fun chartTopFollowsALimitAboveEveryCount() {
         assertEquals(250f, chartTop(week(List(7) { 5 }, limit = 201)), 0f)
+    }
+
+    @Test fun chartTopOfNoDaysIsTen() {
+        assertEquals(10f, chartTop(emptyList()), 0f)
+    }
+
+    private fun day(tracked: Boolean = true, watched: Boolean = true, isToday: Boolean = false, count: Int = 0) =
+        RecordDay(LocalDate.of(2026, 11, 2), count, 30, tracked, isToday, watched)
+
+    @Test fun hasBarForAWatchedZeroAndForToday() {
+        assertTrue(hasBar(day()))
+        assertTrue(hasBar(day(watched = false, isToday = true)))
+    }
+
+    @Test fun noBarForANotWatchingOrUntrackedDay() {
+        assertFalse(hasBar(day(watched = false)))
+        assertFalse(hasBar(day(tracked = false)))
     }
 }

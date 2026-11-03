@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -25,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import java.time.format.TextStyle as DayStyle
-import java.util.Locale
 
 /** Rounds [max] up to 1, 2, 2.5 or 5 times a power of ten, so the axis has round numbers. */
 fun niceCeiling(max: Float): Float {
@@ -37,6 +38,8 @@ fun niceCeiling(max: Float): Float {
 }
 
 // The top of the bars: room for the biggest count and the highest limit, and never less than 10
+fun hasBar(d: RecordDay): Boolean = d.tracked && !d.notWatching
+
 fun chartTop(week: List<RecordDay>): Float {
     val most = maxOf(week.maxOfOrNull { it.count } ?: 0, week.maxOfOrNull { it.limit } ?: 0)
     return niceCeiling(maxOf(10, most).toFloat())
@@ -64,13 +67,20 @@ fun WeekChart(
 ) {
     val c = RcTheme.colors
     val measurer = rememberTextMeasurer()
-    val limitStyle = TextStyle(
-        color = c.textSecondary,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        fontFeatureSettings = "tnum",
-    )
-    val locale = Locale.getDefault()
+    val limitStyle = remember(c.textSecondary) {
+        TextStyle(
+            color = c.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFeatureSettings = "tnum",
+        )
+    }
+    val dayStyle = remember(c.textSecondary) {
+        TextStyle(color = c.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+    val todayStyle = remember(c.textPrimary) { dayStyle.copy(color = c.textPrimary) }
+    val locale = LocalConfiguration.current.locales[0]
+    val path = remember { Path() }
     val top = chartTop(week)
 
     Canvas(
@@ -90,7 +100,7 @@ fun WeekChart(
 
         week.forEachIndexed { i, d ->
             val left = pitch * i
-            if (d.tracked && !d.notWatching) {
+            if (hasBar(d)) {
                 val height = maxOf(plotBottom * (d.count / top), StubHeight.toPx())
                 drawBar(
                     left = left,
@@ -98,15 +108,11 @@ fun WeekChart(
                     width = barWidth,
                     height = height,
                     color = if (d.isToday) c.ink else barPast,
+                    path = path,
                 )
             }
             val letter = d.date.dayOfWeek.getDisplayName(DayStyle.NARROW, locale)
-            val style = TextStyle(
-                color = if (d.isToday) c.textPrimary else c.textSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            drawLabel(measurer, letter, style, Offset(left + barWidth / 2, plotBottom + DayRow.toPx() / 2), centerX = true)
+            drawCentered(measurer, letter, if (d.isToday) todayStyle else dayStyle, Offset(left + barWidth / 2, plotBottom + DayRow.toPx() / 2))
         }
 
         // One dashed segment across each day's slot, out to the middle of the gaps either side,
@@ -136,20 +142,21 @@ fun WeekChart(
 }
 
 // Rounded tops and squarer bottoms. A stub too short for both radii shrinks them together, as CSS does.
-private fun DrawScope.drawBar(left: Float, topY: Float, width: Float, height: Float, color: Color) {
+private fun DrawScope.drawBar(left: Float, topY: Float, width: Float, height: Float, color: Color, path: Path) {
     val top = TopRadius.toPx()
     val bottom = BottomRadius.toPx()
     val scale = minOf(1f, height / (top + bottom), width / (2 * top))
     val t = CornerRadius(top * scale)
     val b = CornerRadius(bottom * scale)
-    val path = Path().apply {
+    path.rewind()
+    path.apply {
         addRoundRect(RoundRect(Rect(Offset(left, topY), Size(width, height)), t, t, b, b))
     }
     drawPath(path, color)
 }
 
-private fun DrawScope.drawLabel(measurer: TextMeasurer, text: String, style: TextStyle, at: Offset, centerX: Boolean) {
+private fun DrawScope.drawCentered(measurer: TextMeasurer, text: String, style: TextStyle, at: Offset) {
     val layout = measurer.measure(text, style)
-    val x = if (centerX) at.x - layout.size.width / 2f else at.x
+    val x = at.x - layout.size.width / 2f
     drawText(layout, topLeft = Offset(x.coerceIn(0f, size.width - layout.size.width), at.y - layout.size.height / 2f))
 }
