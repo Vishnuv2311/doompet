@@ -101,8 +101,9 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
         }
         return details.mapNotNull { d ->
             val credits = offered.firstOrNull { it.productId == d.productId }?.credits ?: return@mapNotNull null
-            val offer = d.oneTimePurchaseOfferDetails
-            Pack(d.productId, credits, offer?.formattedPrice ?: "", offer?.priceAmountMicros ?: 0, offer?.priceCurrencyCode ?: "", d)
+            // buy() passes no offer token, so a product without the plain one-time offer can't be bought as built
+            val offer = d.oneTimePurchaseOfferDetails ?: return@mapNotNull null
+            Pack(d.productId, credits, offer.formattedPrice, offer.priceAmountMicros, offer.priceCurrencyCode, d)
         }.sortedBy { it.credits }
     }
 
