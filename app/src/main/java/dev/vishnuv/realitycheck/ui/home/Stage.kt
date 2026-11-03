@@ -187,7 +187,7 @@ private class StagePlayer(private val sizePx: Int) {
 }
 
 // The pet's size on the stage, and where its centre sits down the stage
-private const val PET_DP = 210
-private const val PET_Y = 0.42f
+internal const val PET_DP = 210
+internal const val PET_Y = 0.42f
 // The spotlight's radius as a share of the stage's width
 private const val SPOT_RADIUS = 0.7f
