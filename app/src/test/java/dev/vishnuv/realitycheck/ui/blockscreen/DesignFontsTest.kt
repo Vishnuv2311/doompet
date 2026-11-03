@@ -25,7 +25,12 @@ class DesignFontsTest {
     }
 
     @Test
-    fun contrastingIsOnlyBlackOrWhiteForEveryPaletteColour() {
-        PALETTE.forEach { assert(contrasting(it) == Color.Black.toArgb() || contrasting(it) == Color.White.toArgb()) }
+    fun contrastingForEveryPaletteColour() {
+        // The three light colours of the palette (sky blue, amber, white) get black; every other one gets white
+        val light = setOf(2, 7, 16)
+        PALETTE.forEachIndexed { i, argb ->
+            val expected = if (i in light) Color.Black.toArgb() else Color.White.toArgb()
+            assertEquals("palette colour $i", expected, contrasting(argb))
+        }
     }
 }

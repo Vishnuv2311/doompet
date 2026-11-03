@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -63,6 +64,8 @@ import kotlin.math.roundToInt
 
 /** A layer is at most this share of the canvas width, padding included (the mockup's 330 of 411). */
 private const val MAX_TEXT_WIDTH = 0.8f
+/** Keeps a layer's width inside what a Constraints can hold. */
+private const val MAX_LAYER_PX = 100_000
 private const val LINE_HEIGHT = 1.22f
 private const val PILL_PAD_X = 0.3f
 private const val PILL_PAD_Y = 0.12f
@@ -99,7 +102,8 @@ fun DesignCanvas(
     val system = LocalDensity.current
     val density = remember(system.density) { Density(system.density, 1f) }
     CompositionLocalProvider(LocalDensity provides density) {
-        BoxWithConstraints(modifier) {
+        BoxWithConstraints(modifier.clipToBounds()) {
+            require(constraints.hasBoundedWidth && constraints.hasBoundedHeight) { "DesignCanvas needs a bounded size" }
             val w = constraints.maxWidth
             val h = constraints.maxHeight
             val box = fitCanvas(w.toFloat(), h.toFloat(), design.aspect)
@@ -125,9 +129,10 @@ fun DesignCanvas(
                 modifier = Modifier.fillMaxSize().semantics { isTraversalGroup = true },
             ) { measurables, c ->
                 layout(c.maxWidth, c.maxHeight) {
-                    val maxWidth = (box.width * MAX_TEXT_WIDTH).roundToInt()
                     measurables.forEachIndexed { i, m ->
                         val layer = shown[i].value
+                        // Wrapping is decided at scale 1 and the layer then grows, as the mockup's CSS scale does
+                        val maxWidth = (box.width * MAX_TEXT_WIDTH * layer.scale).roundToInt().coerceAtMost(MAX_LAYER_PX)
                         val p = m.measure(Constraints(maxWidth = maxWidth))
                         val x = box.left + layer.cx * box.width - p.width / 2f
                         val y = box.top + layer.cy * box.height - p.height / 2f
