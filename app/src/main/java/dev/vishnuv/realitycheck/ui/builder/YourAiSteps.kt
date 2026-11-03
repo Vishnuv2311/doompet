@@ -30,7 +30,7 @@ fun YourAiState.prefilled(description: String, style: KitStyle, frames: Int?): Y
 fun yourAiSteps(s: YourAiState): List<YourAiStep> {
     val described = s.description.isNotBlank()
     val read = s.text as? SceneText.Ok
-    val wanted = s.wanted
+    val wanted = read?.scene?.frames?.size
     val done = listOf(described, s.copied, read != null, wanted != null && s.images.size == wanted, false)
     val summaries = listOf(
         "“${s.description.trim()}” · ${s.style.label} · ${s.frames} frames",
