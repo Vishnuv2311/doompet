@@ -30,9 +30,6 @@ interface ReelDayDao {
     @Query("UPDATE reel_days SET count = count + 1 WHERE day = :day AND packageName = :packageName")
     suspend fun bump(day: String, packageName: String)
 
-    @Query("SELECT COALESCE(SUM(count), 0) FROM reel_days WHERE day = :day")
-    fun total(day: String): Flow<Int>
-
     @Query("SELECT packageName, count FROM reel_days WHERE day = :day ORDER BY count DESC")
     fun perApp(day: String): Flow<List<AppCount>>
 

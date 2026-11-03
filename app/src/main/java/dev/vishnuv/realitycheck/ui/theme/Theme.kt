@@ -1,6 +1,5 @@
 package dev.vishnuv.realitycheck.ui.theme
 
-import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -10,10 +9,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import dev.vishnuv.realitycheck.data.ThemeMode
 
 // Material components that are still used (dialogs, text fields, pickers) read these,
@@ -63,18 +59,8 @@ fun DoomPetTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
+    // The bars' icons are set by MainActivity (enableEdgeToEdge with the app's theme)
     val colors = if (darkTheme) DarkRcColors else LightRcColors
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val context = view.context
-            if (context is Activity) {
-                val controller = WindowCompat.getInsetsController(context.window, view)
-                controller.isAppearanceLightStatusBars = !darkTheme
-                controller.isAppearanceLightNavigationBars = !darkTheme
-            }
-        }
-    }
 
     CompositionLocalProvider(LocalRcColors provides colors) {
         MaterialTheme(

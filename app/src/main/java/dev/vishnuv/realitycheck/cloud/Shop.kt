@@ -43,6 +43,9 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
         .enableAutoServiceReconnection()
         .build()
     private val connecting = Mutex()
+    // Purchase tokens being redeemed now. A start, the Settings card and Play's listener can each ask at once;
+    // the server grants a token only once anyway, this just saves the second call and its message.
+    private val redeeming = mutableSetOf<String>()
 
     private val _packs = MutableStateFlow<List<Pack>>(emptyList())
     // Empty until the packs exist in Play Console (and on phones without Play)
@@ -101,6 +104,8 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
         for (purchase in purchases) {
             if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) continue
             val productId = purchase.products.firstOrNull() ?: continue
+            // Only touched on the main thread (the scope's dispatcher)
+            if (!redeeming.add(purchase.purchaseToken)) continue
             runCatching {
                 val answer = FirebaseFunctions.getInstance().getHttpsCallable("redeemPurchase")
                     .call(mapOf("productId" to productId, "purchaseToken" to purchase.purchaseToken)).await()
@@ -111,6 +116,7 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
                 ((answer.getData() as Map<*, *>)["granted"] as? Number)?.toInt() ?: 0
             }.onSuccess { granted -> if (granted > 0) _message.value = "Added $granted credits" }
                 .onFailure { _message.value = "Your purchase is safe; credits will be added next time you open DoomPet" }
+            redeeming.remove(purchase.purchaseToken)
         }
     }
 

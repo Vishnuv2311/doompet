@@ -48,6 +48,7 @@ fun OurAiTab(
     remaking: String?,
     onDone: (String?) -> Unit,
     onFixFrames: ((String) -> Unit)?,
+    onOpenSettings: () -> Unit,
     model: MakeViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
@@ -116,7 +117,8 @@ fun OurAiTab(
                 if (state.priceFailed) TextButton(onClick = model::refreshPrice) { Text("Try again") }
                 val price = state.price
                 if (price != null && credits != null && credits < price) {
-                    Text("Not enough credits. Buy a pack on the home screen.", style = MaterialTheme.typography.bodySmall)
+                    Text("Not enough credits. Buy a pack in Settings.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onOpenSettings) { Text("Open Settings") }
                 }
             }
         }

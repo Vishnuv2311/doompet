@@ -42,7 +42,13 @@ import kotlinx.coroutines.delay
 // An Our AI scene's clips as rows of frames. The user selects the bad frames and pays to remake only those, or
 // remakes the whole scene. The scene keeps playing its old frames until the new revision arrives.
 @Composable
-fun RedoScreen(localId: String, onDone: () -> Unit, onRemakeWhole: () -> Unit, model: RedoViewModel = hiltViewModel()) {
+fun RedoScreen(
+    localId: String,
+    onDone: () -> Unit,
+    onRemakeWhole: () -> Unit,
+    onOpenSettings: () -> Unit,
+    model: RedoViewModel = hiltViewModel(),
+) {
     val state by model.state.collectAsState()
     var previewing by remember { mutableStateOf(false) }
     var playingRow by remember { mutableStateOf<String?>(null) }
@@ -91,7 +97,8 @@ fun RedoScreen(localId: String, onDone: () -> Unit, onRemakeWhole: () -> Unit, m
         }
         if (state.priceFailed) TextButton(onClick = model::refreshPrice) { Text("Try again") }
         if (price != null && credits != null && credits < price) {
-            Text("Not enough credits. Buy a pack on the home screen.", style = MaterialTheme.typography.bodySmall)
+            Text("Not enough credits. Buy a pack in Settings.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onOpenSettings) { Text("Open Settings") }
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         RedoProgress(state, onRetryFetch = model::retryFetch)

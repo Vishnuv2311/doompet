@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,13 +29,19 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.OurAi
+import dev.vishnuv.realitycheck.cloud.Shop
 import dev.vishnuv.realitycheck.cloud.canRedo
 import dev.vishnuv.realitycheck.data.AppCount
 import dev.vishnuv.realitycheck.data.PickedScene
@@ -74,6 +80,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -90,14 +98,19 @@ class MainViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val store: PackStore,
     private val ourAi: OurAi,
+    account: Account,
+    shop: Shop,
 ) : ViewModel() {
     // Bumped when the app comes back, so the day is read again after the phone slept through midnight
     private val resumes = MutableStateFlow(0)
     private val day = dayFlow(resumes) { ZonedDateTime.now() }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
-    val today = day.flatMapLatest { reelDays.total(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
-    val perApp = day.flatMapLatest { reelDays.perApp(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList<AppCount>())
-    val limit = settings.dailyLimit.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_LIMIT)
+    // Today's rows, and their sum; null until Room and DataStore have answered, so a cold start doesn't
+    // show 0 and a healthy pet that then dies on screen
+    val perApp = day.flatMapLatest { reelDays.perApp(it) }.map<List<AppCount>, List<AppCount>?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val today = perApp.map { rows -> rows?.sumOf { it.count } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val limit = settings.dailyLimit.map<Int, Int?> { it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val scene = settings.scene.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SceneRef.DEFAULT)
     // null until DataStore has answered, so the first frame isn't drawn in a theme the user didn't pick
     val themeMode = settings.themeMode.map<ThemeMode, ThemeMode?> { it }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -128,6 +141,9 @@ class MainViewModel @Inject constructor(
 
     init {
         refreshPacks()
+        // Something paid for but not granted (the app closed mid-way) is redeemed at start, not only when
+        // Settings shows the Our AI card
+        viewModelScope.launch { account.user.map { it?.uid }.distinctUntilChanged().filterNotNull().collect { shop.refresh() } }
         viewModelScope.launch { settings.scene.collect { checkFixable(it) } }
         viewModelScope.launch { _labScenes.value = withContext(Dispatchers.IO) { Scenes.labScenes(context) } }
     }
@@ -264,7 +280,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's
-            val storedMode by model.themeMode.collectAsState()
+            val storedMode by model.themeMode.collectAsStateWithLifecycle()
             val mode = storedMode ?: return@setContent
             val dark = mode.isDark()
             // The status and navigation bar icons follow the app's theme, not only the phone's
@@ -273,6 +289,8 @@ class MainActivity : ComponentActivity() {
                     statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
+                // enableEdgeToEdge asks for a scrim behind an auto navigation bar; the home's doors sit under it
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
                 onDispose {}
             }
             DoomPetTheme(darkTheme = dark) {
@@ -322,12 +340,14 @@ class MainActivity : ComponentActivity() {
                                 pop()
                                 importLauncher.launch(arrayOf("*/*"))
                             },
+                            onOpenSettings = { stack.add(Route.Settings) },
                             startOnYourAi = current.yourAi,
                         )
                         is Route.Redo -> RedoScreen(
                             localId = current.localId,
                             onDone = ::pop,
                             onRemakeWhole = { replaceTop(Route.Make(remaking = current.localId)) },
+                            onOpenSettings = { stack.add(Route.Settings) },
                         )
                         Route.Settings -> {
                             SettingsScreen(
@@ -339,13 +359,13 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         Route.Scenes -> {
-                            val scene by model.scene.collectAsState()
-                            val packs by model.packs.collectAsState()
-                            val packFrames by model.packFrames.collectAsState()
-                            val labScenes by model.labScenes.collectAsState()
-                            val alwaysOn by model.livingAlwaysOn.collectAsState()
-                            val framesShown by model.framesShown.collectAsState()
-                            val canFix by model.canFix.collectAsState()
+                            val scene by model.scene.collectAsStateWithLifecycle()
+                            val packs by model.packs.collectAsStateWithLifecycle()
+                            val packFrames by model.packFrames.collectAsStateWithLifecycle()
+                            val labScenes by model.labScenes.collectAsStateWithLifecycle()
+                            val alwaysOn by model.livingAlwaysOn.collectAsStateWithLifecycle()
+                            val framesShown by model.framesShown.collectAsStateWithLifecycle()
+                            val canFix by model.canFix.collectAsStateWithLifecycle()
                             ScenesScreen(
                                 scene = scene,
                                 packs = packs,
@@ -367,22 +387,32 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         Route.Home -> {
-                            val picked by model.picked.collectAsState()
-                            val packs by model.packs.collectAsState()
-                            val packsLoaded by model.packsLoaded.collectAsState()
-                            val labScenes by model.labScenes.collectAsState()
-                            val count by model.today.collectAsState()
-                            val limit by model.limit.collectAsState()
-                            val perApp by model.perApp.collectAsState()
-                            val untilMidnight by produceState(millisToMidnight(ZonedDateTime.now())) {
-                                while (true) {
-                                    delay(MIDNIGHT_TICK_MS)
-                                    value = millisToMidnight(ZonedDateTime.now())
+                            val picked by model.picked.collectAsStateWithLifecycle()
+                            val packs by model.packs.collectAsStateWithLifecycle()
+                            val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
+                            val labScenes by model.labScenes.collectAsStateWithLifecycle()
+                            val count by model.today.collectAsStateWithLifecycle()
+                            val limit by model.limit.collectAsStateWithLifecycle()
+                            val perApp by model.perApp.collectAsStateWithLifecycle()
+                            // Nothing is built until the stored pick, today's count and the limit are known: only
+                            // the Surface's background shows for that moment
+                            val pick = picked
+                            val reels = count
+                            val dailyLimit = limit
+                            val rows = perApp
+                            if (pick != null && reels != null && dailyLimit != null && rows != null) {
+                                val today = Today(reels, dailyLimit, sceneName(pick.ref, packs, packsLoaded, labScenes), trackingOn.value)
+                                // The countdown to midnight only shows while the pet is dead, and ticks only then
+                                val lifecycle = LocalLifecycleOwner.current.lifecycle
+                                val untilMidnight by produceState(millisToMidnight(ZonedDateTime.now()), today.dead) {
+                                    if (!today.dead) return@produceState
+                                    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                        while (true) {
+                                            value = millisToMidnight(ZonedDateTime.now())
+                                            delay(MIDNIGHT_TICK_MS)
+                                        }
+                                    }
                                 }
-                            }
-                            // Nothing is built until the stored pick is known
-                            picked?.let { pick ->
-                                val today = Today(count, limit, sceneName(pick.ref, packs, packsLoaded, labScenes), trackingOn.value)
                                 // The stage is built again when the pick changes, or a replaced pack keeps its ref
                                 val prepare: suspend (Int) -> PreparedScene? = remember(pick.ref, pick.edition) {
                                     { sizePx ->
@@ -397,7 +427,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 NightHome(
                                     today = today,
-                                    perApp = perApp,
+                                    perApp = rows,
                                     untilMidnight = untilMidnight,
                                     prepare = prepare,
                                     onOpenLimit = {},
@@ -411,8 +441,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     // A pack opened from another app or picked in the builder is confirmed here, whatever screen is showing
-                    val pending by model.pending.collectAsState()
-                    val message by model.message.collectAsState()
+                    val pending by model.pending.collectAsStateWithLifecycle()
+                    val message by model.message.collectAsStateWithLifecycle()
                     ImportDialogs(pending, message, model::confirmImport, model::dismissMessage)
                 }
             }

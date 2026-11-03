@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 // What to tell the user when the server refused to start a job or a redo
 internal fun StartFailure.text(): String = when (this) {
     is StartFailure.PriceChanged -> "The price changed to $credits credits. Tap again to pay that."
-    StartFailure.NoCredits -> "No credits left. Buy a pack on the home screen."
+    StartFailure.NoCredits -> "No credits left. Buy a pack in Settings."
     StartFailure.Paused -> "Our AI is paused for this account."
     StartFailure.SignedOut -> "Sign in first."
     StartFailure.Other -> "Couldn't start. Check your connection and try again."

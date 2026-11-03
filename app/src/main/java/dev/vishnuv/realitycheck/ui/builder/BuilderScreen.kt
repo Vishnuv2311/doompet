@@ -32,6 +32,7 @@ fun BuilderScreen(
     remaking: String? = null,
     onFixFrames: ((String) -> Unit)? = null,
     onImport: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     // Pictures were shared in from another app
     startOnYourAi: Boolean = false,
 ) {
@@ -50,7 +51,7 @@ fun BuilderScreen(
                 FilterChip(selected = !ourAi, onClick = { ourAi = false }, label = { Text("Your AI") })
             }
         }
-        if (ourAi || remaking != null) OurAiTab(remaking, onDone, onFixFrames) else YourAiTab(onDone, onImport)
+        if (ourAi || remaking != null) OurAiTab(remaking, onDone, onFixFrames, onOpenSettings) else YourAiTab(onDone, onImport)
     }
 }
 
