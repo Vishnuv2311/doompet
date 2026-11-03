@@ -8,6 +8,7 @@ import { DocumentReference, FieldValue, Firestore, Timestamp } from "firebase-ad
 import type { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
+import { refuseDeleted } from "./account";
 import { align, bordersClear, toFrameWebp } from "./frameImage";
 import { cutCells, fitted, readSheet, startingSheet, unfitted } from "./frameSheet";
 import { creditsFor, freeFixLeft, MIN_FRAMES, parsePricing, Pricing, redoCredits } from "./pricing";
@@ -193,6 +194,7 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
   const job = jobRef(deps, jobId);
   const user = userRef(deps, uid);
   const run = await deps.db.runTransaction(async (tx) => {
+    await refuseDeleted(tx, deps.db, uid);
     const existing = await tx.get(job);
     if (existing.exists) {
       if (existing.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your job");
@@ -631,6 +633,7 @@ export async function startRedo(deps: Deps, uid: string, raw: unknown): Promise<
   const job = jobRef(deps, req.jobId);
   const user = userRef(deps, uid);
   const created = await deps.db.runTransaction(async (tx) => {
+    await refuseDeleted(tx, deps.db, uid);
     const snap = await tx.get(job);
     if (!snap.exists) throw new HttpsError("not-found", "No such scene");
     if (snap.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your scene");

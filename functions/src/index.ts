@@ -3,12 +3,13 @@
 // OpenAI's image model, screens them, stores them and pushes the result. A job refunds its credit only
 // when it failed before anything billable was made. Credits come from Play credit packs through
 // redeemPurchase; voided purchases take their credits back. Frame scenes are their own jobs: see sceneJobs.ts,
-// which runs beside the stage-still jobs here until the builder moves over.
+// which runs beside the stage-still jobs here until the builder moves over. Deleting an account is account.ts.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { DocumentReference, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getFunctions } from "firebase-admin/functions";
 import { getMessaging } from "firebase-admin/messaging";
@@ -20,6 +21,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { google } from "googleapis";
 import OpenAI, { toFile } from "openai";
+import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import { imageType } from "./mime";
 import { openaiServices } from "./openaiDeps";
 import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
@@ -83,6 +85,7 @@ export const startJob = onCall({ enforceAppCheck: true, region: "us-central1" },
   const jobRef = db.collection("jobs").doc(jobId);
   const userRef = db.collection("users").doc(uid);
   const created = await db.runTransaction(async (tx) => {
+    await refuseDeleted(tx, db, uid);
     const job = await tx.get(jobRef);
     if (job.exists) {
       if (job.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your job");
@@ -246,18 +249,8 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   if (data.purchaseState !== 0) throw new HttpsError("failed-precondition", "The purchase isn't complete");
   if (data.obfuscatedExternalAccountId !== accountTag(uid)) throw new HttpsError("permission-denied", "Not your purchase");
 
-  const purchaseRef = db.collection("purchases").doc(createHash("sha256").update(token).digest("hex"));
   const userRef = db.collection("users").doc(uid);
-  const granted = await db.runTransaction(async (tx) => {
-    const done = await tx.get(purchaseRef);
-    if (done.exists) {
-      if (done.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your purchase");
-      return 0;
-    }
-    tx.set(purchaseRef, { uid, productId, credits, orderId: data.orderId ?? null, voided: false, at: FieldValue.serverTimestamp() });
-    tx.set(userRef, { credits: FieldValue.increment(credits) }, { merge: true });
-    return credits;
-  });
+  const granted = await grantPurchase(db, uid, createHash("sha256").update(token).digest("hex"), { productId, credits, orderId: data.orderId ?? null });
   if (data.consumptionState === 0) {
     await publisher.purchases.products
       .consume({ packageName: PACKAGE_NAME, productId, token })
@@ -282,14 +275,7 @@ export const revokeVoided = onSchedule({ schedule: "every day 04:00", region: "u
     const { data } = await publisher.purchases.voidedpurchases.list({ packageName: PACKAGE_NAME, startTime, token: pageToken });
     for (const voided of data.voidedPurchases ?? []) {
       if (!voided.purchaseToken) continue;
-      const purchaseRef = db.collection("purchases").doc(createHash("sha256").update(voided.purchaseToken).digest("hex"));
-      revoked += await db.runTransaction(async (tx) => {
-        const purchase = await tx.get(purchaseRef);
-        if (!purchase.exists || purchase.get("voided")) return 0;
-        tx.update(purchaseRef, { voided: true, voidedAt: FieldValue.serverTimestamp() });
-        tx.set(db.collection("users").doc(purchase.get("uid")), { credits: FieldValue.increment(-purchase.get("credits")) }, { merge: true });
-        return 1;
-      });
+      revoked += await voidPurchase(db, createHash("sha256").update(voided.purchaseToken).digest("hex"));
     }
     pageToken = data.tokenPagination?.nextPageToken ?? undefined;
   } while (pageToken);
@@ -378,4 +364,16 @@ export const sweepScenes = onSchedule({ schedule: "every 30 minutes", region: "u
 
 export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", region: "us-central1" }, async () => {
   logger.info("Cleaned up scene jobs", { removed: await removeOldScenes(sceneDeps()) });
+  logger.info("Swept deleted accounts", { swept: await sweepDeleted(accountDeps()) });
 });
+
+const accountDeps = (): AccountDeps => ({
+  db,
+  bucket: bucket(),
+  now: () => Date.now(),
+  deleteUser: (uid) => getAuth().deleteUser(uid),
+});
+
+// Deletes the caller's account: everything under its uid except purchase records, then its sign-in. Safe to call again.
+// A big account's folders take a while; the app waits as long
+export const deleteAccount = onCall({ enforceAppCheck: true, region: "us-central1", timeoutSeconds: 300 }, (req) => removeAccount(accountDeps(), signedIn(req.auth?.uid)));
