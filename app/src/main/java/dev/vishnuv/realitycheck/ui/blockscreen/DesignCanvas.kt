@@ -59,6 +59,7 @@ import dev.vishnuv.realitycheck.blockscreen.PALETTE
 import dev.vishnuv.realitycheck.blockscreen.Pill
 import dev.vishnuv.realitycheck.blockscreen.TextLayer
 import dev.vishnuv.realitycheck.blockscreen.fitCanvas
+import dev.vishnuv.realitycheck.blockscreen.readingOrder
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import kotlin.math.roundToInt
 
@@ -107,6 +108,7 @@ fun DesignCanvas(
             val w = constraints.maxWidth
             val h = constraints.maxHeight
             val box = fitCanvas(w.toFloat(), h.toFloat(), design.aspect)
+            val reading = readingOrder(design.layers)
             val shown = design.layers.withIndex().filter { it.value.id != hiddenId }
 
             when (val bg = design.background) {
@@ -120,9 +122,9 @@ fun DesignCanvas(
 
             Layout(
                 content = {
-                    shown.forEach { (index, layer) ->
+                    shown.forEach { (_, layer) ->
                         key(layer.id) {
-                            LayerBox(layer, index, box.width * BASE_TEXT * layer.scale, layer.id == selectedId, layerModifier(layer))
+                            LayerBox(layer, reading.indexOf(layer.id), box.width * BASE_TEXT * layer.scale, layer.id == selectedId, layerModifier(layer))
                         }
                     }
                 },
@@ -145,7 +147,7 @@ fun DesignCanvas(
 }
 
 @Composable
-private fun LayerBox(layer: TextLayer, index: Int, basePx: Float, selected: Boolean, extra: Modifier) {
+private fun LayerBox(layer: TextLayer, readingIndex: Int, basePx: Float, selected: Boolean, extra: Modifier) {
     val fontPx = basePx * layer.font.sizeFactor()
     val density = LocalDensity.current
     val (textColor, fill) = when (layer.pill) {
@@ -177,7 +179,7 @@ private fun LayerBox(layer: TextLayer, index: Int, basePx: Float, selected: Bool
         .then(extra)
         .clearAndSetSemantics {
             contentDescription = layer.text
-            traversalIndex = index.toFloat()
+            traversalIndex = readingIndex.toFloat()
         }
         .width(IntrinsicSize.Max)
     if (selected) {
