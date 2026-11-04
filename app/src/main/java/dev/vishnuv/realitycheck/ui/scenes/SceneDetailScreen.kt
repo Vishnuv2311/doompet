@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -164,6 +165,8 @@ fun SceneDetailScreen(
     var checking by remember(ref) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val stage = remember<suspend (Int) -> PreparedScene?>(ref, preview) { { px -> preview(ref, px) } }
+    // A Make it mine copy credits the listing it came from
+    val credit by produceState<String?>(null, localId) { value = localId?.let { model.credit(it) } }
 
     SceneDetailContent(
         name = card.name,
@@ -215,6 +218,7 @@ fun SceneDetailScreen(
             }
         },
         onBack = { leave() },
+        credit = credit,
     )
     if (previewing) ScenePreviewDialog(prepare = { px -> preview(ref, px) }, onDismiss = { previewing = false })
 }
@@ -246,6 +250,8 @@ internal fun SceneDetailContent(
     onKeep: () -> Unit,
     onGo: () -> Unit,
     onBack: () -> Unit,
+    // "Idea from {name} by @handle", for a scene made from a market listing
+    credit: String? = null,
 ) {
     val c = RcTheme.colors
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
@@ -290,6 +296,7 @@ internal fun SceneDetailContent(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (credit != null) Text(credit, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
             Text(kind, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
             Spacer(Modifier.height(16.dp))
             if (inUse) {

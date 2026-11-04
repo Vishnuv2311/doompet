@@ -1,6 +1,10 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import android.net.TestUri
 import dev.vishnuv.realitycheck.cloud.SceneJob
+import dev.vishnuv.realitycheck.cloud.StartFailure
+import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.ui.shop.FreeRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,14 +25,71 @@ class MakeStateTest {
     }
 
     @Test fun `Make waits for a frame count and a price`() {
-        assertTrue(ready.canMake)
-        assertFalse(ready.copy(frames = null).canMake)
-        assertFalse(ready.copy(price = null).canMake)
+        assertTrue(ready.canMake())
+        assertFalse(ready.copy(frames = null).canMake())
+        assertFalse(ready.copy(price = null).canMake())
     }
 
     @Test fun `Make needs enough credits at the price`() {
-        assertFalse(ready.copy(price = 6).canMake)
-        assertTrue(ready.copy(price = 5).canMake)
+        assertFalse(ready.copy(price = 6).canMake())
+        assertTrue(ready.copy(price = 5).canMake())
+    }
+
+    private val listing = Listing(
+        id = "6f1c0d2e-1b7a-4c3e-9a51-2f4b8d7e6a10", name = "Moth vs Lamp", idea = "A moth. Lamps fall on it.",
+        style = KitStyle.CLAY, frames = 24, bytes = 1, stages = listOf(0f), stills = listOf("s"), pack = "p", revision = 1,
+        handle = "moth.ball", creator = "0123456789abcdef", sets = emptyList(), rank = 0, publishedAt = 0,
+    )
+    private val photo = TestUri()
+    private val remix = ready.copy(fromListing = listing, listingId = listing.id, description = listing.idea)
+
+    @Test fun `from a listing, Make needs a photo and a price`() {
+        assertFalse(remix.copy(photo = null, price = 2).canMake())
+        assertTrue(remix.copy(photo = photo, price = 2).canMake())
+        assertFalse(remix.copy(photo = photo, price = null).canMake())
+    }
+
+    @Test fun `from a listing, the idea alone isn't enough`() {
+        assertEquals(MakeAction.WAIT, remix.copy(photo = null).action)
+        assertEquals(MakeAction.MAKE, remix.copy(photo = photo).action)
+        assertEquals("Add a photo first", makeButtonText(remix.copy(photo = null)))
+        assertEquals("Make scene \u00b7 1 credit", makeButtonText(remix.copy(photo = photo)))
+        // Signing in still comes first
+        assertEquals("Sign in with Google", makeButtonText(remix.copy(photo = null, signedIn = false)))
+    }
+
+    @Test fun `nothing can be made while the listing loads`() {
+        val loading = ready.copy(listingId = listing.id, listingLoading = true, photo = photo)
+        assertFalse(loading.canMake())
+        assertEquals(MakeAction.WAIT, loading.action)
+    }
+
+    @Test fun `a listing that couldn't load leaves the normal composer`() {
+        val failed = ready.copy(listingId = listing.id, listingProblem = "Can't reach the market.")
+        assertTrue(failed.canMake())
+    }
+
+    @Test fun `frames start at the server's stop nearest the listing`() {
+        assertEquals(20, nearestStop(listOf(10, 20, 30), 24))
+        assertEquals(30, nearestStop(listOf(10, 20, 30), 64))
+        assertEquals(10, nearestStop(listOf(10, 20, 30), 1))
+        // A tie takes the smaller, cheaper count
+        assertEquals(10, nearestStop(listOf(10, 20, 30), 15))
+        assertEquals(20, nearestStop(listOf(30, 20, 10), 20))
+        assertNull(nearestStop(emptyList(), 24))
+    }
+
+    @Test fun `the market's lines when a listing can't be had`() {
+        assertEquals("This scene isn't in the market any more.", listingProblem(null))
+        assertEquals("This scene isn't in the market any more.", listingProblem(MarketError.Gone))
+        assertEquals("Can't reach the market.", listingProblem(MarketError.Offline))
+        assertEquals("Can't reach the market.", listingProblem(MarketError.Refused))
+    }
+
+    @Test fun `a listing taken out before the start says so`() {
+        assertEquals("This scene isn't in the market any more.", startErrorText(StartFailure.Other, "NOT_FOUND", fromListing = true))
+        assertEquals("Couldn't start. Check your connection and try again.", startErrorText(StartFailure.Other, "NOT_FOUND", fromListing = false))
+        assertEquals("No credits left. Buy a pack in Settings.", startErrorText(StartFailure.NoCredits, "RESOURCE_EXHAUSTED", fromListing = true))
     }
 
     @Test fun `Ultra Thinking is off by default`() {

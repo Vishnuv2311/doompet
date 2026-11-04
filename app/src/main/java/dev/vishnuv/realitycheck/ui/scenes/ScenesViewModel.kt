@@ -10,6 +10,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.market.MarketLinks
+import dev.vishnuv.realitycheck.market.credit
 import dev.vishnuv.realitycheck.overlay.SceneArt
 import dev.vishnuv.realitycheck.overlay.SceneStill
 import dev.vishnuv.realitycheck.overlay.StillKind
@@ -60,10 +62,14 @@ class ScenesViewModel @Inject constructor(
     private val store: PackStore,
     private val ourAi: OurAi,
     private val settings: SettingsRepository,
+    private val marketLinks: MarketLinks,
 ) : ViewModel() {
     private val _facts = MutableStateFlow<Map<String, SceneFacts>>(emptyMap())
     val facts: StateFlow<Map<String, SceneFacts>> = _facts.asStateFlow()
     private val loading = Mutex()
+
+    // "Idea from {name} by @handle" for a scene made from a market listing; null for any other
+    suspend fun credit(localId: String): String? = withContext(Dispatchers.IO) { marketLinks.sourceOf(localId)?.credit }
 
     // Reads the job of each scene that has no facts yet; going back and forth costs no reads
     fun load(packs: List<InstalledPack>) {

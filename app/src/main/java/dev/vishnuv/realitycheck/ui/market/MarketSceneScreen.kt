@@ -124,7 +124,8 @@ fun MarketSceneScreen(
     count: Int,
     limit: Int,
     inUse: SceneRef,
-    onMakeItMine: (Listing) -> Unit,
+    // "Make it mine" opens the chooser sheet; the way picked there (Our AI, or Your AI when yourAi) goes to the caller
+    onMakeItMine: (listing: Listing, yourAi: Boolean) -> Unit,
     onBack: () -> Unit,
     model: MarketSceneViewModel = hiltViewModel(key = "market-scene:$listingId"),
 ) {
@@ -162,6 +163,7 @@ fun MarketSceneScreen(
     val prepare: suspend (String) -> PreparedScene? = remember(model) { { id -> model.prepareScene(id) } }
     val progress = model.useProgress.collectAsStateWithLifecycle()
     val useProgress = remember(progress) { { progress.value } }
+    var mine by remember { mutableStateOf<Listing?>(null) }
     MarketSceneContent(
         state = state,
         count = pageCount,
@@ -185,7 +187,7 @@ fun MarketSceneScreen(
         },
         onUse = model::use,
         onRetry = model::retry,
-        onMakeItMine = onMakeItMine,
+        onMakeItMine = { mine = it },
         onReport = model::openReport,
         onReason = model::report,
         onReportDone = model::closeReport,
@@ -193,6 +195,21 @@ fun MarketSceneScreen(
         onBack = onBack,
         modifier = Modifier.graphicsLayer { alpha = fade.value },
     )
+    mine?.let { listing ->
+        MakeItMineSheet(
+            listing = listing,
+            load = load,
+            onOurAi = {
+                mine = null
+                onMakeItMine(listing, false)
+            },
+            onYourAi = {
+                mine = null
+                onMakeItMine(listing, true)
+            },
+            onDismiss = { mine = null },
+        )
+    }
 }
 
 // The page without its model, so previews can show it

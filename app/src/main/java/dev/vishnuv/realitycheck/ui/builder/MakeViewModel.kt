@@ -11,17 +11,27 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.ClientIds
+import dev.vishnuv.realitycheck.cloud.Market
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.ResultsWorker
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.cloud.SceneDeletedException
 import dev.vishnuv.realitycheck.cloud.StartFailure
 import dev.vishnuv.realitycheck.cloud.startFailure
+import dev.vishnuv.realitycheck.cloud.startRefused
+import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.market.MarketError
+import dev.vishnuv.realitycheck.market.MarketFeed
+import dev.vishnuv.realitycheck.market.MarketLinks
+import dev.vishnuv.realitycheck.market.asSource
+import dev.vishnuv.realitycheck.market.marketError
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneArt
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.ui.market.CANT_REACH
+import dev.vishnuv.realitycheck.ui.market.GONE
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -30,6 +40,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,6 +55,18 @@ internal fun StartFailure.text(): String = when (this) {
     StartFailure.SceneDeleted -> "That scene was deleted."
     StartFailure.Other -> "Couldn't start. Check your connection and try again."
 }
+
+// A listing taken out of the market after the composer opened is refused by the server as not found
+internal fun startErrorText(failure: StartFailure, code: String?, fromListing: Boolean): String =
+    if (fromListing && code == "NOT_FOUND") GONE else failure.text()
+
+// The market's line for a listing that couldn't be had: null is a listing that isn't there
+internal fun listingProblem(error: MarketError?): String = if (error == null || error == MarketError.Gone) GONE else CANT_REACH
+
+// The offered count nearest a listing's, the smaller one on a tie; null when nothing is offered. Only ever one of
+// the stops it is given, so no count is made up.
+fun nearestStop(stops: List<Int>, frames: Int): Int? =
+    stops.sorted().minByOrNull { kotlin.math.abs(it - frames) }
 
 data class MakeState(
     val description: String = "",
@@ -79,13 +102,26 @@ data class MakeState(
     val madeName: String? = null,
     // The photo of a job picked up again, for the waiting screen. Never sent: `photo` is what a new job sends.
     val briefPhoto: ImageBitmap? = null,
+    // Make it mine: the listing asked for, the listing once it has come, while it comes, and why it didn't
+    val listingId: String? = null,
+    val fromListing: Listing? = null,
+    val listingLoading: Boolean = false,
+    val listingProblem: String? = null,
 ) {
     // A remade scene keeps its frame count, even one that isn't offered for a new scene
     val stops: List<Int> get() = (serverStops + listOfNotNull(frames)).distinct().sorted()
     val busy: Boolean get() = starting || job?.running == true
-    val canMake: Boolean get() =
-        signedIn && !busy && frames != null && (description.isNotBlank() || photo != null) && price != null && (credits ?: 0) >= price
 }
+
+// Words or a photo. From a listing its idea is the words and the photo is the victim, so the photo is needed.
+private val MakeState.hasBrief: Boolean get() = when {
+    listingLoading -> false
+    fromListing != null -> photo != null
+    else -> description.isNotBlank() || photo != null
+}
+
+fun MakeState.canMake(): Boolean =
+    signedIn && !busy && frames != null && hasBrief && price != null && (credits ?: 0) >= price
 
 // What the one big button does
 enum class MakeAction { UNAVAILABLE, SIGN_IN, WAIT, MAKE, SHOP }
@@ -93,7 +129,7 @@ enum class MakeAction { UNAVAILABLE, SIGN_IN, WAIT, MAKE, SHOP }
 val MakeState.action: MakeAction get() = when {
     !available -> MakeAction.UNAVAILABLE
     !signedIn -> MakeAction.SIGN_IN
-    busy || frames == null || price == null || (description.isBlank() && photo == null) -> MakeAction.WAIT
+    busy || frames == null || price == null || !hasBrief -> MakeAction.WAIT
     (credits ?: 0) < price -> MakeAction.SHOP
     else -> MakeAction.MAKE
 }
@@ -130,6 +166,8 @@ class MakeViewModel @Inject constructor(
     private val account: Account,
     private val ourAi: OurAi,
     private val store: PackStore,
+    private val market: Market,
+    private val links: MarketLinks,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MakeState(available = account.signInReady))
     val state = _state.asStateFlow()
@@ -158,9 +196,30 @@ class MakeViewModel @Inject constructor(
         }
     }
 
-    // The builder opened, for a new scene or to remake an installed one. This model outlives the screen.
-    fun open(remaking: String?) {
+    // The builder opened, for a new scene, to remake an installed one, or to make a market listing's idea with the
+    // user's photo (fromListing). This model outlives the screen.
+    fun open(remaking: String?, fromListing: String? = null) {
         optionsFresh = false
+        if (fromListing != null) {
+            // The same listing again (back from another screen, a rotation): what was chosen stays
+            if (fromListing == _state.value.listingId && _state.value.remaking == null) {
+                refreshPrice()
+                return
+            }
+            watching?.cancel()
+            _state.update { it.fresh(null).copy(listingId = fromListing, listingLoading = true) }
+            viewModelScope.launch { loadListing(fromListing) }
+            refreshPrice()
+            return
+        }
+        // Leaving a listing's copy: the next scene starts empty, and the last job shows as it would
+        if (_state.value.listingId != null) {
+            watching?.cancel()
+            _state.update { it.fresh(remaking) }
+            if (remaking == null) resumeLast() else viewModelScope.launch { prefill(remaking) }
+            refreshPrice()
+            return
+        }
         if (remaking == null && _state.value.remaking == null) {
             resumeLast()
             refreshPrice()
@@ -176,6 +235,37 @@ class MakeViewModel @Inject constructor(
         refreshPrice()
     }
 
+    // From the market's list when it is loaded, else from the server. One that can't be had leaves the normal
+    // composer, with the market's line for why.
+    private suspend fun loadListing(id: String) {
+        val listing = try {
+            (market.feed().first() as? MarketFeed.Ready)?.listings?.firstOrNull { it.id == id } ?: market.listing(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val line = listingProblem(marketError(e))
+            _state.update { if (it.listingId == id) it.copy(listingLoading = false, listingProblem = line) else it }
+            return
+        }
+        if (listing == null) {
+            _state.update { if (it.listingId == id) it.copy(listingLoading = false, listingProblem = listingProblem(null)) else it }
+        } else if (_state.value.listingId == id) {
+            fromListing(listing)
+        }
+    }
+
+    // The listing's idea and style, fixed; Ultra Thinking off; frames at the offered count nearest the listing's
+    // (picked in loadOptions, once the server says what's on offer)
+    fun fromListing(listing: Listing) {
+        _state.update {
+            it.copy(
+                listingId = listing.id, fromListing = listing, listingLoading = false, listingProblem = null,
+                description = listing.idea, style = listing.style, ultra = false, frames = null, stopPrices = emptyMap(),
+            )
+        }
+        refreshPrice()
+    }
+
     private suspend fun prefill(localId: String) {
         val job = ourAi.jobFor(localId)?.let { ourAi.sceneJobNow(it) } ?: return
         val style = KitStyle.entries.firstOrNull { it.name == job.style } ?: KitStyle.CARTOON
@@ -184,8 +274,9 @@ class MakeViewModel @Inject constructor(
         refreshPrice()
     }
 
-    fun setDescription(text: String) = _state.update { it.copy(description = text.take(MAX_DESCRIPTION)) }
-    fun setStyle(style: KitStyle) = _state.update { it.copy(style = style) }
+    // A listing's idea and style are its own
+    fun setDescription(text: String) = _state.update { if (it.fromListing != null) it else it.copy(description = text.take(MAX_DESCRIPTION)) }
+    fun setStyle(style: KitStyle) = _state.update { if (it.fromListing != null) it else it.copy(style = style) }
 
     fun setFrames(frames: Int) {
         _state.update { it.copy(frames = frames) }
@@ -193,6 +284,7 @@ class MakeViewModel @Inject constructor(
     }
 
     fun setUltra(on: Boolean) {
+        if (_state.value.fromListing != null) return
         _state.update { it.copy(ultra = on, stopPrices = emptyMap()) }
         refreshPrice()
     }
@@ -217,7 +309,8 @@ class MakeViewModel @Inject constructor(
             it.copy(
                 serverStops = options.frameStops,
                 waitMinutes = options.waitMinutes,
-                frames = it.frames ?: options.defaultFrames ?: options.frameStops.first(),
+                frames = it.frames ?: it.fromListing?.let { l -> nearestStop(options.frameStops, l.frames) }
+                    ?: options.defaultFrames ?: options.frameStops.first(),
             )
         }
     }
@@ -269,18 +362,26 @@ class MakeViewModel @Inject constructor(
         val s = _state.value
         val price = s.price
         val frames = s.frames
-        if (!s.canMake || price == null || frames == null) return
+        if (!s.canMake() || price == null || frames == null) return
         val description = s.description.trim()
+        val listing = s.fromListing
         // A failed call may have reached the server: the same request keeps its id, so it can't pay twice
-        val jobId = ids.idFor(listOf(description, s.style, frames, s.ultra, price, s.photo, s.remaking))
+        val jobId = ids.idFor(listOf(description, s.style, frames, s.ultra, price, s.photo, s.remaking, listing?.id))
         _state.update { it.copy(starting = true, error = null, job = null, madeLocalId = null, madeName = null, briefPhoto = null, fetchFailed = false) }
         viewModelScope.launch {
-            runCatching { ourAi.startScene(jobId, description, s.style.name, frames, price, s.ultra, s.photo, s.remaking) }
+            // Kept before the start, so a job whose reply was lost still credits the idea when its scene comes
+            if (listing != null) withContext(Dispatchers.IO) { links.recordJobSource(jobId, listing.asSource()) }
+            runCatching { ourAi.startScene(jobId, description, s.style.name, frames, price, s.ultra, s.photo, s.remaking, listing?.id) }
                 .onSuccess {
                     ids.succeeded()
                     watch(jobId)
                 }
-                .onFailure(::failed)
+                .onFailure { e ->
+                    // Only a call that may have started the job keeps the credit waiting for it
+                    val maybeStarted = e is FirebaseFunctionsException && !startRefused(e.code.name)
+                    if (listing != null && !maybeStarted) withContext(Dispatchers.IO) { links.forgetJobSource(jobId) }
+                    failed(e)
+                }
             _state.update { it.copy(starting = false) }
         }
     }
@@ -288,7 +389,8 @@ class MakeViewModel @Inject constructor(
     private fun failed(e: Throwable) {
         val functions = e as? FirebaseFunctionsException
         val failure = if (e is SceneDeletedException) StartFailure.SceneDeleted else startFailure(functions?.code?.name, functions?.details)
-        _state.update { it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = failure.text()) }
+        val text = startErrorText(failure, functions?.code?.name, fromListing = _state.value.fromListing != null)
+        _state.update { it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = text) }
     }
 
     // The last job, if how it went hasn't been shown yet: the app may have been closed, and its notification opens here

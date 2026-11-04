@@ -64,6 +64,43 @@ class MarketLinksTest {
     }
 
     @Test
+    fun `moving a job's source to its scene drops the job's entry`() {
+        links.recordJobSource("job1", source)
+        links.moveJobSource("job1", "local1")
+        assertEquals(source, links.sourceOf("local1"))
+        assertNull(links.jobSource("job1"))
+        assertFalse(values.keys().any { it.startsWith("mj:") })
+        // Fetched again (a redo's revision): nothing to move, and the scene keeps its credit
+        links.moveJobSource("job1", "local1")
+        assertEquals(source, links.sourceOf("local1"))
+    }
+
+    @Test
+    fun `a job with no source moves nothing`() {
+        links.moveJobSource("job2", "local2")
+        assertNull(links.sourceOf("local2"))
+        assertTrue(values.keys().isEmpty())
+    }
+
+    @Test
+    fun `a job that never started forgets its source`() {
+        links.recordJobSource("job1", source)
+        links.forgetJobSource("job1")
+        assertNull(links.jobSource("job1"))
+        assertTrue(values.keys().isEmpty())
+    }
+
+    @Test
+    fun `a listing credits its name and handle`() {
+        val listing = Listing(
+            "listing-1", "Moth vs Lamp", "", dev.vishnuv.realitycheck.ui.builder.KitStyle.CLAY, 10, 1, listOf(0f), listOf("s"), "p", 1,
+            "moth.ball", "0123456789abcdef", emptyList(), 0, 0,
+        )
+        assertEquals(source, listing.asSource())
+        assertEquals("Idea from Moth vs Lamp by @moth.ball", source.credit)
+    }
+
+    @Test
     fun `a source with line breaks in its words is kept readable`() {
         links.recordSource("local1", RemixSource("l", "Two\nlines", "h.h"))
         assertEquals(RemixSource("l", "Two lines", "h.h"), links.sourceOf("local1"))

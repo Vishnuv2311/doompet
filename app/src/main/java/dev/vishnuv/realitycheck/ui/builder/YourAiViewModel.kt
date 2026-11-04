@@ -9,6 +9,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.cloud.YOUR_AI_DEFAULT_FRAMES
+import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.market.MarketLinks
+import dev.vishnuv.realitycheck.market.RemixSource
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.pack.FrameEncoder
@@ -41,6 +44,8 @@ data class YourAiState(
     // The prompt was copied as it now stands; editing the words, style or count clears it
     val copied: Boolean = false,
     val error: String? = null,
+    // The market listing this copy started from, credited on its scene page
+    val source: RemixSource? = null,
 ) {
     // Parsed once per state: the steps, the buttons and the grid all ask for it on every recomposition
     val text: SceneText? by lazy { pasted.takeIf { it.isNotBlank() }?.let(::readSceneText) }
@@ -53,6 +58,7 @@ class YourAiViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val store: PackStore,
     private val inbox: ImageInbox,
+    private val links: MarketLinks,
 ) : ViewModel() {
     private val _state = MutableStateFlow(YourAiState())
     val state = _state.asStateFlow()
@@ -78,6 +84,7 @@ class YourAiViewModel @Inject constructor(
     fun markCopied() = _state.update { it.copy(copied = true) }
     fun prefill(description: String, style: KitStyle, frames: Int?) =
         _state.update { it.prefilled(description.take(MAX_DESCRIPTION), style, frames) }
+    fun fromListing(listing: Listing) = _state.update { it.filledFrom(listing) }
     fun setPasted(text: String) = _state.update { it.copy(pasted = text, error = null) }
 
     suspend fun prompt(): String {
@@ -131,8 +138,17 @@ class YourAiViewModel @Inject constructor(
     fun save(onSaved: (String) -> Unit) {
         if (!_state.value.canSave) return
         _state.update { it.copy(saving = true, error = null) }
+        val source = _state.value.source
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { draft().map { store.install(it.pack).localId } }
+            withContext(Dispatchers.IO) {
+                draft().map { read ->
+                    store.install(read.pack).localId.also { localId ->
+                        // Your AI leaves no job behind, so the phone keeps that it was made here, and from which idea
+                        links.recordMadeHere(localId)
+                        if (source != null) links.recordSource(localId, source)
+                    }
+                }
+            }
                 .onSuccess { localId ->
                     inbox.clear()
                     _state.value = YourAiState()

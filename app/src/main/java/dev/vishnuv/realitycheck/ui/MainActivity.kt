@@ -486,6 +486,7 @@ class MainActivity : ComponentActivity() {
                                 importLauncher.launch(arrayOf("*/*"))
                             },
                             startOnYourAi = current.yourAi,
+                            fromListing = current.fromListing,
                         )
                         is Route.Redo -> RedoScreen(
                             localId = current.localId,
@@ -538,8 +539,7 @@ class MainActivity : ComponentActivity() {
                                 limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
                                 inUse = scene,
                                 onOpen = { stack.add(Route.MarketScene(it)) },
-                                // The chooser sheet comes later; until then this goes straight to Make, filled from the listing
-                                onMakeItMine = { stack.add(Route.Make(fromListing = it.id)) },
+                                onMakeItMine = { listing, yourAi -> stack.add(Route.Make(yourAi = yourAi, fromListing = listing.id)) },
                                 onMake = { stack.add(Route.Make()) },
                                 onBack = ::pop,
                             )
@@ -553,7 +553,7 @@ class MainActivity : ComponentActivity() {
                                 count = count ?: 0,
                                 limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
                                 inUse = scene,
-                                onMakeItMine = { stack.add(Route.Make(fromListing = it.id)) },
+                                onMakeItMine = { listing, yourAi -> stack.add(Route.Make(yourAi = yourAi, fromListing = listing.id)) },
                                 onBack = ::pop,
                             )
                         }

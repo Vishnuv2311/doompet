@@ -94,8 +94,8 @@ fun MarketScreen(
     limit: Int,
     inUse: SceneRef,
     onOpen: (String) -> Unit,
-    // Until the chooser sheet exists, "Make it mine" hands the listing straight to the caller
-    onMakeItMine: (Listing) -> Unit,
+    // "Make it mine" opens the chooser sheet; the way picked there (Our AI, or Your AI when yourAi) goes to the caller
+    onMakeItMine: (listing: Listing, yourAi: Boolean) -> Unit,
     onMake: () -> Unit,
     onBack: () -> Unit,
     model: MarketViewModel = hiltViewModel(),
@@ -133,6 +133,7 @@ fun MarketScreen(
     // The download's progress is read only where it is drawn (the Use button), never here
     val progress = model.useProgress.collectAsStateWithLifecycle()
     val useProgress = remember(progress) { { progress.value } }
+    var mine by remember { mutableStateOf<Listing?>(null) }
     MarketContent(
         state = state,
         count = count,
@@ -149,10 +150,25 @@ fun MarketScreen(
         onUse = onUse,
         onRetry = onRetry,
         onOpen = onOpen,
-        onMakeItMine = onMakeItMine,
+        onMakeItMine = { mine = it },
         onMake = onMake,
         onBack = onBack,
     )
+    mine?.let { listing ->
+        MakeItMineSheet(
+            listing = listing,
+            load = load,
+            onOurAi = {
+                mine = null
+                onMakeItMine(listing, false)
+            },
+            onYourAi = {
+                mine = null
+                onMakeItMine(listing, true)
+            },
+            onDismiss = { mine = null },
+        )
+    }
 }
 
 // The screen without its model, so previews can show it

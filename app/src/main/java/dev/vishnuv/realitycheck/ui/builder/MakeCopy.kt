@@ -10,6 +10,8 @@ fun makeButtonText(s: MakeState): String = when {
     s.action == MakeAction.UNAVAILABLE -> "Our AI isn't in this version yet"
     s.action == MakeAction.SIGN_IN -> "Sign in with Google"
     s.starting -> "Starting…"
+    // Make it mine: the photo is the victim
+    s.fromListing != null && s.photo == null -> "Add a photo first"
     s.priceFailed -> "Couldn't get the price"
     s.price == null -> "Getting the price…"
     else -> "Make scene · ${credits(s.price)}"
