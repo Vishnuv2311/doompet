@@ -26,6 +26,8 @@ import dev.vishnuv.realitycheck.market.MarketReportReason
 import dev.vishnuv.realitycheck.market.PackRejected
 import dev.vishnuv.realitycheck.market.SignedOutException
 import dev.vishnuv.realitycheck.market.nextFeed
+import dev.vishnuv.realitycheck.market.reuseSubmission
+import dev.vishnuv.realitycheck.market.submissionRetryMs
 import dev.vishnuv.realitycheck.market.parseListing
 import dev.vishnuv.realitycheck.market.parseMarketConfig
 import dev.vishnuv.realitycheck.overlay.SceneArt
@@ -40,7 +42,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -160,23 +164,26 @@ class Market @Inject constructor(
 
     // Puts the scene in the user's own list, once per revision. An installed revision is returned without a download.
     suspend fun use(listing: Listing, progress: (Float) -> Unit): String = packLock.withLock {
-        links.installed(listing.id, listing.revision)?.takeIf { packs.get(it) != null }?.let { return@withLock it }
+        val have = withContext(Dispatchers.IO) { links.installed(listing.id, listing.revision)?.takeIf { packs.get(it) != null } }
+        if (have != null) return@withLock have
         val pack = readPack(listing, progress)
-        val localId = withContext(Dispatchers.IO) { packs.install(pack).localId }
-        links.recordInstall(localId, listing.id, listing.revision)
-        // Installed; the download isn't needed again
-        cache.drop(listing.id, listing.revision)
-        localId
+        withContext(Dispatchers.IO) {
+            val localId = packs.install(pack).localId
+            links.recordInstall(localId, listing.id, listing.revision)
+            // Installed; the download isn't needed again
+            cache.drop(listing.id, listing.revision)
+            localId
+        }
     }
 
-    // The pack, from the cache or downloaded. One that PackReader refuses is deleted from the cache and PackRejected thrown.
-    private suspend fun readPack(listing: Listing, progress: (Float) -> Unit): Pack {
+    // The pack, from the cache or downloaded. One that PackReader refuses is deleted from the cache and PackRejected
+    // thrown. All of it runs off the caller's thread, since files are touched throughout.
+    private suspend fun readPack(listing: Listing, progress: (Float) -> Unit): Pack = withContext(Dispatchers.IO) {
         if (listing.bytes > MAX_PACK_BYTES) throw PackRejected("pack too large")
         val file = cache.file(listing.id, listing.revision)
         if (!file.isFile) download(listing, file, progress)
         progress(1f)
-        val read = withContext(Dispatchers.IO) { file.inputStream().buffered().use { PackReader.read(it) } }
-        return when (read) {
+        when (val read = file.inputStream().buffered().use { PackReader.read(it) }) {
             is PackRead.Ok -> read.pack
             is PackRead.Rejected -> {
                 cache.drop(listing.id, listing.revision)
@@ -186,10 +193,12 @@ class Market @Inject constructor(
         }
     }
 
+    // Called only with packLock held, on the IO dispatcher
     private suspend fun download(listing: Listing, file: File, progress: (Float) -> Unit) {
+        // A cancelled or killed download may have left its partial file; with the lock held no download is using one
+        cache.clearPartials()
         // Written beside the cache file and renamed when whole, so a cut-off download is never read as a pack
         val part = cache.partial(listing.id, listing.revision)
-        part.delete()
         try {
             val task = storage.reference.child(listing.pack).getFile(part)
             task.addOnProgressListener { s ->
@@ -257,11 +266,11 @@ class Market @Inject constructor(
         return submissionId
     }
 
-    // Reuses the id of a submission that is still going, or was never recorded by the server (the upload or the call
-    // got lost). One that has ended, or is already in the market, is a new offer: a scene fixed since then (a redo)
-    // is a different pack, and the old upload can't be replaced.
+    // The id to submit this scene under: the one already made when reuseSubmission allows it, else a new one, kept
+    // with the pack's revision.
     private suspend fun submissionIdFor(localId: String): String {
         val known = links.submissionFor(localId)
+        val revision = withContext(Dispatchers.IO) { packs.get(localId)?.manifest?.revision }
         if (known != null) {
             // A submission the server doesn't have can't be read (the rules), and that reads as "still to send"
             val status = try {
@@ -271,19 +280,31 @@ class Market @Inject constructor(
             } catch (e: Exception) {
                 null
             }
-            if (status == null || status in IN_PROGRESS) return known
+            // An older record has no revision: it is taken as the same pack
+            val recorded = links.submittedRevision(localId)
+            if (reuseSubmission(status, sameRevision = recorded == null || recorded == revision)) return known
         }
-        return UUID.randomUUID().toString().lowercase().also { links.recordSubmission(localId, it) }
+        return UUID.randomUUID().toString().lowercase().also { links.recordSubmission(localId, it, revision) }
     }
 
-    // Null when the submission isn't there or can't be read
-    fun submission(id: String): Flow<SubmissionState?> =
-        db.collection("submissions").document(id).snapshots()
-            .map { doc ->
-                val status = doc.getString("status") ?: return@map null
-                SubmissionState(status, doc.getString("reason"), doc.getString("listingId"))
-            }
-            .catch { emit(null) }
+    // Null when the submission isn't there or can't be read (the rules refuse a document that doesn't exist yet). The
+    // listener ends at its first error, so it is started again after a pause for as long as someone collects.
+    fun submission(id: String): Flow<SubmissionState?> = flow {
+        var attempt = 0
+        while (true) {
+            db.collection("submissions").document(id).snapshots()
+                .map { doc ->
+                    val status = doc.getString("status")
+                    if (status == null) null else SubmissionState(status, doc.getString("reason"), doc.getString("listingId"))
+                }
+                .catch { emit(null) }
+                .collect {
+                    if (it != null) attempt = 0
+                    emit(it)
+                }
+            delay(submissionRetryMs(attempt++))
+        }
+    }
 
     suspend fun withdraw(listingId: String) {
         functions.getHttpsCallable("withdrawListing").call(mapOf("listingId" to listingId)).await()
@@ -314,10 +335,10 @@ class Market @Inject constructor(
         const val LISTINGS = "listings"
         const val LIST_LIMIT = 200L
         const val MAX_STILLS = 40
-        const val MAX_STILL_BYTES = 256L * 1024
+        // Stills are frames of the pack, whose files are capped at 1 MiB
+        const val MAX_STILL_BYTES = 1024L * 1024
         // The cap on a pack (PackLimits)
         const val MAX_PACK_BYTES = 32L * 1024 * 1024
         const val KEEP_STAGE = 2
-        val IN_PROGRESS = setOf("checking", "waiting", "approved")
     }
 }

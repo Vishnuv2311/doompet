@@ -18,8 +18,11 @@ class MarketLinks(private val values: KeyValues) {
 
     fun listingFor(localId: String) = values[LISTING + localId] as? String
 
-    fun submissionFor(localId: String) = values[SUBMISSION + localId] as? String
-    fun recordSubmission(localId: String, submissionId: String) = values.put(SUBMISSION + localId, submissionId)
+    // Stored as "id" or "id\nrevision": the revision of the pack that was submitted. An older record has no revision.
+    fun submissionFor(localId: String) = (values[SUBMISSION + localId] as? String)?.substringBefore('\n')
+    fun submittedRevision(localId: String) = (values[SUBMISSION + localId] as? String)?.substringAfter('\n', "")?.toIntOrNull()
+    fun recordSubmission(localId: String, submissionId: String, revision: Int? = null) =
+        values.put(SUBMISSION + localId, if (revision == null) submissionId else "$submissionId\n$revision")
 
     fun sourceOf(localId: String) = decode(values[SOURCE + localId])
     fun recordSource(localId: String, source: RemixSource) = values.put(SOURCE + localId, encode(source))

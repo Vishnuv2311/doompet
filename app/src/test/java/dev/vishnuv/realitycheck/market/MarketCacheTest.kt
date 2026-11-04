@@ -77,6 +77,26 @@ class MarketCacheTest {
     }
 
     @Test
+    fun `leftover partial downloads are swept and whole files stay`() {
+        val cache = MarketCache(root)
+        val whole = fill(cache, "a", 1, 10, 1_000)
+        val part = cache.partial("a", 2).apply { writeBytes(ByteArray(5)) }
+        val other = cache.partial("b", 1).apply { writeBytes(ByteArray(5)) }
+        cache.clearPartials()
+        assertTrue(whole.exists())
+        assertFalse(part.exists())
+        assertFalse(other.exists())
+    }
+
+    @Test
+    fun `trim ignores partial downloads`() {
+        val cache = MarketCache(root, maxBytes = 10)
+        val part = cache.partial("a", 1).apply { parentFile?.mkdirs(); writeBytes(ByteArray(50)) }
+        cache.trim()
+        assertTrue(part.exists())
+    }
+
+    @Test
     fun `a revision has its own file`() {
         val cache = MarketCache(root)
         assertFalse(cache.file("a", 1) == cache.file("a", 2))

@@ -31,6 +31,11 @@ class MarketCache(private val root: File, private val maxBytes: Long = 32L * 102
         file(listingId, revision).delete()
     }
 
+    // Downloads cut off by a kill or a cancel leave their .part file; nothing reads one, so they all go
+    fun clearPartials() {
+        root.listFiles { f -> f.isFile && f.name.endsWith(PART) }.orEmpty().forEach { it.delete() }
+    }
+
     // Where a download is written until it is whole; the cache file appears only by renaming this one
     fun partial(listingId: String, revision: Int): File = File(file(listingId, revision).path + PART)
 
