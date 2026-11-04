@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
 import dev.vishnuv.realitycheck.scene.Arc
+import dev.vishnuv.realitycheck.scene.DEFAULT_VICTIM_Y
 import dev.vishnuv.realitycheck.scene.LifeScheduler
 import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.VolleyAction
@@ -170,7 +171,7 @@ class SceneOverlay(
         const val TARGET_DP = 80
         internal const val MARGIN_DP = 8
         // Target's top as a fraction of the screen height: left side, clear of the reel apps' buttons
-        internal const val TARGET_Y = 0.52f
+        internal const val TARGET_Y = DEFAULT_VICTIM_Y
         // The volley band reaches this many target heights above the target, for the arc
         private const val BAND_ABOVE = 0.6f
         private const val MAX_SHOTS = 3

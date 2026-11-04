@@ -4,12 +4,14 @@ import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.scene.VictimSpot
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -61,6 +63,23 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setLivingAlwaysOn(on: Boolean) {
         context.settings.edit { it[LIVING_ALWAYS_ON] = on }
+    }
+
+    // Where the user dragged the victim over reel apps, for every scene
+    val victimSpot: Flow<VictimSpot> = context.settings.data.map { VictimSpot.decode(it[VICTIM_SIDE], it[VICTIM_Y]) }
+
+    suspend fun setVictimSpot(spot: VictimSpot) {
+        context.settings.edit {
+            it[VICTIM_SIDE] = spot.side.name
+            it[VICTIM_Y] = spot.y
+        }
+    }
+
+    val victimBig: Flow<Boolean> = context.settings.data.map { it[VICTIM_BIG] ?: false }
+
+    // Flipped inside one edit, so quick double-taps can't lose a toggle
+    suspend fun toggleVictimBig() {
+        context.settings.edit { it[VICTIM_BIG] = !(it[VICTIM_BIG] ?: false) }
     }
 
     val themeMode: Flow<ThemeMode> = context.settings.data.map { ThemeMode.decode(it[THEME_MODE]) }
@@ -138,6 +157,9 @@ class SettingsRepository @Inject constructor(
         private val SCENE_EDITION = intPreferencesKey("scene_edition")
         private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val LIVING_ALWAYS_ON = booleanPreferencesKey("living_always_on")
+        private val VICTIM_SIDE = stringPreferencesKey("victim_side")
+        private val VICTIM_Y = floatPreferencesKey("victim_y")
+        private val VICTIM_BIG = booleanPreferencesKey("victim_big")
         private val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         private val ONBOARDING_CHECKED = booleanPreferencesKey("onboarding_checked")
         private val FIRST_DAY = stringPreferencesKey("first_day")
