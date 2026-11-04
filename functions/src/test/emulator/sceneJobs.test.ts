@@ -920,7 +920,10 @@ test("a listing that isn't live, or is missing, is refused and takes no credit",
 test("a live listing with no usable idea or style can't be remade", async () => {
   for (const over of [{ idea: null }, { idea: "" }, { idea: 5 }, { idea: "x".repeat(501) }, { style: "NOPE" }, { style: null }]) {
     const { fake, uid, req } = await mine(await listing(over));
-    await rejects(startScene(fake.deps, uid, req), "failed-precondition");
+    await assert.rejects(
+      startScene(fake.deps, uid, req),
+      (e: { code?: string; details?: unknown }) => e.code === "failed-precondition" && (e.details as { reason?: string } | undefined)?.reason === "no_idea",
+    );
     assert.equal((await userOf(uid)).credits, 10);
   }
 });

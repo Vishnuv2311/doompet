@@ -224,7 +224,7 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
       const idea = listing.get("idea");
       const listed = listing.get("style");
       if (typeof idea !== "string" || !idea.trim() || idea.length > MAX_DESCRIPTION || typeof listed !== "string" || !Object.prototype.hasOwnProperty.call(STYLE_WORDS, listed)) {
-        throw new HttpsError("failed-precondition", "This scene can't be remade");
+        throw new HttpsError("failed-precondition", "This scene can't be remade", { reason: "no_idea" });
       }
       description = idea.trim();
       style = listed as Style;

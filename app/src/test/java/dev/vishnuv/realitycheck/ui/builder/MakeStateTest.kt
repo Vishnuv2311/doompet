@@ -3,6 +3,7 @@ package dev.vishnuv.realitycheck.ui.builder
 import android.net.TestUri
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.cloud.StartFailure
+import dev.vishnuv.realitycheck.cloud.startFailure
 import dev.vishnuv.realitycheck.market.Listing
 import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.ui.shop.FreeRoute
@@ -68,9 +69,10 @@ class MakeStateTest {
     }
 
     @Test fun `a listing the server can't remake says to try Your AI`() {
+        // Only a refusal that says no_idea is about the idea
         assertEquals(
             "This scene has no idea to make again. Try Your AI.",
-            startErrorText(StartFailure.Other, "FAILED_PRECONDITION", fromListing = true),
+            startErrorText(startFailure("FAILED_PRECONDITION", mapOf("reason" to "no_idea")), "FAILED_PRECONDITION", fromListing = true),
         )
         // A changed price is still a changed price
         assertEquals(
@@ -81,6 +83,14 @@ class MakeStateTest {
             "Couldn't start. Check your connection and try again.",
             startErrorText(StartFailure.Other, "FAILED_PRECONDITION", fromListing = false),
         )
+    }
+
+    @Test fun `another failed precondition from a listing is not about the idea`() {
+        // Our AI isn't available, or the photo isn't uploaded yet: no details, or another reason
+        for (details in listOf(null, mapOf("reason" to "photo"), mapOf("other" to "no_idea"))) {
+            val text = startErrorText(startFailure("FAILED_PRECONDITION", details), "FAILED_PRECONDITION", fromListing = true)
+            assertEquals("Couldn't start. Check your connection and try again.", text)
+        }
     }
 
     @Test fun `nothing can be made while the listing loads`() {

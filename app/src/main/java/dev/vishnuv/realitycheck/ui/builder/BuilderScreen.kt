@@ -84,6 +84,13 @@ fun BuilderScreen(
 
     // A job's screens show on the Our AI side; on Your AI the tabs stay reachable, and switching back shows the job
     val phase = if (remaking != null || tab == OUR_AI) state.phase else MakePhase.Compose
+    // The photo is asked for in the composer only. A screen that opens in a job's phase, or whose composer falls back
+    // from one, has the ask used up, so the picker can't open unasked later. Read from the model at run time: the open
+    // above has just cleared a finished job, and the composition's phase may still show it.
+    LaunchedEffect(phase) {
+        val now = if (remaking != null || tab == OUR_AI) model.state.value.phase else MakePhase.Compose
+        if (pickPhoto && !photoAsked && now !is MakePhase.Compose) photoAsked = true
+    }
     when (phase) {
         MakePhase.Compose -> Column(
             Modifier
@@ -138,7 +145,7 @@ fun BuilderScreen(
                         tab = YOUR_AI
                     },
                     modifier = Modifier.weight(1f),
-                    askPhoto = pickPhoto && !photoAsked,
+                    askPhoto = pickPhoto && !photoAsked && phase == MakePhase.Compose,
                     onPhotoAsked = { photoAsked = true },
                     model = model,
                 )

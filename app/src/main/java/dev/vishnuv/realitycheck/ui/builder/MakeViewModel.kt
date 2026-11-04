@@ -50,6 +50,7 @@ import kotlinx.coroutines.withContext
 // What to tell the user when the server refused to start a job or a redo
 internal fun StartFailure.text(): String = when (this) {
     is StartFailure.PriceChanged -> "The price changed to $credits credits. Tap again to pay that."
+    StartFailure.NoIdea -> NO_IDEA
     StartFailure.NoCredits -> "No credits left. Buy a pack in Settings."
     StartFailure.Paused -> "Our AI is paused for this account."
     StartFailure.SignedOut -> "Sign in first."
@@ -58,10 +59,9 @@ internal fun StartFailure.text(): String = when (this) {
 }
 
 // A listing taken out of the market after the composer opened is refused by the server as not found; one it can't
-// make again (no usable idea) as a failed precondition with no new price
+// make again (no usable idea) says so with reason "no_idea" in the precondition's details
 internal fun startErrorText(failure: StartFailure, code: String?, fromListing: Boolean): String = when {
     fromListing && code == "NOT_FOUND" -> GONE
-    fromListing && code == "FAILED_PRECONDITION" && failure !is StartFailure.PriceChanged -> NO_IDEA
     else -> failure.text()
 }
 
