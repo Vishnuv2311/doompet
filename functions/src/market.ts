@@ -498,7 +498,15 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
   const userRef = db.collection("users").doc(uid);
   const distinct = [...new Set(hashes.filter((x): x is string => typeof x === "string"))];
   type Outcome = { kind: "none" | "live" } | { kind: "refused"; ownFiles: boolean };
-  const outcome = await db.runTransaction(async (tx): Promise<Outcome> => {
+  const isDeleted = (e: unknown) => e instanceof HttpsError && e.code === "unauthenticated";
+  // The deletion writes its tombstone first, so a publish after it makes no listing; the deletion removes the submission
+  const outcome = await db.runTransaction(async (tx): Promise<Outcome | "deleted"> => {
+    try {
+      await refuseDeleted(tx, db, uid);
+    } catch (e) {
+      if (isDeleted(e)) return "deleted";
+      throw e;
+    }
     const now = await tx.get(ref);
     if (!now.exists || now.get("status") !== "approved") return { kind: "none" };
     // The handle shown is the one the user holds in this transaction
@@ -555,6 +563,7 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
     tx.update(ref, { status: "live", listingId, publishProblem: FieldValue.delete() });
     return { kind: "live" };
   });
+  if (outcome === "deleted") return;
   if (outcome.kind === "refused" && outcome.ownFiles) {
     await bucket.deleteFiles({ prefix: `market/${listingId}/r${revision}/` });
     await bucket.file(marketFile(listingId, revision)).delete({ ignoreNotFound: true });
@@ -579,8 +588,9 @@ export async function onListingChanged(deps: MarketDeps, id: string, before: Doc
   const { db } = deps;
   await db.runTransaction(async (tx) => {
     const subs = await tx.get(db.collection("submissions").where("listingId", "==", id).where("status", "==", "live"));
-    // The 30 days of review start now (the clean-up gives one to a listing that somehow has none)
-    if (after.goneAt === undefined) tx.update(db.collection("listings").doc(id), { goneAt: Timestamp.fromMillis(deps.now()) });
+    // The 30 days before the clean-up start now (never recreating a listing that was deleted meanwhile)
+    const listingRef = db.collection("listings").doc(id);
+    if (after.goneAt === undefined && (await tx.get(listingRef)).exists) tx.update(listingRef, { goneAt: Timestamp.fromMillis(deps.now()) });
     for (const s of subs.docs) tx.update(s.ref, { status: "removed", notifiedAt: FieldValue.delete(), noticeAt: FieldValue.delete() });
   });
   // Each ending is its own notice, so the live notice's marks are cleared above. Replaced versions carry a notifiedAt, so only the one taken down is left to tell

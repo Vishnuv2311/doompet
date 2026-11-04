@@ -789,6 +789,11 @@ test("removing a listing marks its submission and notifies", async () => {
   await onListingChanged(w.d, listingId, { status: "live" }, { status: "removed" });
   assert.equal((await sub(w.f.submissionId))!.status, "removed");
   assert.deepEqual(w.heard.at(-1), [w.uid, w.f.submissionId, "removed"]);
+  assert.ok((await listingOf(listingId)).goneAt instanceof Timestamp);
+  // A listing deleted meanwhile isn't brought back
+  const ghost = randomUUID();
+  await onListingChanged(w.d, ghost, { status: "live" }, { status: "removed" });
+  assert.equal((await db.collection("listings").doc(ghost).get()).exists, false);
 });
 
 test("the creator can withdraw, nobody else can", async () => {
@@ -801,6 +806,7 @@ test("the creator can withdraw, nobody else can", async () => {
   assert.deepEqual(await withdrawListing(w.d, w.uid, { listingId }), { withdrawn: true });
   assert.equal((await listingOf(listingId)).status, "withdrawn");
   assert.equal((await sub(w.f.submissionId))!.status, "withdrawn");
+  assert.equal((await listingOf(listingId)).goneAt.toMillis(), 1_000_000);
 });
 
 test("an upload with no recorded md5 is refused, and a row without one is broken", async () => {
@@ -1062,6 +1068,9 @@ test("clean-up keeps live listings and removes what is 30 days gone", async () =
   assert.equal((await db.collection("submissions").doc(fresh).get()).exists, true);
   assert.equal((await bucket.getFiles({ prefix: `submissions/${uid}/${fresh}` }))[0].length, 3);
   for (const id of [gone, withdrawn]) {
+    const l = (await db.collection("listings").doc(id).get()).data()!;
+    assert.ok(l.cleanedAt instanceof Timestamp);
+    assert.equal(l.goneAt, undefined);
     assert.equal((await bucket.getFiles({ prefix: `market/${id}/` }))[0].length, 0);
     assert.equal((await db.collection("listingFrames").doc(`f-${id}`).get()).exists, false);
     assert.equal((await db.collection("marketReports").doc(id).get()).exists, false);
@@ -1075,13 +1084,59 @@ test("clean-up keeps live listings and removes what is 30 days gone", async () =
   }
 });
 
-test("a removed listing with no removal date gets one and is cleaned 30 days later", async () => {
-  const id = randomUUID();
-  await db.collection("listings").doc(id).set({ status: "removed", creator: "c", revision: 1 });
-  await save(`market/${id}/r1.doompet`);
+test("a cleaned listing isn't touched again, and one that fails doesn't stop the others", async () => {
+  const bad = randomUUID(), good = randomUUID();
+  for (const id of [bad, good]) {
+    await db.collection("listings").doc(id).set({ status: "removed", creator: "c", revision: 1, goneAt: ago(31) });
+    await save(`market/${id}/r1.doompet`);
+  }
+  const flaky = new Proxy(bucket, {
+    get(target, name) {
+      if (name === "deleteFiles") return async (q: { prefix: string }) => { if (q.prefix.includes(bad)) throw new Error("blip"); return target.deleteFiles(q); };
+      const v = Reflect.get(target, name);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+  await cleanUpMarket({ ...cleanDeps(), bucket: flaky });
+  assert.equal(await fileExists(`market/${good}/r1.doompet`), false);
+  assert.equal(await fileExists(`market/${bad}/r1.doompet`), true);
+  const done = (await db.collection("listings").doc(good).get()).data()!;
+  assert.ok(done.cleanedAt instanceof Timestamp);
+  assert.equal(done.goneAt, undefined);
+  assert.equal((await db.collection("listings").doc(bad).get()).get("cleanedAt"), undefined);
+  // The next run finishes the one that failed and leaves the cleaned one alone
+  const stamp = done.cleanedAt.toMillis();
+  await cleanUpMarket({ ...cleanDeps(), now: () => CLEAN_NOW + 5000 });
+  assert.equal(await fileExists(`market/${bad}/r1.doompet`), false);
+  assert.equal((await db.collection("listings").doc(good).get()).get("cleanedAt").toMillis(), stamp);
+});
+
+test("clean-up keeps the files of a submission still on its way", async () => {
+  const uid = await newUser(0);
+  const gone = randomUUID(), repl = randomUUID(), done = randomUUID();
+  await db.collection("listings").doc(gone).set({ status: "removed", creator: "c", revision: 1, goneAt: ago(31) });
+  await db.collection("submissions").doc(repl).set({ uid, status: "approved", listingId: gone, publishProblem: "name", at: ago(2) });
+  await db.collection("submissions").doc(done).set({ uid, status: "removed", listingId: gone, at: ago(50) });
+  for (const id of [repl, done]) {
+    await save(`submissions/${uid}/${id}.doompet`);
+    await save(`submissions/${uid}/${id}/run/clean.doompet`);
+  }
   await cleanUpMarket(cleanDeps());
-  assert.equal(await fileExists(`market/${id}/r1.doompet`), true);
-  assert.equal((await db.collection("listings").doc(id).get()).get("goneAt").toMillis(), CLEAN_NOW);
+  assert.equal(await fileExists(`submissions/${uid}/${repl}.doompet`), true);
+  assert.equal(await fileExists(`submissions/${uid}/${repl}/run/clean.doompet`), true);
+  assert.equal(await fileExists(`submissions/${uid}/${done}.doompet`), false);
+  assert.equal(await fileExists(`submissions/${uid}/${done}/run/clean.doompet`), false);
+});
+
+test("an approval that lands after the account was deleted makes no listing and no notice", async () => {
+  const w = await waiting();
+  await db.collection("deletedAccounts").doc(w.uid).set({ at: Timestamp.fromMillis(1) });
+  await decide(w, { status: "approved" });
+  const doc = (await sub(w.f.submissionId))!;
+  assert.equal(doc.status, "approved");
+  assert.equal(typeof doc.listingId, "string");
+  assert.equal((await db.collection("listings").doc(doc.listingId).get()).exists, false);
+  assert.equal(w.heard.length, 0);
 });
 
 test("old reports go 30 days after the last one", async () => {

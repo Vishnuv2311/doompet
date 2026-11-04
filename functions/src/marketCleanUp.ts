@@ -47,7 +47,8 @@ async function deleteSubmissionFiles(deps: Store, listingId: string): Promise<vo
   const subs = await deps.db.collection("submissions").where("listingId", "==", listingId).get();
   for (const s of subs.docs) {
     const uid = s.get("uid");
-    if (typeof uid !== "string") continue;
+    // A scene still on its way to the market (a replacement waiting for a fix, say) keeps its files
+    if (typeof uid !== "string" || ["checking", "waiting", "approved"].includes(s.get("status"))) continue;
     await deps.bucket.deleteFiles({ prefix: checkedFolder(uid, s.id) });
     await deps.bucket.file(uploadFile(uid, s.id)).delete({ ignoreNotFound: true });
   }
@@ -59,7 +60,7 @@ type Page = [{ name: string; metadata: { updated?: string; timeCreated?: string 
 // Daily. Returns how much it removed (submissions, listings, revision files and reports).
 //  - A refused submission goes with all its files 30 days after it was made.
 //  - A removed or withdrawn listing goes 30 days after `goneAt`: its files, frames, reports and revision counter. The
-//    listing document stays as the record, with `cleanedAt`. One with no `goneAt` gets it now.
+//    listing document stays as the record, with `cleanedAt`. (`goneAt` is replaced by `cleanedAt` once done.)
 //  - A live listing keeps its current revision. Files of any other revision go once 30 days old: reservations that
 //    never published, refused replacements, and replaced revisions. A listing that doesn't exist counts as having none.
 //  - A report goes 30 days after its last one.
@@ -92,19 +93,18 @@ export async function cleanUpMarket(deps: MarketDeps): Promise<number> {
 
   await step("gone listings", async () => {
     let count = 0;
-    const gone = await db.collection("listings").where("status", "in", ["removed", "withdrawn"]).get();
+    // goneAt is dropped when a listing is cleaned, so a cleaned one leaves this query
+    const gone = await db.collection("listings").where("goneAt", "<=", cutoff).limit(BATCH).get();
     for (const l of gone.docs) {
-      if (l.get("cleanedAt") !== undefined) continue;
-      const at = l.get("goneAt");
-      if (!(at instanceof Timestamp)) {
-        await l.ref.update({ goneAt: Timestamp.fromMillis(deps.now()) });
-        continue;
+      if (l.get("status") === "live") continue;
+      try {
+        await deleteListingData(deps, l.id);
+        await deleteSubmissionFiles(deps, l.id);
+        await l.ref.update({ cleanedAt: Timestamp.fromMillis(deps.now()), goneAt: FieldValue.delete() });
+        count++;
+      } catch (e) {
+        logger.warn("Cleaning a gone listing failed", { listing: l.id, error: e instanceof Error ? e.name : "unknown" });
       }
-      if (at.toMillis() > cutoff.toMillis()) continue;
-      await deleteListingData(deps, l.id);
-      await deleteSubmissionFiles(deps, l.id);
-      await l.ref.update({ cleanedAt: Timestamp.fromMillis(deps.now()) });
-      count++;
     }
     return count;
   });
