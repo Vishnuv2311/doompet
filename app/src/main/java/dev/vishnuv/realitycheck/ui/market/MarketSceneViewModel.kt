@@ -50,6 +50,10 @@ internal fun pageNotice(error: MarketError?, broken: Boolean): String? = when {
     else -> null
 }
 
+// Whether a new usedCount is a Use it that just finished: only a rise is. A count that went back (the page opened
+// again, starting at 0) or stayed (a recomposition) says nothing.
+internal fun announcesUse(announced: Int, used: Int): Boolean = used > announced
+
 // A size the way a file manager says it
 fun formatSize(bytes: Long): String = when {
     bytes < 1_000 -> "$bytes B"
@@ -115,7 +119,6 @@ class MarketSceneViewModel @Inject constructor(
         close()
         openedId = listingId
         this.live = live
-        _state.value = MarketSceneState()
         loadJob = viewModelScope.launch {
             val listing = try {
                 (market.feed().first() as? MarketFeed.Ready)?.listings?.firstOrNull { it.id == listingId } ?: market.listing(listingId)
@@ -145,7 +148,8 @@ class MarketSceneViewModel @Inject constructor(
         retryAction = null
         // Deleting a pack's files is disk work: not on the main thread, and not in a scope this close may cancel
         _state.value.stageLocalId?.let { id -> diskScope.launch { market.leaveStage(id) } }
-        _state.update { it.copy(stageLocalId = null, downloading = false, using = false) }
+        // The model outlives the page (it is the activity's), so a page opened again starts blank, not on this visit
+        _state.value = MarketSceneState()
     }
 
     private fun ready(): Listing? = (_state.value.listing as? PageListing.Ready)?.listing

@@ -27,6 +27,7 @@ import dev.vishnuv.realitycheck.market.MarketReportReason
 import dev.vishnuv.realitycheck.market.PackRejected
 import dev.vishnuv.realitycheck.market.SignedOutException
 import dev.vishnuv.realitycheck.market.installChecked
+import dev.vishnuv.realitycheck.market.installUnlessStopped
 import dev.vishnuv.realitycheck.market.nextFeed
 import dev.vishnuv.realitycheck.market.reuseSubmission
 import dev.vishnuv.realitycheck.market.submissionRetryMs
@@ -170,7 +171,9 @@ class Market @Inject constructor(
     // (leaveStage), so opening it never pushes out the pack the market's stage is standing on.
     suspend fun prepareStage(listing: Listing, trim: Boolean = true, progress: (Float) -> Unit): String = packLock.withLock {
         val pack = readPack(listing, progress)
-        withContext(Dispatchers.IO) {
+        // A page that closes mid-install would lose the id (and with trim off the copy would stay until a restart),
+        // so a copy whose caller is gone by the end is deleted at once
+        installUnlessStopped(stageStore) {
             val localId = stageStore.install(pack).localId
             // Only the newest few stay: the stage plays one scene at a time
             if (trim) stageStore.list().dropLast(KEEP_STAGE).forEach { stageStore.delete(it.localId) }

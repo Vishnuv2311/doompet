@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +104,7 @@ import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.home.Stage
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 // One market scene's page, reached from the market's stage. A 344 dp stage with a Big / On a reel switch, the
@@ -144,8 +146,9 @@ fun MarketSceneScreen(
 
     var announced by remember { mutableIntStateOf(state.usedCount) }
     LaunchedEffect(state.usedCount) {
-        if (state.usedCount != announced) {
-            announced = state.usedCount
+        val rose = announcesUse(announced, state.usedCount)
+        announced = state.usedCount
+        if (rose) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             Toast.makeText(context, "It takes over at the next reel.", Toast.LENGTH_SHORT).show()
         }
@@ -522,7 +525,8 @@ private fun PageStage(
                     .clip(RoundedCornerShape(13.dp))
                     .background(c.accent)
                     .rcButton("Scroll a reel") {
-                        reelPage = (reelPage + 1) % REEL_PAGES
+                        // Only ever forward: the page's tint comes round again (reelTint), the reel never rewinds
+                        reelPage += 1
                         onScroll()
                     }
                     .padding(horizontal = 14.dp),
@@ -572,20 +576,28 @@ private fun ViewSwitch(reel: Boolean, onReel: (Boolean) -> Unit, modifier: Modif
     }
 }
 
-// The pretend reel: five pages that slide up a page for each "Scroll a reel", drawn behind the scene box. Colours
-// come from the theme; the pages are only blurs of them, with a caption and the reel app's buttons.
+// Which of the five tints a page of the pretend reel has: they come round again as the reel goes on
+internal fun reelTint(page: Int): Int = page.mod(REEL_PAGES)
+
+// The pretend reel: an endless run of pages, one of five tints each, that slides up a page for each "Scroll a
+// reel", drawn behind the scene box. Only the page in view and the one coming in are composed. Colours come from
+// the theme; the pages are only blurs of them, with a caption and the reel app's buttons.
 @Composable
 private fun ReelBackdrop(amount: () -> Float, page: Int, animate: Boolean) {
     val c = RcTheme.colors
-    val offset by animateFloatAsState(page.toFloat(), if (animate) tween(360, easing = ReelEasing) else snap(), label = "reelPage")
+    val offset = animateFloatAsState(page.toFloat(), if (animate) tween(360, easing = ReelEasing) else snap(), label = "reelPage")
+    // Changes only when a page has gone by, so the slide itself is drawing work, not composition
+    val first by remember { derivedStateOf { floor(offset.value).toInt() } }
     val tints = listOf(c.accent, c.stagePool, c.stageCold, c.textSecondary, c.danger)
     Box(Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp).graphicsLayer { alpha = amount() }.background(c.ink).clipToBounds()) {
-        Column(Modifier.graphicsLayer { translationY = -offset * STAGE_PAGE_DP.dp.toPx() }) {
-            tints.forEach { tint ->
+        for (index in first..first + 1) {
+            key(index) {
+                val tint = tints[reelTint(index)]
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .height(STAGE_PAGE_DP.dp)
+                        .graphicsLayer { translationY = (index - offset.value) * STAGE_PAGE_DP.dp.toPx() }
                         .background(Brush.verticalGradient(listOf(lerp(c.ink, tint, 0.14f), lerp(c.ink, tint, 0.5f)))),
                 ) {
                     Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

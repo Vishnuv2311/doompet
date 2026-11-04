@@ -30,6 +30,32 @@ class MarketSceneTest {
         assertNull(pageNotice(null, broken = false))
     }
 
+    // What the page does with usedCount: the first value it sees is where it starts, then one announcement per rise
+    private fun announcements(start: Int, seen: List<Int>): Int {
+        var announced = start
+        return seen.count { used -> announcesUse(announced, used).also { announced = used } }
+    }
+
+    @Test fun `one Use it is announced exactly once`() {
+        assertEquals(1, announcements(0, listOf(0, 1)))
+        // Recomposing with the same count says nothing more
+        assertEquals(1, announcements(0, listOf(0, 1, 1)))
+    }
+
+    @Test fun `opening a used scene again announces nothing`() {
+        // The page remembered 1 from the last visit and the model starts again at 0
+        assertEquals(0, announcements(1, listOf(1, 0)))
+        // A fresh page over a reset model
+        assertEquals(0, announcements(0, listOf(0)))
+        // And a Use it on the reopened page is announced once
+        assertEquals(1, announcements(1, listOf(0, 1)))
+    }
+
+    @Test fun `the pretend reel's tints come round again as it goes forward`() {
+        assertEquals(listOf(0, 1, 2, 3, 4, 0, 1), (0..6).map { reelTint(it) })
+        assertEquals(2, reelTint(1_000_002))
+    }
+
     @Test fun `sizes read as a file manager says them`() {
         assertEquals("900 B", formatSize(900))
         assertEquals("412 KB", formatSize(412_345))

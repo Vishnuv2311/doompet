@@ -15,6 +15,9 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -63,6 +66,30 @@ class MarketInstallTest {
             assertNull(store.get(asked!!))
             assertTrue(store.list().isEmpty())
         }
+    }
+
+    @Test fun `an install nobody stopped is kept and its id returned`() = runBlocking {
+        val localId = installUnlessStopped(store) { store.install(pack()).localId }
+        assertNotNull(store.get(localId))
+        assertEquals(1, store.list().size)
+    }
+
+    @Test fun `a caller stopped while the install ran leaves no copy behind`() = runBlocking {
+        var installed: String? = null
+        val job = launch {
+            val me = coroutineContext.job
+            installUnlessStopped(store) {
+                // The page closes while the pack is going in
+                me.cancel()
+                store.install(pack()).localId.also { installed = it }
+            }
+            fail("a stopped caller must not get the id")
+        }
+        job.join()
+        assertTrue(job.isCancelled)
+        // The install ran to its end, then the copy was deleted, since no one holds its id
+        assertNotNull(installed)
+        assertTrue(store.list().isEmpty())
     }
 
     @Test fun `a cancelled check leaves nothing installed and stays a cancellation`() {
