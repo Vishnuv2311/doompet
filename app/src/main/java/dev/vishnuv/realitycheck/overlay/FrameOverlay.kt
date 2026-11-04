@@ -22,7 +22,7 @@ class FrameOverlay(
     private val alwaysOn: Boolean = false,
 ) : ScenePlayer {
     private val density = context.resources.displayMetrics.density
-    private val clock = FrameClock(frameDelayMs = { player?.frameDelayMs(now()) ?: 0L }, onFrame = ::onFrame)
+    private val clock = FrameClock(frameDelayMs = ::frameDelay, onFrame = ::onFrame)
 
     private var player: FramePlayer? = null
     private var target: FrameTargetView? = null
@@ -33,6 +33,15 @@ class FrameOverlay(
     private var volleyEdge: Edge? = null
     private var count = -1
     private var limit = -1
+    // Set by moveTo; otherwise the default spot
+    private var placedX: Int? = null
+    private var placedY: Int? = null
+    // The count last reported through onCount, and the motion of the last hit
+    private var reported = -1
+    private var lastMotion = Motion.FULL
+
+    override var onCount: ((count: Int, limit: Int, animated: Boolean) -> Unit)? = null
+    override var rider: ClockRider? = null
 
     override fun show(count: Int, limit: Int) {
         if (!showing) {
@@ -50,6 +59,7 @@ class FrameOverlay(
         // Power state is read once here and once per hit: battery saver plays the fewest frames
         val m = motion()
         player?.let { it.fewest = m == Motion.FEWEST; it.start(count, limit, now()) }
+        reported = count
         target?.invalidate()
         if (m != Motion.OFF) clock.start()
     }
@@ -79,6 +89,8 @@ class FrameOverlay(
         val now = now()
         player.fewest = motion == Motion.FEWEST
         player.hit(count, limit, now, animate)
+        lastMotion = motion
+        reportCount(motion == Motion.FULL)
         if (animate) {
             if (player.volleyActive(now)) startVolley(player)
             // Not after a slow idle frame already waiting: the throw starts now
@@ -88,13 +100,63 @@ class FrameOverlay(
         }
     }
 
+    override fun poke() {
+        val player = player ?: return
+        if (!showing) return
+        val m = motion()
+        if (m == Motion.OFF) return
+        player.fewest = m == Motion.FEWEST
+        if (player.poke(now())) clock.startNow()
+    }
+
+    override fun landAll() {
+        val player = player ?: return
+        if (!showing) return
+        player.landNow(now())
+        endVolley()
+        reportCount(false)
+        target?.invalidate()
+    }
+
+    override fun moveTo(x: Int, y: Int) {
+        placedX = x
+        placedY = y
+        val old = geo ?: return
+        val g = Geometry(old.screenW, old.screenH, x.toFloat(), y.toFloat(), old.widgetPx, old.density)
+        geo = g
+        player?.moveTo(g)
+        val target = target
+        if (showing && target != null) targetWindow(g).let { host.move(target, it.left.toInt(), it.top.toInt()) }
+    }
+
+    private fun reportCount(animated: Boolean) {
+        val landed = player?.landedCount ?: return
+        if (landed == reported) return
+        reported = landed
+        onCount?.invoke(landed, limit, animated)
+    }
+
+    // What the player needs, or sooner while the rider moves
+    private fun frameDelay(): Long {
+        val delay = player?.frameDelayMs(now()) ?: 0L
+        if (rider?.moving != true) return delay
+        return if (delay == 0L) FrameClock.REACT_FRAME_DELAY_MS else minOf(delay, FrameClock.REACT_FRAME_DELAY_MS)
+    }
+
     // The player and views for the host's current size, made once
     private fun build() {
         val w = host.width.toFloat()
         val h = host.height.toFloat()
         val old = geo
         if (old != null && old.screenW == w && old.screenH == h && player != null) return
-        val g = Geometry(w, h, SceneOverlay.MARGIN_DP * density, (h * SceneOverlay.TARGET_Y).toInt().toFloat(), widgetPx.toFloat(), density)
+        val g = Geometry(
+            w,
+            h,
+            placedX?.toFloat() ?: (SceneOverlay.MARGIN_DP * density),
+            placedY?.toFloat() ?: (h * SceneOverlay.TARGET_Y).toInt().toFloat(),
+            widgetPx.toFloat(),
+            density,
+        )
         val p = FramePlayer(scene.file, g, seed = scene.id.hashCode()).also { it.alwaysOn = alwaysOn }
         val win = targetWindow(g)
         geo = g
@@ -110,7 +172,9 @@ class FrameOverlay(
             if (player.volleyActive(nowMs)) volley?.invalidate() else endVolley()
         }
         drawTarget()
-        return moving
+        reportCount(lastMotion == Motion.FULL)
+        val riding = rider?.step(nowMs) == true
+        return moving || riding
     }
 
     // Held frames cost nothing: the target redraws only when the victim's frame changes
