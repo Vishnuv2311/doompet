@@ -5,10 +5,12 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
 import dev.vishnuv.realitycheck.scene.Arc
+import dev.vishnuv.realitycheck.scene.DEFAULT_VICTIM_Y
 import dev.vishnuv.realitycheck.scene.LifeScheduler
 import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.VolleyAction
 import dev.vishnuv.realitycheck.scene.VolleyPlanner
+import dev.vishnuv.realitycheck.scene.throwFromX
 
 // Owns the scene's overlay windows (or, in the builder's preview, the same views in a layout); main
 // thread only. The target window stays while a reel app is in
@@ -36,6 +38,7 @@ class SceneOverlay(
             when {
                 volleyShowing -> FrameClock.FAST_FRAME_DELAY_MS
                 target.reacting(now()) -> FrameClock.REACT_FRAME_DELAY_MS
+                rider?.moving == true -> FrameClock.REACT_FRAME_DELAY_MS
                 else -> FrameClock.SLOW_FRAME_DELAY_MS
             }
         },
@@ -50,14 +53,20 @@ class SceneOverlay(
     private var lastLaunch = 0L
     private var incoming = false
 
-    private val targetX = (MARGIN_DP * density).toInt()
+    private var targetX = (MARGIN_DP * density).toInt()
     private var targetY = 0
+    // Placed by moveTo; otherwise the default spot
+    private var placed = false
+
+    override val rightReach = 1f
+    override var onCount: ((count: Int, limit: Int, animated: Boolean) -> Unit)? = null
+    override var rider: ClockRider? = null
 
     override fun show(count: Int, limit: Int) {
         this.limit = limit
         target.show(count, limit)
         if (showing) return
-        targetY = (host.height * TARGET_Y).toInt()
+        if (!placed) targetY = (host.height * TARGET_Y).toInt()
         host.add(target.view, targetX, targetY, targetPx, targetPx)
         showing = true
         scheduleLife()
@@ -82,7 +91,10 @@ class SceneOverlay(
         val animate = motion == Motion.FULL
         this.limit = limit
         when (if (showing) planner.onHit(now(), animate, always = !spaced || count == limit) else VolleyAction.COUNT_ONLY) {
-            VolleyAction.COUNT_ONLY -> target.show(count, limit)
+            VolleyAction.COUNT_ONLY -> {
+                target.show(count, limit)
+                onCount?.invoke(count, limit, false)
+            }
             VolleyAction.START -> {
                 addVolleyWindow()
                 setIncoming(true)
@@ -93,19 +105,38 @@ class SceneOverlay(
         }
     }
 
+    override fun moveTo(x: Int, y: Int) {
+        placed = true
+        targetX = x
+        targetY = y
+        if (showing) host.move(target.view, x, y)
+    }
+
+    override fun landAll() {
+        if (!volleyShowing) return
+        volley.shots.lastOrNull { !it.landed }?.let {
+            target.show(it.count, limit)
+            onCount?.invoke(it.count, limit, false)
+        }
+        endVolley()
+    }
+
+    // One short move, only while nothing else is going on and the phone can afford it
+    override fun poke() {
+        if (!showing || clock.running || motion() != Motion.FULL) return
+        life.nextMoment(target.health, target.final, target.hasAlt)?.let {
+            target.startMoment(it, now())
+            clock.start()
+        }
+    }
+
     private fun scheduleLife() {
         main.removeCallbacks(lifeTick)
         if (showing) main.postDelayed(lifeTick, life.nextDelayMs(target.health))
     }
 
-    // One short move, only while nothing else is going on and the phone can afford it
     private fun liveAMoment() {
-        if (!clock.running && motion() == Motion.FULL) {
-            life.nextMoment(target.health, target.final, target.hasAlt)?.let {
-                target.startMoment(it, now())
-                clock.start()
-            }
-        }
+        poke()
         scheduleLife()
     }
 
@@ -115,7 +146,7 @@ class SceneOverlay(
         // Into band coordinates: the band starts at the screen's left edge, BAND_ABOVE target heights higher
         val toX = targetX + hx
         val toY = hy + targetPx * BAND_ABOVE
-        val fromX = host.width + projectile.bitmap.width.toFloat()
+        val fromX = throwFromX(targetX + targetPx / 2f, host.width.toFloat(), projectile.bitmap.width.toFloat())
         val fromY = targetPx * (BAND_ABOVE + 0.2f)
         volley.shots += VolleyView.Shot(at, Arc(fromX, fromY, toX, toY, apex = targetPx * 0.45f), count)
     }
@@ -130,13 +161,15 @@ class SceneOverlay(
                     shot.landed = true
                     target.show(shot.count, limit, animate = true)
                     target.impact(nowMs)
+                    onCount?.invoke(shot.count, limit, true)
                 } else flying = true
             }
             volley.invalidate()
             if (!flying) endVolley()
         }
         val moving = target.step(nowMs)
-        return flying || moving
+        val riding = rider?.step(nowMs) == true
+        return flying || moving || riding
     }
 
     private fun endVolley() {
@@ -170,7 +203,7 @@ class SceneOverlay(
         const val TARGET_DP = 80
         internal const val MARGIN_DP = 8
         // Target's top as a fraction of the screen height: left side, clear of the reel apps' buttons
-        internal const val TARGET_Y = 0.52f
+        internal const val TARGET_Y = DEFAULT_VICTIM_Y
         // The volley band reaches this many target heights above the target, for the arc
         private const val BAND_ABOVE = 0.6f
         private const val MAX_SHOTS = 3

@@ -3,6 +3,8 @@ package dev.vishnuv.realitycheck.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
+import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -27,9 +29,11 @@ import dev.vishnuv.realitycheck.limits.UsageToday
 import dev.vishnuv.realitycheck.limits.exemptPackages
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
-import dev.vishnuv.realitycheck.overlay.ScenePlayer
 import dev.vishnuv.realitycheck.overlay.Scenes
+import dev.vishnuv.realitycheck.overlay.VictimOverlay
 import dev.vishnuv.realitycheck.overlay.WindowHost
+import dev.vishnuv.realitycheck.scene.VICTIM_BIG_DP
+import dev.vishnuv.realitycheck.scene.VictimSpot
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.reel.Box
 import dev.vishnuv.realitycheck.reel.Detectors
@@ -85,7 +89,7 @@ class ReelService : AccessibilityService() {
     private val counter = ReelCounter() // reader thread only
     private val watchGuard = WatchGuard() // shouldWrite on the main thread, forget on IO
     private val motion = MotionPolicy()
-    private var overlay: ScenePlayer? = null // main thread only
+    private var overlay: VictimOverlay? = null // main thread only
     private var foreground: String? = null
     // The reel app in front is showing its reel viewer (not its home feed, a long video or the camera):
     // the overlay shows only then. Main thread only; set by reads.
@@ -93,20 +97,24 @@ class ReelService : AccessibilityService() {
     private var listening = false
     private var listeningContent = false
     private val readNow = Runnable { reader.post(::read) }
+    private var screenSize = 0 to 0 // main thread only
 
     override fun onServiceConnected() {
         dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide.onAccessibilityConnected(this)
         listenForReels(false)
         markWatching()
-        // The overlay is rebuilt whenever another scene is picked, its files or frames shown change, or
-        // always-on motion is switched
+        screenSize = currentScreenSize()
+        // The overlay is rebuilt whenever another scene is picked, its files or frames shown change,
+        // always-on motion is switched, or the victim changes size. A move doesn't rebuild it.
         scope.launch {
-            settings.picked.combine(settings.livingAlwaysOn, ::Pair).distinctUntilChanged().collect { (picked, alwaysOn) ->
+            combine(settings.picked, settings.livingAlwaysOn, settings.victimBig, ::Triple).distinctUntilChanged().collect { (picked, alwaysOn, big) ->
                 val (ref, framesShown) = picked
                 // Decoding a pack's images reads files: off the main thread
-                val px = (SceneOverlay.TARGET_DP * resources.displayMetrics.density).toInt()
+                val dp = if (big) VICTIM_BIG_DP else SceneOverlay.TARGET_DP
+                val px = (dp * resources.displayMetrics.density).toInt()
                 val prepared = Scenes.prepare(this@ReelService, ref, px, packs, framesShown)
-                withContext(Dispatchers.Main) { useScene(prepared, px, alwaysOn) }
+                val spot = settings.victimSpot.first()
+                withContext(Dispatchers.Main) { useScene(prepared, px, alwaysOn, spot) }
             }
         }
         limitWatch = LimitWatch(
@@ -159,11 +167,47 @@ class ReelService : AccessibilityService() {
         }
     }
 
-    private fun useScene(scene: PreparedScene, px: Int, alwaysOn: Boolean) {
+    // A rotation or unfold while a reel app is in front: the windows go back on for the new screen. Anything else
+    // that changes the configuration costs this one compare.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val size = currentScreenSize()
+        if (size == screenSize) return
+        screenSize = size
+        val pkg = foreground ?: return
+        if (Detectors.forPackage(pkg) == null) return
+        overlay?.hide()
+        showOverlay(pkg)
+    }
+
+    private fun currentScreenSize() = resources.displayMetrics.let { it.widthPixels to it.heightPixels }
+
+    private fun useScene(scene: PreparedScene, px: Int, alwaysOn: Boolean, spot: VictimSpot) {
         val wasShowing = overlay != null && reelScreen
         overlay?.release()
-        overlay = scene.player(this, WindowHost(this), px, motion = { motion.motion(powerState(), SystemClock.elapsedRealtime()) }, alwaysOn)
+        val host = WindowHost(this)
+        overlay = VictimOverlay(
+            this,
+            host,
+            scene.player(this, host, px, motion = { motion.motion(powerState(), SystemClock.elapsedRealtime()) }, alwaysOn),
+            px,
+            spot,
+            onMoved = { scope.launch { settings.setVictimSpot(it) } },
+            onResize = { scope.launch { settings.toggleVictimBig() } },
+            onOpen = ::openDoomPet,
+        )
         if (wasShowing) showOverlay(foreground ?: return)
+    }
+
+    // Long press on the victim: a new task, so it lands on home
+    private fun openDoomPet() {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) ?: return
+        try {
+            startActivity(intent)
+        } catch (e: RuntimeException) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "couldn't open DoomPet", e)
+        }
     }
 
     private fun showOverlay(pkg: String) {

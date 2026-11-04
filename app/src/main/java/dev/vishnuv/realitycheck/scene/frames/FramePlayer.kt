@@ -20,7 +20,10 @@ class ActorPose {
 // from the scene file, today's count and the limit. Nothing about any one scene is coded here. Pure
 // Kotlin with times in ms on the overlay's clock, so it runs under a fake clock in tests; a frame
 // allocates nothing. The scene must be valid (SceneFile.problems() empty).
-class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int) {
+class FramePlayer(val scene: SceneFile, geo: Geometry, private val seed: Int) {
+    var geo = geo
+        private set
+
     // Keep scenes moving: the idle clip never stops
     var alwaysOn = false
 
@@ -43,11 +46,12 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
     val shots = Array(MAX_SHOTS) { ActorPose() }
 
     private val toss = scene.toss
-    private val stageBox = stageRect(geo, scene.box)
-    private val side = stageBox.right - stageBox.left
+    private val side = stageRect(geo, scene.box).let { it.right - it.left }
     // Where thrown things land, in screen px (the overlay sizes the volley window from it)
-    val hitX = stageBox.left + (toss?.thrown?.to?.x ?: 0.5f) * side
-    val hitY = stageBox.top + (toss?.thrown?.to?.y ?: 0.5f) * side
+    var hitX = 0f
+        private set
+    var hitY = 0f
+        private set
     private val throwerName = toss?.thrower?.clip
     private val throwerClip: Clip? get() = if (throwerName == null) null else clipOf(throwerName)
     private val throwerMs = throwerClip?.let(::clipMs) ?: 0L
@@ -62,6 +66,10 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
 
     private var count = 0
     private var limit = 1
+
+    // The count the victim stands at: it reaches the latest count when a shot lands
+    var landedCount = 0
+        private set
 
     // The victim's clip: idle clips loop, hit and enter clips play once and then the stage's idle starts
     private var clipName = scene.stages[0].idle
@@ -89,9 +97,19 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
     private val fromY = FloatArray(MAX_SHOTS)
     private val xy = XY()
 
+    init {
+        placeHit(geo)
+    }
+
     // The latest time seen. Reels are stamped when they arrive and frames with their vsync time, which can
     // be a little earlier, so time never runs backwards in here.
     private var lastNow = NEVER
+
+    private fun placeHit(g: Geometry) {
+        val box = stageRect(g, scene.box)
+        hitX = box.left + (toss?.thrown?.to?.x ?: 0.5f) * side
+        hitY = box.top + (toss?.thrown?.to?.y ?: 0.5f) * side
+    }
 
     private fun advance(now: Long): Long {
         if (now > lastNow) lastNow = now
@@ -103,6 +121,7 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
         val t = advance(now)
         this.count = count
         this.limit = limit
+        landedCount = count
         stage = stageFor(scene, count, limit)
         dropVolley()
         playIdle(t)
@@ -121,6 +140,7 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
         this.count = count
         this.limit = limit
         if (!animate) {
+            landedCount = count
             stage = stageFor(scene, count, limit)
             playIdle(t)
             idleUntil = NEVER
@@ -137,6 +157,36 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
             // No slot for a throw, and no shot left in the air to bring the new count when it lands
             !shotInFlight() -> land(t)
         }
+        update(t)
+    }
+
+    // The user poked the victim: its idle for a few seconds, as when it appears. False during a volley, which it
+    // leaves alone. A hit clip plays on, and the idle after a hit isn't shortened.
+    fun poke(now: Long): Boolean {
+        val t = advance(now)
+        if (volleyActive(t)) return false
+        // A held frame starts its idle from the top; one already moving carries on
+        if (!victimMoving(t)) playIdle(t)
+        idleUntil = maxOf(idleUntil, t + SHOW_IDLE_MS)
+        resting = false
+        update(t)
+        return true
+    }
+
+    // The widget moved. Anything in the air is dropped: the overlay lands it first (landNow).
+    fun moveTo(g: Geometry) {
+        geo = g
+        placeHit(g)
+        dropVolley()
+    }
+
+    // A drag is about to move the widget: what's in the air lands now, with the latest count
+    fun landNow(now: Long) {
+        val t = advance(now)
+        update(t)
+        val flying = shotInFlight()
+        dropVolley()
+        if (flying) land(t)
         update(t)
     }
 
@@ -208,6 +258,7 @@ class FramePlayer(val scene: SceneFile, val geo: Geometry, private val seed: Int
 
     // A shot lands (or a scene without a throw is hit) at t: the stage from the latest count, its reaction
     private fun land(t: Long) {
+        landedCount = count
         val newStage = stageFor(scene, count, limit)
         val s = scene.stages[newStage]
         val changed = newStage != stage

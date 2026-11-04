@@ -10,10 +10,10 @@ class Geometry(val screenW: Float, val screenH: Float, val boxX: Float, val boxY
 class Window(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 // The window around the widget that stays while a reel app is in front: room for what spills out of the
-// victim's frames. Whole pixels, kept on screen at the left and top.
+// victim's frames. Whole pixels; it may run off screen, where drawing is clipped.
 fun targetWindow(geo: Geometry): Window = Window(
-    (geo.boxX - 0.5f * geo.widgetPx).coerceAtLeast(0f).toInt().toFloat(),
-    (geo.boxY - 0.7f * geo.widgetPx).coerceAtLeast(0f).toInt().toFloat(),
+    (geo.boxX - 0.5f * geo.widgetPx).toInt().toFloat(),
+    (geo.boxY - 0.7f * geo.widgetPx).toInt().toFloat(),
     (geo.boxX + 2f * geo.widgetPx).toInt().toFloat(),
     (geo.boxY + 1.6f * geo.widgetPx).toInt().toFloat(),
 )
@@ -25,6 +25,9 @@ fun stageRect(geo: Geometry, box: StageBox): Window {
     val top = geo.boxY - box.widgetY * w
     return Window(left, top, left + box.size * w, top + box.size * w)
 }
+
+// How far right of the widget's left edge the scene draws, in widget widths
+fun stageReach(box: StageBox): Float = maxOf(1f, box.size - box.widgetX)
 
 // A start point on a screen edge; (nx, ny) points into the screen
 data class Edge(val x: Float, val y: Float, val nx: Float, val ny: Float)
