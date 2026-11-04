@@ -397,7 +397,9 @@ async function notice(deps: MarketDeps, ref: DocumentReference, status: "live" |
     const s = await tx.get(ref);
     if (!s.exists || s.get("notifiedAt") !== undefined) return null;
     const at = s.get("noticeAt");
-    if (at instanceof Timestamp && at.toMillis() > deps.now() - NOTICE_LEASE_MS) return null;
+    // Another run holds the lease and hasn't finished. Failing makes the platform retry, so a run that crashed
+    // after taking the lease can't lose the notice: the retry finds either notifiedAt or an expired lease.
+    if (at instanceof Timestamp && at.toMillis() > deps.now() - NOTICE_LEASE_MS) throw new Error("A notice is already being sent");
     tx.update(ref, { noticeAt: Timestamp.fromMillis(deps.now()) });
     return typeof s.get("uid") === "string" ? (s.get("uid") as string) : null;
   });
@@ -501,15 +503,16 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
   const listingRef = db.collection("listings").doc(listingId);
   const userRef = db.collection("users").doc(uid);
   const distinct = [...new Set(hashes.filter((x): x is string => typeof x === "string"))];
-  const outcome = await db.runTransaction(async (tx) => {
+  type Outcome = { kind: "none" | "live" } | { kind: "refused"; ownFiles: boolean };
+  const outcome = await db.runTransaction(async (tx): Promise<Outcome> => {
     const now = await tx.get(ref);
-    if (!now.exists || now.get("status") !== "approved") return "none" as const;
+    if (!now.exists || now.get("status") !== "approved") return { kind: "none" };
     // The handle shown is the one the user holds in this transaction
     const handle = (await tx.get(userRef)).get("handle");
     if (typeof handle !== "string") {
       logger.warn("An approved submission's creator has no handle", { submission: id });
       tx.update(ref, { publishProblem: "no_handle" });
-      return "none" as const;
+      return { kind: "none" };
     }
     const listing = await tx.get(listingRef);
     const replacing = typeof now.get("replaces") === "string";
@@ -521,9 +524,10 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
     const stillLive = new Set(otherListings.filter((l) => l.exists && l.get("status") === "live").map((l) => l.id));
 
     if (replacing) {
-      const refuse = (note: string) => {
+      // Its files go only if the listing it read doesn't serve this revision
+      const refuse = (note: string): Outcome => {
         tx.update(ref, { status: "refused", reason: "other", note });
-        return "refused" as const;
+        return { kind: "refused", ownFiles: !listing.exists || listing.get("revision") !== revision };
       };
       if (!listing.exists || listing.get("status") !== "live") return refuse(GONE);
       if (!(listing.get("revision") < revision)) return refuse(NEWER);
@@ -555,18 +559,21 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
     // The earlier version's submission is over; its creator needs no notice
     for (const old of older?.docs ?? []) if (old.id !== id) tx.update(old.ref, { status: "removed", notifiedAt: Timestamp.fromMillis(deps.now()) });
     tx.update(ref, { status: "live", listingId, publishProblem: FieldValue.delete() });
-    return "live" as const;
+    return { kind: "live" };
   });
-  if (outcome === "refused") {
+  if (outcome.kind === "refused" && outcome.ownFiles) {
     await bucket.deleteFiles({ prefix: `market/${listingId}/r${revision}/` });
     await bucket.file(marketFile(listingId, revision)).delete({ ignoreNotFound: true });
   }
-  if (outcome !== "none") await notice(deps, ref, outcome);
+  if (outcome.kind !== "none") await notice(deps, ref, outcome.kind);
 }
 
 // The owner's website decides: `approved` publishes, `refused` tells the creator
 export async function onSubmissionChanged(deps: MarketDeps, id: string, before: DocumentData | undefined, after: DocumentData | undefined): Promise<void> {
-  if (!after || before?.status === after.status) return;
+  if (!after) return;
+  // A reviewer who fixes the words of an approved submission that couldn't be published asks for another try
+  const fixed = before?.status === "approved" && after.status === "approved" && before.publishProblem !== undefined && (before.name !== after.name || before.idea !== after.idea);
+  if (before?.status === after.status && !fixed) return;
   if (after.status === "approved") await publish(deps, id);
   else if (after.status === "refused") await notice(deps, deps.db.collection("submissions").doc(id), "refused");
 }

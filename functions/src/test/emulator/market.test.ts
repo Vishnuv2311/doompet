@@ -733,7 +733,8 @@ test("a second delivery of one approval publishes once", async () => {
   const before = (await ref.get()).data();
   await ref.update({ status: "approved" });
   const after = (await ref.get()).data();
-  await Promise.all([onSubmissionChanged(w.d, w.f.submissionId, before, after), onSubmissionChanged(w.d, w.f.submissionId, before, after)]);
+  // A run that meets the other's unfinished notice fails so the platform retries it
+  await Promise.allSettled([onSubmissionChanged(w.d, w.f.submissionId, before, after), onSubmissionChanged(w.d, w.f.submissionId, before, after)]);
   await onSubmissionChanged(w.d, w.f.submissionId, before, after);
   const mine = await db.collection("listings").where("creator", "==", creatorId(w.uid)).get();
   assert.equal(mine.size, 1);
@@ -922,12 +923,17 @@ test("a published frame keeps its first owner until that listing is gone", async
   const bShades = [...freshShades().slice(0, 4), shared[0]];
   const b = await waiting({ pack: await pack({}, bShades) });
   const bHashes = (await sub(b.f.submissionId))!.cleanHashes as string[];
-  assert.ok(bHashes.includes(h) || bHashes.length > 0);
+  assert.equal(bHashes.length, 5);
   // Make the shared picture the same hash on both: B's clean hash for it equals A's
   await db.collection("submissions").doc(b.f.submissionId).update({ cleanHashes: [...bHashes.slice(0, 4), h] });
   await decide(b, { status: "approved" });
   assert.equal((await db.collection("listingFrames").doc(h).get()).get("listingId"), la.listingId);
-  assert.equal((await db.collection("listingFrames").doc(bHashes[0]).get()).get("creator"), creatorId(b.uid));
+  assert.equal((await db.collection("listingFrames").doc(h).get()).get("creator"), creatorId(a.uid));
+  const bListing = (await sub(b.f.submissionId))!.listingId;
+  for (const own of bHashes.slice(0, 4)) {
+    const f = (await db.collection("listingFrames").doc(own).get()).data();
+    assert.deepEqual([f?.listingId, f?.creator], [bListing, creatorId(b.uid)]);
+  }
   // Once A's listing is removed, a later publish by B takes the picture over
   await db.collection("listings").doc(la.listingId).update({ status: "removed" });
   const c = await waiting({ pack: await pack({}, freshShades()) });
@@ -969,4 +975,40 @@ test("cleanScene drops unknown keys inside a thrower and a stage", () => {
   assert.equal(JSON.stringify(out).includes("extra"), false);
   const { about: _a, ...want } = raw;
   assert.deepEqual(out, want);
+});
+
+test("a held notice fails the run until the lease ends, then one notice goes out", async () => {
+  const w = await waiting();
+  const ref = db.collection("submissions").doc(w.f.submissionId);
+  const before = (await ref.get()).data();
+  await ref.update({ status: "refused", reason: "other", noticeAt: Timestamp.fromMillis(1_000_000) });
+  const after = (await ref.get()).data();
+  await assert.rejects(onSubmissionChanged(w.d, w.f.submissionId, before, after), /already being sent/);
+  assert.equal(w.heard.length, 0);
+  const later: MarketDeps = { ...w.d, now: () => 1_000_000 + 6 * 60_000 };
+  await onSubmissionChanged(later, w.f.submissionId, before, after);
+  await onSubmissionChanged(later, w.f.submissionId, before, after);
+  assert.deepEqual(w.heard, [[w.uid, w.f.submissionId, "refused"]]);
+});
+
+test("a refusal leaves files the live listing serves", async () => {
+  const { first, l1 } = await publishedListing();
+  const second = await waiting({ again: { uid: first.uid, replaces: l1 } });
+  // Forced: the reserved revision is the one the listing serves, and the listing is no longer live
+  const { before, after } = await reserved(second, l1, 1);
+  await db.collection("listings").doc(l1).update({ status: "withdrawn" });
+  await onSubmissionChanged(second.d, second.f.submissionId, before, after);
+  assert.equal((await sub(second.f.submissionId))!.status, "refused");
+  assert.ok(await fileExists(`market/${l1}/r1.doompet`));
+  assert.ok(await fileExists(`market/${l1}/r1/s0.webp`));
+});
+
+test("fixing the name of an approved scene publishes it", async () => {
+  const w = await waiting();
+  await decide(w, { status: "approved", name: "x".repeat(41) });
+  assert.equal((await sub(w.f.submissionId))!.publishProblem, "name");
+  await decide(w, { name: "Ten chars!" });
+  const doc = (await sub(w.f.submissionId))!;
+  assert.deepEqual([doc.status, doc.publishProblem], ["live", undefined]);
+  assert.equal((await listingOf(doc.listingId)).name, "Ten chars!");
 });
