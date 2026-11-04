@@ -64,11 +64,33 @@ class JoinTest {
     }
 
     @Test
-    fun `a refused handle or terms change is told apart`() {
+    fun `a refused handle or old rules are told apart`() {
         assertEquals(JoinProblem.TAKEN, joinProblem("ALREADY_EXISTS"))
         assertEquals(JoinProblem.NOT_ALLOWED, joinProblem("INVALID_ARGUMENT"))
-        assertEquals(JoinProblem.TERMS_CHANGED, joinProblem("FAILED_PRECONDITION"))
-        assertEquals(JoinProblem.OTHER, joinProblem("INTERNAL"))
+        assertEquals(JoinProblem.OLD_RULES, joinProblem("FAILED_PRECONDITION", "old_rules"))
+        // Only the server's reason says the rules are old
+        assertEquals(JoinProblem.OTHER, joinProblem("FAILED_PRECONDITION"))
+        assertEquals(JoinProblem.OTHER, joinProblem("FAILED_PRECONDITION", "something_else"))
+        assertEquals(JoinProblem.OTHER, joinProblem("INTERNAL", "old_rules"))
         assertEquals(JoinProblem.OTHER, joinProblem(null))
+    }
+
+    @Test
+    fun `the refusal's reason is read from its details only as a string in a map`() {
+        assertEquals("old_rules", refusalReason(mapOf("reason" to "old_rules")))
+        assertNull(refusalReason(mapOf("reason" to 5)))
+        assertNull(refusalReason(listOf("old_rules")))
+        assertNull(refusalReason("old_rules"))
+        assertNull(refusalReason(null))
+    }
+
+    @Test
+    fun `rules newer than this app's can't be agreed to here`() {
+        assertFalse(rulesOutdated(RULES_VERSION))
+        assertFalse(rulesOutdated(0))
+        assertTrue(rulesOutdated(RULES_VERSION + 1))
+        assertFalse(canAgree(rules = "The rules", agreed = true, busy = false, outdated = true))
+        assertTrue(canAgree(rules = "The rules", agreed = true, busy = false, outdated = false))
+        assertEquals("Update DoomPet to read the new market rules.", OLD_RULES_COPY)
     }
 }

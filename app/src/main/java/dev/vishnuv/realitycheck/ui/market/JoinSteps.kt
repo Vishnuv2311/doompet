@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vishnuv.realitycheck.market.Handles
 import dev.vishnuv.realitycheck.market.JoinStep
+import dev.vishnuv.realitycheck.market.OLD_RULES_COPY
 import dev.vishnuv.realitycheck.market.canAgree
 import dev.vishnuv.realitycheck.market.handleHeading
 import dev.vishnuv.realitycheck.market.handleHint
@@ -166,6 +167,11 @@ private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -
 private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> Unit, onRetryRules: () -> Unit) {
     val c = RcTheme.colors
     Heading("Market rules", null)
+    // The market asks for newer rules than this app has: only an update can show them, so there is nothing to agree to
+    if (state.rulesOutdated) {
+        Text(OLD_RULES_COPY, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+        return
+    }
     // Without the text there is nothing to agree to: a retry line stands in, and the button stays off
     if (state.rules.isBlank()) {
         Text("Couldn't load the rules.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
@@ -193,7 +199,7 @@ private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> U
         if (state.busy) "Joining…" else "Agree and join",
         onJoin,
         Modifier.fillMaxWidth().padding(top = 12.dp),
-        enabled = canAgree(state.rules, state.agreed, state.busy),
+        enabled = canAgree(state.rules, state.agreed, state.busy, state.rulesOutdated),
     )
 }
 
@@ -318,3 +324,7 @@ private fun JoinRulesLight() = PreviewJoin(false, JoinUi(step = JoinStep.RULES, 
 @Preview(name = "Join, rules agreed, dark", widthDp = 360, heightDp = 720)
 @Composable
 private fun JoinRulesDark() = PreviewJoin(true, JoinUi(step = JoinStep.RULES, text = "moth.ball", rules = PREVIEW_RULES, agreed = true))
+
+@Preview(name = "Join, rules too new, light", widthDp = 360)
+@Composable
+private fun JoinRulesOutdatedLight() = PreviewJoin(false, JoinUi(step = JoinStep.RULES, text = "moth.ball", rules = PREVIEW_RULES, rulesOutdated = true))

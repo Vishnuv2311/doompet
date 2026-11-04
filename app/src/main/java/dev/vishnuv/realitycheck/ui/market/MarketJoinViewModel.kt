@@ -15,12 +15,15 @@ import dev.vishnuv.realitycheck.market.JoinProblem
 import dev.vishnuv.realitycheck.market.JoinStart
 import dev.vishnuv.realitycheck.market.JoinStep
 import dev.vishnuv.realitycheck.market.MarketError
+import dev.vishnuv.realitycheck.market.RULES_VERSION
 import dev.vishnuv.realitycheck.market.afterHandle
 import dev.vishnuv.realitycheck.market.canAgree
 import dev.vishnuv.realitycheck.market.firstJoinStep
 import dev.vishnuv.realitycheck.market.joinProblem
 import dev.vishnuv.realitycheck.market.marketError
+import dev.vishnuv.realitycheck.market.refusalReason
 import dev.vishnuv.realitycheck.market.rulesLoadNeeded
+import dev.vishnuv.realitycheck.market.rulesOutdated
 import dev.vishnuv.realitycheck.market.termsAccepted
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -37,7 +40,6 @@ private const val SIGN_IN_FAILED = "Couldn't sign in. Try again."
 private const val JOIN_FAILED = "Couldn't join the market. Try again."
 private const val HANDLE_TAKEN = "That handle is taken."
 private const val HANDLE_NOT_ALLOWED = "That handle isn't allowed."
-private const val TERMS_CHANGED = "The market rules changed. Read them again."
 
 // Where the join sheet is: the step on screen and what it holds. joined: the handle, once the account has one.
 @Immutable
@@ -49,6 +51,8 @@ data class JoinUi(
     // The account has accepted the terms at the current version
     val termsOk: Boolean = false,
     val termsVersion: Int = 0,
+    // The market asks for newer rules than this app has: the rules step says to update, and nobody agrees here
+    val rulesOutdated: Boolean = false,
     val rules: String = "",
     val agreed: Boolean = false,
     val busy: Boolean = false,
@@ -117,6 +121,7 @@ class MarketJoinViewModel @Inject constructor(
             text = handle.orEmpty(),
             termsOk = accepted,
             termsVersion = terms,
+            rulesOutdated = rulesOutdated(terms),
             // Read for every start, so the rules are there whichever way the step gets to them later
             rules = if (signedIn) readRules() else "",
             joined = if (step == null) handle else null,
@@ -164,7 +169,8 @@ class MarketJoinViewModel @Inject constructor(
     fun continueHandle() {
         val now = _state.value
         if (now.busy || Handles.normalize(now.text) == null) return
-        val next = afterHandle(now.termsOk)
+        // Rules newer than this app's can't be joined under from here, even by someone who agreed to them elsewhere
+        val next = afterHandle(now.termsOk && !now.rulesOutdated)
         if (next == null) {
             join()
         } else {
@@ -173,26 +179,25 @@ class MarketJoinViewModel @Inject constructor(
         }
     }
 
-    // Joins with the handle as typed, at the terms version the server has now. A refusal goes back to the step that can
-    // fix it.
+    // Joins with the handle as typed, agreeing to the rules this app shows (RULES_VERSION). A refusal goes back to the
+    // step that can fix it.
     fun join() {
         val now = _state.value
         val handle = Handles.normalize(now.text) ?: return
         if (now.busy) return
-        // Nobody agrees to rules they can't read
-        if (now.step == JoinStep.RULES && !canAgree(now.rules, now.agreed, now.busy)) return
+        // Nobody agrees to rules they can't read, or to older ones than the market asks for
+        if (now.step == JoinStep.RULES && !canAgree(now.rules, now.agreed, now.busy, now.rulesOutdated)) return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                val terms = market.config().termsVersion
-                market.join(handle, terms)
+                market.join(handle, RULES_VERSION)
                 _handle.value = handle
-                _state.update { it.copy(busy = false, step = null, joined = handle, termsVersion = terms) }
+                _state.update { it.copy(busy = false, step = null, joined = handle) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val code = (e as? FirebaseFunctionsException)?.code?.name
-                _state.update { refusal(it, e, code) }
+                val functionsError = e as? FirebaseFunctionsException
+                _state.update { refusal(it, e, functionsError?.code?.name, refusalReason(functionsError?.details)) }
                 ensureRules()
             }
         }
@@ -206,11 +211,11 @@ class MarketJoinViewModel @Inject constructor(
         }
     }
 
-    private fun refusal(now: JoinUi, e: Exception, code: String?): JoinUi = when (joinProblem(code)) {
+    private fun refusal(now: JoinUi, e: Exception, code: String?, reason: String?): JoinUi = when (joinProblem(code, reason)) {
         JoinProblem.TAKEN -> now.copy(busy = false, step = JoinStep.HANDLE, error = HANDLE_TAKEN)
         JoinProblem.NOT_ALLOWED -> now.copy(busy = false, step = JoinStep.HANDLE, error = HANDLE_NOT_ALLOWED)
-        // The rules changed under the user: they read and agree again, and the next join uses the new version
-        JoinProblem.TERMS_CHANGED -> now.copy(busy = false, step = JoinStep.RULES, agreed = false, termsOk = false, error = TERMS_CHANGED)
+        // The market's rules are newer than this app's: the rules step says to update, with nothing to agree to
+        JoinProblem.OLD_RULES -> now.copy(busy = false, step = JoinStep.RULES, agreed = false, termsOk = false, rulesOutdated = true, error = null)
         JoinProblem.OTHER -> now.copy(busy = false, error = if (marketError(e) == MarketError.Offline) CANT_REACH else JOIN_FAILED)
     }
 }
