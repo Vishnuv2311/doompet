@@ -457,9 +457,13 @@ async function reserve(deps: MarketDeps, ref: DocumentReference): Promise<Reserv
 }
 
 // What a reviewer's edits must satisfy before anything is published
-function editProblem(name: unknown, idea: unknown): "name" | "idea" | null {
+type Problem = "name" | "idea" | "rank" | "sets";
+function editProblem(sub: { name: unknown; idea: unknown; rank: unknown; sets: unknown }, collections: Set<string>): Problem | null {
+  const { name, idea, rank, sets } = sub;
   if (typeof name !== "string" || name !== name.trim() || name.length < 1 || name.length > MAX_NAME) return "name";
   if (idea !== undefined && (typeof idea !== "string" || idea.length > MAX_IDEA)) return "idea";
+  if (rank !== undefined && (typeof rank !== "number" || !Number.isInteger(rank))) return "rank";
+  if (sets !== undefined && (!Array.isArray(sets) || sets.length > MAX_SETS || sets.some((x) => typeof x !== "string" || !collections.has(x)))) return "sets";
   return null;
 }
 
@@ -475,7 +479,11 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
   // A delivery after the outcome was written: only the notice may be missing
   if (first.get("status") === "live" || first.get("status") === "refused") return notice(deps, ref, first.get("status"));
   if (first.get("status") !== "approved") return;
-  const problem = editProblem(first.get("name"), first.get("idea"));
+  const config = parseMarketConfig((await db.collection("config").doc("market").get()).data());
+  const problem = editProblem(
+    { name: first.get("name"), idea: first.get("idea"), rank: first.get("rank"), sets: first.get("sets") },
+    new Set(config.collections.map((c) => c.id)),
+  );
   if (problem) {
     if (first.get("publishProblem") !== problem) await ref.update({ publishProblem: problem });
     return;
@@ -590,7 +598,7 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
 export async function onSubmissionChanged(deps: MarketDeps, id: string, before: DocumentData | undefined, after: DocumentData | undefined): Promise<void> {
   if (!after) return;
   // A reviewer who fixes the words of an approved submission that couldn't be published asks for another try
-  const fixed = before?.status === "approved" && after.status === "approved" && before.publishProblem !== undefined && (before.name !== after.name || before.idea !== after.idea);
+  const fixed = before?.status === "approved" && after.status === "approved" && before.publishProblem !== undefined && (["name", "idea", "rank", "sets"] as const).some((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
   if (before?.status === after.status && !fixed) return;
   if (after.status === "approved") await publish(deps, id);
   else if (after.status === "refused") await notice(deps, deps.db.collection("submissions").doc(id), "refused");
@@ -609,6 +617,8 @@ export async function onListingChanged(deps: MarketDeps, id: string, before: Doc
     for (const s of subs.docs) tx.update(s.ref, { status: "removed", notifiedAt: FieldValue.delete(), noticeAt: FieldValue.delete() });
   });
   // Each ending is its own notice, so the live notice's marks are cleared above. Replaced versions carry a notifiedAt, so only the one taken down is left to tell
+  // The files go now, after the status write that stops phones listing it. Deleting again on a redelivery is harmless.
+  await deps.bucket.deleteFiles({ prefix: `market/${id}/` });
   const removed = await db.collection("submissions").where("listingId", "==", id).where("status", "==", "removed").get();
   for (const s of removed.docs) await notice(deps, s.ref, "removed");
 }
@@ -626,10 +636,12 @@ export async function withdrawListing(deps: MarketDeps, uid: string, raw: unknow
     if (!listing.exists) throw new HttpsError("not-found", "That scene isn't in the market");
     const mine = await tx.get(db.collection("submissions").where("listingId", "==", id).where("uid", "==", uid));
     if (mine.empty) throw new HttpsError("permission-denied", "Not your scene");
-    // A removal by the owner's website stays a removal
+    // A removal by the owner's website stays a removal (its trigger deletes the files)
     if (listing.get("status") !== "live") return;
     tx.update(ref, { status: "withdrawn", goneAt: Timestamp.fromMillis(deps.now()) });
     for (const s of mine.docs) if (s.get("status") === "live") tx.update(s.ref, { status: "withdrawn" });
   });
+  // Out of the market now, so its files go too (a repeated call deletes nothing more)
+  await deps.bucket.deleteFiles({ prefix: `market/${id}/` });
   return { withdrawn: true };
 }

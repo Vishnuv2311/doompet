@@ -78,8 +78,10 @@ If an approved submission can't be published, the server leaves it `approved` an
 
 | Value | Meaning | Fix |
 |---|---|---|
-| `name` | The `name` is empty, over 40 characters or has spaces at the ends | Edit `name`. The server tries again when `name` or `idea` changes |
+| `name` | The `name` is empty, over 40 characters or has spaces at the ends | Edit `name`. The server tries again when `name`, `idea`, `rank` or `sets` changes |
 | `idea` | The `idea` is over 500 characters | Edit `idea` |
+| `rank` | The `rank` is not a whole number | Edit `rank`. The server tries again when it changes |
+| `sets` | `sets` is not a list, has more than 20 entries, or holds an id that isn't in `config/market.collections` | Edit `sets` |
 | `no_handle` | The creator has no handle (they deleted the account's market data) | Nothing to edit: the creator must join the market again. After that, set `status` to `waiting` and then to `approved` again, or refuse it |
 
 `publishProblem` is removed when the scene goes live.
@@ -119,7 +121,7 @@ The website may write `rank` and `sets` on a live listing, and `status` to remov
 
 ### Removing a listing
 
-Set `listings/{id}.status` from `live` to `removed`. The server marks the creator's submission `removed`, sets `goneAt`, and tells the creator. The app stops showing the scene at its next refresh; copies people already installed keep working. Only a `live` listing can be removed this way.
+Set `listings/{id}.status` from `live` to `removed`. The server marks the creator's submission `removed`, sets `goneAt`, deletes the listing's files under `market/{id}/` at once, and tells the creator. The app stops showing the scene at its next refresh; copies people already installed keep working. The checked copy under the submission's `files` stays for you to review (until the clean-up). A creator who withdraws a scene also has its `market/` files deleted at once. Only a `live` listing can be removed this way.
 
 ## Reports
 
@@ -127,11 +129,12 @@ People report a listing from the app. `marketReports/{listingId}`:
 
 | Field | Meaning |
 |---|---|
-| `count` | Reports in all |
-| `reasons` | Map of reason to count. Reasons: `sexual`, `violent`, `hate`, `real_person`, `copied`, `other` |
+| `count` | Reports from signed-in users. Each user counts once per listing |
+| `reasons` | Map of reason to count, for signed-in reports. Reasons: `sexual`, `violent`, `hate`, `real_person`, `copied`, `other` |
+| `anonCount`, `anonReasons` | The same for reports made signed out. Anyone can send these, so weigh them lower than `count` |
 | `lastAt` | The latest report |
 
-A report acts on nothing. A person reads the tally and removes the listing if it needs to go. Reports go 30 days after `lastAt`.
+Only a live listing can be reported. Under each report, `marketReports/{listingId}/by/{uid}` records who reported (private; only the server uses it to count a user once). A report acts on nothing. A person reads the tally and removes the listing if it needs to go. Reports and their `by` records go 30 days after `lastAt`, and a user's own `by` records go when they delete their account.
 
 ## `config/market`
 
@@ -146,16 +149,17 @@ Public, read by the app and the server. A bad value takes its default.
 
 ## Clean-up
 
-The server runs a daily clean-up (with `cleanUpScenes`, 03:45 `us-central1`):
+The server runs a daily clean-up (with `cleanUpScenes`, 03:45 India time, `Asia/Kolkata`; the hourly sweep uses the same time zone):
 
 - A refused submission goes with all its files 30 days after it was submitted.
-- A removed or withdrawn listing loses its files, frames and reports 30 days after `goneAt`. The listing document stays with `cleanedAt`.
+- A removed or withdrawn listing already lost its `market/` files when it was taken down. 30 days after `goneAt` its frames, reports and checked copies go (and any `market/` file still there). The listing document stays with `cleanedAt`.
 - Files of a revision that isn't current go once 30 days old.
 - A report goes 30 days after its last one.
+- An upload (`submissions/{uid}/{id}.doompet`) more than a day old with no submission goes.
 
 An hourly sweep queues a check that has been stuck for 30 minutes again and refuses one after 24 hours.
 
-Files under `market/` stay readable by their path until the clean-up removes them, even after a listing is removed: Storage rules can't see the listing. Listing ids are random UUIDs, so a path can't be guessed.
+Files under `market/` can be fetched by their path but not listed. They are deleted when a listing is removed or withdrawn, so a removed scene's files aren't left readable.
 
 ## Access
 

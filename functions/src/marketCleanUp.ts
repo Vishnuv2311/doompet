@@ -11,16 +11,28 @@ import { BATCH, checkedFolder, creatorId, MAX_ID, uploadFile } from "./marketIds
 const REASONS = new Set(["sexual", "violent", "hate", "real_person", "copied", "other"]);
 export const KEEP_MS = 30 * 24 * 3600_000;
 
-// Adds one report to the listing's tally. Works signed out and acts on nothing: a person reads the tally.
-export async function reportListing(deps: { db: Firestore; now(): number }, raw: unknown): Promise<{ reported: true }> {
+// Adds a report to the listing's tally. Works signed out and acts on nothing: a person reads the tally. Only a live
+// listing can be reported. A signed-in user counts once per listing (marketReports/{id}/by/{uid}, which no client
+// can read); a signed-out report is tallied apart in anonCount / anonReasons, for a person to weigh lower.
+export async function reportListing(deps: { db: Firestore; now(): number }, raw: unknown, uid?: string): Promise<{ reported: true }> {
   const { listingId, reason } = (typeof raw === "object" && raw !== null ? raw : {}) as { listingId?: unknown; reason?: unknown };
   if (typeof listingId !== "string" || listingId.length < 1 || listingId.length > MAX_ID || listingId.includes("/")) throw new HttpsError("invalid-argument", "Bad listing");
   if (typeof reason !== "string" || !REASONS.has(reason)) throw new HttpsError("invalid-argument", "Bad reason");
-  await deps.db.collection("marketReports").doc(listingId).set({
-    count: FieldValue.increment(1),
-    reasons: { [reason]: FieldValue.increment(1) },
-    lastAt: Timestamp.fromMillis(deps.now()),
-  }, { merge: true });
+  const { db } = deps;
+  const report = db.collection("marketReports").doc(listingId);
+  const by = uid ? report.collection("by").doc(uid) : null;
+  await db.runTransaction(async (tx) => {
+    const listing = await tx.get(db.collection("listings").doc(listingId));
+    if (!listing.exists || listing.get("status") !== "live") throw new HttpsError("not-found", "That scene isn't in the market");
+    const at = Timestamp.fromMillis(deps.now());
+    if (by) {
+      if ((await tx.get(by)).exists) return;
+      tx.set(by, { uid, reason, at });
+      tx.set(report, { count: FieldValue.increment(1), reasons: { [reason]: FieldValue.increment(1) }, lastAt: at }, { merge: true });
+    } else {
+      tx.set(report, { anonCount: FieldValue.increment(1), anonReasons: { [reason]: FieldValue.increment(1) }, lastAt: at }, { merge: true });
+    }
+  });
   return { reported: true };
 }
 
@@ -39,7 +51,9 @@ async function deleteListingData(deps: Store, id: string): Promise<void> {
   const { db, bucket } = deps;
   await bucket.deleteFiles({ prefix: `market/${id}/` });
   const frames = await db.collection("listingFrames").where("listingId", "==", id).get();
-  await deleteAll(db, [...frames.docs.map((d) => d.ref), db.collection("marketReports").doc(id), db.collection("listingRevisions").doc(id)]);
+  await deleteAll(db, [...frames.docs.map((d) => d.ref), db.collection("listingRevisions").doc(id)]);
+  // The report's per-user marks go with it
+  await db.recursiveDelete(db.collection("marketReports").doc(id));
 }
 
 // The checked copies and the upload of every submission that made this listing
@@ -54,16 +68,19 @@ async function deleteSubmissionFiles(deps: Store, listingId: string): Promise<vo
   }
 }
 
+const DAY_MS = 24 * 3600_000;
+const uploadName = /^submissions\/[^/]+\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.doompet$/;
 const revisionOf = /^market\/([^/]+)\/r(\d+)(?:\.doompet|\/)/;
 type Page = [{ name: string; metadata: { updated?: string; timeCreated?: string } }[], { pageToken?: string } | null];
 
 // Daily. Returns how much it removed (submissions, listings, revision files and reports).
 //  - A refused submission goes with all its files 30 days after it was made.
-//  - A removed or withdrawn listing goes 30 days after `goneAt`: its files, frames, reports and revision counter. The
+//  - A removed or withdrawn listing has already lost its files (takedown); 30 days after `goneAt` its frames, reports and revision counter. The
 //    listing document stays as the record, with `cleanedAt`. (`goneAt` is replaced by `cleanedAt` once done.)
 //  - A live listing keeps its current revision. Files of any other revision go once 30 days old: reservations that
 //    never published, refused replacements, and replaced revisions. A listing that doesn't exist counts as having none.
 //  - A report goes 30 days after its last one.
+//  - An upload more than a day old with no submission goes.
 export async function cleanUpMarket(deps: MarketDeps): Promise<number> {
   const { db, bucket } = deps;
   const cutoff = Timestamp.fromMillis(deps.now() - KEEP_MS);
@@ -143,9 +160,35 @@ export async function cleanUpMarket(deps: MarketDeps): Promise<number> {
     return count;
   });
 
+  await step("orphan uploads", async () => {
+    // An upload whose submit never came. Anything under a day old may still be on its way.
+    const limit = deps.now() - DAY_MS;
+    let count = 0;
+    let token: string | undefined;
+    do {
+      const [files, next] = (await bucket.getFiles({ prefix: "submissions/", autoPaginate: false, maxResults: 1000, pageToken: token })) as unknown as Page;
+      const old = files.flatMap((f) => {
+        const m = uploadName.exec(f.name);
+        const when = Date.parse(f.metadata.updated ?? f.metadata.timeCreated ?? "");
+        return m && Number.isFinite(when) && when <= limit ? [{ name: f.name, id: m[1] }] : [];
+      });
+      for (let i = 0; i < old.length; i += BATCH) {
+        const chunk = old.slice(i, i + BATCH);
+        const subs = await db.getAll(...chunk.map((u) => db.collection("submissions").doc(u.id)));
+        for (const [n, sub] of subs.entries()) {
+          if (sub.exists) continue;
+          await bucket.file(chunk[n].name).delete({ ignoreNotFound: true });
+          count++;
+        }
+      }
+      token = next?.pageToken;
+    } while (token);
+    return count;
+  });
+
   await step("reports", async () => {
     const old = await db.collection("marketReports").where("lastAt", "<=", cutoff).limit(BATCH).get();
-    await deleteAll(db, old.docs.map((d) => d.ref));
+    for (const r of old.docs) await db.recursiveDelete(r.ref);
     return old.size;
   });
 
@@ -186,6 +229,10 @@ export async function deleteMarketAccount(deps: Store, uid: string): Promise<voi
     if (page.size < BATCH) break;
   }
   await bucket.deleteFiles({ prefix: `submissions/${uid}/` });
+
+  // This user's marks on other listings' reports (the tallies stay)
+  const marks = await db.collectionGroup("by").where("uid", "==", uid).get();
+  await deleteAll(db, marks.docs.map((d) => d.ref));
 
   const handles = await db.collection("handles").where("uid", "==", uid).get();
   await deleteAll(db, handles.docs.map((d) => d.ref));

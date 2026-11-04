@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
-import { getBytes, ref, uploadBytes } from "firebase/storage";
+import { getBytes, listAll, ref, uploadBytes } from "firebase/storage";
 
 const root = resolve(__dirname, "../../../../firebase");
 let env: RulesTestEnvironment;
@@ -128,6 +128,17 @@ test("anyone reads market files, nobody reads submissions, nobody writes market"
     await assertFails(getBytes(ref(anon().storage() as Any, path)));
   }
   await assertFails(put("u1", "market/L1/r2.doompet"));
+});
+
+test("market files can be fetched by path but not listed", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await uploadBytes(ref(ctx.storage() as Any, "market/L9/r1.doompet"), new Uint8Array(4));
+  });
+  await assertSucceeds(getBytes(ref(anon().storage() as Any, "market/L9/r1.doompet")));
+  for (const ctx of [anon(), asUser("u1")]) {
+    await assertFails(listAll(ref(ctx.storage() as Any, "market/")));
+    await assertFails(listAll(ref(ctx.storage() as Any, "market/L9")));
+  }
 });
 
 test("the rules loaded are the repo's files", () => {

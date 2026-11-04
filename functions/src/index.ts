@@ -365,7 +365,7 @@ export const sweepScenes = onSchedule({ schedule: "every 30 minutes", region: "u
   logger.info("Swept scene jobs", { failed: await sweep(sceneDeps()) });
 });
 
-export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", region: "us-central1" }, async () => {
+export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", timeZone: "Asia/Kolkata", timeoutSeconds: 540, region: "us-central1" }, async () => {
   logger.info("Cleaned up scene jobs", { removed: await removeOldScenes(sceneDeps()) });
   logger.info("Swept deleted accounts", { swept: await sweepDeleted(accountDeps()) });
   logger.info("Cleaned up the market", { removed: await removeOldMarket(marketDeps()) });
@@ -432,7 +432,7 @@ export const withdrawListing = onCall({ enforceAppCheck: true, region: "us-centr
 );
 
 // Signed in or out
-export const reportListing = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => addReport({ db, now: () => Date.now() }, req.data));
+export const reportListing = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => addReport({ db, now: () => Date.now() }, req.data, req.auth?.uid));
 
 // Checks one upload. Idempotent (each run writes its own folder), so the platform may retry it.
 export const checkSubmission = onTaskDispatched(
@@ -459,6 +459,6 @@ export const onListingUpdated = onDocumentUpdated({ ...WATCH, document: "listing
 );
 
 // Hourly: a check that never finished is queued again after 30 minutes, and refused after a day
-export const sweepMarket = onSchedule({ schedule: "every 60 minutes", region: "us-central1" }, async () => {
+export const sweepMarket = onSchedule({ schedule: "every 60 minutes", timeZone: "Asia/Kolkata", timeoutSeconds: 540, region: "us-central1" }, async () => {
   await (await market()).sweepChecking(marketDeps(), Date.now());
 });

@@ -20,9 +20,9 @@ service firebase.storage {
         && resource == null
         && request.resource.size < 32 * 1024 * 1024;
     }
-    // Approved scenes: public. Written only by Cloud Functions.
+    // Live scenes: a file can be fetched by its path, but not listed. Written and deleted only by Cloud Functions.
     match /market/{path=**} {
-      allow read: if true;
+      allow get: if true;
     }
   }
 }

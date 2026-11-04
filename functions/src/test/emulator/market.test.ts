@@ -10,7 +10,7 @@ import { cleanScene, frameHashes, readUpload, Upload } from "../../marketPack";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SceneFile, sceneProblems } from "../../sceneCheck";
-import { cleanUpMarket, reportListing } from "../../marketCleanUp";
+import { cleanUpMarket, deleteMarketAccount, reportListing } from "../../marketCleanUp";
 import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
 
 const deps = (flagged: MarketDeps["flagged"] = async () => false): MarketDeps => ({
@@ -382,6 +382,18 @@ test("a retry after a failed enqueue queues the check again", async () => {
   assert.equal((await submitScene(dup, uid, f)).status, "checking");
 });
 
+test("a failed enqueue gives back the queued mark, so a retry within 10 minutes queues", async () => {
+  const { uid, f } = await maker();
+  const queued: string[] = [];
+  let calls = 0;
+  const d: MarketDeps = { ...deps(), now: () => 1_000_000, enqueueCheck: async (data) => { if (++calls === 1) throw new Error("queue down"); queued.push(data.submissionId); } };
+  await assert.rejects(submitScene(d, uid, f), /queue down/);
+  assert.equal((await sub(f.submissionId))!.queuedAt, undefined);
+  await submitScene({ ...d, now: () => 1_000_000 + 60_000 }, uid, f);
+  assert.deepEqual(queued, [f.submissionId]);
+  assert.equal((await sub(f.submissionId))!.queuedAt.toMillis(), 1_060_000);
+});
+
 test("a storage blip at submit is an error, not a missing upload", async () => {
   const { uid, f } = await maker();
   const blip = new Proxy(bucket, {
@@ -690,6 +702,7 @@ const packScene = async (path: string) => {
 
 test("approving publishes a listing", async () => {
   const w = await waiting();
+  await db.collection("config").doc("market").set({ termsVersion: 2, maxWaiting: 50, maxPerDay: 50, collections: [{ id: "cry", label: "Cry", order: 1 }] });
   await decide(w, { status: "approved", sets: ["cry"], rank: 5 });
   const s = (await sub(w.f.submissionId))!;
   assert.equal(s.status, "live");
@@ -818,6 +831,50 @@ test("removing a listing marks its submission and notifies", async () => {
   const ghost = randomUUID();
   await onListingChanged(w.d, ghost, { status: "live" }, { status: "removed" });
   assert.equal((await db.collection("listings").doc(ghost).get()).exists, false);
+});
+
+test("a removed listing's files go at once, and again on a redelivery", async () => {
+  const w = await waiting();
+  await decide(w, { status: "approved" });
+  const listingId = (await sub(w.f.submissionId))!.listingId;
+  assert.ok((await bucket.getFiles({ prefix: `market/${listingId}/` }))[0].length > 0);
+  await db.collection("listings").doc(listingId).update({ status: "removed" });
+  await onListingChanged(w.d, listingId, { status: "live" }, { status: "removed" });
+  assert.equal((await bucket.getFiles({ prefix: `market/${listingId}/` }))[0].length, 0);
+  // the checked copy stays for review
+  assert.ok((await filesUnder(w.uid, w.f.submissionId)).length > 0);
+  await onListingChanged(w.d, listingId, { status: "live" }, { status: "removed" });
+  assert.equal((await bucket.getFiles({ prefix: `market/${listingId}/` }))[0].length, 0);
+});
+
+test("a withdrawn listing's files go at once", async () => {
+  const w = await waiting();
+  await decide(w, { status: "approved" });
+  const listingId = (await sub(w.f.submissionId))!.listingId;
+  assert.ok((await bucket.getFiles({ prefix: `market/${listingId}/` }))[0].length > 0);
+  await withdrawListing(w.d, w.uid, { listingId });
+  assert.equal((await bucket.getFiles({ prefix: `market/${listingId}/` }))[0].length, 0);
+  await withdrawListing(w.d, w.uid, { listingId });
+});
+
+test("a rank that isn't a whole number, or sets that aren't offered, aren't published", async () => {
+  const w = await waiting();
+  await db.collection("config").doc("market").set({ termsVersion: 2, maxWaiting: 50, maxPerDay: 50, collections: [{ id: "cry", label: "Cry", order: 1 }] });
+  await decide(w, { status: "approved", rank: 1.5 });
+  let doc = (await sub(w.f.submissionId))!;
+  assert.deepEqual([doc.status, doc.publishProblem], ["approved", "rank"]);
+  await decide(w, { rank: 2, sets: ["nope"] });
+  doc = (await sub(w.f.submissionId))!;
+  assert.deepEqual([doc.status, doc.publishProblem], ["approved", "sets"]);
+  await decide(w, { sets: ["cry"] });
+  doc = (await sub(w.f.submissionId))!;
+  assert.deepEqual([doc.status, doc.publishProblem], ["live", undefined]);
+  const l = await listingOf(doc.listingId);
+  assert.deepEqual([l.rank, l.sets], [2, ["cry"]]);
+  const many = await waiting();
+  await db.collection("config").doc("market").set({ termsVersion: 2, maxWaiting: 50, maxPerDay: 50, collections: [{ id: "cry", label: "Cry", order: 1 }] });
+  await decide(many, { status: "approved", sets: Array.from({ length: 21 }, () => "cry") });
+  assert.equal((await sub(many.f.submissionId))!.publishProblem, "sets");
 });
 
 test("the creator can withdraw, nobody else can", async () => {
@@ -1050,19 +1107,64 @@ const CLEAN_NOW = Date.now();
 const ago = (days: number) => Timestamp.fromMillis(CLEAN_NOW - days * DAY);
 const cleanDeps = (): MarketDeps => ({ ...deps(), now: () => CLEAN_NOW });
 
-test("reports add up per listing", async () => {
+const liveListing = async (status = "live") => {
   const id = `L-${randomUUID()}`;
+  await db.collection("listings").doc(id).set({ status, creator: "c", revision: 1 });
+  return id;
+};
+
+test("a signed-in user's report counts once per listing, and different users add up", async () => {
+  const id = await liveListing();
   const d = { db, now: () => CLEAN_NOW };
-  assert.deepEqual(await reportListing(d, { listingId: id, reason: "violent" }), { reported: true });
-  await reportListing(d, { listingId: id, reason: "violent" });
-  await reportListing(d, { listingId: id, reason: "copied" });
-  const r = (await db.collection("marketReports").doc(id).get()).data()!;
-  assert.equal(r.count, 3);
-  assert.deepEqual(r.reasons, { violent: 2, copied: 1 });
+  assert.deepEqual(await reportListing(d, { listingId: id, reason: "violent" }, "u-a"), { reported: true });
+  assert.deepEqual(await reportListing(d, { listingId: id, reason: "copied" }, "u-a"), { reported: true });
+  let r = (await db.collection("marketReports").doc(id).get()).data()!;
+  assert.equal(r.count, 1);
+  assert.deepEqual(r.reasons, { violent: 1 });
   assert.equal((r.lastAt as Timestamp).toMillis(), CLEAN_NOW);
+  await reportListing(d, { listingId: id, reason: "violent" }, "u-b");
+  r = (await db.collection("marketReports").doc(id).get()).data()!;
+  assert.equal(r.count, 2);
+  assert.deepEqual(r.reasons, { violent: 2 });
+  assert.equal((await db.collection("marketReports").doc(id).collection("by").get()).size, 2);
+});
+
+test("a signed-out report is tallied apart", async () => {
+  const id = await liveListing();
+  const d = { db, now: () => CLEAN_NOW };
+  await reportListing(d, { listingId: id, reason: "hate" });
+  await reportListing(d, { listingId: id, reason: "hate" });
+  const r = (await db.collection("marketReports").doc(id).get()).data()!;
+  assert.deepEqual([r.anonCount, r.anonReasons, r.count, r.reasons], [2, { hate: 2 }, undefined, undefined]);
+  assert.equal((await db.collection("marketReports").doc(id).collection("by").get()).size, 0);
+});
+
+test("a report needs a live listing and a good reason", async () => {
+  const d = { db, now: () => CLEAN_NOW };
+  const id = await liveListing();
+  for (const missing of [`L-${randomUUID()}`, await liveListing("removed"), await liveListing("withdrawn")]) {
+    assert.equal(await code(reportListing(d, { listingId: missing, reason: "other" }, "u-a")), "not-found");
+    assert.equal(await code(reportListing(d, { listingId: missing, reason: "other" })), "not-found");
+    assert.equal((await db.collection("marketReports").doc(missing).get()).exists, false);
+  }
   for (const bad of [{ listingId: id, reason: "rude" }, { listingId: id }, { listingId: "", reason: "other" }, { listingId: "a/b", reason: "other" }, { listingId: 5, reason: "other" }, null]) {
     assert.equal(await code(reportListing(d, bad)), "invalid-argument", JSON.stringify(bad));
   }
+});
+
+test("clean-up and account deletion take a report's per-user marks too", async () => {
+  const id = await liveListing();
+  const d = { db, now: () => CLEAN_NOW };
+  await reportListing(d, { listingId: id, reason: "other" }, "u-gone");
+  await reportListing(d, { listingId: id, reason: "other" }, "u-stays");
+  await deleteMarketAccount({ db, bucket }, "u-gone");
+  const by = await db.collection("marketReports").doc(id).collection("by").get();
+  assert.deepEqual(by.docs.map((x) => x.id), ["u-stays"]);
+  assert.equal((await db.collection("marketReports").doc(id).get()).get("count"), 2);
+  await db.collection("marketReports").doc(id).update({ lastAt: ago(31) });
+  await cleanUpMarket(cleanDeps());
+  assert.equal((await db.collection("marketReports").doc(id).get()).exists, false);
+  assert.equal((await db.collection("marketReports").doc(id).collection("by").get()).size, 0);
 });
 
 test("clean-up keeps live listings and removes what is 30 days gone", async () => {
@@ -1161,6 +1263,19 @@ test("an approval that lands after the account was deleted makes no listing and 
   assert.equal(typeof doc.listingId, "string");
   assert.equal((await db.collection("listings").doc(doc.listingId).get()).exists, false);
   assert.equal(w.heard.length, 0);
+});
+
+test("an upload with no submission is deleted after a day, one with a submission is kept", async () => {
+  const uid = await newUser(0);
+  const orphan = randomUUID(), kept = randomUUID();
+  for (const id of [orphan, kept]) await save(`submissions/${uid}/${id}.doompet`);
+  await db.collection("submissions").doc(kept).set({ uid, status: "waiting", at: ago(0) });
+  const later = { ...cleanDeps(), now: () => Date.now() + 2 * DAY };
+  await cleanUpMarket({ ...cleanDeps(), now: () => Date.now() });
+  assert.equal(await fileExists(`submissions/${uid}/${orphan}.doompet`), true);
+  await cleanUpMarket(later);
+  assert.equal(await fileExists(`submissions/${uid}/${orphan}.doompet`), false);
+  assert.equal(await fileExists(`submissions/${uid}/${kept}.doompet`), true);
 });
 
 test("old reports go 30 days after the last one", async () => {
