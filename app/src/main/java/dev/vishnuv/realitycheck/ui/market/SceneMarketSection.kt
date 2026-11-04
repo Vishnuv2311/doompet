@@ -1,0 +1,201 @@
+package dev.vishnuv.realitycheck.ui.market
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vishnuv.realitycheck.market.JoinStart
+import dev.vishnuv.realitycheck.market.canSend
+import dev.vishnuv.realitycheck.market.refusalNoteText
+import dev.vishnuv.realitycheck.market.showTakeOut
+import dev.vishnuv.realitycheck.market.submitStatusText
+import dev.vishnuv.realitycheck.ui.components.RcAccentButton
+import dev.vishnuv.realitycheck.ui.components.RcCard
+import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
+import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
+import dev.vishnuv.realitycheck.ui.components.RcTextAction
+import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
+import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+// Which sheet of the scene's market part is open
+private enum class MarketSheet { JOIN, SUBMIT, TAKE_OUT }
+
+// The scene page's market part: Put in the market (Send a new version when it is listed), where its submission
+// stands, and Take it out of the market. Nothing shows for a scene that came from the market.
+@Composable
+fun SceneMarketSection(
+    localId: String,
+    model: SceneMarketViewModel = hiltViewModel(key = "market-scene:$localId"),
+    join: MarketJoinViewModel = hiltViewModel(key = "market-join:scene"),
+) {
+    LaunchedEffect(localId) { model.bind(localId) }
+    val state by model.state.collectAsStateWithLifecycle()
+    val status by model.status.collectAsStateWithLifecycle()
+    val liveListing by model.liveListing.collectAsStateWithLifecycle()
+    val statusLoaded by model.statusLoaded.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var sheet by remember { mutableStateOf<MarketSheet?>(null) }
+    var draft by remember { mutableStateOf<SubmitDraft?>(null) }
+    // The submit sheet opens clean: an earlier failure isn't shown on it again
+    LaunchedEffect(sheet) { if (sheet == MarketSheet.SUBMIT) model.clearError() }
+    if (state.canSubmit != true) return
+
+    val current = status?.status
+    Spacer(Modifier.height(12.dp))
+    SceneMarketContent(
+        line = submitStatusText(status),
+        note = refusalNoteText(status),
+        refused = current == "refused",
+        // Taking out and "a new version" follow the scene's live listing, not the latest submission
+        live = showTakeOut(liveListing),
+        // Nothing is sent before the status is read, or while the last one is still being checked or reviewed
+        canSend = canSend(statusLoaded, current, state.sending),
+        busy = state.sending || state.withdrawing,
+        // The sheet shows its own failure; the card shows the others
+        error = if (sheet == null) state.error else null,
+        onPut = {
+            scope.launch {
+                try {
+                    draft = model.draft()
+                    when (join.begin(changing = false)) {
+                        JoinStart.ASK -> sheet = MarketSheet.JOIN
+                        JoinStart.READY -> sheet = MarketSheet.SUBMIT
+                        // The sheet stays shut and the card says why
+                        JoinStart.FAILED -> model.showOffline()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    model.showError(e)
+                }
+            }
+        },
+        onTakeOut = { sheet = MarketSheet.TAKE_OUT },
+    )
+    when (sheet) {
+        MarketSheet.JOIN -> JoinSheet(join, onJoined = { sheet = MarketSheet.SUBMIT }, onDismiss = { sheet = null })
+        MarketSheet.SUBMIT -> draft?.let { d ->
+            SubmitSheet(
+                draft = d,
+                sending = state.sending,
+                error = state.error,
+                onSend = { name, idea, style -> model.submit(name, idea, style) { sheet = null } },
+                onDismiss = { sheet = null },
+            )
+        }
+        MarketSheet.TAKE_OUT -> RcConfirmDialog(
+            title = "Take it out of the market?",
+            text = "People won't find it in the market any more. Copies already on phones stay where they are.",
+            keepText = "Keep it",
+            goText = "Take it out",
+            onKeep = { sheet = null },
+            onGo = {
+                sheet = null
+                model.withdraw()
+            },
+            danger = true,
+        )
+        null -> Unit
+    }
+}
+
+// The card without its model. line: the status ("In the market", "Checking"...), or null for none yet. note: the
+// line under a refusal (refusalNoteText), or null.
+@Composable
+internal fun SceneMarketContent(
+    line: String?,
+    refused: Boolean,
+    live: Boolean,
+    canSend: Boolean,
+    busy: Boolean,
+    error: String?,
+    onPut: () -> Unit,
+    onTakeOut: () -> Unit,
+    modifier: Modifier = Modifier,
+    note: String? = null,
+) {
+    val c = RcTheme.colors
+    RcCard(modifier.fillMaxWidth()) {
+        Text("Market", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+        if (line != null) {
+            Text(
+                line,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (refused) c.danger else c.textPrimary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (note != null) {
+                Text(note, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+            }
+        } else {
+            Text(
+                "A person checks every scene before it goes live.",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        ErrorLine(error)
+        if (canSend) {
+            Spacer(Modifier.height(12.dp))
+            if (live) {
+                RcSecondaryButton("Send a new version", onPut, Modifier.fillMaxWidth(), enabled = !busy)
+            } else {
+                RcAccentButton("Put in the market", onPut, Modifier.fillMaxWidth(), enabled = !busy)
+            }
+        }
+        if (live) {
+            RcTextAction("Take it out of the market", onTakeOut, Modifier.fillMaxWidth(), enabled = !busy)
+        }
+    }
+}
+
+// ---- Previews ----
+
+@Composable
+private fun PreviewMarket(dark: Boolean, line: String?, refused: Boolean = false, live: Boolean = false, canSend: Boolean = true, error: String? = null, note: String? = null) {
+    DoomPetTheme(darkTheme = dark) {
+        SceneMarketContent(line, refused, live, canSend, busy = false, error = error, onPut = {}, onTakeOut = {}, modifier = Modifier.padding(16.dp), note = note)
+    }
+}
+
+@Preview(name = "Market, not sent, light", widthDp = 360)
+@Composable
+private fun MarketNotSentLight() = PreviewMarket(dark = false, line = null)
+
+@Preview(name = "Market, not sent, dark", widthDp = 360)
+@Composable
+private fun MarketNotSentDark() = PreviewMarket(dark = true, line = null, error = "Can't reach the market.")
+
+@Preview(name = "Market, checking, light", widthDp = 360)
+@Composable
+private fun MarketCheckingLight() = PreviewMarket(dark = false, line = "Checking", canSend = false)
+
+@Preview(name = "Market, in the market, dark", widthDp = 360)
+@Composable
+private fun MarketLiveDark() = PreviewMarket(dark = true, line = "In the market", live = true)
+
+@Preview(name = "Market, refused, light", widthDp = 360)
+@Composable
+private fun MarketRefusedLight() = PreviewMarket(dark = false, line = "Not accepted: copied from someone else", refused = true)
+
+@Preview(name = "Market, refused with a note, dark", widthDp = 360)
+@Composable
+private fun MarketRefusedNoteDark() = PreviewMarket(dark = true, line = "Not accepted: something else", refused = true, note = "The cat's face is cut off in the last stage.")

@@ -100,6 +100,11 @@ class SceneJobTest {
         assertEquals(StartFailure.Other, startFailure("FAILED_PRECONDITION", null))
     }
 
+    @Test fun `a listing that can't be remade says so by its reason`() {
+        assertEquals(StartFailure.NoIdea, startFailure("FAILED_PRECONDITION", mapOf("reason" to "no_idea")))
+        assertEquals(StartFailure.Other, startFailure("FAILED_PRECONDITION", mapOf("reason" to "photo")))
+    }
+
     @Test fun `the other refusals are named`() {
         assertEquals(StartFailure.NoCredits, startFailure("RESOURCE_EXHAUSTED", null))
         assertEquals(StartFailure.Paused, startFailure("PERMISSION_DENIED", null))

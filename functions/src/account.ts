@@ -8,6 +8,7 @@
 import { FieldValue, Firestore, Timestamp, Transaction } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
+import { deleteMarketAccount } from "./marketCleanUp";
 import type { Deps } from "./sceneJobs";
 
 export interface AccountDeps extends Pick<Deps, "db" | "bucket" | "now"> {
@@ -19,7 +20,7 @@ export const SWEEP_AFTER_MS = 60 * 60_000;
 const BATCH = 500;
 
 const tombstone = (db: Firestore, uid: string) => db.collection("deletedAccounts").doc(uid);
-const prefixes = (uid: string) => [`uploads/${uid}/`, `results/${uid}/`, `sceneData/${uid}/`];
+const prefixes = (uid: string) => [`uploads/${uid}/`, `results/${uid}/`, `sceneData/${uid}/`, `submissions/${uid}/`];
 
 // The first read of a transaction that charges or grants credits. The deletion writes its tombstone before it looks
 // for jobs, so either this sees the tombstone, or the job it writes is there for the deletion to find.
@@ -62,6 +63,7 @@ export async function deleteAccount(deps: AccountDeps, uid: string): Promise<{ d
   const scenes = await deleteOwned(deps, "sceneJobs", uid);
   const jobs = await deleteOwned(deps, "jobs", uid);
   await deleteOwned(deps, "sceneReports", uid);
+  await deleteMarketAccount(deps, uid);
   await deps.db.collection("users").doc(uid).delete();
   await deleteFolders(deps, uid);
   await deleteSignIn(deps, uid);
@@ -80,6 +82,7 @@ export async function sweepDeleted(deps: AccountDeps): Promise<number> {
     try {
       const late = (await deleteOwned(deps, "sceneJobs", doc.id)) + (await deleteOwned(deps, "jobs", doc.id));
       await deleteOwned(deps, "sceneReports", doc.id);
+      await deleteMarketAccount(deps, doc.id);
       await deps.db.collection("users").doc(doc.id).delete();
       await deleteFolders(deps, doc.id);
       await deleteSignIn(deps, doc.id);

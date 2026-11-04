@@ -16,6 +16,7 @@ import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.market.MarketLinks
 import dev.vishnuv.realitycheck.overlay.SceneArt
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.pack.previews
@@ -40,6 +41,7 @@ class OurAi @Inject constructor(
     private val account: Account,
     private val store: PackStore,
     private val settings: SettingsRepository,
+    private val marketLinks: MarketLinks,
 ) {
     private val prefs = context.getSharedPreferences("our_ai", Context.MODE_PRIVATE)
     private val db get() = FirebaseFirestore.getInstance()
@@ -87,7 +89,8 @@ class OurAi @Inject constructor(
 
     // credits: the price the user saw. replacing: the scene the result takes over, for a whole remake. Safe to call
     // again with the same job id: the photo goes up once and the server finds the job it already started.
-    suspend fun startScene(jobId: String, description: String, style: String, frames: Int, credits: Int, ultra: Boolean, photo: Uri?, replacing: String?) {
+    // listingId: a market listing whose idea and style the server uses instead of the description and style
+    suspend fun startScene(jobId: String, description: String, style: String, frames: Int, credits: Int, ultra: Boolean, photo: Uri?, replacing: String?, listingId: String? = null) {
         val uid = account.uid ?: error("Sign in first")
         // Linked before the upload, which takes seconds: deleting the scene meanwhile has to find this remake
         if (replacing != null && !installer.link(jobId, replacing)) throw SceneDeletedException()
@@ -113,7 +116,8 @@ class OurAi @Inject constructor(
         }
         try {
             functions.getHttpsCallable("startSceneJob").call(
-                mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits, "ultra" to ultra),
+                mapOf("jobId" to jobId, "description" to description, "style" to style, "frames" to frames, "hasPhoto" to (photo != null), "credits" to credits, "ultra" to ultra) +
+                    listOfNotNull(listingId?.let { "listingId" to it }),
             ).await()
         } catch (e: FirebaseFunctionsException) {
             // Only a refusal ends the link; a lost reply or a cut-off call may have started (and charged) the job
@@ -161,6 +165,8 @@ class OurAi @Inject constructor(
         read = { id -> sceneJobOf(db.collection(SCENE_JOBS).document(id).get().await()) },
         download = { path -> FirebaseStorage.getInstance().reference.child(path).getBytes(MAX_PACK_BYTES).await() },
     )?.also { prefs.edit().putString(LAST_SCENE, jobId).apply() }
+        // A Make it mine job's credit moves to its scene once the scene is on the phone
+        .also { links.localIdFor(jobId)?.let { localId -> marketLinks.moveJobSource(jobId, localId) } }
 
     fun needsFetch(job: SceneJob): FetchPlan = installer.planFor(job)
 
@@ -178,7 +184,11 @@ class OurAi @Inject constructor(
     // The job of a whole remake still running for this scene, if any: deleting the scene loses it too
     fun remakeFor(localId: String): String? = links.pendingRemake(localId)
 
-    suspend fun forget(localId: String) = installer.forget(localId)
+    // The scene was deleted: its market links (listing, submission, credit) go with it
+    suspend fun forget(localId: String) {
+        installer.forget(localId)
+        withContext(Dispatchers.IO) { marketLinks.forget(localId) }
+    }
 
     fun keptPhoto(jobId: String): File? = photoFile(jobId).takeIf { it.isFile }
 

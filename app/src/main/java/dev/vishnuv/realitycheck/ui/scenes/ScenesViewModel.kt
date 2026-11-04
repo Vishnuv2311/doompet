@@ -7,9 +7,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.vishnuv.realitycheck.cloud.Market
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.market.MarketLinks
+import dev.vishnuv.realitycheck.market.credit
+import dev.vishnuv.realitycheck.market.deleteTakingOut
+import dev.vishnuv.realitycheck.market.marketError
 import dev.vishnuv.realitycheck.overlay.SceneArt
 import dev.vishnuv.realitycheck.overlay.SceneStill
 import dev.vishnuv.realitycheck.overlay.StillKind
@@ -60,10 +65,23 @@ class ScenesViewModel @Inject constructor(
     private val store: PackStore,
     private val ourAi: OurAi,
     private val settings: SettingsRepository,
+    private val marketLinks: MarketLinks,
+    private val market: Market,
 ) : ViewModel() {
     private val _facts = MutableStateFlow<Map<String, SceneFacts>>(emptyMap())
     val facts: StateFlow<Map<String, SceneFacts>> = _facts.asStateFlow()
     private val loading = Mutex()
+
+    // "Idea from {name} by @handle" for a scene made from a market listing; null for any other
+    suspend fun credit(localId: String): String? = withContext(Dispatchers.IO) { marketLinks.sourceOf(localId)?.credit }
+
+    // Whether the scene is in the market now: deleting it takes it out too, and the confirm says so
+    suspend fun isListed(localId: String): Boolean = withContext(Dispatchers.IO) { marketLinks.liveListing(localId) } != null
+
+    // Runs delete once the scene's live listing (read again now) is out of the market. Returns the market's line
+    // when it couldn't be taken out, and the scene then stays.
+    suspend fun deleteScene(localId: String, delete: () -> Unit): String? =
+        deleteTakingOut(withContext(Dispatchers.IO) { marketLinks.liveListing(localId) }, market::withdraw, ::marketError) { delete() }
 
     // Reads the job of each scene that has no facts yet; going back and forth costs no reads
     fun load(packs: List<InstalledPack>) {

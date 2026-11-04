@@ -176,6 +176,8 @@ suspend fun uploadOnce(uploaded: Boolean, refused: (Throwable) -> Boolean, mark:
 
 sealed interface StartFailure {
     data class PriceChanged(val credits: Int) : StartFailure
+    // A listing with no usable idea (or style) can't be made again with Our AI
+    data object NoIdea : StartFailure
     data object NoCredits : StartFailure
     data object Paused : StartFailure
     data object SignedOut : StartFailure
@@ -194,7 +196,11 @@ private val MAYBE_STARTED = setOf("UNAVAILABLE", "DEADLINE_EXCEEDED", "INTERNAL"
 
 // code: the name of a FirebaseFunctionsException.Code. details: what the server sent with it.
 fun startFailure(code: String?, details: Any?): StartFailure = when (code) {
-    "FAILED_PRECONDITION" -> ((details as? Map<*, *>)?.get("credits") as? Number)?.let { StartFailure.PriceChanged(it.toInt()) } ?: StartFailure.Other
+    "FAILED_PRECONDITION" -> {
+        val map = details as? Map<*, *>
+        ((map?.get("credits") as? Number)?.let { StartFailure.PriceChanged(it.toInt()) })
+            ?: if (map?.get("reason") == "no_idea") StartFailure.NoIdea else StartFailure.Other
+    }
     "RESOURCE_EXHAUSTED" -> StartFailure.NoCredits
     "PERMISSION_DENIED" -> StartFailure.Paused
     "UNAUTHENTICATED" -> StartFailure.SignedOut

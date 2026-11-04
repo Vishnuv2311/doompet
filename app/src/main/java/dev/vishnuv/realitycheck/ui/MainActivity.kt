@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -105,6 +106,9 @@ import dev.vishnuv.realitycheck.ui.limits.AccessSheet
 import dev.vishnuv.realitycheck.ui.limits.BlockActivity
 import dev.vishnuv.realitycheck.ui.limits.LimitsScreen
 import dev.vishnuv.realitycheck.ui.limits.usageAccessRow
+import dev.vishnuv.realitycheck.ui.market.MarketDoorViewModel
+import dev.vishnuv.realitycheck.ui.market.MarketScreen
+import dev.vishnuv.realitycheck.ui.market.MarketSceneScreen
 import dev.vishnuv.realitycheck.ui.share.ObituaryExporter
 import dev.vishnuv.realitycheck.ui.share.clearable
 import dev.vishnuv.realitycheck.ui.share.obituaryCard
@@ -340,6 +344,9 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    // Whether a scene with this local id is installed (an id from an intent is anyone's words)
+    suspend fun isInstalled(localId: String): Boolean = withContext(Dispatchers.IO) { store.get(localId) != null }
+
     // A .doompet in the app's cache, offered to other apps through FileProvider
     suspend fun exportPack(localId: String): Uri = withContext(Dispatchers.IO) {
         val pack = store.get(localId) ?: error("No pack")
@@ -388,6 +395,7 @@ class MainActivity : ComponentActivity() {
             handleOpenedFile(intent)
             openBuilderIfAsked(intent)
             openLimitsIfAsked(intent)
+            openSceneIfAsked(intent)
         }
         setContent {
             // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's,
@@ -486,6 +494,8 @@ class MainActivity : ComponentActivity() {
                                 model.deletePack(localId)
                             },
                             startOnYourAi = current.yourAi,
+                            fromListing = current.fromListing,
+                            pickPhoto = current.pickPhoto,
                         )
                         is Route.Redo -> RedoScreen(
                             localId = current.localId,
@@ -529,6 +539,33 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Route.Record -> RecordScreen(onBack = ::pop)
+                        Route.Market -> {
+                            val scene by model.scene.collectAsStateWithLifecycle()
+                            val count by model.today.collectAsStateWithLifecycle()
+                            val limit by model.limit.collectAsStateWithLifecycle()
+                            MarketScreen(
+                                count = count ?: 0,
+                                limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
+                                inUse = scene,
+                                onOpen = { stack.add(Route.MarketScene(it)) },
+                                onMakeItMine = { listing, way -> stack.add(way.route(listing.id)) },
+                                onMake = { stack.add(Route.Make()) },
+                                onBack = ::pop,
+                            )
+                        }
+                        is Route.MarketScene -> {
+                            val scene by model.scene.collectAsStateWithLifecycle()
+                            val count by model.today.collectAsStateWithLifecycle()
+                            val limit by model.limit.collectAsStateWithLifecycle()
+                            MarketSceneScreen(
+                                listingId = current.listingId,
+                                count = count ?: 0,
+                                limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
+                                inUse = scene,
+                                onMakeItMine = { listing, way -> stack.add(way.route(listing.id)) },
+                                onBack = ::pop,
+                            )
+                        }
                         // Saved or not, it goes back to the app's limit sheet, which shows the new preview
                         is Route.BlockEditor -> BlockEditorScreen(
                             packageName = current.packageName,
@@ -556,6 +593,7 @@ class MainActivity : ComponentActivity() {
                             val labLoaded by model.labLoaded.collectAsStateWithLifecycle()
                             val count by model.today.collectAsStateWithLifecycle()
                             val limit by model.limit.collectAsStateWithLifecycle()
+                            val marketCount by hiltViewModel<MarketDoorViewModel>().count.collectAsStateWithLifecycle()
                             // The carousel opens on the scene in use, so it waits until that and the lists it sits in are known
                             val pickedNow = picked
                             if (pickedNow == null || !packsLoaded || !labLoaded) {
@@ -573,6 +611,8 @@ class MainActivity : ComponentActivity() {
                                 onMake = { stack.add(Route.Make()) },
                                 onOpenJob = { stack.add(Route.Make()) },
                                 onImport = { importLauncher.launch(arrayOf("*/*")) },
+                                onMarket = { stack.add(Route.Market) },
+                                marketCount = marketCount,
                                 onBack = ::pop,
                             )
                         }
@@ -734,6 +774,7 @@ class MainActivity : ComponentActivity() {
         handleOpenedFile(intent)
         openBuilderIfAsked(intent)
         openLimitsIfAsked(intent)
+        openSceneIfAsked(intent)
     }
 
     // Images shared in (ShareInActivity) wait on the builder's Your AI tab; a finished scene's notification opens Our AI
@@ -744,6 +785,15 @@ class MainActivity : ComponentActivity() {
     // The block screen's "Change the limit" opens that app's limit
     private fun openLimitsIfAsked(intent: Intent?) {
         intent?.getStringExtra(BlockActivity.EXTRA_OPEN_LIMITS)?.let { requestedRoute.value = Route.Limits(it) }
+    }
+
+    // A market notice opens its scene's page, or the Scenes screen when the phone doesn't know the scene. An id that
+    // isn't installed is never routed to.
+    private fun openSceneIfAsked(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_OPEN_SCENE)?.let { id ->
+            lifecycleScope.launch { requestedRoute.value = if (model.isInstalled(id)) Route.SceneDetail(SceneRef.Installed(id)) else Route.Scenes }
+        }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_SCENES, false) == true) requestedRoute.value = Route.Scenes
     }
 
     // Android can turn the service off (updates, force stops), so this is checked on every return
@@ -829,6 +879,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_BUILDER = "dev.vishnuv.realitycheck.OPEN_BUILDER"
         const val EXTRA_YOUR_AI = "dev.vishnuv.realitycheck.YOUR_AI"
+        const val EXTRA_OPEN_SCENE = "dev.vishnuv.realitycheck.OPEN_SCENE"
+        const val EXTRA_OPEN_SCENES = "dev.vishnuv.realitycheck.OPEN_SCENES"
         private const val PACK_MIME = "application/octet-stream"
     }
 }

@@ -116,6 +116,11 @@ export async function uploadPhoto(uid: string, jobId: string, bytes: Buffer, con
   await bucket.file(`uploads/${uid}/${jobId}`).save(bytes, { contentType, resumable: false });
 }
 
+// A market submission's pack, where the app uploads it
+export async function uploadPack(uid: string, submissionId: string, bytes: Uint8Array) {
+  await bucket.file(`submissions/${uid}/${submissionId}.doompet`).save(Buffer.from(bytes), { contentType: "application/octet-stream", resumable: false });
+}
+
 // Storage that fails every Nth read, write, copy or list once, like a network blip
 export function flakyBucket(every: number): { bucket: Deps["bucket"]; blips: () => number } {
   let calls = 0;

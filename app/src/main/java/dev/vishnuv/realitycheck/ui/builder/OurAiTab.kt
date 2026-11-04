@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -62,7 +63,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import dev.vishnuv.realitycheck.market.asSource
+import dev.vishnuv.realitycheck.market.credit
 import dev.vishnuv.realitycheck.ui.components.NightFooter
+import dev.vishnuv.realitycheck.ui.market.NO_IDEA
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcChoiceChip
 import dev.vishnuv.realitycheck.ui.components.RcDialog
@@ -98,6 +102,9 @@ fun OurAiTab(
     onFixFrames: ((String) -> Unit)?,
     onYourAi: () -> Unit,
     modifier: Modifier = Modifier,
+    // Open the photo picker now, once (the sheet's "Add your photo" brought the user here); onPhotoAsked marks it done
+    askPhoto: Boolean = false,
+    onPhotoAsked: () -> Unit = {},
     model: MakeViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
@@ -106,6 +113,12 @@ fun OurAiTab(
     var ultraInfo by rememberSaveable { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) model.setPhoto(uri)
+    }
+    LaunchedEffect(askPhoto) {
+        if (askPhoto) {
+            onPhotoAsked()
+            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
     }
     val action = state.action
     // The "fewer frames" route needs the price of the smaller counts; ask when the sheet opens, also after a restore
@@ -119,9 +132,19 @@ fun OurAiTab(
                 FailureCard(it, pad)
             }
             Spacer(Modifier.height(16.dp))
-            WordsField(state.description, model::setDescription, pad)
-            Suggestions(model::setDescription)
-            Spacer(Modifier.height(4.dp))
+            // Make it mine: the listing's idea stands in for the words, and can't be changed
+            val listing = state.fromListing
+            if (listing != null) {
+                IdeaCard(listing.asSource().credit, listing.idea, pad, problem = if (canMakeWithOurAi(listing)) null else NO_IDEA)
+                Spacer(Modifier.height(12.dp))
+            } else if (state.listingLoading) {
+                IdeaCard("Getting the scene…", "", pad)
+                Spacer(Modifier.height(12.dp))
+            } else {
+                WordsField(state.description, model::setDescription, pad)
+                Suggestions(model::setDescription)
+                Spacer(Modifier.height(4.dp))
+            }
             PhotoRow(
                 state,
                 onAdd = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -129,11 +152,14 @@ fun OurAiTab(
                 modifier = pad,
             )
             Label("Style")
-            StyleTiles(state.style, model::setStyle, pad)
+            if (listing != null) FixedStyle(listing.style, pad) else StyleTiles(state.style, model::setStyle, pad)
             Label("Frames", end = "More frames, smoother moves")
             FramesSection(state, onPick = model::setFrames, onRetry = model::refreshPrice, modifier = pad)
-            Spacer(Modifier.height(12.dp))
-            UltraRow(state.ultra, onInfo = { ultraInfo = true }, onChange = model::setUltra, modifier = pad)
+            // A listing's copy is made the normal way, several frames to a sheet
+            if (listing == null && !state.listingLoading) {
+                Spacer(Modifier.height(12.dp))
+                UltraRow(state.ultra, onInfo = { ultraInfo = true }, onChange = model::setUltra, modifier = pad)
+            }
             Spacer(Modifier.height(16.dp))
         }
         NightFooter {
@@ -282,6 +308,62 @@ private fun WordsField(value: String, onChange: (String) -> Unit, modifier: Modi
     )
 }
 
+// A listing's idea in place of the words field: who it is from, then the idea itself. Read only, one node to a
+// screen reader.
+@Composable
+private fun IdeaCard(credit: String, idea: String, modifier: Modifier = Modifier, problem: String? = null) {
+    val c = RcTheme.colors
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(FIELD_RADIUS)
+            .background(c.card)
+            .semantics(mergeDescendants = true) {}
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
+    ) {
+        Text(credit, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = c.textSecondary)
+        if (idea.isNotBlank()) {
+            Text(idea, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (problem != null) {
+            Text(problem, style = MaterialTheme.typography.bodyMedium, color = c.danger, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+// The listing's style, which its copy keeps
+@Composable
+private fun FixedStyle(style: KitStyle, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    val tileShape = RoundedCornerShape(14.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(FIELD_RADIUS)
+            .background(c.card)
+            .semantics(mergeDescendants = true) {}
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            Modifier.size(64.dp).clip(tileShape).background(c.tile).border(BorderStroke(1.dp, c.tileLine), tileShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(painterResource(style.sample()), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(58.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(style.label, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+            Text(
+                "Same style as theirs",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun Suggestions(onPick: (String) -> Unit) {
     Row(
@@ -299,8 +381,10 @@ private fun Suggestions(onPick: (String) -> Unit) {
 private fun PhotoRow(state: MakeState, onAdd: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
     val hasPhoto = state.photo != null
-    val title = if (hasPhoto) "Photo added" else "Add a photo"
-    val line = "Optional. The scene is drawn from it."
+    // From a listing the photo is the victim, so it is needed
+    val remix = state.fromListing != null
+    val title = if (hasPhoto) "Photo added" else if (remix) "Add your photo" else "Add a photo"
+    val line = if (remix) "Needed. Your photo becomes the victim." else "Optional. The scene is drawn from it."
     Row(
         modifier
             .fillMaxWidth()

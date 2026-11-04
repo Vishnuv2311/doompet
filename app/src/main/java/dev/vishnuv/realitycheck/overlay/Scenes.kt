@@ -44,11 +44,15 @@ object Scenes {
     @WorkerThread
     fun prepare(context: Context, ref: SceneRef, sizePx: Int, packs: PackStore, framesShown: Int? = null): PreparedScene = when (ref) {
         is SceneRef.BuiltIn -> builtIn(context, SceneChoice.from(ref), sizePx)
-        is SceneRef.Installed -> packs.get(ref.localId)
-            ?.let { pack -> runCatching { frames(FrameScenes.pack(packs, pack), framesShown) }.getOrNull() }
-            ?: builtIn(context, SceneChoice.CAT, sizePx)
+        is SceneRef.Installed -> prepareInstalled(ref.localId, packs, framesShown) ?: builtIn(context, SceneChoice.CAT, sizePx)
         is SceneRef.Lab -> runCatching { frames(FrameScenes.lab(context, ref.id), framesShown) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
     }
+
+    // An installed pack as a scene, or null when it is gone or its frames won't read or decode (prepare then falls
+    // back to the cat; the market's stage shows its picture instead).
+    @WorkerThread
+    fun prepareInstalled(localId: String, packs: PackStore, framesShown: Int? = null): PreparedScene? =
+        packs.get(localId)?.let { pack -> runCatching { frames(FrameScenes.pack(packs, pack), framesShown) }.getOrNull() }
 
     // The frame test scenes in this build (none in release)
     fun labScenes(context: Context): List<LabScene> = FrameScenes.labScenes(context)

@@ -17,11 +17,14 @@ import { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { google } from "googleapis";
 import OpenAI, { toFile } from "openai";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
+import type { MarketDeps } from "./market";
+import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
 import { imageType } from "./mime";
 import { openaiServices } from "./openaiDeps";
 import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
@@ -363,10 +366,11 @@ export const sweepScenes = onSchedule({ schedule: "every 30 minutes", region: "u
   logger.info("Swept scene jobs", { failed: await sweep(sceneDeps()) });
 });
 
-export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", region: "us-central1" }, async () => {
+export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", timeZone: "Asia/Kolkata", timeoutSeconds: 540, region: "us-central1" }, async () => {
   logger.info("Cleaned up scene jobs", { removed: await removeOldScenes(sceneDeps()) });
   logger.info("Swept deleted accounts", { swept: await sweepDeleted(accountDeps()) });
   logger.info("Cleaned up scene reports", { removed: await cleanUpReports({ db, now: () => Date.now() }) });
+  logger.info("Cleaned up the market", { removed: await removeOldMarket(marketDeps()) });
 });
 
 // Someone reports a scene Our AI made. Works signed out; see reports.ts
@@ -382,3 +386,84 @@ const accountDeps = (): AccountDeps => ({
 // Deletes the caller's account: everything under its uid except purchase records, then its sign-in. Safe to call again.
 // A big account's folders take a while; the app waits as long
 export const deleteAccount = onCall({ enforceAppCheck: true, region: "us-central1", timeoutSeconds: 300 }, (req) => removeAccount(accountDeps(), signedIn(req.auth?.uid)));
+
+// The market: scenes people share. market.ts holds the logic; it loads sharp, so it is loaded when a function runs and
+// never when this file loads (a native module that fails must not take the paid flow with it).
+const market = () => import("./market");
+
+// A push for the creator's phone. No token is fine. A token Google no longer knows is logged by class name only (the
+// app saves a fresh one on its next start). Any other failure throws: notices are at-least-once, so the caller retries.
+const DEAD_TOKEN = new Set(["messaging/registration-token-not-registered", "messaging/invalid-registration-token", "messaging/invalid-argument"]);
+async function notifyMarket(uid: string, submissionId: string, status: string) {
+  const token = (await db.collection("users").doc(uid).get()).get("fcmToken");
+  if (typeof token !== "string") return;
+  try {
+    await getMessaging().send({ token, data: { kind: "market", submissionId, status }, android: { priority: "high" } });
+  } catch (e) {
+    const code = (e as { code?: unknown } | null)?.code;
+    if (typeof code !== "string" || !DEAD_TOKEN.has(code)) throw e;
+    logger.warn("Market push not delivered", { error: e instanceof Error ? e.name : "unknown" });
+  }
+}
+
+// ai: only the functions that screen words or pictures get the OpenAI secret
+function marketDeps(ai?: Pick<Deps, "flagged">): MarketDeps {
+  return {
+    db,
+    bucket: bucket(),
+    now: () => Date.now(),
+    flagged:
+      ai?.flagged ??
+      (async () => {
+        throw new Error("No OpenAI here");
+      }),
+    // No task id: the hourly sweep queues a stuck check again, and a fixed id would make the queue drop it
+    enqueueCheck: (data) => getFunctions().taskQueue("checkSubmission").enqueue(data),
+    notifyMarket,
+  };
+}
+
+// Handles are screened, so this one gets the key
+export const joinMarket = onCall({ enforceAppCheck: true, region: "us-central1", secrets: [OPENAI_API_KEY] }, async (req) =>
+  (await market()).joinMarket(marketDeps(sceneAi()), signedIn(req.auth?.uid), req.data),
+);
+
+export const submitScene = onCall({ enforceAppCheck: true, region: "us-central1" }, async (req) =>
+  (await market()).submitScene(marketDeps(), signedIn(req.auth?.uid), req.data),
+);
+
+export const withdrawListing = onCall({ enforceAppCheck: true, region: "us-central1" }, async (req) =>
+  (await market()).withdrawListing(marketDeps(), signedIn(req.auth?.uid), req.data),
+);
+
+// Signed in or out
+export const reportListing = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => addReport({ db, now: () => Date.now() }, req.data, req.auth?.uid));
+
+// Checks one upload. Idempotent (each run writes its own folder), so the platform may retry it.
+export const checkSubmission = onTaskDispatched(
+  {
+    region: "us-central1",
+    secrets: [OPENAI_API_KEY],
+    timeoutSeconds: 540,
+    memory: "1GiB",
+    retryConfig: { maxAttempts: 3 },
+    rateLimits: { maxConcurrentDispatches: 5 },
+  },
+  async (req) => (await market()).checkSubmission(marketDeps(sceneAi()), String(req.data?.submissionId ?? "")),
+);
+
+// retry: a failed publish or notice runs again; both are safe to repeat
+const WATCH = { region: "us-central1", retry: true, memory: "1GiB" as const, timeoutSeconds: 300 };
+
+export const onSubmissionUpdated = onDocumentUpdated({ ...WATCH, document: "submissions/{id}" }, async (event) =>
+  (await market()).onSubmissionChanged(marketDeps(), event.params.id, event.data?.before.data(), event.data?.after.data()),
+);
+
+export const onListingUpdated = onDocumentUpdated({ ...WATCH, document: "listings/{id}" }, async (event) =>
+  (await market()).onListingChanged(marketDeps(), event.params.id, event.data?.before.data(), event.data?.after.data()),
+);
+
+// Hourly: a check that never finished is queued again after 30 minutes, and refused after a day
+export const sweepMarket = onSchedule({ schedule: "every 60 minutes", timeZone: "Asia/Kolkata", timeoutSeconds: 540, region: "us-central1" }, async () => {
+  await (await market()).sweepChecking(marketDeps(), Date.now());
+});

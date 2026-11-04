@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +32,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.overlay.PreparedScene
@@ -58,6 +64,10 @@ fun BuilderScreen(
     onDeleteScene: (String) -> Unit = {},
     // Pictures were shared in from another app
     startOnYourAi: Boolean = false,
+    // Make it mine: the market listing whose idea both tabs start from
+    fromListing: String? = null,
+    // Open the photo picker on arrival, once ("Add your photo" in the Make it mine sheet)
+    pickPhoto: Boolean = false,
     model: MakeViewModel = hiltViewModel(),
     yourAi: YourAiViewModel = hiltViewModel(),
 ) {
@@ -66,12 +76,27 @@ fun BuilderScreen(
     var previewing by rememberSaveable { mutableStateOf(false) }
     // Opened and left here, not in the composer: the composer is off screen while the job is made, and leaving it
     // must not clear a scene that is ready
-    LaunchedEffect(remaking) { model.open(remaking) }
+    LaunchedEffect(remaking, fromListing) { model.open(remaking, fromListing) }
     DisposableEffect(Unit) { onDispose { model.left() } }
+    var photoAsked by rememberSaveable { mutableStateOf(false) }
+    // The listing comes once, through the Make model. Your AI is filled from it only when that's the way in use, and
+    // a Make that isn't from a listing drops what a listing put there (the Your AI model outlives this screen).
+    val listing = state.fromListing
+    LaunchedEffect(fromListing) { if (fromListing == null) yourAi.leaveListing() }
+    LaunchedEffect(listing, tab) {
+        if (listing != null && listing.id == fromListing && tab == YOUR_AI) yourAi.fromListing(listing)
+    }
     val c = RcTheme.colors
 
     // A job's screens show on the Our AI side; on Your AI the tabs stay reachable, and switching back shows the job
     val phase = if (remaking != null || tab == OUR_AI) state.phase else MakePhase.Compose
+    // The photo is asked for in the composer only. A screen that opens in a job's phase, or whose composer falls back
+    // from one, has the ask used up, so the picker can't open unasked later. Read from the model at run time: the open
+    // above has just cleared a finished job, and the composition's phase may still show it.
+    LaunchedEffect(phase) {
+        val now = if (remaking != null || tab == OUR_AI) model.state.value.phase else MakePhase.Compose
+        if (pickPhoto && !photoAsked && now !is MakePhase.Compose) photoAsked = true
+    }
     when (phase) {
         MakePhase.Compose -> Column(
             Modifier
@@ -80,7 +105,7 @@ fun BuilderScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
             RcTopBar(
-                title = if (remaking != null) "Remake whole scene" else "Make a scene",
+                title = if (remaking != null) "Remake whole scene" else if (fromListing != null) "Make it mine" else "Make a scene",
                 navigation = { BackButton { onDone(null) } },
             )
             val showYourAi = remaking == null && tab == YOUR_AI
@@ -90,6 +115,18 @@ fun BuilderScreen(
                     selected = tab,
                     onSelect = { tab = it },
                     modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
+                )
+            }
+            // The listing couldn't be had: the market's line, over a composer that still works
+            state.listingProblem?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.danger,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, top = 12.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             if (showYourAi) {
@@ -110,10 +147,12 @@ fun BuilderScreen(
                     onDone = onDone,
                     onFixFrames = onFixFrames,
                     onYourAi = {
-                        yourAi.prefill(state.description, state.style, state.frames)
+                        if (listing != null) yourAi.fromListing(listing) else yourAi.prefill(state.description, state.style, state.frames)
                         tab = YOUR_AI
                     },
                     modifier = Modifier.weight(1f),
+                    askPhoto = pickPhoto && !photoAsked && phase == MakePhase.Compose,
+                    onPhotoAsked = { photoAsked = true },
                     model = model,
                 )
             }

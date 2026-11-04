@@ -2,6 +2,8 @@ package dev.vishnuv.realitycheck.ui.builder
 
 import dev.vishnuv.realitycheck.cloud.YOUR_AI_DEFAULT_FRAMES
 import dev.vishnuv.realitycheck.cloud.YOUR_AI_FRAME_STOPS
+import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.market.asSource
 import dev.vishnuv.realitycheck.pack.SceneText
 
 // Your AI as five steps. Pure, so the order in which they open is tested on the JVM.
@@ -23,9 +25,26 @@ fun YourAiState.describe(description: String? = null, style: KitStyle? = null, f
     )
 }
 
-// The Make screen hands over what the user already typed. Pictures and pasted text stay.
+// The Make screen hands over what the user already typed. Pictures and pasted text stay. The words are the user's
+// own now, so a listing's credit goes.
 fun YourAiState.prefilled(description: String, style: KitStyle, frames: Int?): YourAiState =
-    describe(description, style, frames?.takeIf { it in YOUR_AI_FRAME_STOPS } ?: YOUR_AI_DEFAULT_FRAMES)
+    describe(description, style, frames?.takeIf { it in YOUR_AI_FRAME_STOPS } ?: YOUR_AI_DEFAULT_FRAMES).copy(source = null, listingIdea = null)
+
+// Make it mine with Your AI: the listing's idea, style and nearest frame count, all editable (it is the user's own
+// chat), and who to credit. The same listing again (back from another screen) keeps what the user changed.
+fun YourAiState.filledFrom(listing: Listing): YourAiState {
+    if (source?.listingId == listing.id) return this
+    val frames = nearestStop(YOUR_AI_FRAME_STOPS, listing.frames) ?: YOUR_AI_DEFAULT_FRAMES
+    return describe(listing.idea, listing.style, frames).copy(source = listing.asSource(), listingIdea = listing.idea)
+}
+
+// A Make that isn't from a listing: the listing's credit goes, and so does its idea if the user left it as it was.
+// Pictures and pasted text stay.
+fun YourAiState.leftListing(): YourAiState {
+    if (source == null) return this
+    val words = if (description == listingIdea) "" else description
+    return describe(description = words).copy(source = null, listingIdea = null)
+}
 
 fun yourAiSteps(s: YourAiState): List<YourAiStep> {
     val described = s.description.isNotBlank()

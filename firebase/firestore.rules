@@ -22,5 +22,21 @@ service cloud.firestore {
     match /sceneJobs/{jobId} {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;
     }
+
+    // The market. Only live listings are shown; the app lists them with a query on status == "live".
+    // Nothing here is written by a client. handles, marketReports, listingFrames and listingRevisions
+    // have no rule at all, so they are closed.
+    match /listings/{listingId} {
+      allow read: if resource.data.status == 'live';
+    }
+
+    match /submissions/{submissionId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Market settings (terms version, collections, limits) are public; config/pricing stays closed.
+    match /config/market {
+      allow read: if true;
+    }
   }
 }

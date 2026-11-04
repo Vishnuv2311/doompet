@@ -45,6 +45,11 @@ android {
         }
     }
 
+    testOptions {
+        // Firebase's exception classes read Android collections when they load; their values aren't what the tests check
+        unitTests.isReturnDefaultValues = true
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true

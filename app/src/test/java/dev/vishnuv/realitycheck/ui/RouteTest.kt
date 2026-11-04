@@ -29,6 +29,10 @@ class RouteTest {
         Route.BlockEditor("com.instagram.android", limitToSave = null, shared = false),
         Route.BlockEditor("com.instagram.android", limitToSave = 45, shared = false),
         Route.BlockEditor("com.google.android.youtube", limitToSave = 30, shared = true),
+        Route.Market,
+        Route.MarketScene("L1"),
+        Route.Make(fromListing = "L1"),
+        Route.Make(remaking = "x", yourAi = true, fromListing = "L1"),
     )
 
     @Test fun roundTrips() {
@@ -41,7 +45,26 @@ class RouteTest {
             assertEquals(Route.Redo(id), Route.decode(Route.Redo(id).encode()))
             assertEquals(Route.Limits(id), Route.decode(Route.Limits(id).encode()))
             assertEquals(Route.Limits(id, askAccess = true), Route.decode(Route.Limits(id, askAccess = true).encode()))
+            assertEquals(Route.MarketScene(id), Route.decode(Route.MarketScene(id).encode()))
+            assertEquals(Route.Make(fromListing = id), Route.decode(Route.Make(fromListing = id).encode()))
         }
+    }
+
+    @Test fun marketRoutes() {
+        assertEquals(Route.Market, Route.decode(Route.Market.encode()))
+        assertEquals(Route.MarketScene("a|b%c"), Route.decode(Route.MarketScene("a|b%c").encode()))
+        assertEquals(Route.Home, Route.decode("mscene"))
+        assertEquals(Route.Home, Route.decode("market|x"))
+    }
+
+    @Test fun makeFromListing() {
+        assertEquals(Route.Make(fromListing = "L1"), Route.decode(Route.Make(fromListing = "L1").encode()))
+        assertEquals(
+            Route.Make(remaking = "x", yourAi = true, fromListing = "L1"),
+            Route.decode(Route.Make(remaking = "x", yourAi = true, fromListing = "L1").encode()),
+        )
+        // The three-part form saved before fromListing still reads
+        assertEquals(Route.Make(), Route.decode("make||0"))
     }
 
     @Test fun nullRemakingStaysNull() {
@@ -57,7 +80,7 @@ class RouteTest {
     }
 
     @Test fun unknownOrMalformedIsHome() {
-        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x", "limits", "limits|x", "limits||x", "limits||2", "limits|=a|1|x", "limits|x|1", "blockeditor", "blockeditor|com.a.b|x|0", "blockeditor|com.a.b||2", "blockeditor||5|0", "blockeditor|com.a.b|0|0", "blockeditor|com.a.b|5|0|x")) {
+        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x", "limits", "limits|x", "limits||x", "limits||2", "limits|=a|1|x", "limits|x|1", "blockeditor", "blockeditor|com.a.b|x|0", "blockeditor|com.a.b||2", "blockeditor||5|0", "blockeditor|com.a.b|0|0", "blockeditor|com.a.b|5|0|x", "mscene", "mscene|", "market|x", "make||0|x", "make||0|=a|b")) {
             assertEquals(s, Route.Home, Route.decode(s))
         }
     }

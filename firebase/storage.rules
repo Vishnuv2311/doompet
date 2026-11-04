@@ -12,5 +12,17 @@ service firebase.storage {
     match /results/{uid}/{jobId}/{file} {
       allow read: if request.auth != null && request.auth.uid == uid;
     }
+    // A scene offered to the market: one file named by a UUID, created once and never overwritten. Nobody reads
+    // it back. Cloud Functions keep their own copies in run folders below it, which no client can write.
+    match /submissions/{uid}/{file} {
+      allow create: if request.auth != null && request.auth.uid == uid
+        && file.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]doompet$')
+        && resource == null
+        && request.resource.size < 32 * 1024 * 1024;
+    }
+    // Live scenes: a file can be fetched by its path, but not listed. Written and deleted only by Cloud Functions.
+    match /market/{path=**} {
+      allow get: if true;
+    }
   }
 }

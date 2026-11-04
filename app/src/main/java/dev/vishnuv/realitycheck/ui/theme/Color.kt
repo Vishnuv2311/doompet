@@ -38,6 +38,9 @@ data class RcColors(
     val stageEdge: Color,
     // The spotlight centre once the victim is dead
     val stageCold: Color,
+    // The market stage's floor: the light under the victim and its soft edge (translucent)
+    val stageFloor: Color,
+    val stageFloorRim: Color,
     // Sheets, dialogs and, in dark, big ink surfaces
     val sheet: Color,
     val isDark: Boolean,
@@ -62,6 +65,8 @@ val LightRcColors = RcColors(
     stagePool = Color(0xFF78797D),
     stageEdge = Color(0xFFFFFFFF),
     stageCold = Color(0xFF7F8794),
+    stageFloor = Color(0x161C1C1E),
+    stageFloorRim = Color(0x091C1C1E),
     sheet = Color(0xFFFFFFFF),
     isDark = false,
 )
@@ -85,6 +90,8 @@ val DarkRcColors = RcColors(
     stagePool = Color(0xFF74726F),
     stageEdge = Color(0xFF0E0E0F),
     stageCold = Color(0xFF4A5563),
+    stageFloor = Color(0x1CFFBE82),
+    stageFloorRim = Color(0x0BFFBE82),
     sheet = Color(0xFF252527),
     isDark = true,
 )

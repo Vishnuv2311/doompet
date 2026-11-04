@@ -55,6 +55,8 @@ fun Stage(
     // The pet holds its pose for today's count: no idle moves, and a new count only changes the pose. The
     // block screen sits for minutes and must not redraw.
     still: Boolean = false,
+    // False draws no light at all: the scene stands over whatever is behind the stage (the market page's pretend reel)
+    light: Boolean = true,
 ) {
     val c = RcTheme.colors
     val pool = if (dead) c.stageCold else c.stagePool
@@ -67,6 +69,7 @@ fun Stage(
     BoxWithConstraints(
         modifier
             .drawBehind {
+                if (!light) return@drawBehind
                 val centre = Offset(size.width / 2, petYPx + spotDrop(petPx, dead))
                 val radius = spotRadius(petPx, size.width, c.isDark)
                 drawRect(Brush.radialGradient(colorStops = stops, center = centre, radius = radius))

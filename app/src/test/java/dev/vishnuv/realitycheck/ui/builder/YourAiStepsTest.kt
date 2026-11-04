@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.builder
 
 import dev.vishnuv.realitycheck.cloud.YOUR_AI_DEFAULT_FRAMES
+import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.market.RemixSource
 import dev.vishnuv.realitycheck.pack.SceneText
 import dev.vishnuv.realitycheck.scene.frames.SceneFile
 import dev.vishnuv.realitycheck.scene.frames.sceneJson
@@ -101,5 +103,51 @@ class YourAiStepsTest {
         assertEquals("20 of 20 pictures" to "All there", pictureCount(20, 20))
         assertEquals("22 of 20 pictures" to "2 too many. Tap one, then Remove.", pictureCount(22, 20))
         assertEquals("5 pictures" to null, pictureCount(5, null))
+    }
+
+    private fun listing(frames: Int, id: String = "l1") = Listing(
+        id, "Moth vs Lamp", "A moth. Lamps fall on it.", KitStyle.PIXEL, frames, 1, listOf(0f), listOf("s"), "p", 1,
+        "moth.ball", "0123456789abcdef", emptyList(), 0, 0,
+    )
+
+    @Test fun `a listing fills in its idea, style and nearest frame count, and who to credit`() {
+        val s = fresh.copy(copied = true).filledFrom(listing(24))
+        assertEquals("A moth. Lamps fall on it.", s.description)
+        assertEquals(KitStyle.PIXEL, s.style)
+        assertEquals(20, s.frames)
+        assertEquals(RemixSource("l1", "Moth vs Lamp", "moth.ball"), s.source)
+        assertFalse(s.copied)
+        assertEquals(30, fresh.filledFrom(listing(64)).frames)
+    }
+
+    @Test fun `the same listing again keeps the user's edits`() {
+        val edited = fresh.filledFrom(listing(24)).describe(description = "A moth. My lamp falls on it.")
+        assertEquals("A moth. My lamp falls on it.", edited.filledFrom(listing(24)).description)
+        assertEquals("A moth. Lamps fall on it.", edited.filledFrom(listing(24, id = "l2")).description)
+    }
+
+    @Test fun `leaving a listing drops its credit and its untouched idea, and keeps the pictures`() {
+        val filled = fresh.copy(images = files).filledFrom(listing(24))
+        val left = filled.leftListing()
+        assertEquals(null, left.source)
+        assertEquals("", left.description)
+        assertEquals(files, left.images)
+    }
+
+    @Test fun `leaving a listing keeps words the user wrote`() {
+        val edited = fresh.filledFrom(listing(24)).describe(description = "My own words")
+        val left = edited.leftListing()
+        assertEquals(null, left.source)
+        assertEquals("My own words", left.description)
+    }
+
+    @Test fun `leaving with no listing changes nothing`() {
+        val mine = fresh.describe(description = "a car").copy(copied = true)
+        assertEquals(mine, mine.leftListing())
+    }
+
+    @Test fun `the Make screen's own words drop a listing's credit`() {
+        val s = fresh.filledFrom(listing(24)).prefilled("my car", KitStyle.CARTOON, 20)
+        assertEquals(null, s.source)
     }
 }
