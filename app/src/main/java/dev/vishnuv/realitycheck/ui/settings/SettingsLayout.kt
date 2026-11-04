@@ -82,6 +82,9 @@ fun SettingsContent(
     // Market creators this phone hides; the row is there only while it is more than none
     hiddenCreators: Int = 0,
     onClearHidden: () -> Unit = {},
+    // The account's market handle, or null for "Not set"; the row opens the join steps
+    marketHandle: String? = null,
+    onMarketHandle: () -> Unit = {},
 ) {
     val c = RcTheme.colors
     val context = LocalContext.current
@@ -144,9 +147,15 @@ fun SettingsContent(
             }
         }
         Section("Account and credits") { account() }
-        if (hiddenCreators > 0) {
-            Section("Market") {
-                SettingsGroup {
+        Section("Market") {
+            SettingsGroup {
+                GroupRow(
+                    title = "Market handle",
+                    subtitle = marketHandle?.let { "@$it" } ?: "Not set",
+                    trailing = { RcChevron() },
+                    onClick = onMarketHandle,
+                )
+                if (hiddenCreators > 0) {
                     GroupRow(
                         title = "Hidden creators",
                         subtitle = hiddenSummary(hiddenCreators),

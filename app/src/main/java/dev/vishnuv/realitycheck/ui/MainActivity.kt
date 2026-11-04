@@ -392,6 +392,7 @@ class MainActivity : ComponentActivity() {
             handleOpenedFile(intent)
             openBuilderIfAsked(intent)
             openLimitsIfAsked(intent)
+            openSceneIfAsked(intent)
         }
         setContent {
             // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's,
@@ -766,6 +767,7 @@ class MainActivity : ComponentActivity() {
         handleOpenedFile(intent)
         openBuilderIfAsked(intent)
         openLimitsIfAsked(intent)
+        openSceneIfAsked(intent)
     }
 
     // Images shared in (ShareInActivity) wait on the builder's Your AI tab; a finished scene's notification opens Our AI
@@ -776,6 +778,12 @@ class MainActivity : ComponentActivity() {
     // The block screen's "Change the limit" opens that app's limit
     private fun openLimitsIfAsked(intent: Intent?) {
         intent?.getStringExtra(BlockActivity.EXTRA_OPEN_LIMITS)?.let { requestedRoute.value = Route.Limits(it) }
+    }
+
+    // A market notice opens its scene's page, or the Scenes screen when the phone doesn't know the scene
+    private fun openSceneIfAsked(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_OPEN_SCENE)?.let { requestedRoute.value = Route.SceneDetail(SceneRef.Installed(it)) }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_SCENES, false) == true) requestedRoute.value = Route.Scenes
     }
 
     // Android can turn the service off (updates, force stops), so this is checked on every return
@@ -861,6 +869,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_BUILDER = "dev.vishnuv.realitycheck.OPEN_BUILDER"
         const val EXTRA_YOUR_AI = "dev.vishnuv.realitycheck.YOUR_AI"
+        const val EXTRA_OPEN_SCENE = "dev.vishnuv.realitycheck.OPEN_SCENE"
+        const val EXTRA_OPEN_SCENES = "dev.vishnuv.realitycheck.OPEN_SCENES"
         private const val PACK_MIME = "application/octet-stream"
     }
 }

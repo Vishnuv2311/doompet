@@ -122,4 +122,14 @@ class MarketLinksTest {
         links.forget("local1")
         assertFalse(links.madeHere("local1"))
     }
+
+    @Test
+    fun `a submission is found back from its id, revision kept apart`() {
+        links.recordSubmission("local1", "sub-1", 3)
+        links.recordSubmission("local2", "sub-2")
+        assertEquals("local1", links.localIdForSubmission("sub-1"))
+        assertEquals("local2", links.localIdForSubmission("sub-2"))
+        assertNull(links.localIdForSubmission("sub-3"))
+        assertNull(links.localIdForSubmission("sub"))
+    }
 }

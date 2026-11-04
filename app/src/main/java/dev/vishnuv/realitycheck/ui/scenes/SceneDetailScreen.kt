@@ -78,6 +78,7 @@ import dev.vishnuv.realitycheck.ui.components.rcContentWidth
 import dev.vishnuv.realitycheck.ui.components.tile
 import dev.vishnuv.realitycheck.ui.components.tileLine
 import dev.vishnuv.realitycheck.ui.home.Stage
+import dev.vishnuv.realitycheck.ui.market.SceneMarketSection
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlin.math.roundToInt
@@ -219,6 +220,7 @@ fun SceneDetailScreen(
         },
         onBack = { leave() },
         credit = credit,
+        market = { if (localId != null) SceneMarketSection(localId) },
     )
     if (previewing) ScenePreviewDialog(prepare = { px -> preview(ref, px) }, onDismiss = { previewing = false })
 }
@@ -252,6 +254,8 @@ internal fun SceneDetailContent(
     onBack: () -> Unit,
     // "Idea from {name} by @handle", for a scene made from a market listing
     credit: String? = null,
+    // The scene's market part (put in the market, its status, take it out); nothing by default
+    market: @Composable () -> Unit = {},
 ) {
     val c = RcTheme.colors
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
@@ -310,6 +314,7 @@ internal fun SceneDetailContent(
                 if (installed) ActionTile("Share", Icons.Rounded.Share, onShare, Modifier.weight(1f))
                 if (canFix) ActionTile("Fix frames", Icons.Rounded.Build, onFix, Modifier.weight(1f))
             }
+            market()
             if (range != null && range.fewest < range.frames && framesLoaded) {
                 Spacer(Modifier.height(12.dp))
                 FramesShownCard(range, framesShown, onFramesShown)

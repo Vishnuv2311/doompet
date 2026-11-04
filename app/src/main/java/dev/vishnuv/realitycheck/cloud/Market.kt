@@ -273,6 +273,12 @@ class Market @Inject constructor(
         return db.collection("users").document(uid).get().await().getString("handle")
     }
 
+    // The terms version this account accepted; null before it accepted any, or when signed out
+    suspend fun myTerms(): Int? {
+        val uid = auth.currentUser?.uid ?: return null
+        return db.collection("users").document(uid).get().await().getLong("marketTerms")?.toInt()
+    }
+
     // Offers a scene on this phone to the market, and returns the submission's id. The id is made once and kept, so
     // a retry after a lost reply finds the same submission and nothing is sent or counted twice.
     suspend fun submit(localId: String, name: String, idea: String, style: KitStyle, madeWith: String, jobId: String?, replaces: String?): String {

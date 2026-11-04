@@ -1,0 +1,128 @@
+package dev.vishnuv.realitycheck.market
+
+import dev.vishnuv.realitycheck.cloud.KeyValues
+import dev.vishnuv.realitycheck.cloud.SubmissionState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SubmitCopyTest {
+    private fun state(status: String, reason: String? = null, listingId: String? = null) = SubmissionState(status, reason, listingId)
+
+    @Test
+    fun `each submission status has its line`() {
+        assertEquals("Checking", submitStatusText(state("checking")))
+        assertEquals("Waiting for review", submitStatusText(state("waiting")))
+        assertEquals("Waiting for review", submitStatusText(state("approved")))
+        assertEquals("In the market", submitStatusText(state("live", listingId = "l1")))
+        assertEquals("Taken out", submitStatusText(state("removed")))
+    }
+
+    @Test
+    fun `withdrawn, unknown and missing submissions have no line`() {
+        assertNull(submitStatusText(state("withdrawn")))
+        assertNull(submitStatusText(state("something-new")))
+        assertNull(submitStatusText(null))
+    }
+
+    @Test
+    fun `a copy is refused with its reason`() {
+        assertEquals("Not accepted: copied from someone else", submitStatusText(state("refused", "copied")))
+    }
+
+    @Test
+    fun `every refusal reason has its own line`() {
+        val reasons = listOf("real_person_no_consent", "sexual", "violent", "hate", "broken", "other")
+        val lines = reasons.map { submitStatusText(state("refused", it))!! }
+        lines.forEach { assertTrue(it, it.startsWith("Not accepted: ")) }
+        assertEquals(reasons.size, lines.toSet().size)
+    }
+
+    @Test
+    fun `a refusal without a known reason still says it was not accepted`() {
+        assertEquals("Not accepted", submitStatusText(state("refused")))
+        assertEquals("Not accepted", submitStatusText(state("refused", "a-reason-we-do-not-know")))
+    }
+
+    private val values = object : KeyValues {
+        val map = HashMap<String, Any>()
+        override fun get(key: String) = map[key]
+        override fun put(key: String, value: Any) { map[key] = value }
+        override fun remove(key: String) { map.remove(key) }
+        override fun keys() = map.keys.toSet()
+    }
+    private val links = MarketLinks(values)
+
+    @Test
+    fun `a scene that came from the market can't be submitted`() {
+        links.recordInstall("local1", "listing-1", 1)
+        assertFalse(canSubmit("local1", links))
+    }
+
+    @Test
+    fun `a scene made here or imported can be submitted`() {
+        assertTrue(canSubmit("local2", links))
+        links.recordMadeHere("local2")
+        assertTrue(canSubmit("local2", links))
+    }
+
+    @Test
+    fun `made with is Our AI when there is a job, Your AI when made here, else other`() {
+        assertEquals(MadeWith.OUR_AI, madeWithFor(hasJob = true, madeHere = false))
+        assertEquals(MadeWith.OUR_AI, madeWithFor(hasJob = true, madeHere = true))
+        assertEquals(MadeWith.YOUR_AI, madeWithFor(hasJob = false, madeHere = true))
+        assertEquals(MadeWith.OTHER, madeWithFor(hasJob = false, madeHere = false))
+        assertEquals("our_ai", MadeWith.OUR_AI.wire)
+        assertEquals("your_ai", MadeWith.YOUR_AI.wire)
+        assertEquals("other", MadeWith.OTHER.wire)
+    }
+
+    @Test
+    fun `a new revision replaces only the live listing`() {
+        assertEquals("l1", replacesFor(state("live", listingId = "l1")))
+        assertNull(replacesFor(state("refused", "copied", listingId = "l1")))
+        assertNull(replacesFor(state("checking")))
+        assertNull(replacesFor(null))
+    }
+
+    @Test
+    fun `name and idea within their limits`() {
+        assertTrue(submitFieldsOk("Moth", ""))
+        assertTrue(submitFieldsOk("a".repeat(40), "b".repeat(500)))
+        assertTrue(submitFieldsOk("  Moth  ", "idea"))
+        assertFalse(submitFieldsOk("   ", "idea"))
+        assertFalse(submitFieldsOk("a".repeat(41), ""))
+        assertFalse(submitFieldsOk("Moth", "b".repeat(501)))
+    }
+
+    @Test
+    fun `the handle hint is shown only for a handle that can't be used`() {
+        assertNull(handleHint(""))
+        assertNull(handleHint("Moth.Ball_2"))
+        assertNull(handleHint("abc"))
+        assertEquals(HANDLE_RULE, handleHint("ab"))
+        assertEquals(HANDLE_RULE, handleHint("has space"))
+        assertEquals(HANDLE_RULE, handleHint("a".repeat(21)))
+    }
+
+    @Test
+    fun `a failed submit says why in plain words`() {
+        assertEquals("Can't reach the market.", submitProblemText(MarketError.Offline, null))
+        assertEquals("Too many scenes today", submitProblemText(MarketError.Refused, "Too many scenes today"))
+        assertEquals("Couldn't send it. Try again.", submitProblemText(MarketError.Refused, " "))
+        assertEquals("Couldn't send it. Try again.", submitProblemText(MarketError.Refused, null))
+        assertEquals("This scene can't be shared.", submitProblemText(MarketError.Broken, null))
+        assertEquals("Sign in to share a scene.", submitProblemText(MarketError.SignedOut, null))
+    }
+
+    @Test
+    fun `the notice title for each final status`() {
+        assertEquals("Your scene is in the market", marketNoticeTitle("live"))
+        assertEquals("Your scene wasn't accepted", marketNoticeTitle("refused"))
+        assertEquals("Your scene was taken out", marketNoticeTitle("removed"))
+        assertNull(marketNoticeTitle("waiting"))
+        assertNull(marketNoticeTitle(""))
+    }
+}

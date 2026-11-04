@@ -29,6 +29,11 @@ class MarketLinks(private val values: KeyValues) {
     fun recordSubmission(localId: String, submissionId: String, revision: Int? = null) =
         values.put(SUBMISSION + localId, if (revision == null) submissionId else "$submissionId\n$revision")
 
+    // The local scene a submission was sent for (a push names only the submission); null when this phone has none
+    fun localIdForSubmission(submissionId: String): String? =
+        values.keys().firstOrNull { it.startsWith(SUBMISSION) && submissionFor(it.removePrefix(SUBMISSION)) == submissionId }
+            ?.removePrefix(SUBMISSION)
+
     fun sourceOf(localId: String) = decode(values[SOURCE + localId])
     fun recordSource(localId: String, source: RemixSource) = values.put(SOURCE + localId, encode(source))
 
