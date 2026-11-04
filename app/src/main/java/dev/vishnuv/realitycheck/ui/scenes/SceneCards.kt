@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.ui.scenes
 
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.cloud.canRedo
+import dev.vishnuv.realitycheck.market.LISTED_DELETE_COPY
 import dev.vishnuv.realitycheck.overlay.FrameRange
 import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.SceneChoice
@@ -85,7 +86,8 @@ fun detailKind(card: SceneCard, facts: SceneFacts?): String =
 
 data class DeleteCopy(val title: String, val text: String)
 
-fun deleteCopy(name: String, facts: SceneFacts?): DeleteCopy {
+// listed: the scene has a live listing, which the delete takes out of the market first
+fun deleteCopy(name: String, facts: SceneFacts?, listed: Boolean = false): DeleteCopy {
     val lost = when {
         facts?.ourAi != true -> ""
         facts.paid == null -> ", and the credits it cost don't come back"
@@ -93,5 +95,6 @@ fun deleteCopy(name: String, facts: SceneFacts?): DeleteCopy {
         else -> ", and the ${facts.paid} credits it cost don't come back"
     }
     val remake = if (facts?.remakeRunning == true) " The remake still being made for it won't arrive, and its credits don't come back either." else ""
-    return DeleteCopy("Delete $name?", "This can't be undone$lost.$remake")
+    val market = if (listed) " $LISTED_DELETE_COPY" else ""
+    return DeleteCopy("Delete $name?", "This can't be undone$lost.$remake$market")
 }

@@ -82,6 +82,18 @@ class SceneCardsTest {
         )
     }
 
+    @Test fun deleteSaysAListedSceneLeavesTheMarket() {
+        assertEquals(
+            "This can't be undone. It's in the market. Deleting it here also takes it out of the market.",
+            deleteCopy("X", null, listed = true).text,
+        )
+        assertEquals(
+            "This can't be undone, and the 3 credits it cost don't come back. It's in the market. Deleting it here also takes it out of the market.",
+            deleteCopy("X", facts(paid = 3), listed = true).text,
+        )
+        assertEquals("This can't be undone.", deleteCopy("X", null, listed = false).text)
+    }
+
     @Test fun factsFromJob() {
         val f = sceneFacts("aaaaaaaa", job(), linked = true, remakeRunning = false, nowMillis = now)
         assertTrue(f.ourAi)

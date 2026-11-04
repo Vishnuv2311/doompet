@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -163,6 +164,9 @@ fun SceneDetailScreen(
     // Whether the confirm is open, and whether it names a remake (the copy itself is made from the facts as they are)
     var confirming by rememberSaveable(ref.encode()) { mutableStateOf(false) }
     var namesRemake by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    // Whether the confirm says the scene is in the market; the market's line when taking it out failed
+    var listed by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    var deleteProblem by remember(ref) { mutableStateOf<String?>(null) }
     var checking by remember(ref) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val stage = remember<suspend (Int) -> PreparedScene?>(ref, preview) { { px -> preview(ref, px) } }
@@ -181,7 +185,7 @@ fun SceneDetailScreen(
         framesShown = framesShown,
         framesLoaded = framesLoaded,
         livingAlwaysOn = livingAlwaysOn,
-        confirm = if (confirming) deleteCopy(card.name, fact?.copy(remakeRunning = namesRemake)) else null,
+        confirm = if (confirming) deleteCopy(card.name, fact?.copy(remakeRunning = namesRemake), listed) else null,
         prepare = stage,
         onUse = onUse,
         onPreview = { previewing = true },
@@ -195,12 +199,14 @@ fun SceneDetailScreen(
         onDeleteClick = {
             if (localId != null && !checking) {
                 checking = true
+                deleteProblem = null
                 scope.launch {
                     try {
                         // Named only if the remake is still running, not one that failed. When that can't be
                         // read in time, a linked remake is named: better to warn than to lose one unwarned.
                         namesRemake = fact?.remakeRunning == true &&
                             (withTimeoutOrNull(REMAKE_CHECK_MS) { runCatching { model.remakeIsRunning(localId) }.getOrNull() } ?: true)
+                        listed = model.isListed(localId)
                         confirming = true
                     } finally {
                         checking = false
@@ -210,17 +216,28 @@ fun SceneDetailScreen(
         },
         onKeep = { confirming = false },
         onGo = {
-            if (!left) {
+            if (!left && !checking) {
                 confirming = false
                 if (localId != null) {
-                    onDelete(localId)
-                    leave()
+                    // A listed scene leaves the market first; if it can't, the scene stays and the line says why
+                    checking = true
+                    scope.launch {
+                        try {
+                            deleteProblem = model.deleteScene(localId) {
+                                onDelete(localId)
+                                leave()
+                            }
+                        } finally {
+                            checking = false
+                        }
+                    }
                 }
             }
         },
         onBack = { leave() },
         credit = credit,
         market = { if (localId != null) SceneMarketSection(localId) },
+        deleteProblem = deleteProblem,
     )
     if (previewing) ScenePreviewDialog(prepare = { px -> preview(ref, px) }, onDismiss = { previewing = false })
 }
@@ -256,6 +273,8 @@ internal fun SceneDetailContent(
     credit: String? = null,
     // The scene's market part (put in the market, its status, take it out); nothing by default
     market: @Composable () -> Unit = {},
+    // Why the last delete didn't go (its listing couldn't be taken out of the market)
+    deleteProblem: String? = null,
 ) {
     val c = RcTheme.colors
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
@@ -344,6 +363,15 @@ internal fun SceneDetailContent(
                 Spacer(Modifier.height(16.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     RcTextAction("Delete scene", onDeleteClick, color = c.danger, icon = Icons.Rounded.Delete)
+                }
+                if (deleteProblem != null) {
+                    Text(
+                        deleteProblem,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.danger,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
                 }
             }
             Spacer(Modifier.height(24.dp))

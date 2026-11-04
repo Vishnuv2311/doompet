@@ -12,6 +12,7 @@ import dev.vishnuv.realitycheck.market.MAX_IDEA_LENGTH
 import dev.vishnuv.realitycheck.market.MAX_NAME_LENGTH
 import dev.vishnuv.realitycheck.market.MadeWith
 import dev.vishnuv.realitycheck.market.MarketError
+import dev.vishnuv.realitycheck.market.WITHDRAW_FAILED_COPY
 import dev.vishnuv.realitycheck.market.canSubmit
 import dev.vishnuv.realitycheck.market.liveListingAfter
 import dev.vishnuv.realitycheck.market.madeWithFor
@@ -36,8 +37,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-
-private const val WITHDRAW_FAILED = "Couldn't take it out. Try again."
 
 // How long a submission that can't be read is waited for before Send is allowed: one the server doesn't have yet (an
 // upload that failed) reads as unknown for good, and must not block sending again
@@ -170,7 +169,7 @@ class SceneMarketViewModel @Inject constructor(
                 // A listing that is gone is not live: nothing is left to take out
                 if (marketError(e) == MarketError.Gone) forgetLive(id)
                 _state.update {
-                    it.copy(withdrawing = false, error = if (marketError(e) == MarketError.Offline) CANT_REACH else WITHDRAW_FAILED)
+                    it.copy(withdrawing = false, error = if (marketError(e) == MarketError.Offline) CANT_REACH else WITHDRAW_FAILED_COPY)
                 }
             }
         }

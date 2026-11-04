@@ -21,6 +21,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vishnuv.realitycheck.market.JoinStart
 import dev.vishnuv.realitycheck.market.canSend
+import dev.vishnuv.realitycheck.market.refusalNoteText
 import dev.vishnuv.realitycheck.market.showTakeOut
 import dev.vishnuv.realitycheck.market.submitStatusText
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
@@ -60,6 +61,7 @@ fun SceneMarketSection(
     Spacer(Modifier.height(12.dp))
     SceneMarketContent(
         line = submitStatusText(status),
+        note = refusalNoteText(status),
         refused = current == "refused",
         // Taking out and "a new version" follow the scene's live listing, not the latest submission
         live = showTakeOut(liveListing),
@@ -114,7 +116,8 @@ fun SceneMarketSection(
     }
 }
 
-// The card without its model. line: the status ("In the market", "Checking"...), or null for none yet.
+// The card without its model. line: the status ("In the market", "Checking"...), or null for none yet. note: the
+// line under a refusal (refusalNoteText), or null.
 @Composable
 internal fun SceneMarketContent(
     line: String?,
@@ -126,6 +129,7 @@ internal fun SceneMarketContent(
     onPut: () -> Unit,
     onTakeOut: () -> Unit,
     modifier: Modifier = Modifier,
+    note: String? = null,
 ) {
     val c = RcTheme.colors
     RcCard(modifier.fillMaxWidth()) {
@@ -137,6 +141,9 @@ internal fun SceneMarketContent(
                 color = if (refused) c.danger else c.textPrimary,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            if (note != null) {
+                Text(note, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+            }
         } else {
             Text(
                 "A person checks every scene before it goes live.",
@@ -163,9 +170,9 @@ internal fun SceneMarketContent(
 // ---- Previews ----
 
 @Composable
-private fun PreviewMarket(dark: Boolean, line: String?, refused: Boolean = false, live: Boolean = false, canSend: Boolean = true, error: String? = null) {
+private fun PreviewMarket(dark: Boolean, line: String?, refused: Boolean = false, live: Boolean = false, canSend: Boolean = true, error: String? = null, note: String? = null) {
     DoomPetTheme(darkTheme = dark) {
-        SceneMarketContent(line, refused, live, canSend, busy = false, error = error, onPut = {}, onTakeOut = {}, modifier = Modifier.padding(16.dp))
+        SceneMarketContent(line, refused, live, canSend, busy = false, error = error, onPut = {}, onTakeOut = {}, modifier = Modifier.padding(16.dp), note = note)
     }
 }
 
@@ -188,3 +195,7 @@ private fun MarketLiveDark() = PreviewMarket(dark = true, line = "In the market"
 @Preview(name = "Market, refused, light", widthDp = 360)
 @Composable
 private fun MarketRefusedLight() = PreviewMarket(dark = false, line = "Not accepted: copied from someone else", refused = true)
+
+@Preview(name = "Market, refused with a note, dark", widthDp = 360)
+@Composable
+private fun MarketRefusedNoteDark() = PreviewMarket(dark = true, line = "Not accepted: something else", refused = true, note = "The cat's face is cut off in the last stage.")

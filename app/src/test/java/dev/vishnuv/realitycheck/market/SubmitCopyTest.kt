@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.test.runTest
 
 class SubmitCopyTest {
     private fun state(status: String, reason: String? = null, listingId: String? = null) = SubmissionState(status, reason, listingId)
@@ -163,6 +164,64 @@ class SubmitCopyTest {
         assertEquals("Couldn't send it. Try again.", submitProblemText(MarketError.Refused, null))
         assertEquals("This scene can't be shared.", submitProblemText(MarketError.Broken, null))
         assertEquals("Sign in to share a scene.", submitProblemText(MarketError.SignedOut, null))
+    }
+
+    @Test
+    fun `a refusal's note shows the server's own words as fixed copy and a reviewer's as written`() {
+        fun refused(note: String?) = SubmissionState("refused", "other", null, note)
+        assertEquals("The upload changed", refusalNoteText(refused("The upload changed")))
+        assertEquals("The check didn't finish", refusalNoteText(refused("The check didn't finish")))
+        assertEquals("A newer version of this scene was published.", refusalNoteText(refused("A newer version of this scene was published.")))
+        assertEquals("The scene it replaces isn't in the market any more.", refusalNoteText(refused("The scene it replaces isn't in the market any more.")))
+        assertEquals("A file in the scene couldn't be read.", refusalNoteText(refused("A file in the scene couldn't be read.")))
+        assertEquals("The cat's face is cut off.", refusalNoteText(refused("  The cat's face is cut off.  ")))
+        assertNull(refusalNoteText(refused(null)))
+        assertNull(refusalNoteText(refused("   ")))
+        // Only a refusal has a note to show
+        assertNull(refusalNoteText(SubmissionState("live", null, "l1", "Nice one")))
+        assertNull(refusalNoteText(null))
+    }
+
+    @Test
+    fun `a reviewer's note is cut at 300 characters, never inside a character`() {
+        assertEquals(300, refusalNoteText(SubmissionState("refused", "other", null, "a".repeat(400)))!!.length)
+        val exact = "a".repeat(300)
+        assertEquals(exact, refusalNoteText(SubmissionState("refused", "other", null, exact)))
+        // An emoji whose first half would be the 300th character is left out whole
+        val split = "a".repeat(299) + "😀" + "b"
+        assertEquals("a".repeat(299), refusalNoteText(SubmissionState("refused", "other", null, split)))
+    }
+
+    @Test
+    fun `a delete goes on only once the listing is out of the market or gone`() {
+        assertNull(deleteBlockedBy(null))
+        assertNull(deleteBlockedBy(MarketError.Gone))
+        assertEquals("Can't reach the market.", deleteBlockedBy(MarketError.Offline))
+        assertEquals(WITHDRAW_FAILED_COPY, deleteBlockedBy(MarketError.Refused))
+        assertEquals(WITHDRAW_FAILED_COPY, deleteBlockedBy(MarketError.SignedOut))
+    }
+
+    @Test
+    fun `deleting a listed scene takes it out first and stops when that fails`() = runTest {
+        val calls = mutableListOf<String>()
+        val withdraw: suspend (String) -> Unit = { calls += "withdraw $it" }
+        // Listed: out of the market, then deleted
+        assertNull(deleteTakingOut("l1", withdraw, { MarketError.Offline }) { calls += "delete" })
+        assertEquals(listOf("withdraw l1", "delete"), calls)
+        // Not listed: deleted without asking the market
+        calls.clear()
+        assertNull(deleteTakingOut(null, withdraw, { MarketError.Offline }) { calls += "delete" })
+        assertEquals(listOf("delete"), calls)
+        // Already gone from the market: deleted
+        calls.clear()
+        val gone: suspend (String) -> Unit = { throw IllegalStateException("gone") }
+        assertNull(deleteTakingOut("l1", gone, { MarketError.Gone }) { calls += "delete" })
+        assertEquals(listOf("delete"), calls)
+        // Couldn't be taken out: the scene stays and the market's line says why
+        calls.clear()
+        assertEquals("Can't reach the market.", deleteTakingOut("l1", gone, { MarketError.Offline }) { calls += "delete" })
+        assertEquals(WITHDRAW_FAILED_COPY, deleteTakingOut("l1", gone, { MarketError.Refused }) { calls += "delete" })
+        assertTrue(calls.isEmpty())
     }
 
     @Test

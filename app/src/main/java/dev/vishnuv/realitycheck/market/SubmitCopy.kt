@@ -1,9 +1,11 @@
 package dev.vishnuv.realitycheck.market
 
 import dev.vishnuv.realitycheck.cloud.SubmissionState
+import kotlinx.coroutines.CancellationException
 
 // What putting a scene in the market says and decides: the line on the scene page, who made it, what a submit may
-// replace, and the words for a failed submit or a new notice. Pure, so it is tested on the JVM.
+// replace, what deleting a listed scene does, and the words for a failed submit or a new notice. Pure, so it is
+// tested on the JVM.
 
 const val MAX_NAME_LENGTH = 40
 const val MAX_IDEA_LENGTH = 500
@@ -34,6 +36,34 @@ private val REFUSAL_WHY = mapOf(
 )
 
 private fun refusedText(reason: String?): String = REFUSAL_WHY[reason]?.let { "Not accepted: $it" } ?: "Not accepted"
+
+// The notes the server writes itself (functions/src/market.ts), each shown as this app's own words. Matched exactly,
+// so nothing the server didn't write as one of these is shown as one.
+private val SERVER_NOTES = mapOf(
+    "The upload changed" to "The upload changed",
+    "The upload is missing" to "The upload is missing",
+    "The check didn't finish" to "The check didn't finish",
+    "A file in the scene couldn't be read." to "A file in the scene couldn't be read.",
+    "A picture can't be decoded" to "A picture in the scene couldn't be read.",
+    "Most of the pictures are already in the market" to "Most of the pictures are already in the market.",
+    "A newer version of this scene was published." to "A newer version of this scene was published.",
+    "The scene it replaces isn't in the market any more." to "The scene it replaces isn't in the market any more.",
+)
+
+// A reviewer's note is shown as they wrote it, up to this many characters
+const val MAX_NOTE_LENGTH = 300
+
+// The line under a refusal: the server's own note in fixed words, or a reviewer's note as written (cut to 300
+// characters). Null when the submission isn't refused or has no note.
+fun refusalNoteText(state: SubmissionState?): String? {
+    if (state?.status != "refused") return null
+    val note = state.note?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    SERVER_NOTES[note]?.let { return it }
+    if (note.length <= MAX_NOTE_LENGTH) return note
+    // Never half a character: a cut that would split a surrogate pair stops before it
+    val end = if (note[MAX_NOTE_LENGTH - 1].isHighSurrogate()) MAX_NOTE_LENGTH - 1 else MAX_NOTE_LENGTH
+    return note.substring(0, end).trimEnd()
+}
 
 // A scene that came from the market is someone else's and can't be put in the market again from here
 fun canSubmit(localId: String, links: MarketLinks): Boolean = links.listingFor(localId) == null
@@ -85,6 +115,43 @@ fun submitProblemText(error: MarketError, serverMessage: String?): String = when
     MarketError.Broken -> "This scene can't be shared."
     MarketError.SignedOut -> "Sign in to share a scene."
     MarketError.Gone -> "Couldn't send it. Try again."
+}
+
+// The line under a take-out that didn't go (anything but no network)
+const val WITHDRAW_FAILED_COPY = "Couldn't take it out. Try again."
+
+// What the delete confirm adds for a scene that is in the market
+const val LISTED_DELETE_COPY = "It's in the market. Deleting it here also takes it out of the market."
+
+// Whether a delete may go on after taking the scene's listing out: null when it may (it was taken out, or the
+// market says it is gone already), else the market's line, and the scene stays.
+fun deleteBlockedBy(withdrawError: MarketError?): String? = when (withdrawError) {
+    null, MarketError.Gone -> null
+    MarketError.Offline -> OFFLINE_COPY
+    else -> WITHDRAW_FAILED_COPY
+}
+
+// Deletes a scene, taking its live listing out of the market first, so no listing is left that its creator can no
+// longer reach. Returns the line that stopped the delete, or null once delete has run. errorOf reads a failure.
+suspend fun deleteTakingOut(
+    liveListing: String?,
+    withdraw: suspend (String) -> Unit,
+    errorOf: (Exception) -> MarketError,
+    delete: suspend () -> Unit,
+): String? {
+    if (liveListing != null) {
+        val failed = try {
+            withdraw(liveListing)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorOf(e)
+        }
+        deleteBlockedBy(failed)?.let { return it }
+    }
+    delete()
+    return null
 }
 
 // The notice's title for a final status (the push); null for any other status
