@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -105,6 +106,8 @@ import dev.vishnuv.realitycheck.ui.limits.AccessSheet
 import dev.vishnuv.realitycheck.ui.limits.BlockActivity
 import dev.vishnuv.realitycheck.ui.limits.LimitsScreen
 import dev.vishnuv.realitycheck.ui.limits.usageAccessRow
+import dev.vishnuv.realitycheck.ui.market.MarketDoorViewModel
+import dev.vishnuv.realitycheck.ui.market.MarketScreen
 import dev.vishnuv.realitycheck.ui.share.ObituaryExporter
 import dev.vishnuv.realitycheck.ui.share.clearable
 import dev.vishnuv.realitycheck.ui.share.obituaryCard
@@ -525,8 +528,26 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Route.Record -> RecordScreen(onBack = ::pop)
-                        // The market screens come in a later change; nothing opens these routes yet
-                        Route.Market, is Route.MarketScene -> Box(Modifier.fillMaxSize().background(RcTheme.colors.background))
+                        Route.Market -> {
+                            val scene by model.scene.collectAsStateWithLifecycle()
+                            val count by model.today.collectAsStateWithLifecycle()
+                            val limit by model.limit.collectAsStateWithLifecycle()
+                            MarketScreen(
+                                count = count ?: 0,
+                                limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
+                                inUse = scene,
+                                onOpen = { stack.add(Route.MarketScene(it)) },
+                                // The chooser sheet comes later; until then this goes straight to Make, filled from the listing
+                                onMakeItMine = { stack.add(Route.Make(fromListing = it.id)) },
+                                onMake = { stack.add(Route.Make()) },
+                                onBack = ::pop,
+                            )
+                        }
+                        // The scene's page comes in a later change; until then it only goes back
+                        is Route.MarketScene -> {
+                            LaunchedEffect(current) { pop() }
+                            Box(Modifier.fillMaxSize().background(RcTheme.colors.background))
+                        }
                         // Saved or not, it goes back to the app's limit sheet, which shows the new preview
                         is Route.BlockEditor -> BlockEditorScreen(
                             packageName = current.packageName,
@@ -554,6 +575,7 @@ class MainActivity : ComponentActivity() {
                             val labLoaded by model.labLoaded.collectAsStateWithLifecycle()
                             val count by model.today.collectAsStateWithLifecycle()
                             val limit by model.limit.collectAsStateWithLifecycle()
+                            val marketCount by hiltViewModel<MarketDoorViewModel>().count.collectAsStateWithLifecycle()
                             // The carousel opens on the scene in use, so it waits until that and the lists it sits in are known
                             val pickedNow = picked
                             if (pickedNow == null || !packsLoaded || !labLoaded) {
@@ -571,6 +593,8 @@ class MainActivity : ComponentActivity() {
                                 onMake = { stack.add(Route.Make()) },
                                 onOpenJob = { stack.add(Route.Make()) },
                                 onImport = { importLauncher.launch(arrayOf("*/*")) },
+                                onMarket = { stack.add(Route.Market) },
+                                marketCount = marketCount,
                                 onBack = ::pop,
                             )
                         }

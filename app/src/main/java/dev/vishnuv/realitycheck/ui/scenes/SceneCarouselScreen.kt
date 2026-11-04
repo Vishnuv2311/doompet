@@ -113,6 +113,9 @@ fun SceneCarouselScreen(
     onMake: () -> Unit,
     onOpenJob: () -> Unit,
     onImport: () -> Unit,
+    // The market: its door shows how many scenes are in it (null until the list is known)
+    onMarket: () -> Unit,
+    marketCount: Int?,
     onBack: () -> Unit,
     model: ScenesViewModel = hiltViewModel(),
 ) {
@@ -158,6 +161,8 @@ fun SceneCarouselScreen(
         onMake = onMake,
         onOpenJob = onOpenJob,
         onImport = onImport,
+        onMarket = onMarket,
+        marketCount = marketCount,
         onBack = onBack,
     )
 }
@@ -179,6 +184,8 @@ private fun CarouselContent(
     onMake: () -> Unit,
     onOpenJob: () -> Unit,
     onImport: () -> Unit,
+    onMarket: () -> Unit,
+    marketCount: Int?,
     onBack: () -> Unit,
 ) {
     val dead = count >= limit.coerceAtLeast(1)
@@ -243,6 +250,7 @@ private fun CarouselContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 MakeCard(onMake, Modifier.weight(1f).fillMaxHeight())
+                MarketCard(marketCount, onMarket, Modifier.weight(1f).fillMaxHeight())
                 if (making != null) JobCardView(making, onOpenJob, Modifier.weight(1f).fillMaxHeight())
             }
             Spacer(Modifier.height(24.dp))
@@ -446,6 +454,48 @@ private fun MakeCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+// The market's door: three small victims in a pile, its name and how many scenes it holds
+@Composable
+private fun MarketCard(count: Int?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    val pile = listOf(R.drawable.style_cartoon, R.drawable.style_clay, R.drawable.style_pixel).map { ImageBitmap.imageResource(it) }
+    val line = when {
+        count == null || count <= 0 -> "Scenes, each checked by a person"
+        count == 1 -> "1 scene, checked by a person"
+        else -> "$count scenes, each checked by a person"
+    }
+    Column(
+        modifier
+            .heightIn(min = 150.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(c.card)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // Each overlaps the one before; the pile is decoration, so TalkBack reads the words
+        Box(Modifier.height(56.dp).fillMaxWidth().clearAndSetSemantics { }) {
+            pile.forEachIndexed { i, image ->
+                Image(
+                    image,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.padding(start = (i * 22).dp).size(52.dp),
+                )
+            }
+        }
+        Column {
+            Text("Market", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text(
+                line,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
 // The scene being made: its photo (or the first letter of its words), a spinner, and how far it has got
 @Composable
 private fun JobCardView(job: JobCard, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -540,6 +590,8 @@ private fun PreviewScreen(dark: Boolean, count: Int, limit: Int, yours: Boolean,
                 onMake = {},
                 onOpenJob = {},
                 onImport = {},
+                onMarket = {},
+                marketCount = 9,
                 onBack = {},
             )
         }
