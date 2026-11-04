@@ -6,6 +6,7 @@ import { DocumentData, DocumentReference, FieldValue, Timestamp } from "firebase
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { refuseDeleted } from "./account";
+import { BATCH, checkedFolder, creatorId, MAX_ID, uploadFile } from "./marketIds";
 import { cleanScene, cleanUpload, DecodeError, frameHashes, readUpload } from "./marketPack";
 import { buildPack } from "./scenePack";
 import { STYLE_WORDS } from "./prompts";
@@ -25,7 +26,6 @@ export interface MarketConfig {
 }
 
 const DEFAULTS = { termsVersion: 0, maxWaiting: 3, maxPerDay: 10 };
-const BATCH = 500;
 const RENAME_CHUNK = 400;
 
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
@@ -53,10 +53,7 @@ export function parseMarketConfig(raw: unknown): MarketConfig {
 
 export const HANDLE = /^[a-z0-9_.]{3,20}$/;
 
-// What a listing says about its maker instead of a uid
-export function creatorId(uid: string): string {
-  return createHash("sha256").update(`doompet-market:${uid}`).digest("hex").slice(0, 16);
-}
+export { creatorId };
 
 // Claims a handle (case doesn't matter, it is stored lowercase) and accepts the current terms. A creator who changes
 // handle frees the old one, and their live listings show the new one. The order matters: the old claim stays until
@@ -131,15 +128,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MADE_WITH = ["our_ai", "your_ai", "other"];
 const MAX_NAME = 40;
 const MAX_IDEA = 500;
-const MAX_ID = 128;
 const DAY_MS = 24 * 3600_000;
 const SCREEN_AT_ONCE = 8;
 const COPIED_SHARE = 0.8;
 const RETRY_AFTER_MS = 30 * 60_000;
 const GIVE_UP_AFTER_MS = DAY_MS;
 
-const uploadFile = (uid: string, id: string) => `submissions/${uid}/${id}.doompet`;
-const checkedFolder = (uid: string, id: string) => `submissions/${uid}/${id}/`;
 
 interface Submission {
   submissionId: string;
@@ -585,6 +579,8 @@ export async function onListingChanged(deps: MarketDeps, id: string, before: Doc
   const { db } = deps;
   await db.runTransaction(async (tx) => {
     const subs = await tx.get(db.collection("submissions").where("listingId", "==", id).where("status", "==", "live"));
+    // The 30 days of review start now (the clean-up gives one to a listing that somehow has none)
+    if (after.goneAt === undefined) tx.update(db.collection("listings").doc(id), { goneAt: Timestamp.fromMillis(deps.now()) });
     for (const s of subs.docs) tx.update(s.ref, { status: "removed", notifiedAt: FieldValue.delete(), noticeAt: FieldValue.delete() });
   });
   // Each ending is its own notice, so the live notice's marks are cleared above. Replaced versions carry a notifiedAt, so only the one taken down is left to tell
@@ -607,7 +603,7 @@ export async function withdrawListing(deps: MarketDeps, uid: string, raw: unknow
     if (mine.empty) throw new HttpsError("permission-denied", "Not your scene");
     // A removal by the owner's website stays a removal
     if (listing.get("status") !== "live") return;
-    tx.update(ref, { status: "withdrawn" });
+    tx.update(ref, { status: "withdrawn", goneAt: Timestamp.fromMillis(deps.now()) });
     for (const s of mine.docs) if (s.get("status") === "live") tx.update(s.ref, { status: "withdrawn" });
   });
   return { withdrawn: true };

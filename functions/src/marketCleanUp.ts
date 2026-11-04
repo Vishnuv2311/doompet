@@ -1,0 +1,192 @@
+// The market's housekeeping: reports, the daily clean-up and deleting an account's part of the market. Logs carry
+// counts and error class names only, never anything a user wrote.
+
+import { DocumentReference, FieldValue, Firestore, Timestamp } from "firebase-admin/firestore";
+import { logger } from "firebase-functions";
+import { HttpsError } from "firebase-functions/v2/https";
+import type { MarketDeps } from "./market";
+import { BATCH, checkedFolder, creatorId, MAX_ID, uploadFile } from "./marketIds";
+
+// The same six reasons as reports.ts (the app's SceneReport.kt)
+const REASONS = new Set(["sexual", "violent", "hate", "real_person", "copied", "other"]);
+export const KEEP_MS = 30 * 24 * 3600_000;
+
+// Adds one report to the listing's tally. Works signed out and acts on nothing: a person reads the tally.
+export async function reportListing(deps: { db: Firestore; now(): number }, raw: unknown): Promise<{ reported: true }> {
+  const { listingId, reason } = (typeof raw === "object" && raw !== null ? raw : {}) as { listingId?: unknown; reason?: unknown };
+  if (typeof listingId !== "string" || listingId.length < 1 || listingId.length > MAX_ID || listingId.includes("/")) throw new HttpsError("invalid-argument", "Bad listing");
+  if (typeof reason !== "string" || !REASONS.has(reason)) throw new HttpsError("invalid-argument", "Bad reason");
+  await deps.db.collection("marketReports").doc(listingId).set({
+    count: FieldValue.increment(1),
+    reasons: { [reason]: FieldValue.increment(1) },
+    lastAt: Timestamp.fromMillis(deps.now()),
+  }, { merge: true });
+  return { reported: true };
+}
+
+type Store = Pick<MarketDeps, "db" | "bucket">;
+
+async function deleteAll(db: Firestore, refs: DocumentReference[]): Promise<void> {
+  for (let i = 0; i < refs.length; i += BATCH) {
+    const batch = db.batch();
+    for (const r of refs.slice(i, i + BATCH)) batch.delete(r);
+    await batch.commit();
+  }
+}
+
+// Everything the market keeps about one listing except the listing document itself
+async function deleteListingData(deps: Store, id: string): Promise<void> {
+  const { db, bucket } = deps;
+  await bucket.deleteFiles({ prefix: `market/${id}/` });
+  const frames = await db.collection("listingFrames").where("listingId", "==", id).get();
+  await deleteAll(db, [...frames.docs.map((d) => d.ref), db.collection("marketReports").doc(id), db.collection("listingRevisions").doc(id)]);
+}
+
+// The checked copies and the upload of every submission that made this listing
+async function deleteSubmissionFiles(deps: Store, listingId: string): Promise<void> {
+  const subs = await deps.db.collection("submissions").where("listingId", "==", listingId).get();
+  for (const s of subs.docs) {
+    const uid = s.get("uid");
+    if (typeof uid !== "string") continue;
+    await deps.bucket.deleteFiles({ prefix: checkedFolder(uid, s.id) });
+    await deps.bucket.file(uploadFile(uid, s.id)).delete({ ignoreNotFound: true });
+  }
+}
+
+const revisionOf = /^market\/([^/]+)\/r(\d+)(?:\.doompet|\/)/;
+type Page = [{ name: string; metadata: { updated?: string; timeCreated?: string } }[], { pageToken?: string } | null];
+
+// Daily. Returns how much it removed (submissions, listings, revision files and reports).
+//  - A refused submission goes with all its files 30 days after it was made.
+//  - A removed or withdrawn listing goes 30 days after `goneAt`: its files, frames, reports and revision counter. The
+//    listing document stays as the record, with `cleanedAt`. One with no `goneAt` gets it now.
+//  - A live listing keeps its current revision. Files of any other revision go once 30 days old: reservations that
+//    never published, refused replacements, and replaced revisions. A listing that doesn't exist counts as having none.
+//  - A report goes 30 days after its last one.
+export async function cleanUpMarket(deps: MarketDeps): Promise<number> {
+  const { db, bucket } = deps;
+  const cutoff = Timestamp.fromMillis(deps.now() - KEEP_MS);
+  let removed = 0;
+  // One step failing leaves the others to run; it is tried again tomorrow
+  const step = async (what: string, run: () => Promise<number>) => {
+    try {
+      removed += await run();
+    } catch (e) {
+      logger.warn("A market clean-up step failed", { what, error: e instanceof Error ? e.name : "unknown" });
+    }
+  };
+
+  await step("submissions", async () => {
+    const old = await db.collection("submissions").where("status", "==", "refused").where("at", "<=", cutoff).limit(BATCH).get();
+    for (const s of old.docs) {
+      const uid = s.get("uid");
+      // A crashed check can leave run folders the document doesn't name, so the whole folder goes
+      if (typeof uid === "string") {
+        await bucket.deleteFiles({ prefix: checkedFolder(uid, s.id) });
+        await bucket.file(uploadFile(uid, s.id)).delete({ ignoreNotFound: true });
+      }
+      await s.ref.delete();
+    }
+    return old.size;
+  });
+
+  await step("gone listings", async () => {
+    let count = 0;
+    const gone = await db.collection("listings").where("status", "in", ["removed", "withdrawn"]).get();
+    for (const l of gone.docs) {
+      if (l.get("cleanedAt") !== undefined) continue;
+      const at = l.get("goneAt");
+      if (!(at instanceof Timestamp)) {
+        await l.ref.update({ goneAt: Timestamp.fromMillis(deps.now()) });
+        continue;
+      }
+      if (at.toMillis() > cutoff.toMillis()) continue;
+      await deleteListingData(deps, l.id);
+      await deleteSubmissionFiles(deps, l.id);
+      await l.ref.update({ cleanedAt: Timestamp.fromMillis(deps.now()) });
+      count++;
+    }
+    return count;
+  });
+
+  await step("old revisions", async () => {
+    // One pass over market/ in pages, keeping the files that are old enough, by listing
+    const stale = new Map<string, { name: string; revision: number }[]>();
+    let token: string | undefined;
+    do {
+      const [files, next] = (await bucket.getFiles({ prefix: "market/", autoPaginate: false, maxResults: 1000, pageToken: token })) as unknown as Page;
+      for (const f of files) {
+        const m = revisionOf.exec(f.name);
+        const when = Date.parse(f.metadata.updated ?? f.metadata.timeCreated ?? "");
+        if (!m || !Number.isFinite(when) || when > cutoff.toMillis()) continue;
+        const list = stale.get(m[1]) ?? [];
+        list.push({ name: f.name, revision: Number(m[2]) });
+        stale.set(m[1], list);
+      }
+      token = next?.pageToken;
+    } while (token);
+    let count = 0;
+    const ids = [...stale.keys()];
+    for (let i = 0; i < ids.length; i += BATCH) {
+      const listings = await db.getAll(...ids.slice(i, i + BATCH).map((id) => db.collection("listings").doc(id)));
+      for (const l of listings) {
+        // Removed and withdrawn listings go whole, by their own date
+        if (l.exists && l.get("status") !== "live") continue;
+        const current = l.get("revision");
+        for (const f of stale.get(l.id)!) {
+          if (l.exists && (typeof current !== "number" || f.revision === current)) continue;
+          await bucket.file(f.name).delete({ ignoreNotFound: true });
+          count++;
+        }
+      }
+    }
+    return count;
+  });
+
+  await step("reports", async () => {
+    const old = await db.collection("marketReports").where("lastAt", "<=", cutoff).limit(BATCH).get();
+    await deleteAll(db, old.docs.map((d) => d.ref));
+    return old.size;
+  });
+
+  logger.info("Cleaned up the market", { removed });
+  return removed;
+}
+
+// Everything the market holds for one account, in an order that a call cut off anywhere can simply be made again:
+// the listings come down first and go with their files, then the submissions, and the handles last, because freeing a
+// handle while a listing still shows it would let someone else pass as the creator. Handles are found by their
+// owner, not through users/{uid}, which a sweep may find already gone.
+export async function deleteMarketAccount(deps: Store, uid: string): Promise<void> {
+  const { db, bucket } = deps;
+  const creator = creatorId(uid);
+
+  const listings = await db.collection("listings").where("creator", "==", creator).get();
+  // Taken down first: a withdrawn listing is out of the market while its files are deleted
+  for (let i = 0; i < listings.docs.length; i += BATCH) {
+    const batch = db.batch();
+    for (const l of listings.docs.slice(i, i + BATCH)) if (l.get("status") === "live") batch.update(l.ref, { status: "withdrawn" });
+    await batch.commit();
+  }
+  const ids = new Set(listings.docs.map((l) => l.id));
+  // A publish that was cut off can leave files and a counter for a listing that was never made
+  const subs = await db.collection("submissions").where("uid", "==", uid).get();
+  for (const s of subs.docs) {
+    const id = s.get("listingId");
+    if (typeof id !== "string" || id.length < 1 || id.length > MAX_ID || id.includes("/") || ids.has(id)) continue;
+    if (!(await db.collection("listings").doc(id).get()).exists) ids.add(id);
+  }
+  for (const id of ids) await deleteListingData(deps, id);
+  const frames = await db.collection("listingFrames").where("creator", "==", creator).get();
+  await deleteAll(db, [...frames.docs.map((d) => d.ref), ...listings.docs.map((l) => l.ref)]);
+
+  for (;;) {
+    const page = await db.collection("submissions").where("uid", "==", uid).limit(BATCH).get();
+    await deleteAll(db, page.docs.map((d) => d.ref));
+    if (page.size < BATCH) break;
+  }
+  await bucket.deleteFiles({ prefix: `submissions/${uid}/` });
+
+  const handles = await db.collection("handles").where("uid", "==", uid).get();
+  await deleteAll(db, handles.docs.map((d) => d.ref));
+}

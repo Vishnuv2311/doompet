@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { Timestamp } from "firebase-admin/firestore";
 import { deleteAccount, grantPurchase, SWEEP_AFTER_MS, sweepDeleted, voidPurchase } from "../../account";
+import { creatorId } from "../../market";
 import { startRedo, startScene } from "../../sceneJobs";
 import { bucket, db, drain, fakeDeps, fileExists, newUser, png, setRate, uploadPhoto } from "./fakes";
 
@@ -142,4 +143,55 @@ test("a job and a push token written after the deletion go in the sweep, and a f
   fake.state.now += SWEEP_AFTER_MS + 1000;
   await sweepDeleted(deps(fake));
   assert.equal((await db.collection("deletedAccounts").doc(uid).get()).exists, false);
+});
+
+async function seedMarket(uid: string, handle: string) {
+  const mine = randomUUID(), sub = randomUUID();
+  await db.collection("handles").doc(handle).set({ uid });
+  await db.collection("users").doc(uid).set({ handle, handleReleasing: [`${handle}x`] }, { merge: true });
+  await db.collection("handles").doc(`${handle}x`).set({ uid });
+  await db.collection("listings").doc(mine).set({ status: "live", creator: creatorId(uid), handle, revision: 1 });
+  await bucket.file(`market/${mine}/r1.doompet`).save(Buffer.from("p"), { resumable: false });
+  await bucket.file(`market/${mine}/r1/s0.webp`).save(Buffer.from("p"), { resumable: false });
+  await db.collection("listingFrames").doc(`fr-${mine}`).set({ listingId: mine, creator: creatorId(uid) });
+  await db.collection("marketReports").doc(mine).set({ count: 1, reasons: { other: 1 }, lastAt: Timestamp.now() });
+  await db.collection("listingRevisions").doc(mine).set({ last: 1 });
+  await db.collection("submissions").doc(sub).set({ uid, status: "live", listingId: mine, at: Timestamp.now() });
+  await bucket.file(`submissions/${uid}/${sub}.doompet`).save(Buffer.from("p"), { resumable: false });
+  await bucket.file(`submissions/${uid}/${sub}/r/clean.doompet`).save(Buffer.from("p"), { resumable: false });
+  return { mine, sub, handle };
+}
+
+async function marketLeft(uid: string, m: { mine: string; sub: string; handle: string }) {
+  return {
+    handles: (await db.collection("handles").where("uid", "==", uid).get()).size,
+    listing: (await db.collection("listings").doc(m.mine).get()).exists,
+    frames: (await db.collection("listingFrames").doc(`fr-${m.mine}`).get()).exists,
+    report: (await db.collection("marketReports").doc(m.mine).get()).exists,
+    counter: (await db.collection("listingRevisions").doc(m.mine).get()).exists,
+    subs: (await db.collection("submissions").where("uid", "==", uid).get()).size,
+    market: (await bucket.getFiles({ prefix: `market/${m.mine}/` }))[0].length,
+    uploads: (await bucket.getFiles({ prefix: `submissions/${uid}/` }))[0].length,
+  };
+}
+const NOTHING = { handles: 0, listing: false, frames: false, report: false, counter: false, subs: 0, market: 0, uploads: 0 };
+
+test("deleting an account takes its market with it", async () => {
+  const uid = await newUser(1), other = await newUser(1);
+  const m = await seedMarket(uid, `gone.${randomUUID().slice(0, 6)}`);
+  const o = await seedMarket(other, `kept.${randomUUID().slice(0, 6)}`);
+  await deleteAccount(deps(), uid);
+  assert.deepEqual(await marketLeft(uid, m), NOTHING);
+  const kept = await marketLeft(other, o);
+  assert.deepEqual(kept, { handles: 2, listing: true, frames: true, report: true, counter: true, subs: 1, market: 2, uploads: 2 });
+});
+
+test("the sweep takes what a late write left in the market", async () => {
+  const fake = fakeDeps();
+  const uid = await newUser(1);
+  await deleteAccount(deps(fake), uid);
+  const m = await seedMarket(uid, `late.${randomUUID().slice(0, 6)}`);
+  fake.state.now += SWEEP_AFTER_MS + 1000;
+  await sweepDeleted(deps(fake));
+  assert.deepEqual(await marketLeft(uid, m), NOTHING);
 });

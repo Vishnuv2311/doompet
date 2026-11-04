@@ -10,6 +10,7 @@ import { cleanScene, frameHashes, readUpload, Upload } from "../../marketPack";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SceneFile, sceneProblems } from "../../sceneCheck";
+import { cleanUpMarket, reportListing } from "../../marketCleanUp";
 import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
 
 const deps = (flagged: MarketDeps["flagged"] = async () => false): MarketDeps => ({
@@ -1011,4 +1012,101 @@ test("fixing the name of an approved scene publishes it", async () => {
   const doc = (await sub(w.f.submissionId))!;
   assert.deepEqual([doc.status, doc.publishProblem], ["live", undefined]);
   assert.equal((await listingOf(doc.listingId)).name, "Ten chars!");
+});
+
+const save = (path: string, body = "x") => bucket.file(path).save(Buffer.from(body), { resumable: false });
+const DAY = 24 * 3600_000;
+const CLEAN_NOW = Date.now();
+const ago = (days: number) => Timestamp.fromMillis(CLEAN_NOW - days * DAY);
+const cleanDeps = (): MarketDeps => ({ ...deps(), now: () => CLEAN_NOW });
+
+test("reports add up per listing", async () => {
+  const id = `L-${randomUUID()}`;
+  const d = { db, now: () => CLEAN_NOW };
+  assert.deepEqual(await reportListing(d, { listingId: id, reason: "violent" }), { reported: true });
+  await reportListing(d, { listingId: id, reason: "violent" });
+  await reportListing(d, { listingId: id, reason: "copied" });
+  const r = (await db.collection("marketReports").doc(id).get()).data()!;
+  assert.equal(r.count, 3);
+  assert.deepEqual(r.reasons, { violent: 2, copied: 1 });
+  assert.equal((r.lastAt as Timestamp).toMillis(), CLEAN_NOW);
+  for (const bad of [{ listingId: id, reason: "rude" }, { listingId: id }, { listingId: "", reason: "other" }, { listingId: "a/b", reason: "other" }, { listingId: 5, reason: "other" }, null]) {
+    assert.equal(await code(reportListing(d, bad)), "invalid-argument", JSON.stringify(bad));
+  }
+});
+
+test("clean-up keeps live listings and removes what is 30 days gone", async () => {
+  const uid = await newUser(0);
+  const old = randomUUID(), fresh = randomUUID();
+  for (const [id, days] of [[old, 31], [fresh, 29]] as const) {
+    await save(`submissions/${uid}/${id}.doompet`);
+    await save(`submissions/${uid}/${id}/run1/clean.doompet`);
+    // A check that crashed left a second run folder
+    await save(`submissions/${uid}/${id}/run2/s0.webp`);
+    await db.collection("submissions").doc(id).set({ uid, status: "refused", at: ago(days), files: `submissions/${uid}/${id}/run1/` });
+  }
+  const gone = randomUUID(), withdrawn = randomUUID(), live = randomUUID(), soon = randomUUID();
+  for (const [id, status, goneAt] of [[gone, "removed", 31], [withdrawn, "withdrawn", 40], [live, "live", undefined], [soon, "removed", 5]] as const) {
+    await db.collection("listings").doc(id).set({ status, creator: "c", revision: 1, ...(goneAt ? { goneAt: ago(goneAt) } : {}), publishedAt: ago(100) });
+    await save(`market/${id}/r1.doompet`);
+    await save(`market/${id}/r1/s0.webp`);
+    await db.collection("listingFrames").doc(`f-${id}`).set({ listingId: id, creator: "c" });
+    await db.collection("marketReports").doc(id).set({ count: 1, reasons: { other: 1 }, lastAt: ago(1) });
+    await db.collection("listingRevisions").doc(id).set({ last: 1 });
+  }
+  await cleanUpMarket(cleanDeps());
+  for (const id of [old]) {
+    assert.equal((await db.collection("submissions").doc(id).get()).exists, false);
+    assert.equal((await bucket.getFiles({ prefix: `submissions/${uid}/${id}` }))[0].length, 0);
+  }
+  assert.equal((await db.collection("submissions").doc(fresh).get()).exists, true);
+  assert.equal((await bucket.getFiles({ prefix: `submissions/${uid}/${fresh}` }))[0].length, 3);
+  for (const id of [gone, withdrawn]) {
+    assert.equal((await bucket.getFiles({ prefix: `market/${id}/` }))[0].length, 0);
+    assert.equal((await db.collection("listingFrames").doc(`f-${id}`).get()).exists, false);
+    assert.equal((await db.collection("marketReports").doc(id).get()).exists, false);
+    assert.equal((await db.collection("listingRevisions").doc(id).get()).exists, false);
+  }
+  for (const id of [live, soon]) {
+    assert.equal(await fileExists(`market/${id}/r1.doompet`), true);
+    assert.equal((await db.collection("listingFrames").doc(`f-${id}`).get()).exists, true);
+    assert.equal((await db.collection("marketReports").doc(id).get()).exists, true);
+    assert.equal((await db.collection("listingRevisions").doc(id).get()).exists, true);
+  }
+});
+
+test("a removed listing with no removal date gets one and is cleaned 30 days later", async () => {
+  const id = randomUUID();
+  await db.collection("listings").doc(id).set({ status: "removed", creator: "c", revision: 1 });
+  await save(`market/${id}/r1.doompet`);
+  await cleanUpMarket(cleanDeps());
+  assert.equal(await fileExists(`market/${id}/r1.doompet`), true);
+  assert.equal((await db.collection("listings").doc(id).get()).get("goneAt").toMillis(), CLEAN_NOW);
+});
+
+test("old reports go 30 days after the last one", async () => {
+  const old = randomUUID(), recent = randomUUID();
+  await db.collection("marketReports").doc(old).set({ count: 1, reasons: { other: 1 }, lastAt: ago(31) });
+  await db.collection("marketReports").doc(recent).set({ count: 1, reasons: { other: 1 }, lastAt: ago(29) });
+  await cleanUpMarket(cleanDeps());
+  assert.equal((await db.collection("marketReports").doc(old).get()).exists, false);
+  assert.equal((await db.collection("marketReports").doc(recent).get()).exists, true);
+});
+
+test("a live listing loses revision files over 30 days old, never the current revision's", async () => {
+  const id = randomUUID();
+  await db.collection("listings").doc(id).set({ status: "live", creator: "c", revision: 3 });
+  const names = [1, 2, 3].flatMap((n) => [`market/${id}/r${n}.doompet`, `market/${id}/r${n}/s0.webp`]);
+  for (const n of names) await save(n);
+  // Files are as old as the clock says: the clean-up runs 31 days later
+  const later = { ...cleanDeps(), now: () => Date.now() + 31 * DAY };
+  await cleanUpMarket(later);
+  assert.deepEqual(await Promise.all(names.map(fileExists)), [false, false, false, false, true, true]);
+  // A file from a reservation that never published anything
+  const orphan = randomUUID();
+  await save(`market/${orphan}/r1.doompet`);
+  await cleanUpMarket({ ...cleanDeps(), now: () => Date.now() });
+  assert.equal(await fileExists(`market/${orphan}/r1.doompet`), true);
+  await cleanUpMarket(later);
+  assert.equal(await fileExists(`market/${orphan}/r1.doompet`), false);
 });
