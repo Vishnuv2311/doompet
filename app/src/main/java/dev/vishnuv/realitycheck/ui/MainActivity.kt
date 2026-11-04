@@ -344,6 +344,9 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    // Whether a scene with this local id is installed (an id from an intent is anyone's words)
+    suspend fun isInstalled(localId: String): Boolean = withContext(Dispatchers.IO) { store.get(localId) != null }
+
     // A .doompet in the app's cache, offered to other apps through FileProvider
     suspend fun exportPack(localId: String): Uri = withContext(Dispatchers.IO) {
         val pack = store.get(localId) ?: error("No pack")
@@ -780,9 +783,12 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(BlockActivity.EXTRA_OPEN_LIMITS)?.let { requestedRoute.value = Route.Limits(it) }
     }
 
-    // A market notice opens its scene's page, or the Scenes screen when the phone doesn't know the scene
+    // A market notice opens its scene's page, or the Scenes screen when the phone doesn't know the scene. An id that
+    // isn't installed is never routed to.
     private fun openSceneIfAsked(intent: Intent?) {
-        intent?.getStringExtra(EXTRA_OPEN_SCENE)?.let { requestedRoute.value = Route.SceneDetail(SceneRef.Installed(it)) }
+        intent?.getStringExtra(EXTRA_OPEN_SCENE)?.let { id ->
+            lifecycleScope.launch { requestedRoute.value = if (model.isInstalled(id)) Route.SceneDetail(SceneRef.Installed(id)) else Route.Scenes }
+        }
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCENES, false) == true) requestedRoute.value = Route.Scenes
     }
 
