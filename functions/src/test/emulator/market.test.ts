@@ -85,6 +85,36 @@ test("changing handle frees the old one and renames live listings", async () => 
   assert.equal((await db.collection("listings").doc(removed).get()).get("handle"), first);
 });
 
+test("the old handle stays reserved until listings are renamed", async () => {
+  await setTerms();
+  const uid = await newUser(0);
+  const first = handle("moth"), second = handle("nadia");
+  await joinMarket(deps(), uid, { handle: first, termsVersion: 2 });
+  const live = randomUUID();
+  await db.collection("listings").doc(live).set({ creator: creatorId(uid), handle: first, status: "live" });
+  // The rename fails once
+  let failed = false;
+  const flaky = new Proxy(db, {
+    get(target, name) {
+      if (name === "batch" && !failed) return () => { failed = true; throw new Error("blip"); };
+      const value = Reflect.get(target, name);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  await assert.rejects(joinMarket({ ...deps(), db: flaky }, uid, { handle: second, termsVersion: 2 }), /blip/);
+  assert.equal(await code(joinMarket(deps(), await newUser(0), { handle: first, termsVersion: 2 })), "already-exists");
+  assert.equal((await db.collection("listings").doc(live).get()).get("handle"), first);
+  // The retry finishes the job
+  await joinMarket(deps(), uid, { handle: second, termsVersion: 2 });
+  assert.equal((await db.collection("listings").doc(live).get()).get("handle"), second);
+  assert.equal((await db.collection("handles").doc(first).get()).exists, false);
+  const other = await newUser(0);
+  assert.deepEqual(await joinMarket(deps(), other, { handle: first, termsVersion: 2 }), { handle: first });
+  // Releasing again must not free what another creator now holds
+  await joinMarket(deps(), uid, { handle: second, termsVersion: 2 });
+  assert.equal((await db.collection("handles").doc(first).get()).get("uid"), other);
+});
+
 test("a deleted account can't join", async () => {
   await setTerms();
   const uid = await newUser(0);

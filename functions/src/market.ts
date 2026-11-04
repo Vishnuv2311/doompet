@@ -56,7 +56,11 @@ export function creatorId(uid: string): string {
 }
 
 // Claims a handle (case doesn't matter, it is stored lowercase) and accepts the current terms. A creator who changes
-// handle frees the old one, and their live listings show the new one.
+// handle frees the old one, and their live listings show the new one. The order matters: the old claim stays until
+// every live listing shows the new handle, because freeing it first would let someone else take a name that listings
+// still display (impersonation). So: claim the new handle and remember the old ones in users/{uid}.handleReleasing,
+// rename the listings, then free each remembered claim, but only if it is still this uid's. A failure part-way
+// leaves the old claim reserved, and a retry (the same call) finishes the rename and the release.
 export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): Promise<{ handle: string }> {
   const data = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   if (typeof data.handle !== "string") throw new HttpsError("invalid-argument", "Pick a handle");
@@ -69,16 +73,20 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
   const { db } = deps;
   const userRef = db.collection("users").doc(uid);
   const claim = db.collection("handles").doc(handle);
-  await db.runTransaction(async (tx) => {
+  const releasing = await db.runTransaction(async (tx) => {
     await refuseDeleted(tx, db, uid);
     const config = parseMarketConfig((await tx.get(db.collection("config").doc("market"))).data());
     if (accepted < config.termsVersion) throw new HttpsError("failed-precondition", "The terms have changed");
     const taken = await tx.get(claim);
     if (taken.exists && taken.get("uid") !== uid) throw new HttpsError("already-exists", "That handle is taken");
-    const old = (await tx.get(userRef)).get("handle");
-    if (typeof old === "string" && old !== handle) tx.delete(db.collection("handles").doc(old));
+    const user = await tx.get(userRef);
+    const old = user.get("handle");
+    const pending = user.get("handleReleasing");
+    const stale: string[] = (Array.isArray(pending) ? pending.filter((h): h is string => typeof h === "string") : []).filter((h) => h !== handle);
+    if (typeof old === "string" && old !== handle && !stale.includes(old)) stale.push(old);
     tx.set(claim, { uid, at: FieldValue.serverTimestamp() });
-    tx.set(userRef, { handle, marketTerms: config.termsVersion }, { merge: true });
+    tx.set(userRef, { handle, marketTerms: config.termsVersion, handleReleasing: stale }, { merge: true });
+    return stale;
   });
 
   const live = await db.collection("listings").where("creator", "==", creatorId(uid)).where("status", "==", "live").get();
@@ -86,6 +94,15 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
     const batch = db.batch();
     for (const doc of live.docs.slice(i, i + BATCH)) batch.update(doc.ref, { handle });
     await batch.commit();
+  }
+
+  if (releasing.length > 0) {
+    await db.runTransaction(async (tx) => {
+      const refs = releasing.map((h) => db.collection("handles").doc(h));
+      const docs = await Promise.all(refs.map((r) => tx.get(r)));
+      docs.forEach((d, i) => { if (d.exists && d.get("uid") === uid) tx.delete(refs[i]); });
+      tx.set(userRef, { handleReleasing: FieldValue.delete() }, { merge: true });
+    });
   }
   return { handle };
 }
