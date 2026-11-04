@@ -89,19 +89,29 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
     return stale;
   });
 
-  const live = await db.collection("listings").where("creator", "==", creatorId(uid)).where("status", "==", "live").get();
-  for (let i = 0; i < live.docs.length; i += BATCH) {
-    const batch = db.batch();
-    for (const doc of live.docs.slice(i, i + BATCH)) batch.update(doc.ref, { handle });
-    await batch.commit();
+  // Another call by this user may have run since our claim, so both steps below use the user as it is now: the
+  // rename writes the current handle (never an older one over a newer one), and the release skips the current
+  // handle and takes back only the claims still listed, removing exactly those.
+  const current = (await userRef.get()).get("handle");
+  if (typeof current === "string") {
+    const live = await db.collection("listings").where("creator", "==", creatorId(uid)).where("status", "==", "live").get();
+    for (let i = 0; i < live.docs.length; i += BATCH) {
+      const batch = db.batch();
+      for (const doc of live.docs.slice(i, i + BATCH)) batch.update(doc.ref, { handle: current });
+      await batch.commit();
+    }
   }
 
   if (releasing.length > 0) {
     await db.runTransaction(async (tx) => {
-      const refs = releasing.map((h) => db.collection("handles").doc(h));
+      const user = await tx.get(userRef);
+      const now = user.get("handle");
+      const listed = user.get("handleReleasing");
+      const due = releasing.filter((h) => h !== now && Array.isArray(listed) && listed.includes(h));
+      const refs = due.map((h) => db.collection("handles").doc(h));
       const docs = await Promise.all(refs.map((r) => tx.get(r)));
       docs.forEach((d, i) => { if (d.exists && d.get("uid") === uid) tx.delete(refs[i]); });
-      tx.set(userRef, { handleReleasing: FieldValue.delete() }, { merge: true });
+      if (due.length > 0) tx.update(userRef, { handleReleasing: FieldValue.arrayRemove(...due) });
     });
   }
   return { handle };

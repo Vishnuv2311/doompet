@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { checkSubmission, creatorId, joinMarket, MarketDeps, submitScene } from "../../market";
 import { frameHashes, readUpload, Upload } from "../../marketPack";
 import { SceneFile } from "../../sceneCheck";
-import { bucket, db, fileExists, newUser, uploadPack } from "./fakes";
+import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
 
 const deps = (flagged: MarketDeps["flagged"] = async () => false): MarketDeps => ({
   db, bucket, now: () => 1_000_000, flagged,
@@ -113,6 +113,30 @@ test("the old handle stays reserved until listings are renamed", async () => {
   // Releasing again must not free what another creator now holds
   await joinMarket(deps(), uid, { handle: second, termsVersion: 2 });
   assert.equal((await db.collection("handles").doc(first).get()).get("uid"), other);
+});
+
+test("an older call can't release or rename over a newer one", async () => {
+  await setTerms();
+  const uid = await newUser(0);
+  const a = handle("moth"), b = handle("nadia");
+  await joinMarket(deps(), uid, { handle: a, termsVersion: 2 });
+  const live = randomUUID();
+  await db.collection("listings").doc(live).set({ creator: creatorId(uid), handle: a, status: "live" });
+  // Call 1 (A to B) stops before its release; call 2 (B to A) runs to the end; then call 1 finishes
+  let open!: () => void;
+  const gate = new Promise<void>((r) => { open = r; });
+  let reached!: () => void;
+  const paused = new Promise<void>((r) => { reached = r; });
+  const slow = hookedDb(async (call) => { if (call === 2) { reached(); await gate; } });
+  const first = joinMarket({ ...deps(), db: slow }, uid, { handle: b, termsVersion: 2 });
+  await paused;
+  await joinMarket(deps(), uid, { handle: a, termsVersion: 2 });
+  open();
+  await first;
+  assert.equal((await db.collection("handles").doc(a).get()).get("uid"), uid);
+  assert.equal((await db.collection("users").doc(uid).get()).get("handle"), a);
+  assert.equal((await db.collection("listings").doc(live).get()).get("handle"), a);
+  assert.equal(await code(joinMarket(deps(), await newUser(0), { handle: a, termsVersion: 2 })), "already-exists");
 });
 
 test("a deleted account can't join", async () => {
