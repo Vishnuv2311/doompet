@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.cloud
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import android.util.Log
 import android.util.LruCache
@@ -46,8 +48,11 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,8 +65,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-// How a submission stands, as the creator sees it. reason: why it was refused, in the server's words.
-data class SubmissionState(val status: String, val reason: String?, val listingId: String?)
+// How a submission stands, as the creator sees it. reason: why it was refused, in the server's words. note: the
+// reviewer's or the server's note on a refusal, untrusted text (refusalNoteText decides what of it is shown).
+data class SubmissionState(val status: String, val reason: String?, val listingId: String?, val note: String? = null)
 
 // The market from the app's side: the list, stills, packs to try or use, and what a creator does (join, submit,
 // withdraw). Everything from the network is untrusted: listings go through parseListing, packs through PackReader.
@@ -71,6 +77,7 @@ class Market @Inject constructor(
     @ApplicationContext private val context: Context,
     private val packs: PackStore,
     @Suppress("unused") private val settings: SettingsRepository,
+    account: Account,
 ) {
     private val db get() = FirebaseFirestore.getInstance()
     private val functions get() = FirebaseFunctions.getInstance(REGION)
@@ -88,6 +95,29 @@ class Market @Inject constructor(
     }
     // One download or install at a time: a double tap must not fetch or install a scene twice
     private val packLock = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        // The process stays up for hours while the overlay plays over reels, so the stills go once the app's screens
+        // are out of sight. Registered once: Market is a singleton.
+        context.registerComponentCallbacks(object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) trimStills()
+            }
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun onLowMemory() = trimStills()
+        })
+        // Another account signing in finds none of the last one's submissions or live listings
+        scope.launch { account.user.collect { user -> user?.uid?.let(links::signedIn) } }
+    }
+
+    // Lets go of every decoded still. Pictures a screen still draws stay until it lets go of them; the next one is
+    // fetched again.
+    fun trimStills() = stills.evictAll()
+
+    // The account was deleted: its submissions and live listings are gone from the server
+    fun forgetAccount() = links.forgetAccount()
 
     // Packs for trying a scene on the stage. They never reach the user's scene list, and a new start empties them.
     val stageStore: PackStore by lazy {
@@ -345,7 +375,7 @@ class Market @Inject constructor(
             db.collection("submissions").document(id).snapshots()
                 .map { doc ->
                     val status = doc.getString("status")
-                    if (status == null) null else SubmissionState(status, doc.getString("reason"), doc.getString("listingId"))
+                    if (status == null) null else SubmissionState(status, doc.getString("reason"), doc.getString("listingId"), doc.get("note") as? String)
                 }
                 .catch { emit(null) }
                 .collect {

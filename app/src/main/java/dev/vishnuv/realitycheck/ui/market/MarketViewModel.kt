@@ -268,6 +268,12 @@ class MarketViewModel @Inject constructor(
         }
     }
 
+    // The market screen is gone: its stills go with it, so none outlives the screen in a process that keeps running
+    // under the overlay
+    override fun onCleared() {
+        market.trimStills()
+    }
+
     // A list or filter change: the selection stays when it can, else the first, whose pack isn't fetched
     private fun reselect(s: MarketUiState): MarketUiState {
         val selected = selectionAfter(s.selected, s.visible())

@@ -63,6 +63,23 @@ class MarketLinks(private val values: KeyValues) {
     fun recordMadeHere(localId: String) = values.put(MADE_HERE + localId, true)
     fun madeHere(localId: String) = values[MADE_HERE + localId] == true
 
+    // An account is signed in. When it isn't the one the links were made under, that account's links go
+    // (forgetAccount); the first account seen is only remembered.
+    fun signedIn(uid: String) {
+        val last = values[ACCOUNT] as? String
+        if (last == uid) return
+        if (last != null) forgetAccount()
+        values.put(ACCOUNT, uid)
+    }
+
+    // The links that belong to the signed-in account rather than to this phone's scenes: its submissions, its live
+    // listings (which only it can take out or replace) and its Make it mine jobs. They go when another account signs
+    // in or this one is deleted. What a scene is (installed from a listing, a remake's credit, made here) stays: using
+    // the market needs no account.
+    fun forgetAccount() {
+        values.keys().filter { it.startsWith(SUBMISSION) || it.startsWith(LIVE) || it.startsWith(JOB) }.forEach(values::remove)
+    }
+
     fun forget(localId: String) {
         values.keys().filter { it.startsWith(INSTALLED) && values[it] == localId }.forEach(values::remove)
         values.remove(LISTING + localId)
@@ -88,5 +105,7 @@ class MarketLinks(private val values: KeyValues) {
         const val JOB = "mj:"
         const val MADE_HERE = "mh:"
         const val LIVE = "mv:"
+        // The uid the account links were made under
+        const val ACCOUNT = "mu"
     }
 }

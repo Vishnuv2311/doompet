@@ -150,4 +150,56 @@ class MarketLinksTest {
         assertNull(links.localIdForSubmission("sub-3"))
         assertNull(links.localIdForSubmission("sub"))
     }
+
+    private fun recordAccountAndScene() {
+        links.recordSubmission("local1", "sub-1", 2)
+        links.recordLiveListing("local1", "listing-9")
+        links.recordJobSource("job-1", source)
+        links.recordInstall("local2", "listing-1", 1)
+        links.recordSource("local3", source)
+        links.recordMadeHere("local1")
+    }
+
+    private fun assertSceneLinksKept() {
+        assertEquals("local2", links.installed("listing-1", 1))
+        assertEquals("listing-1", links.listingFor("local2"))
+        assertEquals(source, links.sourceOf("local3"))
+        assertTrue(links.madeHere("local1"))
+    }
+
+    private fun assertAccountLinksGone() {
+        assertNull(links.submissionFor("local1"))
+        assertNull(links.liveListing("local1"))
+        assertNull(links.jobSource("job-1"))
+    }
+
+    @Test
+    fun `another account signing in drops the last one's submissions, live listings and jobs`() {
+        links.signedIn("uid-a")
+        recordAccountAndScene()
+        // The same account again, or a sign-out and back in, keeps them
+        links.signedIn("uid-a")
+        assertEquals("sub-1", links.submissionFor("local1"))
+        assertEquals("listing-9", links.liveListing("local1"))
+        links.signedIn("uid-b")
+        assertAccountLinksGone()
+        assertSceneLinksKept()
+    }
+
+    @Test
+    fun `the first account seen keeps what was there`() {
+        recordAccountAndScene()
+        links.signedIn("uid-a")
+        assertEquals("sub-1", links.submissionFor("local1"))
+        assertEquals("listing-9", links.liveListing("local1"))
+    }
+
+    @Test
+    fun `a deleted account's links go and the scenes' stay`() {
+        links.signedIn("uid-a")
+        recordAccountAndScene()
+        links.forgetAccount()
+        assertAccountLinksGone()
+        assertSceneLinksKept()
+    }
 }

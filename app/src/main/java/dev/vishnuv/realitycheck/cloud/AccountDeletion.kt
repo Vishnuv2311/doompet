@@ -13,7 +13,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Deleting the account from the phone: the server deletes everything under it but purchase records, then this phone
-// forgets which scenes it made (they can't be fixed any more) and signs out. The scenes themselves stay.
+// forgets which scenes it made (they can't be fixed any more) and what it sent to the market, and signs out. The
+// scenes themselves stay.
 
 sealed interface DeleteState {
     data object Idle : DeleteState
@@ -59,14 +60,18 @@ fun deleteAccountLines(credits: Int?): List<String> = listOf(
 
 // Runs the deletion in its own scope, as Account does, so leaving Settings mid-call doesn't cancel it
 @Singleton
-class AccountDeleter @Inject constructor(private val account: Account, private val ourAi: OurAi) {
+class AccountDeleter @Inject constructor(private val account: Account, private val ourAi: OurAi, private val market: Market) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow<DeleteState>(DeleteState.Idle)
     val state: StateFlow<DeleteState> = _state.asStateFlow()
 
     private val steps = object : DeleteSteps {
         override suspend fun callServer() = account.callDeleteAccount()
-        override suspend fun forgetLocal() = withContext(Dispatchers.IO) { ourAi.forgetAccount() }
+        override suspend fun forgetLocal() = withContext(Dispatchers.IO) {
+            // The market's account links first: they don't wait on a fetch
+            market.forgetAccount()
+            ourAi.forgetAccount()
+        }
         override suspend fun signOut() = account.signOut()
     }
 

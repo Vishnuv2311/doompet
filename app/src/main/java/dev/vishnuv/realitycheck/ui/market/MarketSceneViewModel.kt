@@ -305,5 +305,7 @@ class MarketSceneViewModel @Inject constructor(
 
     override fun onCleared() {
         close()
+        // Its stage-size stills aren't needed once the page is gone
+        market.trimStills()
     }
 }
