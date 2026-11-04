@@ -9,6 +9,7 @@ import android.view.View
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.scene.BUMP_PEAK
 import dev.vishnuv.realitycheck.scene.CountRoll
 import dev.vishnuv.realitycheck.scene.digitAt
 
@@ -47,7 +48,8 @@ class CountView(context: Context, private val roll: CountRoll, widgetPx: Int) : 
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
-        val cy = height / 2f
+        // At the window's top, close to the victim, with just enough room for the bump
+        val cy = capsuleH * BUMP_PEAK / 2
         val halfW = (roll.digitsWide * cell + 2 * sidePad) / 2
         rect.set(cx - halfW, cy - capsuleH / 2, cx + halfW, cy + capsuleH / 2)
         capsule.color = ColorUtils.blendARGB(UNDER_BACK, OVER_BACK, roll.over)

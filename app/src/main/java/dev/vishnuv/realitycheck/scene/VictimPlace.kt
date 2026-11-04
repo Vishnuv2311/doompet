@@ -9,8 +9,10 @@ const val VICTIM_BIG_DP = 112
 const val VICTIM_TOP_CLEAR_DP = 48
 // The reel apps' bottom navigation plus the gesture bar
 const val VICTIM_BOTTOM_CLEAR_DP = 88
-// The count's window under the widget, in widget heights
-const val COUNT_HEIGHT = 0.35f
+// The count's window under the widget, in widget heights: just room for its capsule at the bump's peak. It starts
+// a little above the widget's bottom, because art rarely reaches the very edge of its square.
+const val COUNT_HEIGHT = 0.28f
+const val COUNT_OVERLAP = 0.08f
 const val SNAP_MS = 150L
 
 enum class VictimSide { LEFT, RIGHT }

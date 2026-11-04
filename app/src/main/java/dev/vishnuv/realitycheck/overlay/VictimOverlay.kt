@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import dev.vishnuv.realitycheck.scene.COUNT_HEIGHT
+import dev.vishnuv.realitycheck.scene.COUNT_OVERLAP
 import dev.vishnuv.realitycheck.scene.CountRoll
 import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.SNAP_MS
@@ -38,6 +39,8 @@ class VictimOverlay(
 ) {
     private val density = context.resources.displayMetrics.density
     private val countPx = (widgetPx * COUNT_HEIGHT).toInt()
+    // From the widget's top to the count window's
+    private val countBelow = widgetPx - (widgetPx * COUNT_OVERLAP).toInt()
     private val roll = CountRoll()
     private val countView = CountView(context, roll, widgetPx)
     private val main = Handler(Looper.getMainLooper())
@@ -167,7 +170,7 @@ class VictimOverlay(
         y = at.y
         scene.moveTo(x, y)
         scene.show(count, limit)
-        host.add(countView, x, y + widgetPx, widgetPx, countPx)
+        host.add(countView, x, y + countBelow, widgetPx, countPx)
         host.add(touch, x, y, widgetPx, widgetPx, touchable = true)
         showing = true
     }
@@ -205,7 +208,7 @@ class VictimOverlay(
         x = toX
         y = toY
         scene.moveTo(x, y)
-        host.move(countView, x, y + widgetPx)
+        host.move(countView, x, y + countBelow)
         host.move(touch, x, y)
     }
 
