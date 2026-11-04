@@ -10,8 +10,8 @@ sealed interface Route {
     data object Home : Route
     data object Scenes : Route
 
-    // remaking: the installed scene being made again
-    data class Make(val remaking: String? = null, val yourAi: Boolean = false) : Route
+    // remaking: the installed scene being made again; fromListing: the market listing a "Make it mine" copy starts from
+    data class Make(val remaking: String? = null, val yourAi: Boolean = false, val fromListing: String? = null) : Route
     data class Redo(val localId: String) : Route
     data object Settings : Route
     data object Record : Route
@@ -24,6 +24,10 @@ sealed interface Route {
     // The block screen editor for one limited app. limitToSave: the sheet's new limit, saved with the design;
     // shared: editing the design shared by all limited apps (the switch starts on)
     data class BlockEditor(val packageName: String, val limitToSave: Int?, val shared: Boolean) : Route
+
+    // The market list, and one listing's page
+    data object Market : Route
+    data class MarketScene(val listingId: String) : Route
 
     // Onboarding: Welcome, then Pick, then Accessibility. firstRun: the onboarding step (no back arrow, leaving
     // ends onboarding); otherwise the disclosure pushed from Home or Settings before turning the service on.
@@ -49,17 +53,23 @@ fun leaveBlockEditor(stack: List<Route>, packageName: String, askAccess: Boolean
 private const val SEP = '|'
 
 // Ids are percent-encoded, so they can hold the separator. A missing remaking is empty; a present
-// one starts with '=', so an empty id and no id stay apart.
+// one starts with '=', so an empty id and no id stay apart. fromListing is the same as a fourth part.
 fun Route.encode(): String = when (this) {
     Route.Home -> "home"
     Route.Scenes -> "scenes"
     Route.Settings -> "settings"
     Route.Record -> "record"
+    Route.Market -> "market"
+    is Route.MarketScene -> "mscene$SEP${escape(listingId)}"
     is Route.Limits -> listOf("limits", if (open == null) "" else "=" + escape(open), if (askAccess) "1" else "0")
         .joinToString(SEP.toString())
     is Route.SceneDetail -> "scene$SEP${escape(ref.encode())}"
-    is Route.Make -> listOf("make", if (remaking == null) "" else "=" + escape(remaking), if (yourAi) "1" else "0")
-        .joinToString(SEP.toString())
+    is Route.Make -> listOf(
+        "make",
+        if (remaking == null) "" else "=" + escape(remaking),
+        if (yourAi) "1" else "0",
+        if (fromListing == null) "" else "=" + escape(fromListing),
+    ).joinToString(SEP.toString())
     is Route.Redo -> "redo$SEP${escape(localId)}"
     is Route.BlockEditor -> listOf("blockeditor", escape(packageName), limitToSave?.toString() ?: "", if (shared) "1" else "0")
         .joinToString(SEP.toString())
@@ -89,14 +99,20 @@ fun Route.Companion.decode(s: String): Route {
                 }
             }
             "scene" -> if (parts.size == 2) Route.SceneDetail(SceneRef.decode(unescape(parts[1]))) else Route.Home
+            // Three parts: a stack saved before fromListing
             "make" -> {
-                if (parts.size != 3 || parts[2] !in listOf("0", "1")) return Route.Home
+                if (parts.size !in 3..4 || parts[2] !in listOf("0", "1")) return Route.Home
                 val remaking = when {
                     parts[1].isEmpty() -> null
                     parts[1].startsWith("=") -> unescape(parts[1].substring(1))
                     else -> return Route.Home
                 }
-                Route.Make(remaking, parts[2] == "1")
+                val fromListing = when {
+                    parts.size == 3 || parts[3].isEmpty() -> null
+                    parts[3].startsWith("=") -> unescape(parts[3].substring(1))
+                    else -> return Route.Home
+                }
+                Route.Make(remaking, parts[2] == "1", fromListing)
             }
             "redo" -> if (parts.size == 2) Route.Redo(unescape(parts[1])) else Route.Home
             "blockeditor" -> {
@@ -104,6 +120,8 @@ fun Route.Companion.decode(s: String): Route {
                 val limit = if (parts[2].isEmpty()) null else parts[2].toIntOrNull()?.takeIf { it > 0 } ?: return Route.Home
                 Route.BlockEditor(unescape(parts[1]), limit, parts[3] == "1")
             }
+            "market" -> if (parts.size == 1) Route.Market else Route.Home
+            "mscene" -> if (parts.size == 2 && parts[1].isNotEmpty()) Route.MarketScene(unescape(parts[1])) else Route.Home
             "welcome" -> if (parts.size == 1) Route.Welcome else Route.Home
             "pick" -> if (parts.size == 1) Route.Pick else Route.Home
             "accessibility" -> when {

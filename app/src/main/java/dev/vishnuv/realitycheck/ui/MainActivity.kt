@@ -525,6 +525,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Route.Record -> RecordScreen(onBack = ::pop)
+                        // The market screens come in a later change; nothing opens these routes yet
+                        Route.Market, is Route.MarketScene -> Box(Modifier.fillMaxSize().background(RcTheme.colors.background))
                         // Saved or not, it goes back to the app's limit sheet, which shows the new preview
                         is Route.BlockEditor -> BlockEditorScreen(
                             packageName = current.packageName,
