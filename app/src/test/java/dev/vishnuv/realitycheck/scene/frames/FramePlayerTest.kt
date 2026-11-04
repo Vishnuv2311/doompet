@@ -240,4 +240,54 @@ class FramePlayerTest {
         val p = player(weightedScene()); p.alwaysOn = true; p.fewest = true; p.start(0, 10, 0)
         p.run(0, 5000); assertEquals(0L, p.frameDelayMs(5000))
     }
+
+    @Test fun `a poke moves a resting victim for 4 s`() {
+        val p = player(); p.start(0, 10, 0); p.run(0, 4100); assertEquals(0L, p.frameDelayMs(4100))
+        assertTrue(p.poke(5000)); assertTrue(p.frameDelayMs(5000) > 0)
+        p.run(5000, 8900); assertTrue(p.frameDelayMs(8900) > 0)
+        p.run(8900, 9100); assertEquals(0L, p.frameDelayMs(9100))
+    }
+
+    @Test fun `a poke is ignored during a volley`() {
+        val p = player(); p.start(0, 10, 0); p.hit(1, 10, 0, animate = true); assertFalse(p.poke(100))
+    }
+
+    @Test fun `a poke doesn't cut a hit clip or shorten the idle after a hit`() {
+        val p = player(); p.start(0, 10, 0); p.hit(1, 10, 0, animate = true); p.run(0, 810)
+        assertEquals(2, p.victimFrame); assertTrue(p.poke(820)); p.step(830); assertTrue(p.victimFrame in 2..3)
+        p.run(830, 9000); assertTrue(p.frameDelayMs(9000) > 0) // 10 s from the landing, not 4 s from the poke
+    }
+
+    @Test fun `landedCount moves when the shot lands, with the latest count`() {
+        val p = player(); p.start(3, 10, 0); assertEquals(3, p.landedCount)
+        p.hit(4, 10, 0, animate = true); p.hit(5, 10, 100, animate = true); p.run(0, 700); assertEquals(3, p.landedCount)
+        p.run(700, 810); assertEquals(5, p.landedCount)
+    }
+
+    @Test fun `landedCount moves at once with no motion or no throw`() {
+        val a = player(); a.start(3, 10, 0); a.hit(4, 10, 0, animate = false); assertEquals(4, a.landedCount)
+        val b = player(testScene(toss = null)); b.start(3, 10, 0); b.hit(4, 10, 0, animate = true); assertEquals(4, b.landedCount)
+    }
+
+    @Test fun `after moving right, throws come from the left`() {
+        repeat(20) { seed ->
+            val p = player(seed = seed); p.start(0, 10, 0)
+            p.moveTo(Geometry(400f, 900f, 220f, 460f, 160f, 2f)); p.hit(1, 10, 0, animate = true)
+            assertEquals(1f, p.volleyEdge!!.nx, 0f) // the right edge is under 0.9 widgets away
+        }
+    }
+
+    @Test fun `moving shifts where shots land`() {
+        val p = player(); val x = p.hitX; p.moveTo(Geometry(400f, 900f, 220f, 460f, 160f, 2f)); assertEquals(x + 200f, p.hitX, 0.01f)
+    }
+
+    @Test fun `landNow lands a shot in the air and ends the volley`() {
+        val p = player(); p.start(4, 10, 0); p.hit(5, 10, 0, animate = true); p.run(0, 100); p.landNow(100)
+        assertFalse(p.volleyActive(100)); assertFalse(p.thrower.visible); assertEquals(5, p.landedCount); assertEquals(1, p.stage)
+    }
+
+    @Test fun `landNow with nothing in the air changes nothing`() {
+        val p = player(); p.start(3, 10, 0); p.run(0, 100); val f = p.victimFrame; p.landNow(100); p.step(101)
+        assertEquals(f, p.victimFrame); assertEquals(3, p.landedCount)
+    }
 }

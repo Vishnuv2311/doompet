@@ -10,14 +10,14 @@ class GeometryTest {
 
     @Test fun `the target window is today's`() {
         val w = targetWindow(geo)
-        assertEquals(0f, w.left); assertEquals(348f, w.top); assertEquals(340f, w.right); assertEquals(716f, w.bottom)
+        assertEquals(-60f, w.left); assertEquals(348f, w.top); assertEquals(340f, w.right); assertEquals(716f, w.bottom)
     }
 
     @Test fun `a stage box can start off screen`() {
         val r = stageRect(geo, StageBox(2f, 0.5f, 0.5f))
         assertEquals(-60f, r.left); assertEquals(380f, r.top); assertEquals(260f, r.right); assertEquals(700f, r.bottom)
-        // The window it is drawn in stays on screen; the part left of it is clipped
-        assertEquals(0f, targetWindow(geo).left)
+        // The window it is drawn in runs off screen with it, where drawing is clipped
+        assertEquals(-60f, targetWindow(geo).left)
     }
 
     @Test fun `edges come only from the allowed sides`() {
