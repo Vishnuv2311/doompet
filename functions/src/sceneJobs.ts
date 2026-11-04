@@ -63,6 +63,7 @@ const BORDER_REMAKES = 2;
 const PLAN_REPAIRS = 2;
 const MAX_RATE_WAIT_MS = 10 * 60_000;
 const JOB_ID = /^[0-9a-f-]{36}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export type Status = "queued" | "running" | "done" | "failed";
 
@@ -88,6 +89,8 @@ export interface SceneJob {
   failedCalls?: number;
   // The first fix of a sheet scene is free, up to the settings' free frames
   freeFixUsed?: boolean;
+  // The market listing this scene was made from
+  fromListing?: string;
 }
 
 const jobRef = (deps: Deps, jobId: string) => deps.db.collection("sceneJobs").doc(jobId);
@@ -162,6 +165,8 @@ interface StartScene {
   hasPhoto: boolean;
   credits: number;
   ultra: boolean;
+  // A market listing to make again; its idea and style replace the description and style
+  listingId?: string;
 }
 
 function parseStart(raw: unknown): StartScene {
@@ -176,7 +181,13 @@ function parseStart(raw: unknown): StartScene {
   if (!Number.isInteger(r.frames) || (r.frames as number) < MIN_FRAMES || (r.frames as number) > MAX_FRAMES) throw bad("frame count");
   if (!Number.isInteger(r.credits)) throw bad("price");
   if (r.ultra !== undefined && typeof r.ultra !== "boolean") throw bad("choice");
-  return { jobId, description, style: r.style as Style, frames: r.frames as number, hasPhoto: r.hasPhoto, credits: r.credits as number, ultra: r.ultra === true };
+  let listingId: string | undefined;
+  if (r.listingId !== undefined) {
+    if (typeof r.listingId !== "string" || !UUID.test(r.listingId)) throw bad("listing");
+    if (!r.hasPhoto) throw bad("photo flag");
+    listingId = r.listingId;
+  }
+  return { jobId, description, style: r.style as Style, frames: r.frames as number, hasPhoto: r.hasPhoto, credits: r.credits as number, ultra: r.ultra === true, listingId };
 }
 
 // Starts a job at the price the user saw. The job id is made by the app, so a retried call finds the job it
@@ -204,16 +215,31 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
     const account = await tx.get(user);
     if ((account.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
     const pricing = parsePricing((await tx.get(pricingRef(deps))).data());
+    // A listing is untrusted input: only a live one with a usable idea and style can be made again
+    let description = req.description;
+    let style = req.style;
+    if (req.listingId) {
+      const listing = await tx.get(deps.db.collection("listings").doc(req.listingId));
+      if (!listing.exists || listing.get("status") !== "live") throw new HttpsError("not-found", "This scene isn't in the market any more");
+      const idea = listing.get("idea");
+      const listed = listing.get("style");
+      if (typeof idea !== "string" || !idea.trim() || idea.length > MAX_DESCRIPTION || typeof listed !== "string" || !Object.prototype.hasOwnProperty.call(STYLE_WORDS, listed)) {
+        throw new HttpsError("failed-precondition", "This scene can't be remade");
+      }
+      description = idea.trim();
+      style = listed as Style;
+    }
     const price = creditsFor(req.frames, sceneRate(pricing, req.ultra));
     if (price !== req.credits) throw new PriceChanged(price);
     if ((account.get("credits") ?? 0) < price) throw new HttpsError("resource-exhausted", "No credits left");
     tx.set(user, { credits: FieldValue.increment(-price) }, { merge: true });
     tx.set(job, {
       uid,
-      description: req.description,
-      style: req.style,
+      description,
+      style,
       frames: req.frames,
       hasPhoto: req.hasPhoto,
+      ...(req.listingId ? { fromListing: req.listingId } : {}),
       price,
       status: "queued",
       run: 1,

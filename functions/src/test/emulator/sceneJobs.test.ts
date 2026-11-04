@@ -867,3 +867,67 @@ test("a failed job's stored data is deleted, and its pack never written", async 
   assert.deepEqual(await dataFiles(uid, jobId), []);
   assert.equal(await fileExists(`results/${uid}/${jobId}/r1.doompet`), false);
 });
+
+// make it mine, from a market listing
+
+async function listing(over: Record<string, unknown> = {}) {
+  const id = randomUUID();
+  await db.collection("listings").doc(id).set({ status: "live", name: "Vase", idea: "a clay vase, arrows hit it", style: "CLAY", creator: "0123456789abcdef", ...over });
+  return id;
+}
+
+async function mine(listingId: unknown, over: Record<string, unknown> = {}) {
+  await setRate(0.1);
+  const fake = fakeDeps();
+  const uid = await newUser(10);
+  const req = start(uid, { listingId, hasPhoto: true, description: "my own words", style: "PIXEL", credits: 1, ...over });
+  await uploadPhoto(uid, req.jobId, await png());
+  return { fake, uid, req };
+}
+
+test("a job from a listing takes the listing's idea and style", async () => {
+  const id = await listing();
+  const { fake, uid, req } = await mine(id);
+  await startScene(fake.deps, uid, req);
+  const job = await jobOf(req.jobId);
+  assert.equal(job.description, "a clay vase, arrows hit it");
+  assert.equal(job.style, "CLAY");
+  assert.equal(job.fromListing, id);
+  assert.equal((await userOf(uid)).credits, 9);
+});
+
+test("a listing needs a photo", async () => {
+  const id = await listing();
+  const { fake, uid, req } = await mine(id, { hasPhoto: false });
+  await rejects(startScene(fake.deps, uid, req), "invalid-argument");
+  assert.equal((await userOf(uid)).credits, 10);
+});
+
+test("a malformed listing id is refused", async () => {
+  const { fake, uid, req } = await mine("not-a-uuid");
+  await rejects(startScene(fake.deps, uid, req), "invalid-argument");
+});
+
+test("a listing that isn't live, or is missing, is refused and takes no credit", async () => {
+  for (const id of [await listing({ status: "removed" }), randomUUID()]) {
+    const { fake, uid, req } = await mine(id);
+    await rejects(startScene(fake.deps, uid, req), "not-found");
+    assert.equal((await userOf(uid)).credits, 10);
+    assert.equal(fake.scenes.length, 0);
+  }
+});
+
+test("a live listing with no usable idea or style can't be remade", async () => {
+  for (const over of [{ idea: null }, { idea: "" }, { idea: 5 }, { idea: "x".repeat(501) }, { style: "NOPE" }, { style: null }]) {
+    const { fake, uid, req } = await mine(await listing(over));
+    await rejects(startScene(fake.deps, uid, req), "failed-precondition");
+    assert.equal((await userOf(uid)).credits, 10);
+  }
+});
+
+test("a retried start from a listing charges once", async () => {
+  const { fake, uid, req } = await mine(await listing());
+  await startScene(fake.deps, uid, req);
+  await startScene(fake.deps, uid, req);
+  assert.equal((await userOf(uid)).credits, 9);
+});
