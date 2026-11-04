@@ -93,14 +93,7 @@ test("the old handle stays reserved until listings are renamed", async () => {
   const live = randomUUID();
   await db.collection("listings").doc(live).set({ creator: creatorId(uid), handle: first, status: "live" });
   // The rename fails once
-  let failed = false;
-  const flaky = new Proxy(db, {
-    get(target, name) {
-      if (name === "batch" && !failed) return () => { failed = true; throw new Error("blip"); };
-      const value = Reflect.get(target, name);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+  const flaky = hookedDb(async (call) => { if (call === 2) throw new Error("blip"); });
   await assert.rejects(joinMarket({ ...deps(), db: flaky }, uid, { handle: second, termsVersion: 2 }), /blip/);
   assert.equal(await code(joinMarket(deps(), await newUser(0), { handle: first, termsVersion: 2 })), "already-exists");
   assert.equal((await db.collection("listings").doc(live).get()).get("handle"), first);
@@ -137,6 +130,54 @@ test("an older call can't release or rename over a newer one", async () => {
   assert.equal((await db.collection("users").doc(uid).get()).get("handle"), a);
   assert.equal((await db.collection("listings").doc(live).get()).get("handle"), a);
   assert.equal(await code(joinMarket(deps(), await newUser(0), { handle: a, termsVersion: 2 })), "already-exists");
+});
+
+test("a handle a live listing still shows is not released", async () => {
+  await setTerms();
+  const uid = await newUser(0);
+  const a = handle("moth"), b = handle("nadia");
+  await joinMarket(deps(), uid, { handle: a, termsVersion: 2 });
+  await db.collection("listings").doc(randomUUID()).set({ creator: creatorId(uid), handle: a, status: "live" });
+  // Calls: 1 claim, 2 rename, 3 release. A listing under the old handle appears just before the release.
+  const late = randomUUID();
+  const hooked = hookedDb(async (call) => {
+    if (call === 3) await db.collection("listings").doc(late).set({ creator: creatorId(uid), handle: a, status: "live" });
+  });
+  await joinMarket({ ...deps(), db: hooked }, uid, { handle: b, termsVersion: 2 });
+  assert.equal((await db.collection("handles").doc(a).get()).get("uid"), uid);
+  assert.deepEqual((await db.collection("users").doc(uid).get()).get("handleReleasing"), [a]);
+  assert.equal(await code(joinMarket(deps(), await newUser(0), { handle: a, termsVersion: 2 })), "already-exists");
+  // A later join renames it and finishes the release
+  await joinMarket(deps(), uid, { handle: b, termsVersion: 2 });
+  assert.equal((await db.collection("listings").doc(late).get()).get("handle"), b);
+  assert.equal((await db.collection("handles").doc(a).get()).exists, false);
+});
+
+test("a rename that read an old handle can't put it on listings", async () => {
+  await setTerms();
+  const uid = await newUser(0);
+  const a = handle("moth"), b = handle("nadia");
+  await joinMarket(deps(), uid, { handle: a, termsVersion: 2 });
+  const ids = [randomUUID(), randomUUID()];
+  for (const id of ids) await db.collection("listings").doc(id).set({ creator: creatorId(uid), handle: a, status: "live" });
+  // Call 1 (A to B) has its listings in hand and stops before its rename; call 2 (B to A) finishes; call 1 resumes
+  let open!: () => void;
+  const gate = new Promise<void>((r) => { open = r; });
+  let reached!: () => void;
+  const paused = new Promise<void>((r) => { reached = r; });
+  const slow = hookedDb(async (call) => { if (call === 2) { reached(); await gate; } });
+  const first = joinMarket({ ...deps(), db: slow }, uid, { handle: b, termsVersion: 2 });
+  await paused;
+  await joinMarket(deps(), uid, { handle: a, termsVersion: 2 });
+  open();
+  await first;
+  for (const id of ids) {
+    const shown = (await db.collection("listings").doc(id).get()).get("handle");
+    assert.equal(shown, a);
+    assert.equal((await db.collection("handles").doc(shown).get()).get("uid"), uid);
+  }
+  assert.equal((await db.collection("users").doc(uid).get()).get("handle"), a);
+  assert.equal(await code(joinMarket(deps(), await newUser(0), { handle: b, termsVersion: 2 })), "none");
 });
 
 test("a deleted account can't join", async () => {

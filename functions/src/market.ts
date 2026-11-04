@@ -24,6 +24,7 @@ export interface MarketConfig {
 
 const DEFAULTS = { termsVersion: 0, maxWaiting: 3, maxPerDay: 10 };
 const BATCH = 500;
+const RENAME_CHUNK = 400;
 
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 const text = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
@@ -89,17 +90,19 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
     return stale;
   });
 
-  // Another call by this user may have run since our claim, so both steps below use the user as it is now: the
-  // rename writes the current handle (never an older one over a newer one), and the release skips the current
-  // handle and takes back only the claims still listed, removing exactly those.
-  const current = (await userRef.get()).get("handle");
-  if (typeof current === "string") {
-    const live = await db.collection("listings").where("creator", "==", creatorId(uid)).where("status", "==", "live").get();
-    for (let i = 0; i < live.docs.length; i += BATCH) {
-      const batch = db.batch();
-      for (const doc of live.docs.slice(i, i + BATCH)) batch.update(doc.ref, { handle: current });
-      await batch.commit();
-    }
+  // Another call by this user may have run since our claim, so both steps below look at the user as it is now.
+  // The rename runs in transactions that read users/{uid} and write the handle found there: a claim change in
+  // between conflicts with the read and the transaction runs again, so a listing never gets a handle the user no
+  // longer holds. The release keeps any claim a live listing still shows (and leaves it in handleReleasing, so a
+  // later join finishes it); that also covers a listing published under the old handle at the same moment.
+  const live = await db.collection("listings").where("creator", "==", creatorId(uid)).where("status", "==", "live").get();
+  for (let i = 0; i < live.docs.length; i += RENAME_CHUNK) {
+    const chunk = live.docs.slice(i, i + RENAME_CHUNK);
+    await db.runTransaction(async (tx) => {
+      const shown = (await tx.get(userRef)).get("handle");
+      if (typeof shown !== "string") return;
+      for (const doc of chunk) tx.update(doc.ref, { handle: shown });
+    });
   }
 
   if (releasing.length > 0) {
@@ -110,8 +113,11 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
       const due = releasing.filter((h) => h !== now && Array.isArray(listed) && listed.includes(h));
       const refs = due.map((h) => db.collection("handles").doc(h));
       const docs = await Promise.all(refs.map((r) => tx.get(r)));
-      docs.forEach((d, i) => { if (d.exists && d.get("uid") === uid) tx.delete(refs[i]); });
-      if (due.length > 0) tx.update(userRef, { handleReleasing: FieldValue.arrayRemove(...due) });
+      const shown = await Promise.all(due.map((h) => tx.get(
+        db.collection("listings").where("creator", "==", creatorId(uid)).where("handle", "==", h).where("status", "==", "live").limit(1))));
+      const free = due.filter((_, i) => shown[i].empty);
+      docs.forEach((d, i) => { if (shown[i].empty && d.exists && d.get("uid") === uid) tx.delete(refs[i]); });
+      if (free.length > 0) tx.update(userRef, { handleReleasing: FieldValue.arrayRemove(...free) });
     });
   }
   return { handle };
