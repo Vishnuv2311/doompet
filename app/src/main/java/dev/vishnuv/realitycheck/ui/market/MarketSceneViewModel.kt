@@ -6,11 +6,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.vishnuv.realitycheck.cloud.Market
+import dev.vishnuv.realitycheck.cloud.ReportReason
 import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.market.Listing
 import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.market.MarketFeed
-import dev.vishnuv.realitycheck.market.MarketReportReason
 import dev.vishnuv.realitycheck.market.marketError
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.Scenes
@@ -258,7 +258,7 @@ class MarketSceneViewModel @Inject constructor(
     }
 
     // Works signed out. Gone ends the page; any other failure leaves the reasons to tap again.
-    fun report(reason: MarketReportReason) {
+    fun report(reason: ReportReason) {
         val listing = ready() ?: return
         if (_state.value.report is ReportPhase.Sending) return
         _state.update { it.copy(report = ReportPhase.Sending(reason)) }

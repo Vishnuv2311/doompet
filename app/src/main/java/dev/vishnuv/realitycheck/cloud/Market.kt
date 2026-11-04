@@ -25,7 +25,6 @@ import dev.vishnuv.realitycheck.market.MarketCache
 import dev.vishnuv.realitycheck.market.MarketConfig
 import dev.vishnuv.realitycheck.market.MarketFeed
 import dev.vishnuv.realitycheck.market.MarketLinks
-import dev.vishnuv.realitycheck.market.MarketReportReason
 import dev.vishnuv.realitycheck.market.PackRejected
 import dev.vishnuv.realitycheck.market.SignedOutException
 import dev.vishnuv.realitycheck.market.installChecked
@@ -390,7 +389,7 @@ class Market @Inject constructor(
         functions.getHttpsCallable("withdrawListing").call(mapOf("listingId" to listingId)).await()
     }
 
-    suspend fun report(listingId: String, reason: MarketReportReason) {
+    suspend fun report(listingId: String, reason: ReportReason) {
         functions.getHttpsCallable("reportListing").call(mapOf("listingId" to listingId, "reason" to reason.wire)).await()
     }
 

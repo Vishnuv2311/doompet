@@ -1,7 +1,7 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.cloud.ReportReason
 import dev.vishnuv.realitycheck.market.MarketError
-import dev.vishnuv.realitycheck.market.MarketReportReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,14 +63,9 @@ class MarketSceneTest {
         assertEquals("31.9 MB", formatSize(31_999_999))
     }
 
-    @Test fun `every report reason has its own plain label, in the six-reason order`() {
-        val labels = MarketReportReason.entries.map { it.label() }
-        assertEquals(6, labels.toSet().size)
-        assertEquals(
-            listOf("sexual", "violent", "hate", "real_person", "copied", "other"),
-            MarketReportReason.entries.map { it.wire },
-        )
-        assertEquals("Something else", MarketReportReason.OTHER.label())
+    @Test fun `every report reason has its own plain label`() {
+        assertEquals(6, ReportReason.entries.map { it.label }.toSet().size)
+        assertEquals("Something else", ReportReason.OTHER.label)
     }
 
     @Test fun `a report that fails says why by error`() {

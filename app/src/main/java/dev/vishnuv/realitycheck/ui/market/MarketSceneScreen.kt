@@ -231,7 +231,7 @@ internal fun MarketSceneContent(
     onRetry: () -> Unit,
     onMakeItMine: (Listing) -> Unit,
     onReport: () -> Unit,
-    onReason: (dev.vishnuv.realitycheck.market.MarketReportReason) -> Unit,
+    onReason: (dev.vishnuv.realitycheck.cloud.ReportReason) -> Unit,
     onReportDone: () -> Unit,
     onHide: () -> Unit,
     onBack: () -> Unit,

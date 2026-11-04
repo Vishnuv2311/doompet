@@ -10,7 +10,8 @@ export type ReportDeps = { db: Firestore; now(): number };
 
 export const KEEP_REPORT_MS = 30 * 24 * 60 * 60_000;
 
-const REASONS = new Set(["sexual", "violent", "hate", "real_person", "copied", "other"]);
+// The market's reportListing takes the same six (the app's ReportReason)
+export const REASONS = new Set(["sexual", "violent", "hate", "real_person", "copied", "other"]);
 const JOB_ID = /^[0-9a-f-]{36}$/;
 const BATCH = 500;
 

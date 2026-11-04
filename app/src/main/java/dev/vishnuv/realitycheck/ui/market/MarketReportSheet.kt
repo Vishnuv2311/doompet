@@ -28,8 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.vishnuv.realitycheck.cloud.ReportReason
 import dev.vishnuv.realitycheck.market.MarketError
-import dev.vishnuv.realitycheck.market.MarketReportReason
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.RcTextAction
@@ -41,7 +41,7 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 // - ReportPhase is what it shows; MarketReportContent draws it and knows nothing of the sheet around it, so it can
 //   sit in another host or be joined with the Our AI results' report sheet.
 // - MarketReportSheet is the bottom sheet that hosts it.
-// The words are the mockup's (MKT.REASONS and the thank-you); the six reasons keep MarketReportReason's order.
+// The thank-you is the mockup's; the six reasons and their words are ReportReason's, shared with the Our AI report.
 
 @Immutable
 sealed interface ReportPhase {
@@ -49,23 +49,13 @@ sealed interface ReportPhase {
     data object Choosing : ReportPhase
 
     // That reason is on its way
-    data class Sending(val reason: MarketReportReason) : ReportPhase
+    data class Sending(val reason: ReportReason) : ReportPhase
 
     // It didn't go; the reasons are there to tap again
     data class Failed(val error: MarketError) : ReportPhase
 
     // Sent
     data object Thanks : ReportPhase
-}
-
-// What a person reads for each reason
-fun MarketReportReason.label(): String = when (this) {
-    MarketReportReason.SEXUAL -> "Sexual content"
-    MarketReportReason.VIOLENT -> "Far too violent or gory"
-    MarketReportReason.HATE -> "Hate or bullying"
-    MarketReportReason.REAL_PERSON -> "Shows a real person or a child"
-    MarketReportReason.COPIED -> "Copied from someone else"
-    MarketReportReason.OTHER -> "Something else"
 }
 
 // The line under a report that didn't go. Signed out can't happen (reporting needs no account); a refusal reads as
@@ -84,7 +74,7 @@ fun hideLabel(handle: String): String = "Hide scenes by @$handle"
 fun MarketReportSheet(
     phase: ReportPhase,
     handle: String,
-    onReason: (MarketReportReason) -> Unit,
+    onReason: (ReportReason) -> Unit,
     onDone: () -> Unit,
     onHide: () -> Unit,
     onDismiss: () -> Unit,
@@ -104,7 +94,7 @@ fun MarketReportSheet(
 fun MarketReportContent(
     phase: ReportPhase,
     handle: String,
-    onReason: (MarketReportReason) -> Unit,
+    onReason: (ReportReason) -> Unit,
     onDone: () -> Unit,
     onHide: () -> Unit,
     modifier: Modifier = Modifier,
@@ -150,8 +140,8 @@ fun MarketReportContent(
             }
             val sending = phase as? ReportPhase.Sending
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                MarketReportReason.entries.forEach { reason ->
-                    ReasonRow(reason.label(), working = sending?.reason == reason, enabled = sending == null) { onReason(reason) }
+                ReportReason.entries.forEach { reason ->
+                    ReasonRow(reason.label, working = sending?.reason == reason, enabled = sending == null) { onReason(reason) }
                 }
             }
         }
@@ -204,7 +194,7 @@ private fun ReportDarkPreview() = PreviewReport(true, ReportPhase.Choosing)
 
 @Preview(name = "Report, sending, light", widthDp = 411)
 @Composable
-private fun ReportSendingPreview() = PreviewReport(false, ReportPhase.Sending(MarketReportReason.HATE))
+private fun ReportSendingPreview() = PreviewReport(false, ReportPhase.Sending(ReportReason.HATE))
 
 @Preview(name = "Report, failed, dark", widthDp = 411)
 @Composable

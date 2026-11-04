@@ -6,9 +6,8 @@ import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { MarketDeps } from "./market";
 import { BATCH, checkedFolder, creatorId, MAX_ID, uploadFile } from "./marketIds";
+import { REASONS } from "./reports";
 
-// The same six reasons as reports.ts (the app's SceneReport.kt)
-const REASONS = new Set(["sexual", "violent", "hate", "real_person", "copied", "other"]);
 export const KEEP_MS = 30 * 24 * 3600_000;
 
 // Adds a report to the listing's tally. Works signed out and acts on nothing: a person reads the tally. Only a live

@@ -88,12 +88,4 @@ class MarketFeedTest {
     fun `an error wrapped in another is still found`() {
         assertEquals(MarketError.Gone, marketError(RuntimeException("wrapped", functions(Code.NOT_FOUND))))
     }
-
-    @Test
-    fun `report reasons go over the wire as the server names them`() {
-        assertEquals(
-            listOf("sexual", "violent", "hate", "real_person", "copied", "other"),
-            MarketReportReason.entries.map { it.wire },
-        )
-    }
 }

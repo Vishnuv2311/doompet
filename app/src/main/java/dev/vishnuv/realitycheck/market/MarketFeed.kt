@@ -54,13 +54,3 @@ fun marketError(e: Throwable): MarketError {
 }
 
 private const val MAX_CAUSES = 5
-
-// Why someone reports a listing; the words are the server's (reportListing)
-enum class MarketReportReason(val wire: String) {
-    SEXUAL("sexual"),
-    VIOLENT("violent"),
-    HATE("hate"),
-    REAL_PERSON("real_person"),
-    COPIED("copied"),
-    OTHER("other"),
-}
