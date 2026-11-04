@@ -199,3 +199,43 @@ export async function cleanUpload(
   const cleanHashes = up.scene.frames.map((n) => sha256(frames.get(n)!));
   return { pack, stills, cleanHashes, bytes: pack.length };
 }
+
+type Obj = Record<string, unknown>;
+const present = <T>(key: string, v: T | null | undefined): Obj => (v === undefined || v === null ? {} : { [key]: v });
+
+// The scene built field by field from docs/scene-format/scene.schema.json, at every level: only the keys the schema
+// defines survive, so nothing else an upload carries (and no string in it) reaches a pack the market serves. The
+// name and idea are the screened ones the caller passes; the upload's own `about` and name are never used. The scene
+// must already have passed sceneProblems. (R19)
+export function cleanScene(u: SceneFile, name: string, idea: string): SceneFile {
+  const clips = Object.fromEntries(Object.entries(u.clips).map(([k, c]) => [k, { frames: [...c.frames], fps: c.fps }]));
+  const stages = u.stages.map((s) => ({ from: s.from, idle: s.idle, ...present("hit", s.hit), ...present("enter", s.enter) }));
+  const box = u.box ? { ...present("size", u.box.size), ...present("widgetX", u.box.widgetX), ...present("widgetY", u.box.widgetY) } : undefined;
+  const t = u.throw;
+  const throwing = t
+    ? {
+        ...(t.edges ? { edges: [...t.edges] } : {}),
+        ...(t.thrower ? { thrower: { clip: t.thrower.clip, size: t.thrower.size, ...present("faces", t.thrower.faces), release: t.thrower.release } } : {}),
+        thrown: {
+          clip: t.thrown.clip,
+          size: t.thrown.size,
+          to: { x: t.thrown.to.x, y: t.thrown.to.y },
+          ...present("lift", t.thrown.lift),
+          ms: t.thrown.ms,
+          ...present("turns", t.thrown.turns),
+        },
+        ...(t.after ? { after: { ...present("clip", t.after.clip), dx: t.after.dx, dy: t.after.dy, ...present("lift", t.after.lift), ms: t.after.ms } } : {}),
+      }
+    : undefined;
+  return {
+    format: u.format,
+    name,
+    frames: [...u.frames],
+    ...(u.weights ? { weights: [...u.weights] } : {}),
+    clips,
+    stages,
+    ...(box ? { box } : {}),
+    ...(throwing ? { throw: throwing } : {}),
+    ...(idea ? { about: { description: idea } } : {}),
+  };
+}

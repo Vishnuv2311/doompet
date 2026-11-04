@@ -2,13 +2,13 @@
 // handle and a `creator` id, never a uid; listings never contain a uid. Everything from the network is untrusted.
 
 import { createHash, randomUUID } from "node:crypto";
-import { DocumentReference, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { DocumentData, DocumentReference, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { refuseDeleted } from "./account";
-import { cleanUpload, DecodeError, frameHashes, readUpload } from "./marketPack";
+import { cleanScene, cleanUpload, DecodeError, frameHashes, readUpload } from "./marketPack";
+import { buildPack } from "./scenePack";
 import { STYLE_WORDS } from "./prompts";
-import type { SceneFile } from "./sceneCheck";
 import type { Deps } from "./sceneJobs";
 
 export interface MarketDeps extends Pick<Deps, "db" | "bucket" | "now" | "flagged"> {
@@ -201,6 +201,7 @@ export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): 
     throw e;
   });
   if (!meta) throw new HttpsError("failed-precondition", "Upload the scene first");
+  if (typeof meta.md5Hash !== "string") throw new HttpsError("failed-precondition", "The upload isn't ready");
 
   const ref = db.collection("submissions").doc(id);
   const result = await db.runTransaction(async (tx) => {
@@ -242,7 +243,7 @@ export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): 
       ...(req.jobId !== undefined ? { jobId: req.jobId } : {}),
       ...(req.replaces !== undefined ? { replaces: req.replaces } : {}),
       status: "checking",
-      ...(typeof meta.md5Hash === "string" ? { uploadMd5: meta.md5Hash } : {}),
+      uploadMd5: meta.md5Hash,
       at: Timestamp.fromMillis(deps.now()),
     });
     return { status: "checking" as SubmissionStatus, enqueue: true };
@@ -321,7 +322,7 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
   if (!bytes) return refuse("broken", "The upload is missing");
   // Storage's md5Hash is base64; the upload must be the one that was submitted
   const recorded = snap.get("uploadMd5");
-  if (typeof recorded === "string" && createHash("md5").update(bytes).digest("base64") !== recorded) return refuse("broken", "The upload changed");
+  if (typeof recorded !== "string" || createHash("md5").update(bytes).digest("base64") !== recorded) return refuse("broken", "The upload changed");
   const up = readUpload(bytes);
   if ("problem" in up) return refuse("broken", up.problem);
   const hashes = frameHashes(up);
@@ -330,21 +331,10 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
     return refuse("copied", "Most of the pictures are already in the market", { screening: { copied } });
   }
 
-  // Nothing from the upload's own text reaches a phone: the clean scene takes the screened name and idea
+  // Nothing from the upload's own text or unknown keys reaches a phone: the clean scene is built field by field
+  // with the screened name and idea
   const idea = snap.get("idea") as string;
-  // and only the fields the format defines are carried over
-  const u = up.scene;
-  const scene: SceneFile = {
-    format: u.format,
-    name: snap.get("name") as string,
-    frames: u.frames,
-    ...(u.weights !== undefined ? { weights: u.weights } : {}),
-    clips: u.clips,
-    stages: u.stages,
-    ...(u.box !== undefined ? { box: u.box } : {}),
-    ...(u.throw !== undefined ? { throw: u.throw } : {}),
-    ...(idea ? { about: { description: idea } } : {}),
-  };
+  const scene = cleanScene(up.scene, snap.get("name") as string, idea);
   let clean: Awaited<ReturnType<typeof cleanUpload>>;
   try {
     clean = await cleanUpload({ ...up, scene }, submissionId, 1);
@@ -390,4 +380,156 @@ export async function sweepChecking(deps: MarketDeps, now: number): Promise<void
       logger.warn("Sweeping a submission failed", { error: e instanceof Error ? e.name : "unknown" });
     }
   }
+}
+
+const marketFile = (listingId: string, revision: number) => `market/${listingId}/r${revision}.doompet`;
+const marketStill = (listingId: string, revision: number, n: number) => `market/${listingId}/r${revision}/s${n}.webp`;
+const MAX_SETS = 20;
+
+interface Reserved {
+  listingId: string;
+  revision: number;
+}
+
+// Step 1 of publishing: the listing id and revision go on the approved submission once, so a second delivery of
+// the same approval uses the same ones. Null when the submission isn't approved (any more) or can't be published.
+async function reserve(deps: MarketDeps, ref: DocumentReference): Promise<Reserved | null> {
+  return deps.db.runTransaction(async (tx) => {
+    const sub = await tx.get(ref);
+    if (!sub.exists || sub.get("status") !== "approved") return null;
+    const had = sub.get("listingId");
+    const hadRevision = sub.get("revision");
+    if (typeof had === "string" && whole(hadRevision) && hadRevision > 0) return { listingId: had, revision: hadRevision };
+    const replaces = sub.get("replaces");
+    let listingId: string = randomUUID();
+    let revision = 1;
+    if (typeof replaces === "string") {
+      const live = await tx.get(deps.db.collection("listings").doc(replaces));
+      if (!live.exists || live.get("status") !== "live" || !whole(live.get("revision"))) {
+        logger.warn("A replacement has nothing to replace", { submission: ref.id });
+        return null;
+      }
+      listingId = replaces;
+      revision = live.get("revision") + 1;
+    }
+    tx.update(ref, { listingId, revision });
+    return { listingId, revision };
+  });
+}
+
+// Approval (the owner's website sets `approved`): rebuilds the pack from the checked copy with the approved name and
+// idea, writes it and the stills under market/, then makes the listing and marks the submission live in one
+// transaction. Safe to run twice for one approval: ids are reserved first, files are overwritten, and only the run
+// that finds the submission still approved publishes.
+async function publish(deps: MarketDeps, id: string): Promise<void> {
+  const { db, bucket } = deps;
+  const ref = db.collection("submissions").doc(id);
+  const reserved = await reserve(deps, ref);
+  if (!reserved) return;
+  const { listingId, revision } = reserved;
+  const snap = await ref.get();
+  if (!snap.exists || snap.get("status") !== "approved") return;
+  const uid = snap.get("uid") as string;
+  const folder = snap.get("files");
+  const hashes = snap.get("cleanHashes");
+  if (typeof folder !== "string" || !folder.endsWith("/") || !Array.isArray(hashes)) {
+    logger.error("An approved submission has no checked files", { submission: id });
+    return;
+  }
+  const name = snap.get("name") as string;
+  const idea = typeof snap.get("idea") === "string" ? (snap.get("idea") as string) : "";
+
+  const bytes = await bucket.file(`${folder}clean.doompet`).download().then(([b]) => b);
+  const up = readUpload(bytes);
+  if ("problem" in up) {
+    logger.error("A checked pack can't be read", { submission: id });
+    return;
+  }
+  const scene = cleanScene(up.scene, name, idea);
+  const pack = buildPack({ id: listingId, revision, scene, frames: up.frames });
+  await bucket.file(marketFile(listingId, revision)).save(pack, { contentType: "application/octet-stream", resumable: false });
+  await Promise.all(scene.stages.map((_, n) => bucket.file(`${folder}s${n}.webp`).copy(bucket.file(marketStill(listingId, revision, n)))));
+
+  const creator = creatorId(uid);
+  const listingRef = db.collection("listings").doc(listingId);
+  const userRef = db.collection("users").doc(uid);
+  const published = await db.runTransaction(async (tx) => {
+    const now = await tx.get(ref);
+    if (!now.exists || now.get("status") !== "approved") return false;
+    // The handle shown is the one the user holds in this transaction
+    const handle = (await tx.get(userRef)).get("handle");
+    if (typeof handle !== "string") {
+      logger.warn("An approved submission's creator has no handle", { submission: id });
+      return false;
+    }
+    const listing = await tx.get(listingRef);
+    const replacing = typeof now.get("replaces") === "string";
+    if (replacing && (!listing.exists || !(listing.get("revision") < revision))) return false;
+    const older = replacing ? await tx.get(db.collection("submissions").where("listingId", "==", listingId).where("status", "==", "live")) : null;
+    const setsFrom = Array.isArray(now.get("sets")) ? now.get("sets") : listing.get("sets");
+    const sets = (Array.isArray(setsFrom) ? setsFrom : []).filter((s: unknown): s is string => typeof s === "string").slice(0, MAX_SETS);
+    const rankFrom = typeof now.get("rank") === "number" ? now.get("rank") : listing.get("rank");
+    tx.set(listingRef, {
+      status: "live",
+      name,
+      idea,
+      style: now.get("style"),
+      frames: scene.frames.length,
+      bytes: pack.length,
+      stages: scene.stages.map((s) => s.from),
+      stills: scene.stages.map((_, n) => marketStill(listingId, revision, n)),
+      pack: marketFile(listingId, revision),
+      revision,
+      handle,
+      creator,
+      sets,
+      rank: typeof rankFrom === "number" && Number.isFinite(rankFrom) ? rankFrom : 0,
+      publishedAt: Timestamp.fromMillis(deps.now()),
+    });
+    for (const h of new Set(hashes.filter((x): x is string => typeof x === "string"))) tx.set(db.collection("listingFrames").doc(h), { listingId, creator });
+    for (const old of older?.docs ?? []) if (old.id !== id) tx.update(old.ref, { status: "removed" });
+    tx.update(ref, { status: "live", listingId });
+    return true;
+  });
+  if (published) await deps.notifyMarket(uid, id, "live");
+}
+
+// The owner's website decides: `approved` publishes, `refused` tells the creator
+export async function onSubmissionChanged(deps: MarketDeps, id: string, before: DocumentData | undefined, after: DocumentData | undefined): Promise<void> {
+  if (!after || before?.status === after.status) return;
+  if (after.status === "approved") await publish(deps, id);
+  else if (after.status === "refused" && typeof after.uid === "string") await deps.notifyMarket(after.uid, id, "refused");
+}
+
+// A listing the owner's website took down: its submission says so and the creator hears. The files stay for review.
+export async function onListingChanged(deps: MarketDeps, id: string, before: DocumentData | undefined, after: DocumentData | undefined): Promise<void> {
+  if (before?.status !== "live" || after?.status !== "removed") return;
+  const { db } = deps;
+  const marked = await db.runTransaction(async (tx) => {
+    const subs = await tx.get(db.collection("submissions").where("listingId", "==", id).where("status", "==", "live"));
+    for (const s of subs.docs) tx.update(s.ref, { status: "removed" });
+    return subs.docs.map((s) => ({ id: s.id, uid: s.get("uid") as string }));
+  });
+  for (const s of marked) await deps.notifyMarket(s.uid, s.id, "removed");
+}
+
+// The creator takes their scene out of the market. Ownership is found through their submissions, because a listing
+// holds no uid.
+export async function withdrawListing(deps: MarketDeps, uid: string, raw: unknown): Promise<{ withdrawn: true }> {
+  const data = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const id = data.listingId;
+  if (typeof id !== "string" || id.length < 1 || id.length > MAX_ID || id.includes("/")) throw new HttpsError("invalid-argument", "Bad listing");
+  const { db } = deps;
+  const ref = db.collection("listings").doc(id);
+  await db.runTransaction(async (tx) => {
+    const listing = await tx.get(ref);
+    if (!listing.exists) throw new HttpsError("not-found", "That scene isn't in the market");
+    const mine = await tx.get(db.collection("submissions").where("listingId", "==", id).where("uid", "==", uid));
+    if (mine.empty) throw new HttpsError("permission-denied", "Not your scene");
+    // A removal by the owner's website stays a removal
+    if (listing.get("status") !== "live") return;
+    tx.update(ref, { status: "withdrawn" });
+    for (const s of mine.docs) if (s.get("status") === "live") tx.update(s.ref, { status: "withdrawn" });
+  });
+  return { withdrawn: true };
 }

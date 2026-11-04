@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import sharp from "sharp";
-import { checkSubmission, creatorId, joinMarket, MarketDeps, submitScene, sweepChecking } from "../../market";
+import { checkSubmission, creatorId, joinMarket, MarketDeps, onListingChanged, onSubmissionChanged, submitScene, sweepChecking, withdrawListing } from "../../market";
 import { frameHashes, readUpload, Upload } from "../../marketPack";
 import { SceneFile } from "../../sceneCheck";
 import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
@@ -631,4 +631,180 @@ test("a check on a submission no longer checking changes nothing", async () => {
   const done = await checked(m);
   await checkSubmission(market().d, m.f.submissionId);
   assert.deepEqual((await sub(m.f.submissionId))!.screening, done.screening);
+});
+
+// ---- approving, refusing, removing, withdrawing ----
+
+// A checked (waiting) submission, plus a log of what the fake notifier heard. `again`: another submission by a creator
+// who already has a listing.
+async function waiting(over: { pack?: Uint8Array; again?: { uid: string; replaces: string } } = {}) {
+  const m = over.again
+    ? { uid: over.again.uid, f: { ...fields(), replaces: over.again.replaces } }
+    : await maker({ pack: over.pack });
+  if (over.again) await uploadPack(m.uid, m.f.submissionId, over.pack ?? (await pack()));
+  const heard: string[][] = [];
+  const d: MarketDeps = { ...market().d, notifyMarket: async (uid, id, status) => { heard.push([uid, id, status]); } };
+  await submitScene(d, m.uid, m.f);
+  await checkSubmission(d, m.f.submissionId);
+  return { ...m, d, heard };
+}
+// What the owner's website does, then what the trigger sees
+async function decide(w: Awaited<ReturnType<typeof waiting>>, set: Record<string, unknown>) {
+  const ref = db.collection("submissions").doc(w.f.submissionId);
+  const before = (await ref.get()).data();
+  await ref.update(set);
+  await onSubmissionChanged(w.d, w.f.submissionId, before, (await ref.get()).data());
+}
+const listingOf = async (id: string) => (await db.collection("listings").doc(id).get()).data()!;
+const packScene = async (path: string) => {
+  const bytes = (await bucket.file(path).download())[0];
+  return JSON.parse(Buffer.from(unzipSync(bytes)["scene.json"]).toString("utf8"));
+};
+
+test("approving publishes a listing", async () => {
+  const w = await waiting();
+  await decide(w, { status: "approved", sets: ["cry"], rank: 5 });
+  const s = (await sub(w.f.submissionId))!;
+  assert.equal(s.status, "live");
+  assert.equal(typeof s.listingId, "string");
+  const l = await listingOf(s.listingId);
+  const user = (await db.collection("users").doc(w.uid).get()).data()!;
+  assert.deepEqual([l.status, l.revision, l.handle, l.creator, l.sets, l.rank], ["live", 1, user.handle, creatorId(w.uid), ["cry"], 5]);
+  assert.deepEqual(l.stages, [0, 0.5, 1]);
+  assert.equal(l.stills.length, l.stages.length);
+  assert.ok(l.publishedAt instanceof Timestamp);
+  assert.equal("uid" in l, false);
+  assert.equal(l.pack, `market/${s.listingId}/r1.doompet`);
+  assert.ok(await fileExists(l.pack));
+  for (const still of l.stills) assert.ok(await fileExists(still));
+  for (const h of s.cleanHashes) assert.equal((await db.collection("listingFrames").doc(h).get()).get("listingId"), s.listingId);
+  assert.deepEqual(w.heard, [[w.uid, w.f.submissionId, "live"]]);
+});
+
+test("edited name and idea from the reviewer win", async () => {
+  const w = await waiting();
+  await decide(w, { status: "approved", name: "Fixed", idea: "Better words" });
+  const l = await listingOf((await sub(w.f.submissionId))!.listingId);
+  assert.deepEqual([l.name, l.idea], ["Fixed", "Better words"]);
+  const published = await packScene(l.pack);
+  assert.equal(published.name, "Fixed");
+  assert.deepEqual(published.about, { description: "Better words" });
+});
+
+test("approving a replacement makes a new revision of the same listing", async () => {
+  const first = await waiting();
+  await decide(first, { status: "approved" });
+  const l1 = (await sub(first.f.submissionId))!.listingId;
+  const second = await waiting({ again: { uid: first.uid, replaces: l1 } });
+  await decide(second, { status: "approved" });
+  assert.equal((await sub(second.f.submissionId))!.listingId, l1);
+  const l = await listingOf(l1);
+  assert.equal(l.revision, 2);
+  assert.equal(l.pack, `market/${l1}/r2.doompet`);
+  assert.ok(await fileExists(`market/${l1}/r2.doompet`));
+  assert.ok(await fileExists(`market/${l1}/r2/s0.webp`));
+  assert.equal((await sub(first.f.submissionId))!.status, "removed");
+  assert.equal((await sub(second.f.submissionId))!.status, "live");
+});
+
+test("refusing notifies with the reason", async () => {
+  const w = await waiting();
+  await decide(w, { status: "refused", reason: "copied" });
+  assert.deepEqual(w.heard, [[w.uid, w.f.submissionId, "refused"]]);
+  assert.equal((await db.collection("listings").where("creator", "==", creatorId(w.uid)).get()).size, 0);
+});
+
+test("only the approved transition publishes", async () => {
+  const w = await waiting();
+  await decide(w, { status: "approved" });
+  const s = (await sub(w.f.submissionId))!;
+  // Already live: an approved event for it does nothing
+  await onSubmissionChanged(w.d, w.f.submissionId, { ...s, status: "waiting" }, { ...s, status: "approved" });
+  assert.equal((await sub(w.f.submissionId))!.status, "live");
+  assert.equal(w.heard.length, 1);
+  assert.equal((await db.collection("listings").where("creator", "==", creatorId(w.uid)).get()).size, 1);
+});
+
+test("a second delivery of one approval publishes once", async () => {
+  const w = await waiting();
+  const ref = db.collection("submissions").doc(w.f.submissionId);
+  const before = (await ref.get()).data();
+  await ref.update({ status: "approved" });
+  const after = (await ref.get()).data();
+  await Promise.all([onSubmissionChanged(w.d, w.f.submissionId, before, after), onSubmissionChanged(w.d, w.f.submissionId, before, after)]);
+  await onSubmissionChanged(w.d, w.f.submissionId, before, after);
+  const mine = await db.collection("listings").where("creator", "==", creatorId(w.uid)).get();
+  assert.equal(mine.size, 1);
+  assert.equal(mine.docs[0].get("revision"), 1);
+  assert.equal(w.heard.filter((h) => h[2] === "live").length, 1);
+});
+
+test("a creator with no handle at publish time isn't published", async () => {
+  const w = await waiting();
+  await db.collection("users").doc(w.uid).update({ handle: FieldValue.delete() });
+  await decide(w, { status: "approved" });
+  assert.equal((await sub(w.f.submissionId))!.status, "approved");
+  assert.equal(w.heard.length, 0);
+});
+
+test("clean and published packs carry only the schema's keys", async () => {
+  const sc = {
+    ...scene,
+    clips: { ...scene.clips, calm: { ...scene.clips.calm, extra: "x" } },
+    stages: scene.stages.map((s) => ({ ...s, extra: "x" })),
+    box: { size: 1.5, extra: "x" },
+    throw: { thrown: { clip: "hurt", size: 0.5, to: { x: 0.5, y: 0.5, extra: "x" }, ms: 500, extra: "x" }, extra: "x" },
+  } as unknown as SceneFile;
+  const w = await waiting({ pack: await pack({}, freshShades(), sc) });
+  const keys = (o: unknown): string[] => (typeof o === "object" && o !== null ? Object.entries(o).flatMap(([k, v]) => [k, ...keys(v)]) : []);
+  const clean = await packScene(`${(await sub(w.f.submissionId))!.files}clean.doompet`);
+  assert.equal(keys(clean).includes("extra"), false);
+  assert.deepEqual(clean.clips, scene.clips);
+  assert.deepEqual(clean.stages, scene.stages);
+  assert.deepEqual(clean.box, { size: 1.5 });
+  assert.deepEqual(clean.throw, { thrown: { clip: "hurt", size: 0.5, to: { x: 0.5, y: 0.5 }, ms: 500 } });
+  await decide(w, { status: "approved" });
+  const published = await packScene((await listingOf((await sub(w.f.submissionId))!.listingId)).pack);
+  assert.equal(keys(published).includes("extra"), false);
+  assert.deepEqual(published.clips, scene.clips);
+  assert.deepEqual(published.stages, scene.stages);
+  assert.deepEqual(published.throw, clean.throw);
+});
+
+test("removing a listing marks its submission and notifies", async () => {
+  const w = await waiting();
+  await decide(w, { status: "approved" });
+  const listingId = (await sub(w.f.submissionId))!.listingId;
+  await db.collection("listings").doc(listingId).update({ status: "removed" });
+  await onListingChanged(w.d, listingId, { status: "live" }, { status: "removed" });
+  assert.equal((await sub(w.f.submissionId))!.status, "removed");
+  assert.deepEqual(w.heard.at(-1), [w.uid, w.f.submissionId, "removed"]);
+});
+
+test("the creator can withdraw, nobody else can", async () => {
+  const w = await waiting();
+  await decide(w, { status: "approved" });
+  const listingId = (await sub(w.f.submissionId))!.listingId;
+  assert.equal(await code(withdrawListing(w.d, await newUser(0), { listingId })), "permission-denied");
+  assert.equal(await code(withdrawListing(w.d, w.uid, { listingId: randomUUID() })), "not-found");
+  assert.equal((await listingOf(listingId)).status, "live");
+  assert.deepEqual(await withdrawListing(w.d, w.uid, { listingId }), { withdrawn: true });
+  assert.equal((await listingOf(listingId)).status, "withdrawn");
+  assert.equal((await sub(w.f.submissionId))!.status, "withdrawn");
+});
+
+test("an upload with no recorded md5 is refused, and a row without one is broken", async () => {
+  const m = await maker();
+  const noMd5 = new Proxy(bucket, {
+    get(t, prop) {
+      if (prop === "file") return () => ({ getMetadata: () => Promise.resolve([{}]) });
+      return Reflect.get(t, prop);
+    },
+  });
+  assert.equal(await code(submitScene({ ...deps(), bucket: noMd5 as typeof bucket }, m.uid, m.f)), "failed-precondition");
+  assert.equal(await sub(m.f.submissionId), undefined);
+  await db.collection("submissions").doc(m.f.submissionId).set({ uid: m.uid, status: "checking", name: "x", idea: "", at: Timestamp.fromMillis(1) });
+  await checkSubmission(deps(), m.f.submissionId);
+  const doc = (await sub(m.f.submissionId))!;
+  assert.deepEqual([doc.status, doc.reason], ["refused", "broken"]);
 });
