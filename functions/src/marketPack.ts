@@ -22,6 +22,13 @@ const RENDERER = 1;
 // Compressed input fed to the unzipper at a time
 const SLICE = 4 * 1024;
 
+// A picture or pack the upload carries can't be decoded or rebuilt: the upload's fault, not ours
+export class DecodeError extends Error {
+  constructor(message: string, readonly cause?: unknown) {
+    super(message);
+  }
+}
+
 export interface Upload {
   scene: SceneFile;
   frames: Map<string, Buffer>;
@@ -176,9 +183,18 @@ export async function cleanUpload(
 ): Promise<{ pack: Buffer; stills: Buffer[]; cleanHashes: string[]; bytes: number }> {
   const frames = new Map<string, Buffer>();
   for (const name of up.scene.frames) {
-    frames.set(name, await sharp(up.frames.get(name)!).webp({ quality: 90, alphaQuality: 100 }).toBuffer());
+    try {
+      frames.set(name, await sharp(up.frames.get(name)!).webp({ quality: 90, alphaQuality: 100 }).toBuffer());
+    } catch (e) {
+      throw new DecodeError("A picture can't be decoded", e);
+    }
   }
-  const pack = buildPack({ id, revision, scene: up.scene, frames });
+  let pack: Buffer;
+  try {
+    pack = buildPack({ id, revision, scene: up.scene, frames });
+  } catch (e) {
+    throw new DecodeError("The cleaned pack can't be built", e);
+  }
   const stills = stageStills(up.scene).map((n) => frames.get(n)!);
   const cleanHashes = up.scene.frames.map((n) => sha256(frames.get(n)!));
   return { pack, stills, cleanHashes, bytes: pack.length };

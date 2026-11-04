@@ -2,11 +2,13 @@
 // handle and a `creator` id, never a uid; listings never contain a uid. Everything from the network is untrusted.
 
 import { createHash } from "node:crypto";
-import { DocumentSnapshot, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { DocumentReference, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { refuseDeleted } from "./account";
-import { cleanUpload, frameHashes, readUpload } from "./marketPack";
+import { cleanUpload, DecodeError, frameHashes, readUpload } from "./marketPack";
 import { STYLE_WORDS } from "./prompts";
+import type { SceneFile } from "./sceneCheck";
 import type { Deps } from "./sceneJobs";
 
 export interface MarketDeps extends Pick<Deps, "db" | "bucket" | "now" | "flagged"> {
@@ -132,6 +134,9 @@ const MAX_IDEA = 500;
 const MAX_ID = 128;
 const DAY_MS = 24 * 3600_000;
 const SCREEN_AT_ONCE = 8;
+const COPIED_SHARE = 0.8;
+const RETRY_AFTER_MS = 30 * 60_000;
+const GIVE_UP_AFTER_MS = DAY_MS;
 
 const uploadFile = (uid: string, id: string) => `submissions/${uid}/${id}.doompet`;
 const checkedFolder = (uid: string, id: string) => `submissions/${uid}/${id}/`;
@@ -154,6 +159,7 @@ function parseSubmission(raw: unknown): Submission {
   if (typeof d.idea !== "string" || d.idea.trim().length > MAX_IDEA) throw bad("The idea is up to 500 characters");
   if (typeof d.style !== "string" || !Object.prototype.hasOwnProperty.call(STYLE_WORDS, d.style)) throw bad("Bad style");
   if (typeof d.madeWith !== "string" || !MADE_WITH.includes(d.madeWith)) throw bad("Bad maker");
+  if ((d.jobId !== undefined) !== (d.madeWith === "our_ai")) throw bad("Only Our AI scenes have a job");
   for (const key of ["jobId", "replaces"] as const) {
     const v = d[key];
     if (v !== undefined && (typeof v !== "string" || v.length < 1 || v.length > MAX_ID || v.includes("/"))) throw bad(`Bad ${key}`);
@@ -169,12 +175,30 @@ function parseSubmission(raw: unknown): Submission {
   };
 }
 
+// Storage says a file isn't there with 404; any other error is a blip to retry, not an answer
+const isNotFound = (e: unknown) => (e as { code?: unknown } | null)?.code === 404;
+// The queue already holds a task with this id
+const isDuplicateTask = (e: unknown) => {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === "already-exists" || code === 6 || code === 409;
+};
+async function enqueue(deps: MarketDeps, submissionId: string): Promise<void> {
+  try {
+    await deps.enqueueCheck({ submissionId });
+  } catch (e) {
+    if (!isDuplicateTask(e)) throw e;
+  }
+}
+
 // Takes a scene the creator has uploaded and queues its check. The client makes the id, so a retry finds the first try.
 export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): Promise<{ submissionId: string; status: SubmissionStatus }> {
   const req = parseSubmission(raw);
   const { db } = deps;
   const id = req.submissionId;
-  const [meta] = await deps.bucket.file(uploadFile(uid, id)).getMetadata().catch(() => [null]);
+  const meta = await deps.bucket.file(uploadFile(uid, id)).getMetadata().then(([m]) => m, (e) => {
+    if (isNotFound(e)) return null;
+    throw e;
+  });
   if (!meta) throw new HttpsError("failed-precondition", "Upload the scene first");
 
   const ref = db.collection("submissions").doc(id);
@@ -183,16 +207,25 @@ export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): 
     const existing = await tx.get(ref);
     if (existing.exists) {
       if (existing.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your submission");
-      return { status: existing.get("status") as SubmissionStatus, created: false };
+      // The first try may have made the document and lost its task; checking is safe to queue twice
+      const status = existing.get("status") as SubmissionStatus;
+      return { status, enqueue: status === "checking" };
     }
     const user = await tx.get(db.collection("users").doc(uid));
     const config = parseMarketConfig((await tx.get(db.collection("config").doc("market"))).data());
     if (typeof user.get("handle") !== "string") throw new HttpsError("failed-precondition", "Pick a handle first");
     const accepted = user.get("marketTerms");
     if (!whole(accepted) || accepted < config.termsVersion) throw new HttpsError("failed-precondition", "Accept the terms first");
+    if (req.jobId !== undefined) {
+      const job = await tx.get(db.collection("sceneJobs").doc(req.jobId));
+      if (!job.exists) throw new HttpsError("invalid-argument", "That scene wasn't made with Our AI");
+      if (job.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your scene");
+    }
     if (req.replaces !== undefined) {
-      const owners = await tx.get(db.collection("submissions").where("listingId", "==", req.replaces));
-      if (owners.empty || owners.docs.some((d) => d.get("uid") !== uid)) throw new HttpsError("permission-denied", "That isn't your scene");
+      const listing = await tx.get(db.collection("listings").doc(req.replaces));
+      if (!listing.exists || listing.get("status") !== "live" || listing.get("creator") !== creatorId(uid)) {
+        throw new HttpsError("failed-precondition", "That scene can't be replaced");
+      }
     }
     const mine = db.collection("submissions").where("uid", "==", uid);
     const waiting = await tx.get(mine.where("status", "in", ["checking", "waiting"]));
@@ -210,9 +243,9 @@ export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): 
       status: "checking",
       at: Timestamp.fromMillis(deps.now()),
     });
-    return { status: "checking" as SubmissionStatus, created: true };
+    return { status: "checking" as SubmissionStatus, enqueue: true };
   });
-  if (result.created) await deps.enqueueCheck({ submissionId: id });
+  if (result.enqueue) await enqueue(deps, id);
   return { submissionId: id, status: result.status };
 }
 
@@ -222,24 +255,44 @@ async function inGroups<T, R>(items: T[], size: number, run: (item: T) => Promis
   return out;
 }
 
-// True when every frame is already in a live listing and none of those is this creator's
-async function isCopy(deps: MarketDeps, uid: string, hashes: string[]): Promise<boolean> {
+// Each frame on its own: copied when its hash is in a live listing by someone else. The caller's own frames never count.
+async function copiedFrames(deps: MarketDeps, uid: string, hashes: string[]): Promise<{ frames: number; listings: string[] }> {
   const { db } = deps;
   const distinct = [...new Set(hashes)];
-  const found: DocumentSnapshot[] = [];
+  const owners = new Map<string, { listingId: string; creator: unknown }>();
   for (let i = 0; i < distinct.length; i += BATCH) {
-    found.push(...(await db.getAll(...distinct.slice(i, i + BATCH).map((h) => db.collection("listingFrames").doc(h)))));
+    const got = await db.getAll(...distinct.slice(i, i + BATCH).map((h) => db.collection("listingFrames").doc(h)));
+    for (const f of got) if (f.exists && typeof f.get("listingId") === "string") owners.set(f.id, { listingId: f.get("listingId"), creator: f.get("creator") });
   }
-  if (found.length === 0 || !found.every((f) => f.exists)) return false;
   const me = creatorId(uid);
-  if (found.some((f) => f.get("creator") === me)) return false;
-  const listingIds = [...new Set(found.map((f) => f.get("listingId") as string))];
-  const listings = await db.getAll(...listingIds.map((l) => db.collection("listings").doc(l)));
-  return listings.every((l) => l.get("status") === "live" && l.get("creator") !== me);
+  const others = new Map([...owners].filter(([, o]) => o.creator !== me));
+  const ids = [...new Set([...others.values()].map((o) => o.listingId))];
+  const live = new Set<string>();
+  if (ids.length) {
+    for (const l of await db.getAll(...ids.map((l) => db.collection("listings").doc(l)))) {
+      if (l.exists && l.get("status") === "live" && l.get("creator") !== me) live.add(l.id);
+    }
+  }
+  const matched = hashes.filter((h) => live.has(others.get(h)?.listingId ?? ""));
+  const listings = [...new Set(matched.map((h) => others.get(h)!.listingId))];
+  return { frames: matched.length, listings };
+}
+
+type Outcome = "written" | "gone" | "settled";
+
+// Writes the outcome only if the submission is still there and still checking
+async function settle(deps: MarketDeps, ref: DocumentReference, fields: Record<string, unknown>): Promise<Outcome> {
+  return deps.db.runTransaction(async (tx) => {
+    const now = await tx.get(ref);
+    if (!now.exists) return "gone";
+    if (now.get("status") !== "checking") return "settled";
+    tx.update(ref, fields);
+    return "written";
+  });
 }
 
 // Reads the uploaded pack, cleans it and screens it, then leaves it for the owner to review. Screening records what
-// it finds and refuses nothing; a person decides that.
+// it finds and refuses nothing about what a pack shows; a person decides that.
 export async function checkSubmission(deps: MarketDeps, submissionId: string): Promise<void> {
   const { db, bucket } = deps;
   const ref = db.collection("submissions").doc(submissionId);
@@ -248,47 +301,72 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
   const uid = snap.get("uid") as string;
   const folder = checkedFolder(uid, submissionId);
 
-  // Writes the outcome only if the submission is still there and still checking (an account deletion may have taken
-  // it); otherwise the files made for it go too.
-  const settle = async (fields: Record<string, unknown>): Promise<void> => {
-    const kept = await db.runTransaction(async (tx) => {
-      const now = await tx.get(ref);
-      if (!now.exists || now.get("status") !== "checking") return false;
-      tx.update(ref, fields);
-      return true;
-    });
-    if (!kept) await bucket.deleteFiles({ prefix: folder });
+  // An account deletion may have taken the submission while this ran: then the files made for it go too. A submission
+  // another run already settled keeps its files.
+  const finish = async (fields: Record<string, unknown>): Promise<void> => {
+    if ((await settle(deps, ref, fields)) === "gone") await bucket.deleteFiles({ prefix: folder });
   };
-  const refuse = (reason: string, note: string) => settle({ status: "refused", reason, note });
+  const refuse = (reason: string, note: string, more: Record<string, unknown> = {}) => finish({ status: "refused", reason, note, ...more });
 
-  const [bytes] = await bucket.file(uploadFile(uid, submissionId)).download().catch(() => [null]);
+  const bytes = await bucket.file(uploadFile(uid, submissionId)).download().then(([b]) => b, (e) => {
+    if (isNotFound(e)) return null;
+    throw e;
+  });
   if (!bytes) return refuse("broken", "The upload is missing");
   const up = readUpload(bytes);
   if ("problem" in up) return refuse("broken", up.problem);
   const hashes = frameHashes(up);
-  if (await isCopy(deps, uid, hashes)) return refuse("copied", "Every picture is already in the market");
+  const copied = await copiedFrames(deps, uid, hashes);
+  if (copied.frames >= COPIED_SHARE * hashes.length) {
+    return refuse("copied", "Most of the pictures are already in the market", { screening: { copied } });
+  }
 
+  // Nothing from the upload's own text reaches a phone: the clean scene takes the screened name and idea
+  const idea = snap.get("idea") as string;
+  const scene: SceneFile = { ...up.scene, name: snap.get("name") as string };
+  delete scene.about;
+  if (idea) scene.about = { description: idea };
   let clean: Awaited<ReturnType<typeof cleanUpload>>;
   try {
-    clean = await cleanUpload(up, submissionId, 1);
-  } catch {
+    clean = await cleanUpload({ ...up, scene }, submissionId, 1);
+  } catch (e) {
+    if (!(e instanceof DecodeError)) throw e;
+    logger.warn("A picture can't be decoded", { error: e.cause instanceof Error ? e.cause.name : "unknown" });
     return refuse("broken", "A picture can't be decoded");
   }
 
   const name = await deps.flagged({ text: snap.get("name") });
-  const idea = snap.get("idea") ? await deps.flagged({ text: snap.get("idea") }) : false;
+  const ideaFlag = idea ? await deps.flagged({ text: idea }) : false;
   const results = await inGroups(up.scene.frames, SCREEN_AT_ONCE, async (n) => ({ frame: n, flag: await deps.flagged({ image: up.frames.get(n)! }) }));
   const frames = results.filter((r) => r.flag !== false);
 
   await bucket.file(`${folder}clean.doompet`).save(clean.pack, { contentType: "application/octet-stream", resumable: false });
   await Promise.all(clean.stills.map((s, n) => bucket.file(`${folder}s${n}.webp`).save(s, { contentType: "image/webp", resumable: false })));
-  await settle({
+  await finish({
     status: "waiting",
-    screening: { name, idea, frames },
+    screening: { name, idea: ideaFlag, frames, copied },
     frameHashes: hashes,
     cleanHashes: clean.cleanHashes,
     localName: up.scene.name,
     bytes: clean.bytes,
     frames: up.scene.frames.length,
   });
+}
+
+// Hourly: a check that never finished is queued again after 30 minutes, and refused after a day
+export async function sweepChecking(deps: MarketDeps, now: number): Promise<void> {
+  const { db, bucket } = deps;
+  const stale = await db.collection("submissions").where("status", "==", "checking").where("at", "<", Timestamp.fromMillis(now - RETRY_AFTER_MS)).limit(BATCH).get();
+  for (const doc of stale.docs) {
+    try {
+      if ((doc.get("at") as Timestamp).toMillis() < now - GIVE_UP_AFTER_MS) {
+        const out = await settle(deps, doc.ref, { status: "refused", reason: "broken", note: "The check didn't finish" });
+        if (out !== "settled") await bucket.deleteFiles({ prefix: checkedFolder(doc.get("uid"), doc.id) });
+      } else {
+        await enqueue(deps, doc.id);
+      }
+    } catch (e) {
+      logger.warn("Sweeping a submission failed", { error: e instanceof Error ? e.name : "unknown" });
+    }
+  }
 }

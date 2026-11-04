@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { strToU8, zipSync } from "fflate";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import sharp from "sharp";
-import { checkSubmission, creatorId, joinMarket, MarketDeps, submitScene } from "../../market";
+import { checkSubmission, creatorId, joinMarket, MarketDeps, submitScene, sweepChecking } from "../../market";
 import { frameHashes, readUpload, Upload } from "../../marketPack";
 import { SceneFile } from "../../sceneCheck";
 import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
@@ -195,21 +195,21 @@ const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const scene: SceneFile = {
   format: 1,
   name: "Market test",
-  frames: ["f000.webp", "f001.webp", "f002.webp", "f003.webp"],
-  clips: { calm: { frames: [0, 1], fps: 2 }, hurt: { frames: [2, 1], fps: 2 }, dead: { frames: [3], fps: 1 } },
+  frames: ["f000.webp", "f001.webp", "f002.webp", "f003.webp", "f004.webp"],
+  clips: { calm: { frames: [0, 1], fps: 2 }, hurt: { frames: [2, 1], fps: 2 }, dead: { frames: [3, 4], fps: 1 } },
   stages: [{ from: 0, idle: "calm" }, { from: 0.5, idle: "hurt" }, { from: 1, idle: "dead" }],
 };
 const image = (shade: number) =>
-  sharp({ create: { width: 64, height: 48, channels: 4, background: { r: shade, g: 40, b: 40, alpha: 0.5 } } }).webp({ lossless: true }).toBuffer();
+  sharp({ create: { width: 64, height: 48, channels: 4, background: { r: shade & 255, g: shade >> 8, b: 40, alpha: 0.5 } } }).webp({ lossless: true }).toBuffer();
 // Distinct pictures for each test, so copy checks never meet another test's frames
 const freshShades = () => {
-  const base = Math.floor(Math.random() * 200);
-  return [base, base + 10, base + 20, base + 30];
+  const base = Math.floor(Math.random() * 60000);
+  return [0, 1, 2, 3, 4].map((i) => base + i);
 };
 
 // A pack as the phone exports it; `swap` replaces a frame's bytes (the manifest still hashes them)
-async function pack(swap: Record<string, Buffer> = {}, shades = freshShades()): Promise<Uint8Array> {
-  const files: Record<string, Uint8Array> = { "scene.json": strToU8(JSON.stringify(scene)) };
+async function pack(swap: Record<string, Buffer> = {}, shades = freshShades(), sc: SceneFile = scene): Promise<Uint8Array> {
+  const files: Record<string, Uint8Array> = { "scene.json": strToU8(JSON.stringify(sc)) };
   for (const [i, n] of scene.frames.entries()) files[n] = swap[n] ?? (await image(shades[i]));
   const hashes = Object.fromEntries(Object.entries(files).map(([n, b]) => [n, sha(b)]));
   const manifest = { format: "doompet", schema: 2, minRenderer: 1, id: "market-test-0001", revision: 1, files: hashes };
@@ -217,7 +217,7 @@ async function pack(swap: Record<string, Buffer> = {}, shades = freshShades()): 
 }
 
 const fields = (over: Record<string, unknown> = {}) => ({
-  submissionId: randomUUID(), name: "Pigeon", idea: "A pigeon that takes it", style: "CARTOON", madeWith: "our_ai", ...over,
+  submissionId: randomUUID(), name: "Pigeon", idea: "A pigeon that takes it", style: "CARTOON", madeWith: "your_ai", ...over,
 });
 const sub = async (id: string) => (await db.collection("submissions").doc(id).get()).data();
 
@@ -243,7 +243,7 @@ test("a submission starts checking and queues its check", async () => {
   const doc = (await sub(f.submissionId))!;
   assert.equal(doc.uid, uid);
   assert.equal(doc.status, "checking");
-  assert.deepEqual([doc.name, doc.idea, doc.style, doc.madeWith], ["Pigeon", "A pigeon that takes it", "CARTOON", "our_ai"]);
+  assert.deepEqual([doc.name, doc.idea, doc.style, doc.madeWith], ["Pigeon", "A pigeon that takes it", "CARTOON", "your_ai"]);
   assert.ok(doc.at instanceof Timestamp);
   assert.deepEqual(queued, [f.submissionId]);
 });
@@ -253,10 +253,15 @@ test("a retry returns the same submission", async () => {
   const { d, queued } = market();
   const first = await submitScene(d, uid, f);
   const at = (await sub(f.submissionId))!.at;
+  // Still checking: the retry queues the (idempotent) check again, but writes and spends nothing
   assert.deepEqual(await submitScene(d, uid, f), first);
-  assert.deepEqual(queued, [f.submissionId]);
+  assert.deepEqual(queued, [f.submissionId, f.submissionId]);
   assert.deepEqual((await sub(f.submissionId))!.at, at);
   assert.equal((await db.collection("submissions").where("uid", "==", uid).get()).size, 1);
+  // Settled: a retry only reports it
+  await checkSubmission(d, f.submissionId);
+  assert.deepEqual(await submitScene(d, uid, f), { submissionId: f.submissionId, status: "waiting" });
+  assert.equal(queued.length, 2);
 });
 
 test("someone else's submission id is refused", async () => {
@@ -301,19 +306,63 @@ test("a day-old submission doesn't count toward the day", async () => {
   assert.equal((await submitScene(d, old.uid, old.f)).status, "checking");
 });
 
-test("replacing someone else's listing is refused", async () => {
+test("only the caller's live listing can be replaced", async () => {
   const { uid, f } = await maker();
-  const other = await newUser(0);
-  const listingId = randomUUID();
-  await db.collection("submissions").doc(randomUUID()).set({ uid: other, status: "live", listingId });
-  assert.equal(await code(submitScene(market().d, uid, { ...f, replaces: listingId })), "permission-denied");
-  assert.equal(await code(submitScene(market().d, uid, { ...f, replaces: randomUUID() })), "permission-denied");
+  const listing = async (creator: string, status = "live") => {
+    const id = randomUUID();
+    await db.collection("listings").doc(id).set({ creator, status });
+    return id;
+  };
+  assert.equal(await code(submitScene(market().d, uid, { ...f, replaces: await listing("someone-else") })), "failed-precondition");
+  assert.equal(await code(submitScene(market().d, uid, { ...f, replaces: await listing(creatorId(uid), "removed") })), "failed-precondition");
+  assert.equal(await code(submitScene(market().d, uid, { ...f, replaces: randomUUID() })), "failed-precondition");
   assert.equal(await sub(f.submissionId), undefined);
-
-  const mine = `mine-${listingId}`;
-  await db.collection("submissions").doc(randomUUID()).set({ uid, status: "live", listingId: mine });
+  const mine = await listing(creatorId(uid));
   assert.equal((await submitScene(market().d, uid, { ...f, replaces: mine })).status, "checking");
   assert.equal((await sub(f.submissionId))!.replaces, mine);
+});
+
+test("a job must be the caller's, and only Our AI scenes have one", async () => {
+  const { uid, f } = await maker();
+  const job = async (owner: string) => {
+    const id = randomUUID();
+    await db.collection("sceneJobs").doc(id).set({ uid: owner });
+    return id;
+  };
+  const ours = { ...f, madeWith: "our_ai" };
+  assert.equal(await code(submitScene(market().d, uid, { ...ours, jobId: await job("someone-else") })), "permission-denied");
+  assert.equal(await code(submitScene(market().d, uid, { ...ours, jobId: randomUUID() })), "invalid-argument");
+  assert.equal(await code(submitScene(market().d, uid, ours)), "invalid-argument");
+  assert.equal(await code(submitScene(market().d, uid, { ...f, jobId: await job(uid) })), "invalid-argument");
+  assert.equal(await sub(f.submissionId), undefined);
+  const jobId = await job(uid);
+  assert.equal((await submitScene(market().d, uid, { ...ours, jobId })).status, "checking");
+  assert.equal((await sub(f.submissionId))!.jobId, jobId);
+});
+
+test("a retry after a failed enqueue queues the check again", async () => {
+  const { uid, f } = await maker();
+  const queued: string[] = [];
+  let calls = 0;
+  const d: MarketDeps = { ...deps(), enqueueCheck: async (data) => { if (++calls === 1) throw new Error("queue down"); queued.push(data.submissionId); } };
+  await assert.rejects(submitScene(d, uid, f));
+  assert.equal((await sub(f.submissionId))!.status, "checking");
+  assert.deepEqual(await submitScene(d, uid, f), { submissionId: f.submissionId, status: "checking" });
+  assert.deepEqual(queued, [f.submissionId]);
+  // A queue that already holds the task counts as queued
+  const dup: MarketDeps = { ...deps(), enqueueCheck: async () => { throw Object.assign(new Error("exists"), { code: 6 }); } };
+  assert.equal((await submitScene(dup, uid, f)).status, "checking");
+});
+
+test("a storage blip at submit is an error, not a missing upload", async () => {
+  const { uid, f } = await maker();
+  const blip = new Proxy(bucket, {
+    get(t, prop) {
+      if (prop === "file") return () => ({ getMetadata: () => Promise.reject(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" })) });
+      return Reflect.get(t, prop);
+    },
+  });
+  await assert.rejects(submitScene({ ...deps(), bucket: blip as typeof bucket }, uid, f), /socket hang up/);
 });
 
 test("missing upload is refused", async () => {
@@ -381,23 +430,141 @@ test("a flagged frame is recorded, not refused", async () => {
   assert.equal(doc.screening.name, false);
 });
 
-test("a repost of another creator's live listing is refused as copied", async () => {
+// Seeds listing frames for the first `count` shades under `creator`; returns the listing id
+async function seedListing(shades: number[], count: number, creator: string, status = "live") {
+  const listingId = randomUUID();
+  await db.collection("listings").doc(listingId).set({ status, creator });
+  for (const s of shades.slice(0, count)) await db.collection("listingFrames").doc(sha(await image(s))).set({ listingId, creator });
+  return listingId;
+}
+
+test("a repost of most of another creator's live listing is refused as copied", async () => {
   const shades = freshShades();
-  const seed = async (creator: string) => {
-    const listingId = randomUUID();
-    await db.collection("listings").doc(listingId).set({ status: "live", creator });
-    for (const s of shades) await db.collection("listingFrames").doc(sha(await image(s))).set({ listingId, creator });
-  };
-  await seed("someone-else");
-  const copied = await maker({ pack: await pack({}, shades) });
-  const doc = await checked(copied);
+  const listingId = await seedListing(shades, 4, "someone-else");
+  const doc = await checked(await maker({ pack: await pack({}, shades) }));
   assert.equal(doc.status, "refused");
   assert.equal(doc.reason, "copied");
+  assert.deepEqual(doc.screening.copied, { frames: 4, listings: [listingId] });
+});
 
-  // The same frames under the caller's own creator id are theirs to repost
+test("a partial copy goes to review with the matches recorded", async () => {
+  const shades = freshShades();
+  const listingId = await seedListing(shades, 3, "someone-else");
+  const doc = await checked(await maker({ pack: await pack({}, shades) }));
+  assert.equal(doc.status, "waiting");
+  assert.deepEqual(doc.screening.copied, { frames: 3, listings: [listingId] });
+});
+
+test("the caller's own frames and removed listings never count as copied", async () => {
+  const shades = freshShades();
   const own = await maker({ pack: await pack({}, shades) });
-  await seed(creatorId(own.uid));
+  await seedListing(shades, 5, creatorId(own.uid));
   assert.equal((await checked(own)).status, "waiting");
+  const more = freshShades();
+  await seedListing(more, 5, "someone-else", "removed");
+  const doc = await checked(await maker({ pack: await pack({}, more) }));
+  assert.equal(doc.status, "waiting");
+  assert.equal(doc.screening.copied.frames, 0);
+});
+
+test("the clean pack carries the screened name and idea, not the upload's", async () => {
+  const sc: SceneFile = { ...scene, name: "Bad", about: { description: "Unscreened words", madeBy: "Somebody" } };
+  const m = await maker({ pack: await pack({}, freshShades(), sc) });
+  const doc = await checked(m);
+  assert.equal(doc.status, "waiting");
+  const bytes = (await bucket.file(`submissions/${m.uid}/${m.f.submissionId}/clean.doompet`).download())[0];
+  const clean = JSON.parse(Buffer.from(unzipSync(bytes)["scene.json"]).toString("utf8"));
+  assert.equal(clean.name, "Pigeon");
+  assert.deepEqual(clean.about, { description: "A pigeon that takes it" });
+});
+
+test("a failing download leaves the submission checking, and only a missing file refuses", async () => {
+  const m = await maker();
+  const d = market().d;
+  await submitScene(d, m.uid, m.f);
+  const blip = new Proxy(bucket, {
+    get(t, prop) {
+      if (prop === "file") return () => ({ download: () => Promise.reject(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" })) });
+      return Reflect.get(t, prop);
+    },
+  });
+  await assert.rejects(checkSubmission({ ...d, bucket: blip as typeof bucket }, m.f.submissionId), /socket hang up/);
+  assert.equal((await sub(m.f.submissionId))!.status, "checking");
+
+  const none = await maker({ upload: false });
+  await db.collection("submissions").doc(none.f.submissionId).set({ uid: none.uid, status: "checking", name: "x", idea: "", at: Timestamp.fromMillis(1) });
+  await checkSubmission(d, none.f.submissionId);
+  assert.equal((await sub(none.f.submissionId))!.reason, "broken");
+});
+
+test("a second check leaves a settled submission's files alone", async () => {
+  const m = await maker();
+  const d = market().d;
+  await submitScene(d, m.uid, m.f);
+  await Promise.all([checkSubmission(d, m.f.submissionId), checkSubmission(d, m.f.submissionId)]);
+  await checkSubmission(d, m.f.submissionId);
+  assert.equal((await sub(m.f.submissionId))!.status, "waiting");
+  const base = `submissions/${m.uid}/${m.f.submissionId}`;
+  assert.ok(await fileExists(`${base}/clean.doompet`));
+  assert.ok(await fileExists(`${base}/s0.webp`));
+});
+
+test("a settled submission keeps its files when a late run finishes", async () => {
+  const m = await maker();
+  const d = market().d;
+  await submitScene(d, m.uid, m.f);
+  const late: MarketDeps = {
+    ...d,
+    flagged: async () => {
+      await db.collection("submissions").doc(m.f.submissionId).update({ status: "withdrawn" });
+      return false;
+    },
+  };
+  await checkSubmission(late, m.f.submissionId);
+  assert.equal((await sub(m.f.submissionId))!.status, "withdrawn");
+  assert.ok(await fileExists(`submissions/${m.uid}/${m.f.submissionId}/clean.doompet`));
+});
+
+test("an error that isn't a decode failure is not a refusal", async () => {
+  const m = await maker();
+  const d = market().d;
+  await submitScene(d, m.uid, m.f);
+  const broken = new Proxy(bucket, {
+    get(t, prop) {
+      if (prop === "file") return (name: string) => (name.endsWith("clean.doompet") ? { save: () => Promise.reject(new Error("disk full")) } : t.file(name));
+      return Reflect.get(t, prop);
+    },
+  });
+  await assert.rejects(checkSubmission({ ...d, bucket: broken as typeof bucket }, m.f.submissionId), /disk full/);
+  assert.equal((await sub(m.f.submissionId))!.status, "checking");
+});
+
+// ---- the sweep ----
+
+const NOW = 2_000_000_000_000;
+const stuck = async (ageMs: number) => {
+  const m = await maker();
+  await db.collection("submissions").doc(m.f.submissionId).set({ uid: m.uid, name: "Pigeon", idea: "", status: "checking", at: Timestamp.fromMillis(NOW - ageMs) });
+  await bucket.file(`submissions/${m.uid}/${m.f.submissionId}/clean.doompet`).save(Buffer.from("x"), { resumable: false });
+  return m;
+};
+
+test("the sweep queues old checks again, refuses day-old ones and leaves fresh ones", async () => {
+  const mid = await stuck(40 * 60_000);
+  const old = await stuck(25 * 3600_000);
+  const fresh = await stuck(5 * 60_000);
+  const { d, queued } = market();
+  await sweepChecking(d, NOW);
+  assert.ok(queued.includes(mid.f.submissionId));
+  assert.ok(!queued.includes(old.f.submissionId));
+  assert.ok(!queued.includes(fresh.f.submissionId));
+  assert.equal((await sub(mid.f.submissionId))!.status, "checking");
+  const gone = (await sub(old.f.submissionId))!;
+  assert.deepEqual([gone.status, gone.reason, gone.note], ["refused", "broken", "The check didn't finish"]);
+  assert.equal(await fileExists(`submissions/${old.uid}/${old.f.submissionId}/clean.doompet`), false);
+  assert.ok(await fileExists(`submissions/${old.uid}/${old.f.submissionId}.doompet`));
+  assert.equal((await sub(fresh.f.submissionId))!.status, "checking");
+  assert.ok(await fileExists(`submissions/${fresh.uid}/${fresh.f.submissionId}/clean.doompet`));
 });
 
 test("a check for a deleted submission writes nothing", async () => {
