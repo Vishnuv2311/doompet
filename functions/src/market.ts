@@ -31,14 +31,14 @@ const RENAME_CHUNK = 400;
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 const text = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 
-// A bad field takes its default; a bad collection is dropped.
+// A bad field takes its default; a bad collection is dropped. A collection's order is a whole number, as the app reads it.
 export function parseMarketConfig(raw: unknown): MarketConfig {
   const c = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const collections: MarketConfig["collections"] = [];
   if (Array.isArray(c.collections)) {
     for (const item of c.collections) {
       const o = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
-      if (text(o.id) && text(o.label) && typeof o.order === "number" && Number.isFinite(o.order)) {
+      if (text(o.id) && text(o.label) && typeof o.order === "number" && Number.isInteger(o.order)) {
         collections.push({ id: o.id, label: o.label, order: o.order });
       }
     }
@@ -53,9 +53,19 @@ export function parseMarketConfig(raw: unknown): MarketConfig {
 
 export const HANDLE = /^[a-z0-9_.]{3,20}$/;
 
+// Words a handle can't contain, so nobody poses as DoomPet or its staff. Dots and underscores are ignored, so
+// "doom.pet" counts too.
+const RESERVED = ["doompet", "official", "admin", "support", "moderator", "staff", "team"];
+export const reservedHandle = (handle: string): boolean => {
+  const bare = handle.toLowerCase().replace(/[._]/g, "");
+  return RESERVED.some((w) => bare.includes(w));
+};
+
 export { creatorId };
 
-// Claims a handle (case doesn't matter, it is stored lowercase) and accepts the current terms. A creator who changes
+// Claims a handle (case doesn't matter, it is stored lowercase) and records the version of the rules the app showed
+// (`termsVersion`, the app's RULES_VERSION) as `marketTerms`. A version below config.termsVersion is refused with
+// details { reason: "old_rules" }: that app has older rules than the market asks for, and must be updated. A creator who changes
 // handle frees the old one, and their live listings show the new one. The order matters: the old claim stays until
 // every live listing shows the new handle, because freeing it first would let someone else take a name that listings
 // still display (impersonation). So: claim the new handle and remember the old ones in users/{uid}.handleReleasing,
@@ -68,7 +78,7 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
   if (!HANDLE.test(handle)) throw new HttpsError("invalid-argument", "Use 3 to 20 letters, numbers, dots or underscores");
   const accepted = data.termsVersion;
   if (!whole(accepted)) throw new HttpsError("invalid-argument", "Accept the terms");
-  if (await deps.flagged({ text: handle })) throw new HttpsError("invalid-argument", "Pick another handle");
+  if (reservedHandle(handle) || (await deps.flagged({ text: handle }))) throw new HttpsError("invalid-argument", "Pick another handle");
 
   const { db } = deps;
   const userRef = db.collection("users").doc(uid);
@@ -76,7 +86,7 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
   const releasing = await db.runTransaction(async (tx) => {
     await refuseDeleted(tx, db, uid);
     const config = parseMarketConfig((await tx.get(db.collection("config").doc("market"))).data());
-    if (accepted < config.termsVersion) throw new HttpsError("failed-precondition", "The terms have changed");
+    if (accepted < config.termsVersion) throw new HttpsError("failed-precondition", "Update DoomPet to read the new market rules", { reason: "old_rules" });
     const taken = await tx.get(claim);
     if (taken.exists && taken.get("uid") !== uid) throw new HttpsError("already-exists", "That handle is taken");
     const user = await tx.get(userRef);
@@ -85,7 +95,8 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
     const stale: string[] = (Array.isArray(pending) ? pending.filter((h): h is string => typeof h === "string") : []).filter((h) => h !== handle);
     if (typeof old === "string" && old !== handle && !stale.includes(old)) stale.push(old);
     tx.set(claim, { uid, at: FieldValue.serverTimestamp() });
-    tx.set(userRef, { handle, marketTerms: config.termsVersion, handleReleasing: stale }, { merge: true });
+    // submitScene asks for marketTerms >= config.termsVersion, the same test as above
+    tx.set(userRef, { handle, marketTerms: accepted, handleReleasing: stale }, { merge: true });
     return stale;
   });
 
@@ -132,6 +143,8 @@ const DAY_MS = 24 * 3600_000;
 const SCREEN_AT_ONCE = 8;
 const COPIED_SHARE = 0.8;
 const RETRY_AFTER_MS = 30 * 60_000;
+// The note on a pack that can't be read. readUpload's own words can quote the upload's file names, so they stay here.
+const UNREADABLE = "A file in the scene couldn't be read.";
 const REQUEUE_AFTER_MS = 10 * 60_000;
 const GIVE_UP_AFTER_MS = DAY_MS;
 
@@ -267,9 +280,11 @@ async function inGroups<T, R>(items: T[], size: number, run: (item: T) => Promis
 }
 
 // Each frame on its own: copied when its hash is in a live listing by someone else. The caller's own frames never count.
-async function copiedFrames(deps: MarketDeps, uid: string, hashes: string[]): Promise<{ frames: number; listings: string[] }> {
+// A frame has two hashes, of the upload's bytes and of the clean re-encode (what listingFrames holds), and either one
+// matching counts: re-saving a market frame changes its bytes but not its pixels, so its clean hash still matches.
+async function copiedFrames(deps: MarketDeps, uid: string, raw: string[], clean: string[]): Promise<{ frames: number; listings: string[] }> {
   const { db } = deps;
-  const distinct = [...new Set(hashes)];
+  const distinct = [...new Set([...raw, ...clean])];
   const owners = new Map<string, { listingId: string; creator: unknown }>();
   for (let i = 0; i < distinct.length; i += BATCH) {
     const got = await db.getAll(...distinct.slice(i, i + BATCH).map((h) => db.collection("listingFrames").doc(h)));
@@ -284,9 +299,12 @@ async function copiedFrames(deps: MarketDeps, uid: string, hashes: string[]): Pr
       if (l.exists && l.get("status") === "live" && l.get("creator") !== me) live.add(l.id);
     }
   }
-  const matched = hashes.filter((h) => live.has(others.get(h)?.listingId ?? ""));
-  const listings = [...new Set(matched.map((h) => others.get(h)!.listingId))];
-  return { frames: matched.length, listings };
+  const liveOwner = (h: string | undefined) => {
+    const id = h === undefined ? undefined : others.get(h)?.listingId;
+    return id !== undefined && live.has(id) ? id : null;
+  };
+  const matched = raw.map((h, i) => liveOwner(h) ?? liveOwner(clean[i])).filter((o): o is string => o !== null);
+  return { frames: matched.length, listings: [...new Set(matched)] };
 }
 
 type Outcome = "written" | "gone" | "settled";
@@ -316,8 +334,11 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
 
   // An account deletion may have taken the submission while this ran: then every file made for it goes. If another
   // run or a withdrawal settled it first, only this run's own files go.
+  // The website shows the creator's handle beside the submission (joinMarket screened it)
+  const shown = (await db.collection("users").doc(uid).get()).get("handle");
+  const handle = typeof shown === "string" ? { handle: shown } : {};
   const finish = async (fields: Record<string, unknown>): Promise<void> => {
-    const out = await settle(deps, ref, fields);
+    const out = await settle(deps, ref, { ...fields, ...handle });
     if (out === "gone") await bucket.deleteFiles({ prefix: folder });
     else if (out === "settled") await bucket.deleteFiles({ prefix: runFolder });
   };
@@ -332,12 +353,9 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
   const recorded = snap.get("uploadMd5");
   if (typeof recorded !== "string" || createHash("md5").update(bytes).digest("base64") !== recorded) return refuse("broken", "The upload changed");
   const up = readUpload(bytes);
-  if ("problem" in up) return refuse("broken", up.problem);
+  // The creator reads the note, so it is fixed words: the problem can name files from the upload
+  if ("problem" in up) return refuse("broken", UNREADABLE);
   const hashes = frameHashes(up);
-  const copied = await copiedFrames(deps, uid, hashes);
-  if (copied.frames >= COPIED_SHARE * hashes.length) {
-    return refuse("copied", "Most of the pictures are already in the market", { screening: { copied } });
-  }
 
   // Nothing from the upload's own text or unknown keys reaches a phone: the clean scene is built field by field
   // with the screened name and idea
@@ -350,6 +368,10 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
     if (!(e instanceof DecodeError)) throw e;
     logger.warn("A picture can't be decoded", { error: e.cause instanceof Error ? e.cause.name : "unknown" });
     return refuse("broken", "A picture can't be decoded");
+  }
+  const copied = await copiedFrames(deps, uid, hashes, clean.cleanHashes);
+  if (copied.frames >= COPIED_SHARE * hashes.length) {
+    return refuse("copied", "Most of the pictures are already in the market", { screening: { copied } });
   }
 
   const name = await deps.flagged({ text: snap.get("name") });
@@ -369,6 +391,8 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
     localName: up.scene.name,
     bytes: clean.bytes,
     frames: up.scene.frames.length,
+    // A submission sent back to checking after a not_checked approval starts clean
+    publishProblem: FieldValue.delete(),
   });
 }
 
@@ -467,6 +491,13 @@ function editProblem(sub: { name: unknown; idea: unknown; rank: unknown; sets: u
   return null;
 }
 
+// The checked copy a submission's check left (`files` and `cleanHashes`, written together); null when it has none
+function checkedFiles(sub: DocumentData | undefined): { folder: string; hashes: unknown[] } | null {
+  const folder = sub?.files;
+  const hashes = sub?.cleanHashes;
+  return typeof folder === "string" && folder.endsWith("/") && Array.isArray(hashes) ? { folder, hashes } : null;
+}
+
 // Approval (the owner's website sets `approved`): rebuilds the pack from the checked copy with the approved name and
 // idea, writes it and the stills under market/, then makes the listing and marks the submission live in one
 // transaction. Safe to run twice for one approval: ids are reserved first, files are overwritten, and only the run
@@ -484,10 +515,13 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
     { name: first.get("name"), idea: first.get("idea"), rank: first.get("rank"), sets: first.get("sets") },
     new Set(config.collections.map((c) => c.id)),
   );
-  if (problem) {
-    if (first.get("publishProblem") !== problem) await ref.update({ publishProblem: problem });
-    return;
-  }
+  // Left approved with the reason written, so the website can show why nothing went live
+  const stuck = async (why: Problem | "not_checked" | "broken", seen: DocumentData | undefined): Promise<void> => {
+    if (seen?.publishProblem !== why) await ref.update({ publishProblem: why });
+  };
+  if (problem) return stuck(problem, first.data());
+  // Approved before its check finished (it was never waiting): there is no checked copy to publish
+  if (!checkedFiles(first.data())) return stuck("not_checked", first.data());
 
   const reserved = await reserve(deps, ref);
   if (reserved === "refused") return notice(deps, ref, "refused");
@@ -496,20 +530,24 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
   const snap = await ref.get();
   if (!snap.exists || snap.get("status") !== "approved") return;
   const uid = snap.get("uid") as string;
-  const folder = snap.get("files");
-  const hashes = snap.get("cleanHashes");
-  if (typeof folder !== "string" || !folder.endsWith("/") || !Array.isArray(hashes)) {
+  const checked = checkedFiles(snap.data());
+  if (!checked) {
     logger.error("An approved submission has no checked files", { submission: id });
-    return;
+    return stuck("not_checked", snap.data());
   }
+  const { folder, hashes } = checked;
   const name = snap.get("name") as string;
   const idea = typeof snap.get("idea") === "string" ? (snap.get("idea") as string) : "";
 
-  const bytes = await bucket.file(`${folder}clean.doompet`).download().then(([b]) => b);
-  const up = readUpload(bytes);
-  if ("problem" in up) {
+  // A missing checked copy is as unreadable as a damaged one; any other storage error is a blip, retried
+  const bytes = await bucket.file(`${folder}clean.doompet`).download().then(([b]) => b, (e) => {
+    if (isNotFound(e)) return null;
+    throw e;
+  });
+  const up = bytes ? readUpload(bytes) : null;
+  if (!up || "problem" in up) {
     logger.error("A checked pack can't be read", { submission: id });
-    return;
+    return stuck("broken", snap.data());
   }
   const scene = cleanScene(up.scene, name, idea);
   const pack = buildPack({ id: listingId, revision, scene, frames: up.frames });

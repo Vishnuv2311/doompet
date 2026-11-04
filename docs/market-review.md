@@ -36,6 +36,7 @@ Written by the creator's call or the server. The website reads them.
 | Field | Meaning |
 |---|---|
 | `uid` | The creator. Never copied to a listing |
+| `handle` | The creator's handle when the check ran, to show beside the submission. Written by the check (on `waiting` and on the server's own refusals). The listing shows the handle the creator holds when it is published, which may be newer. `joinMarket` screens handles and refuses any containing `doompet`, `official`, `admin`, `support`, `moderator`, `staff` or `team` (dots and underscores ignored) |
 | `name`, `idea`, `style`, `madeWith` | What the creator typed. `madeWith` is `our_ai`, `your_ai` or `other`. `style` is one of the app's style names |
 | `jobId`, `replaces` | The Our AI job; the live listing id this one would replace as a new revision |
 | `status` | `checking`, `waiting`, `approved`, `live`, `refused`, `removed`, `withdrawn` |
@@ -59,7 +60,7 @@ Set these on a `waiting` submission.
 |---|---|
 | `status` | `approved` or `refused` |
 | `reason` | Required with `refused`: `copied`, `real_person_no_consent`, `sexual`, `violent`, `hate`, `broken`, `other` |
-| `note` | Optional text. The creator sees it with the refusal |
+| `note` | Optional text. The creator sees it under the refusal, as written, up to its first 300 characters. Don't put a file name or anything from inside the upload in it |
 | `name` | Optional edit, 1 to 40 characters, no leading or trailing space |
 | `idea` | Optional edit, up to 500 characters (it may be empty) |
 | `sets` | Optional list of collection ids from `config/market.collections`, up to 20 |
@@ -83,6 +84,8 @@ If an approved submission can't be published, the server leaves it `approved` an
 | `rank` | The `rank` is not a whole number | Edit `rank`. The server tries again when it changes |
 | `sets` | `sets` is not a list, has more than 20 entries, or holds an id that isn't in `config/market.collections` | Edit `sets` |
 | `no_handle` | The creator has no handle (they deleted the account's market data) | Nothing to edit: the creator must join the market again. After that, set `status` to `waiting` and then to `approved` again, or refuse it |
+| `not_checked` | It was approved before its check finished, so it has no `files` to publish (only a `waiting` submission should be approved) | Set `status` back to `checking`: the hourly sweep queues its check again if it was submitted under 24 hours ago, and refuses it after that. Or refuse it |
+| `broken` | Its checked copy (`{files}clean.doompet`) is missing or can't be read | Refuse it with `reason` `broken`; the creator can send it again |
 
 `publishProblem` is removed when the scene goes live.
 
@@ -92,11 +95,12 @@ These submissions never reach the queue. Show them in a "refused" list if you wa
 
 | `reason` | `note` | When |
 |---|---|---|
-| `broken` | the problem found | The pack can't be read, breaks a cap (300 frames, 1 MiB a file, 32 MiB a pack, 1024 px a side), fails its hashes or a picture can't be decoded |
+| `broken` | `A file in the scene couldn't be read.` | The pack can't be read, breaks a cap (300 frames, 1 MiB a file, 32 MiB a pack, 1024 px a side) or fails its hashes. The note is fixed words: what was wrong can name files from the upload |
+| `broken` | `A picture can't be decoded` | A frame passed the header checks but won't decode |
 | `broken` | `The upload changed` | The file differs from the one submitted |
 | `broken` | `The upload is missing` | The file is gone |
 | `broken` | `The check didn't finish` | Still checking after 24 hours |
-| `copied` | `Most of the pictures are already in the market` | At least 80% of the frames are already in other creators' live listings |
+| `copied` | `Most of the pictures are already in the market` | At least 80% of the frames are already in other creators' live listings. A frame matches by the hash of its upload bytes or of its clean re-encode, so re-saving a market frame doesn't hide it |
 | `other` | `The scene it replaces isn't in the market any more.` | A replacement whose listing was removed |
 | `other` | `A newer version of this scene was published.` | A replacement approved after a newer revision went live |
 
@@ -142,10 +146,10 @@ Public, read by the app and the server. A bad value takes its default.
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|
-| `termsVersion` | whole number | The market rules' version. Raising it makes everyone accept again before they join or submit | 0 |
+| `termsVersion` | whole number | The lowest version of the app's market rules that counts as accepted. The app shows its own copy of the rules and sends that copy's version (`RULES_VERSION`, 1 now) when someone joins; the server keeps it as `users/{uid}.marketTerms`. Joining with an older version is refused (`failed-precondition`, details `{reason: "old_rules"}`), and submitting needs `marketTerms` at or above it. Raise it only to a version a released app shows: an app with older rules says "Update DoomPet to read the new market rules." and can't join | 0 |
 | `maxWaiting` | whole number, 1 or more | Submissions a creator may have checking or waiting | 3 |
 | `maxPerDay` | whole number, 1 or more | Submissions a creator may make in 24 hours | 10 |
-| `collections` | list of `{id, label, order}` | The shelves the market shows; `id` and `label` text, `order` a number. A bad entry is dropped | none |
+| `collections` | list of `{id, label, order}` | The shelves the market shows, by `order`; `id` and `label` text, `order` a whole number. A bad entry (an `order` of 1.5 too) is dropped | none |
 
 ## Clean-up
 

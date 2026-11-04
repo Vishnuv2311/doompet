@@ -56,6 +56,29 @@ test("old terms are refused", async () => {
   assert.equal(await code(joinMarket(deps(), await newUser(0), { handle: handle(), termsVersion: 1 })), "failed-precondition");
 });
 
+test("rules older than the market's are refused as old_rules, and the version the app showed is kept", async () => {
+  await setTerms();
+  const uid = await newUser(0);
+  const err = await joinMarket(deps(), uid, { handle: handle(), termsVersion: 1 }).then(() => null, (e: HttpsError) => e);
+  assert.equal(err?.code, "failed-precondition");
+  assert.deepEqual(err?.details, { reason: "old_rules" });
+  assert.equal((await db.collection("users").doc(uid).get()).get("handle"), undefined);
+  // A newer app's rules are recorded as the version it showed, not the market's
+  await joinMarket(deps(), uid, { handle: handle(), termsVersion: 3 });
+  assert.equal((await db.collection("users").doc(uid).get()).get("marketTerms"), 3);
+});
+
+test("a handle with a reserved word is refused like a blocked one", async () => {
+  await setTerms();
+  const uid = await newUser(0);
+  for (const bad of ["doom.pet", "official.moth", "the_admin", "staff.123"]) {
+    const err = await joinMarket(deps(), uid, { handle: bad, termsVersion: 2 }).then(() => null, (e: HttpsError) => e);
+    assert.equal(err?.code, "invalid-argument", bad);
+    assert.equal(err?.message, "Pick another handle", bad);
+    assert.equal((await db.collection("handles").doc(bad).get()).exists, false);
+  }
+});
+
 test("a bad pattern is refused", async () => {
   await setTerms();
   const uid = await newUser(0);
@@ -308,6 +331,12 @@ test("no handle, old terms, or a tombstone are refused", async () => {
   };
   assert.equal((await refused(await newUser(0))).got, "failed-precondition");
   assert.equal((await refused(await newUser(0, { handle: handle(), marketTerms: 1 }))).got, "failed-precondition");
+  // Joined under version 2, then the market raised its rules to 3: submitting needs the new rules first
+  const joined = await newUser(0);
+  await joinMarket(deps(), joined, { handle: handle(), termsVersion: 2 });
+  await db.collection("config").doc("market").set({ termsVersion: 3, maxWaiting: 50, maxPerDay: 50 });
+  assert.equal((await refused(joined)).got, "failed-precondition");
+  await db.collection("config").doc("market").set({ termsVersion: 2, maxWaiting: 50, maxPerDay: 50 });
   const gone = await newUser(0, { handle: handle(), marketTerms: 2 });
   await db.collection("deletedAccounts").doc(gone).set({ at: 1 });
   const r = await refused(gone);
@@ -454,6 +483,23 @@ test("a broken pack is refused as broken", async () => {
   assert.equal(doc.files, undefined);
 });
 
+test("a broken pack's note never quotes the upload's file names", async () => {
+  const sc: SceneFile = { ...scene, clips: { ...scene.clips, "secret-clip-name": { frames: [0], fps: 99999 } } };
+  const extra = zipSync({ "manifest.json": strToU8("{}"), "my-holiday-photo.webp": strToU8("x") });
+  const hashed = await pack({ "f002.webp": Buffer.from("not a webp at all") });
+  for (const bytes of [extra, await pack({}, freshShades(), sc), hashed]) {
+    const doc = await checked(await maker({ pack: bytes }));
+    assert.deepEqual([doc.status, doc.reason, doc.note], ["refused", "broken", "A file in the scene couldn't be read."]);
+  }
+});
+
+test("the check copies the creator's handle onto the submission", async () => {
+  const m = await maker();
+  const doc = await checked(m);
+  assert.equal(doc.status, "waiting");
+  assert.equal(doc.handle, (await db.collection("users").doc(m.uid).get()).get("handle"));
+});
+
 test("a frame that won't decode is refused as broken", async () => {
   // A header that passes the size check over pixel data that is noise
   const good = await image(40);
@@ -488,6 +534,29 @@ test("a repost of most of another creator's live listing is refused as copied", 
   assert.equal(doc.status, "refused");
   assert.equal(doc.reason, "copied");
   assert.deepEqual(doc.screening.copied, { frames: 4, listings: [listingId] });
+});
+
+test("re-saved frames whose bytes changed still count as copied by their clean hashes", async () => {
+  const shades = freshShades();
+  // What the market holds: the clean re-encode of each picture
+  const listingId = randomUUID();
+  await db.collection("listings").doc(listingId).set({ status: "live", creator: "someone-else" });
+  for (const s of shades) {
+    const clean = await sharp(await image(s)).webp({ quality: 90, alphaQuality: 100 }).toBuffer();
+    await db.collection("listingFrames").doc(sha(clean)).set({ listingId, creator: "someone-else" });
+  }
+  // The same pixels saved again with other settings: other bytes
+  const resaved: Record<string, Buffer> = {};
+  for (const [i, n] of scene.frames.entries()) {
+    const original = await image(shades[i]);
+    resaved[n] = await sharp(original).webp({ lossless: true, effort: 0 }).toBuffer();
+    assert.notEqual(sha(resaved[n]), sha(original));
+  }
+  const doc = await checked(await maker({ pack: await pack(resaved, shades) }));
+  // No upload hash is in the market: only the clean hashes match
+  for (const b of Object.values(resaved)) assert.equal((await db.collection("listingFrames").doc(sha(b)).get()).exists, false);
+  assert.deepEqual([doc.status, doc.reason], ["refused", "copied"]);
+  assert.deepEqual(doc.screening.copied, { frames: 5, listings: [listingId] });
 });
 
 test("a partial copy goes to review with the matches recorded", async () => {
@@ -792,6 +861,31 @@ test("a creator with no handle at publish time isn't published", async () => {
   await onSubmissionChanged(w.d, w.f.submissionId, { status: "waiting" }, { status: "approved" });
   const done = (await sub(w.f.submissionId))!;
   assert.deepEqual([done.status, done.publishProblem], ["live", undefined]);
+});
+
+test("an approval with no checked copy, or an unreadable one, says why and publishes nothing", async () => {
+  // Approved while still checking: no files
+  const early = await maker();
+  const d: MarketDeps = { ...market().d };
+  await submitScene(d, early.uid, early.f);
+  const ref = db.collection("submissions").doc(early.f.submissionId);
+  const before = (await ref.get()).data();
+  await ref.update({ status: "approved" });
+  await onSubmissionChanged(d, early.f.submissionId, before, (await ref.get()).data());
+  assert.deepEqual([(await sub(early.f.submissionId))!.status, (await sub(early.f.submissionId))!.publishProblem], ["approved", "not_checked"]);
+
+  // Checked, then its clean pack was damaged or deleted
+  for (const damage of ["overwrite", "delete"] as const) {
+    const w = await waiting();
+    const files = (await sub(w.f.submissionId))!.files as string;
+    if (damage === "overwrite") await bucket.file(`${files}clean.doompet`).save(Buffer.from("not a pack"));
+    else await bucket.file(`${files}clean.doompet`).delete();
+    await decide(w, { status: "approved" });
+    const doc = (await sub(w.f.submissionId))!;
+    assert.deepEqual([doc.status, doc.publishProblem], ["approved", "broken"], damage);
+    assert.equal(w.heard.length, 0);
+    assert.equal((await db.collection("listings").where("creator", "==", creatorId(w.uid)).get()).size, 0);
+  }
 });
 
 test("clean and published packs carry only the schema's keys", async () => {

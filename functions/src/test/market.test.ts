@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { creatorId, parseMarketConfig } from "../market";
+import { creatorId, parseMarketConfig, reservedHandle } from "../market";
 
 test("an empty config takes the defaults", () => {
   assert.deepEqual(parseMarketConfig({}), { collections: [], termsVersion: 0, maxWaiting: 3, maxPerDay: 10 });
@@ -25,4 +25,18 @@ test("a creator id is 16 hex characters and stable", () => {
   assert.match(id, /^[0-9a-f]{16}$/);
   assert.equal(creatorId("abc"), id);
   assert.notEqual(creatorId("abd"), id);
+});
+
+test("a collection whose order isn't a whole number is dropped", () => {
+  const config = parseMarketConfig({
+    collections: [{ id: "a", label: "A", order: 1.5 }, { id: "b", label: "B", order: "2" }, { id: "c", label: "C", order: -3 }, { id: "d", label: "D", order: Infinity }],
+  });
+  assert.deepEqual(config.collections, [{ id: "c", label: "C", order: -3 }]);
+});
+
+test("handles with a reserved word are reserved, whatever the dots and underscores", () => {
+  for (const h of ["doompet", "the.doompet.fan", "doom.pet", "d_o_o_m_p_e_t", "official.cat", "admin", "sysadmin", "support_desk", "moderator", "staff.pick", "teamcat", "s.t.e.a.m"]) {
+    assert.equal(reservedHandle(h), true, h);
+  }
+  for (const h of ["moth.ball", "nadia", "doom", "pet.doom", "tame"]) assert.equal(reservedHandle(h), false, h);
 });
