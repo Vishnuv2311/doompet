@@ -6,9 +6,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.BuildConfig
+import dev.vishnuv.realitycheck.market.isCreatorId
 import dev.vishnuv.realitycheck.scene.SceneRef
 import java.time.LocalDate
 import javax.inject.Inject
@@ -61,6 +63,18 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setLivingAlwaysOn(on: Boolean) {
         context.settings.edit { it[LIVING_ALWAYS_ON] = on }
+    }
+
+    // Market creators this phone doesn't show (their opaque ids; hiding is per phone)
+    val hiddenCreators: Flow<Set<String>> = context.settings.data.map { it[HIDDEN_CREATORS] ?: emptySet() }
+
+    suspend fun hideCreator(creator: String) {
+        if (!isCreatorId(creator)) return
+        context.settings.edit { it[HIDDEN_CREATORS] = (it[HIDDEN_CREATORS] ?: emptySet()) + creator }
+    }
+
+    suspend fun clearHiddenCreators() {
+        context.settings.edit { it.remove(HIDDEN_CREATORS) }
     }
 
     val themeMode: Flow<ThemeMode> = context.settings.data.map { ThemeMode.decode(it[THEME_MODE]) }
@@ -138,6 +152,7 @@ class SettingsRepository @Inject constructor(
         private val SCENE_EDITION = intPreferencesKey("scene_edition")
         private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val LIVING_ALWAYS_ON = booleanPreferencesKey("living_always_on")
+        private val HIDDEN_CREATORS = stringSetPreferencesKey("hidden_creators")
         private val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         private val ONBOARDING_CHECKED = booleanPreferencesKey("onboarding_checked")
         private val FIRST_DAY = stringPreferencesKey("first_day")

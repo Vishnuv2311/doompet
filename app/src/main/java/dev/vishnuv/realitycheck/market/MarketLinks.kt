@@ -1,0 +1,59 @@
+package dev.vishnuv.realitycheck.market
+
+import dev.vishnuv.realitycheck.cloud.KeyValues
+
+// The scene a remake came from, to credit it
+data class RemixSource(val listingId: String, val name: String, val handle: String)
+
+// How this phone's scenes tie to the market: which listing and revision a local scene was installed from, which
+// submission it was sent in, which scene it is a remake of, and whether it was made here. Like SceneLinks, it only
+// remembers; a deleted scene calls forget.
+class MarketLinks(private val values: KeyValues) {
+    fun installed(listingId: String, revision: Int) = values[INSTALLED + listingId + ":" + revision] as? String
+
+    fun recordInstall(localId: String, listingId: String, revision: Int) {
+        values.put(INSTALLED + listingId + ":" + revision, localId)
+        values.put(LISTING + localId, listingId)
+    }
+
+    fun listingFor(localId: String) = values[LISTING + localId] as? String
+
+    fun submissionFor(localId: String) = values[SUBMISSION + localId] as? String
+    fun recordSubmission(localId: String, submissionId: String) = values.put(SUBMISSION + localId, submissionId)
+
+    fun sourceOf(localId: String) = decode(values[SOURCE + localId])
+    fun recordSource(localId: String, source: RemixSource) = values.put(SOURCE + localId, encode(source))
+
+    // A remake that is still being made has a job and no scene yet
+    fun recordJobSource(jobId: String, source: RemixSource) = values.put(JOB + jobId, encode(source))
+    fun jobSource(jobId: String) = decode(values[JOB + jobId])
+
+    // Scenes made on this phone with Your AI have no job to show it, so it is kept here
+    fun recordMadeHere(localId: String) = values.put(MADE_HERE + localId, true)
+    fun madeHere(localId: String) = values[MADE_HERE + localId] == true
+
+    fun forget(localId: String) {
+        values.keys().filter { it.startsWith(INSTALLED) && values[it] == localId }.forEach(values::remove)
+        values.remove(LISTING + localId)
+        values.remove(SUBMISSION + localId)
+        values.remove(SOURCE + localId)
+        values.remove(MADE_HERE + localId)
+    }
+
+    // One line a part. The words come from other people, so a line break in one is made a space.
+    private fun encode(s: RemixSource) = listOf(s.listingId, s.name, s.handle).joinToString("\n") { it.replace('\n', ' ').replace('\r', ' ') }
+
+    private fun decode(raw: Any?): RemixSource? {
+        val parts = (raw as? String)?.split('\n') ?: return null
+        return if (parts.size == 3) RemixSource(parts[0], parts[1], parts[2]) else null
+    }
+
+    private companion object {
+        const val INSTALLED = "mi:"
+        const val LISTING = "ml:"
+        const val SUBMISSION = "ms:"
+        const val SOURCE = "mr:"
+        const val JOB = "mj:"
+        const val MADE_HERE = "mh:"
+    }
+}

@@ -1,0 +1,88 @@
+package dev.vishnuv.realitycheck.market
+
+import dev.vishnuv.realitycheck.cloud.KeyValues
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MarketLinksTest {
+    private val values = object : KeyValues {
+        val map = HashMap<String, Any>()
+        override fun get(key: String) = map[key]
+        override fun put(key: String, value: Any) { map[key] = value }
+        override fun remove(key: String) { map.remove(key) }
+        override fun keys() = map.keys.toSet()
+    }
+    private val links = MarketLinks(values)
+    private val source = RemixSource("listing-1", "Moth vs Lamp", "moth.ball")
+
+    @Test
+    fun `an install is found by listing and revision`() {
+        links.recordInstall("local1", "listing-1", 1)
+        assertEquals("local1", links.installed("listing-1", 1))
+        assertNull(links.installed("listing-1", 2))
+        assertNull(links.installed("listing-2", 1))
+        assertEquals("listing-1", links.listingFor("local1"))
+        assertNull(links.listingFor("local2"))
+    }
+
+    @Test
+    fun `forget clears everything about a local scene`() {
+        links.recordInstall("local1", "listing-1", 1)
+        links.recordSubmission("local1", "sub-1")
+        links.recordSource("local1", source)
+        links.recordMadeHere("local1")
+        links.recordInstall("local2", "listing-2", 1)
+        links.recordSubmission("local2", "sub-2")
+        links.forget("local1")
+        assertNull(links.installed("listing-1", 1))
+        assertNull(links.listingFor("local1"))
+        assertNull(links.submissionFor("local1"))
+        assertNull(links.sourceOf("local1"))
+        assertFalse(links.madeHere("local1"))
+        assertEquals("local2", links.installed("listing-2", 1))
+        assertEquals("sub-2", links.submissionFor("local2"))
+    }
+
+    @Test
+    fun `submissions are remembered`() {
+        assertNull(links.submissionFor("local1"))
+        links.recordSubmission("local1", "sub-1")
+        assertEquals("sub-1", links.submissionFor("local1"))
+    }
+
+    @Test
+    fun `a job source moves to a local id`() {
+        links.recordJobSource("job1", source)
+        assertEquals(source, links.jobSource("job1"))
+        assertNull(links.jobSource("job2"))
+        links.recordSource("local1", links.jobSource("job1")!!)
+        assertEquals(source, links.sourceOf("local1"))
+        assertNull(links.sourceOf("local2"))
+    }
+
+    @Test
+    fun `a source with line breaks in its words is kept readable`() {
+        links.recordSource("local1", RemixSource("l", "Two\nlines", "h.h"))
+        assertEquals(RemixSource("l", "Two lines", "h.h"), links.sourceOf("local1"))
+    }
+
+    @Test
+    fun `a damaged source reads as none`() {
+        values.put("mr:local1", "just-one-line")
+        values.put("mr:local2", 5)
+        assertNull(links.sourceOf("local1"))
+        assertNull(links.sourceOf("local2"))
+    }
+
+    @Test
+    fun `made here is false until recorded`() {
+        assertFalse(links.madeHere("local1"))
+        links.recordMadeHere("local1")
+        assertTrue(links.madeHere("local1"))
+        links.forget("local1")
+        assertFalse(links.madeHere("local1"))
+    }
+}
