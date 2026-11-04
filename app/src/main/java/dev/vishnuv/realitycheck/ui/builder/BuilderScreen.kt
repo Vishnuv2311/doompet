@@ -33,9 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcSegmented
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
+import dev.vishnuv.realitycheck.ui.scenes.ReportSheet
+import dev.vishnuv.realitycheck.ui.scenes.SceneFacts
+import dev.vishnuv.realitycheck.ui.scenes.deleteCopy
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
 private const val OUR_AI = 0
@@ -50,6 +54,8 @@ fun BuilderScreen(
     remaking: String? = null,
     onFixFrames: ((String) -> Unit)? = null,
     onImport: () -> Unit = {},
+    // The new scene was reported, then deleted from the thank-you
+    onDeleteScene: (String) -> Unit = {},
     // Pictures were shared in from another app
     startOnYourAi: Boolean = false,
     model: MakeViewModel = hiltViewModel(),
@@ -125,6 +131,8 @@ fun BuilderScreen(
             val id = phase.localId
             val job = state.job
             val prepare = remember<suspend (Int) -> PreparedScene?>(id, job?.revision) { { px -> model.preview(id, px) } }
+            var reporting by rememberSaveable(id) { mutableStateOf(false) }
+            var confirming by rememberSaveable(id) { mutableStateOf(false) }
             ReadyScreen(
                 name = state.madeName ?: "Your scene",
                 kind = briefLine(job?.let(::styleOf) ?: state.style, framesOf(job, state), null),
@@ -133,9 +141,35 @@ fun BuilderScreen(
                 onPreview = { previewing = true },
                 // The next Make starts empty, not with this scene's words and photo
                 onFix = onFixFrames?.let { fix -> { model.finish(); fix(id) } },
+                onReport = { reporting = true },
                 onBack = { model.finish(); onDone(null) },
             )
             if (previewing) ScenePreviewDialog(prepare = prepare, onDismiss = { previewing = false })
+            if (reporting) {
+                ReportSheet(
+                    localId = id,
+                    onDelete = {
+                        reporting = false
+                        confirming = true
+                    },
+                    onDismiss = { reporting = false },
+                )
+            }
+            if (confirming) {
+                val copy = deleteCopy(state.madeName ?: "this scene", SceneFacts(id, ourAi = true, style = null, paid = job?.price, canFix = false, remakeRunning = false))
+                RcConfirmDialog(
+                    copy.title,
+                    copy.text,
+                    keepText = "Keep it",
+                    goText = "Delete",
+                    onKeep = { confirming = false },
+                    onGo = {
+                        confirming = false
+                        model.finish()
+                        onDeleteScene(id)
+                    },
+                )
+            }
         }
     }
 }

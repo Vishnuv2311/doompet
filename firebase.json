@@ -14,6 +14,12 @@
       ]
     }
   ],
+  "hosting": {
+    "site": "doompet",
+    "public": "hosting/doompet",
+    "cleanUrls": true,
+    "trailingSlash": false
+  },
   "firestore": {
     "rules": "firebase/firestore.rules",
     "indexes": "firebase/firestore.indexes.json"

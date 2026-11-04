@@ -1,6 +1,6 @@
 {
  "format": 1,
- "name": "Pigeon · pebbles (64 frames)",
+ "name": "City pigeon · pebbles",
  "style": "Bold flat cartoon sticker style with clean dark outlines.",
  "frames": [
   {"prompt": "A cartoon city pigeon standing, side view facing left, whole and centered, filling about 65% of a square image, leaving room around it", "weight": 100},

@@ -26,6 +26,7 @@ import { imageType } from "./mime";
 import { openaiServices } from "./openaiDeps";
 import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
 import { packCredits, parsePricing } from "./pricing";
+import { cleanUpReports, fileReport } from "./reports";
 import { cleanUpScenes as removeOldScenes, Deps, options, quote, runRedo, runScene, startRedo as beginRedo, startScene, sweep } from "./sceneJobs";
 import { accountTag } from "./tags";
 
@@ -365,7 +366,11 @@ export const sweepScenes = onSchedule({ schedule: "every 30 minutes", region: "u
 export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", region: "us-central1" }, async () => {
   logger.info("Cleaned up scene jobs", { removed: await removeOldScenes(sceneDeps()) });
   logger.info("Swept deleted accounts", { swept: await sweepDeleted(accountDeps()) });
+  logger.info("Cleaned up scene reports", { removed: await cleanUpReports({ db, now: () => Date.now() }) });
 });
+
+// Someone reports a scene Our AI made. Works signed out; see reports.ts
+export const reportScene = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => fileReport({ db, now: () => Date.now() }, req.auth?.uid, req.data));
 
 const accountDeps = (): AccountDeps => ({
   db,

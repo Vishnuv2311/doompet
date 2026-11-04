@@ -481,6 +481,10 @@ class MainActivity : ComponentActivity() {
                                 pop()
                                 importLauncher.launch(arrayOf("*/*"))
                             },
+                            onDeleteScene = { localId ->
+                                pop()
+                                model.deletePack(localId)
+                            },
                             startOnYourAi = current.yourAi,
                         )
                         is Route.Redo -> RedoScreen(

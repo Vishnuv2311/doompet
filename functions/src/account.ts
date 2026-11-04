@@ -61,6 +61,7 @@ export async function deleteAccount(deps: AccountDeps, uid: string): Promise<{ d
   await tombstone(deps.db, uid).set({ at: Timestamp.fromMillis(deps.now()) });
   const scenes = await deleteOwned(deps, "sceneJobs", uid);
   const jobs = await deleteOwned(deps, "jobs", uid);
+  await deleteOwned(deps, "sceneReports", uid);
   await deps.db.collection("users").doc(uid).delete();
   await deleteFolders(deps, uid);
   await deleteSignIn(deps, uid);
@@ -78,6 +79,7 @@ export async function sweepDeleted(deps: AccountDeps): Promise<number> {
   for (const doc of due.docs) {
     try {
       const late = (await deleteOwned(deps, "sceneJobs", doc.id)) + (await deleteOwned(deps, "jobs", doc.id));
+      await deleteOwned(deps, "sceneReports", doc.id);
       await deps.db.collection("users").doc(doc.id).delete();
       await deleteFolders(deps, doc.id);
       await deleteSignIn(deps, doc.id);

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
@@ -162,8 +163,25 @@ fun SceneDetailScreen(
     var confirming by rememberSaveable(ref.encode()) { mutableStateOf(false) }
     var namesRemake by rememberSaveable(ref.encode()) { mutableStateOf(false) }
     var checking by remember(ref) { mutableStateOf(false) }
+    var reporting by rememberSaveable(ref.encode()) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val stage = remember<suspend (Int) -> PreparedScene?>(ref, preview) { { px -> preview(ref, px) } }
+    val askToDelete = {
+        if (localId != null && !checking) {
+            checking = true
+            scope.launch {
+                try {
+                    // Named only if the remake is still running, not one that failed. When that can't be
+                    // read in time, a linked remake is named: better to warn than to lose one unwarned.
+                    namesRemake = fact?.remakeRunning == true &&
+                        (withTimeoutOrNull(REMAKE_CHECK_MS) { runCatching { model.remakeIsRunning(localId) }.getOrNull() } ?: true)
+                    confirming = true
+                } finally {
+                    checking = false
+                }
+            }
+        }
+    }
 
     SceneDetailContent(
         name = card.name,
@@ -173,6 +191,7 @@ fun SceneDetailScreen(
         inUse = inUse,
         installed = localId != null,
         canFix = fact?.canFix == true,
+        canReport = fact?.ourAi == true,
         range = range,
         framesShown = framesShown,
         framesLoaded = framesLoaded,
@@ -188,22 +207,8 @@ fun SceneDetailScreen(
             model.setFramesShown(ref, frames)
         },
         onLivingAlwaysOn = onLivingAlwaysOn,
-        onDeleteClick = {
-            if (localId != null && !checking) {
-                checking = true
-                scope.launch {
-                    try {
-                        // Named only if the remake is still running, not one that failed. When that can't be
-                        // read in time, a linked remake is named: better to warn than to lose one unwarned.
-                        namesRemake = fact?.remakeRunning == true &&
-                            (withTimeoutOrNull(REMAKE_CHECK_MS) { runCatching { model.remakeIsRunning(localId) }.getOrNull() } ?: true)
-                        confirming = true
-                    } finally {
-                        checking = false
-                    }
-                }
-            }
-        },
+        onReport = { reporting = true },
+        onDeleteClick = { askToDelete() },
         onKeep = { confirming = false },
         onGo = {
             if (!left) {
@@ -217,6 +222,16 @@ fun SceneDetailScreen(
         onBack = { leave() },
     )
     if (previewing) ScenePreviewDialog(prepare = { px -> preview(ref, px) }, onDismiss = { previewing = false })
+    if (reporting && localId != null) {
+        ReportSheet(
+            localId = localId,
+            onDelete = {
+                reporting = false
+                askToDelete()
+            },
+            onDismiss = { reporting = false },
+        )
+    }
 }
 
 // The screen without its model, so the previews can show it
@@ -229,6 +244,7 @@ internal fun SceneDetailContent(
     inUse: Boolean,
     installed: Boolean,
     canFix: Boolean,
+    canReport: Boolean,
     range: FrameRange?,
     framesShown: Int?,
     framesLoaded: Boolean,
@@ -242,6 +258,7 @@ internal fun SceneDetailContent(
     onFix: () -> Unit,
     onFramesShown: (Int?) -> Unit,
     onLivingAlwaysOn: (Boolean) -> Unit,
+    onReport: () -> Unit,
     onDeleteClick: () -> Unit,
     onKeep: () -> Unit,
     onGo: () -> Unit,
@@ -249,8 +266,12 @@ internal fun SceneDetailContent(
 ) {
     val c = RcTheme.colors
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, Modifier.minimumInteractiveComponentSize())
+            if (canReport) RcIconButton(Icons.Outlined.Flag, "Report scene", onReport, Modifier.minimumInteractiveComponentSize())
         }
         Column(
             Modifier
@@ -427,6 +448,7 @@ private fun DetailPreview(dark: Boolean, inUse: Boolean, facts: SceneFacts?, con
             inUse = inUse,
             installed = true,
             canFix = facts?.canFix == true,
+            canReport = facts?.ourAi == true,
             range = FrameRange(frames = 30, fewest = 6),
             framesShown = 18,
             framesLoaded = true,
@@ -434,7 +456,7 @@ private fun DetailPreview(dark: Boolean, inUse: Boolean, facts: SceneFacts?, con
             confirm = if (confirmOpen) deleteCopy(card.name, facts) else null,
             prepare = { null },
             onUse = {}, onPreview = {}, onShare = {}, onFix = {}, onFramesShown = {}, onLivingAlwaysOn = {},
-            onDeleteClick = {}, onKeep = {}, onGo = {}, onBack = {},
+            onReport = {}, onDeleteClick = {}, onKeep = {}, onGo = {}, onBack = {},
         )
     }
 }

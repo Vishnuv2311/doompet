@@ -30,7 +30,8 @@ def foreground(src):
     """Key out the background region connected to the border."""
     rgb = np.asarray(src, dtype=np.float32)
     dist = np.linalg.norm(rgb - BACKGROUND, axis=2)
-    near = Image.fromarray(np.where(dist < 60, 255, 0).astype(np.uint8))
+    # A copy, since floodfill silently changes nothing on a fromarray image in Pillow 13.
+    near = Image.fromarray(np.where(dist < 60, 255, 0).astype(np.uint8)).copy()
     ImageDraw.floodfill(near, (0, 0), 128)
     outside = np.asarray(near) == 128
     alpha = np.where(outside, smoothstep(dist, 12, 60), 1.0)
@@ -117,7 +118,7 @@ def main():
         save_webp(mono.resize((layer, layer), Image.LANCZOS), folder / 'ic_launcher_monochrome.webp')
         save_webp(masked(icon, legacy, 'rounded'), folder / 'ic_launcher.webp')
         save_webp(masked(icon, legacy, 'circle'), folder / 'ic_launcher_round.webp')
-    icon.resize((512, 512), Image.LANCZOS).save(HERE / 'art/ic_launcher-playstore.png')
+    icon.resize((512, 512), Image.LANCZOS).convert('RGBA').save(HERE / 'art/ic_launcher-playstore.png')
     preview(fg, mono, HERE / 'art/preview.png')
 
 

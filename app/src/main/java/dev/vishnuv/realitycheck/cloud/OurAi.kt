@@ -134,6 +134,12 @@ class OurAi @Inject constructor(
         functions.getHttpsCallable("startRedo").call(request).await()
     }
 
+    // localId: a scene this phone made; only those offer the flag
+    suspend fun reportScene(localId: String, reason: ReportReason) {
+        val jobId = jobFor(localId) ?: error("This scene has no job")
+        functions.getHttpsCallable("reportScene").call(mapOf("jobId" to jobId, "reason" to reason.wire)).await()
+    }
+
     // The most recent scene this phone started, to show its progress again after the app was closed
     // (null when the user deleted that scene, so the builder doesn't show a job they threw away)
     val lastSceneId: String? get() = prefs.getString(LAST_SCENE, null)?.takeUnless(links::isDropped)

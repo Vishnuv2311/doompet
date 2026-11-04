@@ -5,6 +5,7 @@ import dev.vishnuv.realitycheck.data.AppCount
 fun appLabel(packageName: String): String = when (packageName) {
     "com.instagram.android" -> "Instagram"
     "com.google.android.youtube" -> "YouTube"
+    "com.snapchat.android" -> "Snapchat"
     else -> packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
 }
 

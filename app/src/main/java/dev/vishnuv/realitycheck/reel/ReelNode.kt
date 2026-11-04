@@ -18,7 +18,11 @@ interface ReelNode {
     fun findByViewId(id: String): List<ReelNode>
 }
 
-// Identifies the reel on screen; null when the app isn't showing one (or it can't be told apart)
+// The app is showing its reel viewer. fingerprint identifies the reel on screen; null when it can't be
+// told apart right now (a panel covers it, or it is still loading).
+data class ReelScreen(val fingerprint: String?)
+
+// Reads the reel app's screen; null when it isn't showing its reel viewer
 fun interface ReelDetector {
-    fun fingerprint(root: ReelNode, screen: Box): String?
+    fun read(root: ReelNode, screen: Box): ReelScreen?
 }

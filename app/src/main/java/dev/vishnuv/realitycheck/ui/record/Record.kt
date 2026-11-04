@@ -146,5 +146,6 @@ fun dayDescription(d: RecordDay, locale: Locale = Locale.getDefault()): String {
 fun feedLabel(packageName: String): String = when (packageName) {
     "com.instagram.android" -> "Instagram Reels"
     "com.google.android.youtube" -> "YouTube Shorts"
+    "com.snapchat.android" -> "Snapchat Spotlight"
     else -> appLabel(packageName)
 }

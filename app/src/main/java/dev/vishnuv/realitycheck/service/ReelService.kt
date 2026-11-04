@@ -87,7 +87,11 @@ class ReelService : AccessibilityService() {
     private val motion = MotionPolicy()
     private var overlay: ScenePlayer? = null // main thread only
     private var foreground: String? = null
+    // The reel app in front is showing its reel viewer (not its home feed, a long video or the camera):
+    // the overlay shows only then. Main thread only; set by reads.
+    private var reelScreen = false
     private var listening = false
+    private var listeningContent = false
     private val readNow = Runnable { reader.post(::read) }
 
     override fun onServiceConnected() {
@@ -156,7 +160,7 @@ class ReelService : AccessibilityService() {
     }
 
     private fun useScene(scene: PreparedScene, px: Int, alwaysOn: Boolean) {
-        val wasShowing = overlay != null && Detectors.forPackage(foreground ?: "") != null
+        val wasShowing = overlay != null && reelScreen
         overlay?.release()
         overlay = scene.player(this, WindowHost(this), px, motion = { motion.motion(powerState(), SystemClock.elapsedRealtime()) }, alwaysOn)
         if (wasShowing) showOverlay(foreground ?: return)
@@ -165,8 +169,15 @@ class ReelService : AccessibilityService() {
     private fun showOverlay(pkg: String) {
         scope.launch {
             val (count, limit) = today()
-            withContext(Dispatchers.Main) { if (foreground == pkg) overlay?.show(count, limit) }
+            withContext(Dispatchers.Main) { if (foreground == pkg && reelScreen) overlay?.show(count, limit) }
         }
+    }
+
+    // A read found the reel viewer on screen, or not
+    private fun onReelScreen(pkg: String, on: Boolean) {
+        if (pkg != foreground || on == reelScreen) return
+        reelScreen = on
+        if (on) showOverlay(pkg) else overlay?.hide()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
@@ -179,10 +190,16 @@ class ReelService : AccessibilityService() {
             main.postDelayed(checkFront, FRONT_SETTLE_MS)
         }
         if (pkg != foreground || Detectors.forPackage(pkg) == null) return
-        val kind = when (event.eventType) {
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> UiEvent.CONTENT
-            else -> UiEvent.SWIPE
-        }
+        // Taps and window changes inside the app can open or leave its reel viewer: read once they settle
+        paceRead(
+            when (event.eventType) {
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> UiEvent.CONTENT
+                else -> UiEvent.SWIPE
+            },
+        )
+    }
+
+    private fun paceRead(kind: UiEvent) {
         // Pacer times are uptime-based, like Handler.postAtTime
         val due = pacer.onEvent(kind, SystemClock.uptimeMillis()) ?: return
         main.removeCallbacks(readNow)
@@ -221,14 +238,13 @@ class ReelService : AccessibilityService() {
         foreground = pkg
         limitWatch.onFront(pkg)
         val reelApp = Detectors.forPackage(pkg) != null
-        listenForReels(reelApp)
-        if (reelApp) {
-            showOverlay(pkg)
-        } else {
-            pacer.cancel()
-            main.removeCallbacks(readNow)
-            overlay?.hide()
-        }
+        listenForReels(reelApp, content = pkg in Detectors.contentDriven)
+        pacer.cancel()
+        main.removeCallbacks(readNow)
+        reelScreen = false
+        overlay?.hide()
+        // The overlay comes back once a read finds the reel viewer
+        if (reelApp) paceRead(UiEvent.SWIPE)
     }
 
     // Notes that the service was on today, so a day with no reels can be told from a day nobody watched.
@@ -254,9 +270,11 @@ class ReelService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: return
         val detector = Detectors.forPackage(pkg) ?: return
-        val fingerprint = detector.fingerprint(AndroidNode(root), screen())
+        val seen = detector.read(AndroidNode(root), screen())
+        main.post { onReelScreen(pkg, seen != null) }
+        val fingerprint = seen?.fingerprint
         if (fingerprint == null) {
-            if (BuildConfig.DEBUG) Log.d(TAG, "read: no reel on screen in $pkg")
+            if (BuildConfig.DEBUG) Log.d(TAG, if (seen == null) "read: $pkg isn't on its reel viewer" else "read: no reel told apart in $pkg")
             return
         }
         if (!counter.accept(LocalDate.now(), pkg, fingerprint)) {
@@ -285,14 +303,18 @@ class ReelService : AccessibilityService() {
         return PowerState(screenOn = power.isInteractive, powerSave = power.isPowerSaveMode, thermal = thermal)
     }
 
-    private fun listenForReels(on: Boolean) {
-        if (on == listening && serviceInfo.eventTypes != 0) return
+    private fun listenForReels(on: Boolean, content: Boolean = false) {
+        if (on == listening && content == listeningContent && serviceInfo.eventTypes != 0) return
         listening = on
+        listeningContent = content
         serviceInfo = serviceInfo.apply {
-            // No content-change events: a playing video sends them nonstop and each delivery wakes this
-            // process. Moving to another reel, by swipe or auto-advance, scrolls the feed.
+            // Content changes only where nothing else shows a new reel (Snapchat): a playing video sends
+            // them nonstop and each delivery wakes this process. Elsewhere moving to another reel, by swipe
+            // or auto-advance, scrolls the feed. Taps (one event each) catch a tab switch into or out of
+            // the reel viewer, or a video going full screen.
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0
+                (if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_VIEW_CLICKED else 0) or
+                if (on && content) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
             flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         }
     }

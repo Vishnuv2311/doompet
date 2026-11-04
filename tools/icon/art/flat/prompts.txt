@@ -1,0 +1,21 @@
+# Shared with both edits
+Use your built-in image generation tool to create exactly ONE image, editing from the attached reference icon. Keep its exact flat vector style: same simplified cat head, same thick dark-brown outline, same flat colours with no fur strands and no shading, same large size in frame, same peach bandage on the cheek, and the same red toy arrow with a rubber suction cup. When it is generated, copy the resulting PNG from ~/.codex/generated_images into the current directory under the file name given at the end. Do nothing else. Do not edit any other file.
+
+Square 1:1, full-bleed flat opaque background reaching all four edges. No rounded corners, no border, no shadow around the canvas. No text, letters, numbers, logos or watermarks. No blood or wounds. Slapstick and cute. Keep every key feature inside the central circle of the canvas. It must read at 32x32 pixels.
+
+CHANGE ONLY THIS:
+
+# b_flat.png
+Ultra-simple flat vector mascot, as geometric as a logo. The kitten's head is one rounded cream shape with two triangle ears, two big solid dark eyes with a white highlight, a tiny sad mouth, one tear. A single bold red arrow with suction cup stuck on the forehead. No fur at all, no shading, flat colours only. Background: flat saturated yellow #FFC800.
+
+File name: b_flat.png
+
+# j_flat_ko.png (edit of b_flat.png)
+Replace the eyes with two big bold dark-brown X marks, and the frown with a small mouth with a pink tongue sticking out at one side. Remove the tear. Keep the one arrow on the forehead and the bandage. Change the background to flat vivid orange #FF7A00.
+
+File name: j_flat_ko.png
+
+# flat_ko.png (edit of j_flat_ko.png)
+Edit only the arrow's tip. The round red ball on the forehead looks like a cherry on a stem. Replace it with a toy suction cup seen from the side: a wide, shallow red rubber dome, flat side pressed against the forehead, about as wide as the current ball and half as tall, with the arrow shaft going into the centre of its dome in a straight line. Flat colour, same dark-brown outline, no highlight, no ball shape. Keep everything else unchanged: X eyes, tongue, bandage, head, ears, arrow feathers. Background stays flat vivid orange #FF7A00.
+
+File name: l_flat_ko_cup.png

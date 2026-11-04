@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +37,7 @@ import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.ui.components.NightFooter
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
@@ -66,6 +69,7 @@ fun ReadyScreen(
     onUse: () -> Unit,
     onPreview: () -> Unit,
     onFix: (() -> Unit)?,
+    onReport: () -> Unit,
     onBack: () -> Unit,
 ) {
     val c = RcTheme.colors
@@ -74,6 +78,7 @@ fun ReadyScreen(
         RcTopBar(
             title = "",
             navigation = { BackButton(onBack) },
+            action = { RcIconButton(Icons.Outlined.Flag, "Report scene", onReport) },
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         )
         BoxWithConstraints(Modifier.weight(1f)) {
@@ -163,7 +168,7 @@ private fun PreviewReady(dark: Boolean, onFix: (() -> Unit)?) = DoomPetTheme(dar
         name = "The Hamster Who Saw the Numbers",
         kind = "Cartoon · 20 frames",
         prepare = { null },
-        onUse = {}, onPreview = {}, onFix = onFix, onBack = {},
+        onUse = {}, onPreview = {}, onFix = onFix, onReport = {}, onBack = {},
     )
 }
 
