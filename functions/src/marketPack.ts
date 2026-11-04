@@ -19,6 +19,8 @@ const MANIFEST = "manifest.json";
 const SCENE_FILE = "scene.json";
 const ID = /^[A-Za-z0-9-]{8,64}$/;
 const RENDERER = 1;
+// Compressed input fed to the unzipper at a time
+const SLICE = 4 * 1024;
 
 export interface Upload {
   scene: SceneFile;
@@ -30,7 +32,7 @@ const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest(
 class Reject extends Error {}
 
 // Every entry of the zip by name, inflating no further than the caps allow
-function entries(bytes: Uint8Array): Map<string, Buffer> {
+function entries(bytes: Uint8Array, onChunk?: (size: number) => void): Map<string, Buffer> {
   const out = new Map<string, Buffer>();
   const seen = new Set<string>();
   let total = 0;
@@ -51,6 +53,7 @@ function entries(bytes: Uint8Array): Map<string, Buffer> {
     file.ondata = (err, chunk, final) => {
       if (failure) return;
       if (err) return fail("unreadable pack");
+      onChunk?.(chunk.length);
       size += chunk.length;
       total += chunk.length;
       if (size > MAX_FILE_BYTES) return fail(`entry over 1 MiB: ${name}`);
@@ -63,7 +66,13 @@ function entries(bytes: Uint8Array): Map<string, Buffer> {
   unzip.register(UnzipInflate);
   unzip.register(UnzipPassThrough);
   try {
-    unzip.push(bytes, true);
+    // fflate hands over everything one push inflates as a single chunk, so a high-ratio entry would be fully in
+    // memory before the caps are checked. Feeding small slices bounds each slice's output (deflate tops out near
+    // 1000:1) and the loop stops at the first failure.
+    for (let at = 0; at < bytes.length && !failure; at += SLICE) {
+      const end = Math.min(at + SLICE, bytes.length);
+      unzip.push(bytes.subarray(at, end), end === bytes.length);
+    }
   } catch {
     throw failure ?? new Reject("unreadable pack");
   }
@@ -139,9 +148,10 @@ function validate(files: Map<string, Buffer>): Upload {
   return { scene, frames };
 }
 
-export function readUpload(bytes: Uint8Array): Upload | { problem: string } {
+// onChunk (tests): the size of each piece of inflated data, as it arrives
+export function readUpload(bytes: Uint8Array, onChunk?: (size: number) => void): Upload | { problem: string } {
   try {
-    return validate(entries(bytes));
+    return validate(entries(bytes, onChunk));
   } catch (e) {
     return { problem: e instanceof Reject ? e.message.slice(0, 400) : "unreadable pack" };
   }

@@ -152,6 +152,22 @@ test("a zip that lies about its size stops at the cap", async () => {
   assert.match(problem(readUpload(bytes))!, /1 MiB/);
 });
 
+test("a high-ratio entry is cut off near the cap, never inflated whole", async () => {
+  const frames = await goodFrames();
+  frames.set("f001.webp", new Uint8Array(200 * 1024 * 1024));
+  const bytes = await pack({ frames });
+  assert.ok(bytes.length < 1024 * 1024);
+  let biggest = 0;
+  let seen = 0;
+  const r = readUpload(bytes, (n) => {
+    biggest = Math.max(biggest, n);
+    seen += n;
+  });
+  assert.match(problem(r)!, /1 MiB/);
+  assert.ok(biggest < 8 * 1024 * 1024, `one chunk was ${biggest} bytes`);
+  assert.ok(seen < 16 * 1024 * 1024, `${seen} bytes inflated`);
+});
+
 test("a pack over 32 MiB in all is refused", () => {
   // Thirty-three 1 MiB files of zeros: each is within its cap, together they are not
   const zeros = new Uint8Array(1024 * 1024);
