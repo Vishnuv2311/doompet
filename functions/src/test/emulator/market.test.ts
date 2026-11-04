@@ -220,6 +220,7 @@ const fields = (over: Record<string, unknown> = {}) => ({
   submissionId: randomUUID(), name: "Pigeon", idea: "A pigeon that takes it", style: "CARTOON", madeWith: "your_ai", ...over,
 });
 const sub = async (id: string) => (await db.collection("submissions").doc(id).get()).data();
+const filesUnder = async (uid: string, id: string) => (await bucket.getFiles({ prefix: `submissions/${uid}/${id}/` }))[0].map((f) => f.name);
 
 function market() {
   const queued: string[] = [];
@@ -350,7 +351,8 @@ test("a retry after a failed enqueue queues the check again", async () => {
   assert.deepEqual(await submitScene(d, uid, f), { submissionId: f.submissionId, status: "checking" });
   assert.deepEqual(queued, [f.submissionId]);
   // A queue that already holds the task counts as queued
-  const dup: MarketDeps = { ...deps(), enqueueCheck: async () => { throw Object.assign(new Error("exists"), { code: 6 }); } };
+  // firebase-admin's FirebaseFunctionsError shape
+  const dup: MarketDeps = { ...deps(), enqueueCheck: async () => { throw Object.assign(new Error("exists"), { code: "functions/task-already-exists" }); } };
   assert.equal((await submitScene(dup, uid, f)).status, "checking");
 });
 
@@ -396,9 +398,11 @@ test("a good pack ends up waiting, cleaned, with screening recorded", async () =
   assert.equal(doc.cleanHashes.length, scene.frames.length);
   assert.equal(doc.localName, "Market test");
   const base = `submissions/${m.uid}/${m.f.submissionId}`;
-  assert.ok(await fileExists(`${base}/clean.doompet`));
-  for (let n = 0; n < scene.stages.length; n++) assert.ok(await fileExists(`${base}/s${n}.webp`), `s${n}`);
-  assert.equal(await fileExists(`${base}/s3.webp`), false);
+  assert.match(doc.files, new RegExp(`^${base}/[0-9a-f-]{36}/$`));
+  assert.deepEqual(
+    (await filesUnder(m.uid, m.f.submissionId)).sort(),
+    ["clean.doompet", ...scene.stages.map((_, n) => `s${n}.webp`)].map((n) => doc.files + n).sort(),
+  );
   const up = readUpload(Buffer.from((await bucket.file(`${base}.doompet`).download())[0])) as Upload;
   assert.deepEqual(doc.frameHashes, frameHashes(up));
 });
@@ -408,7 +412,8 @@ test("a broken pack is refused as broken", async () => {
   const doc = await checked(m);
   assert.equal(doc.status, "refused");
   assert.equal(doc.reason, "broken");
-  assert.equal(await fileExists(`submissions/${m.uid}/${m.f.submissionId}/clean.doompet`), false);
+  assert.deepEqual(await filesUnder(m.uid, m.f.submissionId), []);
+  assert.equal(doc.files, undefined);
 });
 
 test("a frame that won't decode is refused as broken", async () => {
@@ -472,10 +477,34 @@ test("the clean pack carries the screened name and idea, not the upload's", asyn
   const m = await maker({ pack: await pack({}, freshShades(), sc) });
   const doc = await checked(m);
   assert.equal(doc.status, "waiting");
-  const bytes = (await bucket.file(`submissions/${m.uid}/${m.f.submissionId}/clean.doompet`).download())[0];
+  const bytes = (await bucket.file(`${doc.files}clean.doompet`).download())[0];
   const clean = JSON.parse(Buffer.from(unzipSync(bytes)["scene.json"]).toString("utf8"));
   assert.equal(clean.name, "Pigeon");
   assert.deepEqual(clean.about, { description: "A pigeon that takes it" });
+});
+
+test("unknown keys of the uploaded scene.json don't reach the clean pack", async () => {
+  const sc = { ...scene, x: "bad" } as SceneFile;
+  const m = await maker({ pack: await pack({}, freshShades(), sc) });
+  const doc = await checked(m);
+  assert.equal(doc.status, "waiting");
+  const bytes = (await bucket.file(`${doc.files}clean.doompet`).download())[0];
+  const clean = JSON.parse(Buffer.from(unzipSync(bytes)["scene.json"]).toString("utf8"));
+  assert.equal("x" in clean, false);
+  assert.deepEqual(clean.clips, scene.clips);
+  assert.deepEqual(clean.stages, scene.stages);
+});
+
+test("an upload that changed after it was submitted is refused", async () => {
+  const m = await maker();
+  const d = market().d;
+  await submitScene(d, m.uid, m.f);
+  assert.equal(typeof (await sub(m.f.submissionId))!.uploadMd5, "string");
+  await uploadPack(m.uid, m.f.submissionId, await pack());
+  await checkSubmission(d, m.f.submissionId);
+  const doc = (await sub(m.f.submissionId))!;
+  assert.deepEqual([doc.status, doc.reason, doc.note], ["refused", "broken", "The upload changed"]);
+  assert.deepEqual(await filesUnder(m.uid, m.f.submissionId), []);
 });
 
 test("a failing download leaves the submission checking, and only a missing file refuses", async () => {
@@ -503,13 +532,16 @@ test("a second check leaves a settled submission's files alone", async () => {
   await submitScene(d, m.uid, m.f);
   await Promise.all([checkSubmission(d, m.f.submissionId), checkSubmission(d, m.f.submissionId)]);
   await checkSubmission(d, m.f.submissionId);
-  assert.equal((await sub(m.f.submissionId))!.status, "waiting");
-  const base = `submissions/${m.uid}/${m.f.submissionId}`;
-  assert.ok(await fileExists(`${base}/clean.doompet`));
-  assert.ok(await fileExists(`${base}/s0.webp`));
+  const doc = (await sub(m.f.submissionId))!;
+  assert.equal(doc.status, "waiting");
+  // Exactly the winner's files: the loser's run folder is gone
+  assert.deepEqual(
+    (await filesUnder(m.uid, m.f.submissionId)).sort(),
+    ["clean.doompet", ...scene.stages.map((_, n) => `s${n}.webp`)].map((n) => doc.files + n).sort(),
+  );
 });
 
-test("a settled submission keeps its files when a late run finishes", async () => {
+test("a run that loses to a withdrawal deletes its own files", async () => {
   const m = await maker();
   const d = market().d;
   await submitScene(d, m.uid, m.f);
@@ -522,7 +554,8 @@ test("a settled submission keeps its files when a late run finishes", async () =
   };
   await checkSubmission(late, m.f.submissionId);
   assert.equal((await sub(m.f.submissionId))!.status, "withdrawn");
-  assert.ok(await fileExists(`submissions/${m.uid}/${m.f.submissionId}/clean.doompet`));
+  assert.equal((await sub(m.f.submissionId))!.files, undefined);
+  assert.deepEqual(await filesUnder(m.uid, m.f.submissionId), []);
 });
 
 test("an error that isn't a decode failure is not a refusal", async () => {
@@ -574,7 +607,7 @@ test("a check for a deleted submission writes nothing", async () => {
   await db.collection("submissions").doc(m.f.submissionId).delete();
   await checkSubmission(d, m.f.submissionId);
   assert.equal(await sub(m.f.submissionId), undefined);
-  assert.equal(await fileExists(`submissions/${m.uid}/${m.f.submissionId}/clean.doompet`), false);
+  assert.deepEqual(await filesUnder(m.uid, m.f.submissionId), []);
 });
 
 test("a submission deleted during its check leaves nothing behind", async () => {
@@ -590,8 +623,7 @@ test("a submission deleted during its check leaves nothing behind", async () => 
   };
   await checkSubmission(slow, m.f.submissionId);
   assert.equal(await sub(m.f.submissionId), undefined);
-  assert.equal(await fileExists(`submissions/${m.uid}/${m.f.submissionId}/clean.doompet`), false);
-  assert.equal(await fileExists(`submissions/${m.uid}/${m.f.submissionId}/s0.webp`), false);
+  assert.deepEqual(await filesUnder(m.uid, m.f.submissionId), []);
 });
 
 test("a check on a submission no longer checking changes nothing", async () => {

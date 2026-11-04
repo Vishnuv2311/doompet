@@ -1,7 +1,7 @@
 // The market: scenes people share with each other. This file holds the server's side of it. Creators appear as a
 // handle and a `creator` id, never a uid; listings never contain a uid. Everything from the network is untrusted.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DocumentReference, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
@@ -180,7 +180,8 @@ const isNotFound = (e: unknown) => (e as { code?: unknown } | null)?.code === 40
 // The queue already holds a task with this id
 const isDuplicateTask = (e: unknown) => {
   const code = (e as { code?: unknown } | null)?.code;
-  return code === "already-exists" || code === 6 || code === 409;
+  // firebase-admin's task queue throws a FirebaseFunctionsError with "functions/task-already-exists"
+  return code === "functions/task-already-exists" || code === "task-already-exists" || code === "already-exists" || code === 6 || code === 409;
 };
 async function enqueue(deps: MarketDeps, submissionId: string): Promise<void> {
   try {
@@ -241,6 +242,7 @@ export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): 
       ...(req.jobId !== undefined ? { jobId: req.jobId } : {}),
       ...(req.replaces !== undefined ? { replaces: req.replaces } : {}),
       status: "checking",
+      ...(typeof meta.md5Hash === "string" ? { uploadMd5: meta.md5Hash } : {}),
       at: Timestamp.fromMillis(deps.now()),
     });
     return { status: "checking" as SubmissionStatus, enqueue: true };
@@ -300,11 +302,15 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
   if (!snap.exists || snap.get("status") !== "checking") return;
   const uid = snap.get("uid") as string;
   const folder = checkedFolder(uid, submissionId);
+  // This run's outputs; two runs of one check never share a path
+  const runFolder = `${folder}${randomUUID()}/`;
 
-  // An account deletion may have taken the submission while this ran: then the files made for it go too. A submission
-  // another run already settled keeps its files.
+  // An account deletion may have taken the submission while this ran: then every file made for it goes. If another
+  // run or a withdrawal settled it first, only this run's own files go.
   const finish = async (fields: Record<string, unknown>): Promise<void> => {
-    if ((await settle(deps, ref, fields)) === "gone") await bucket.deleteFiles({ prefix: folder });
+    const out = await settle(deps, ref, fields);
+    if (out === "gone") await bucket.deleteFiles({ prefix: folder });
+    else if (out === "settled") await bucket.deleteFiles({ prefix: runFolder });
   };
   const refuse = (reason: string, note: string, more: Record<string, unknown> = {}) => finish({ status: "refused", reason, note, ...more });
 
@@ -313,6 +319,9 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
     throw e;
   });
   if (!bytes) return refuse("broken", "The upload is missing");
+  // Storage's md5Hash is base64; the upload must be the one that was submitted
+  const recorded = snap.get("uploadMd5");
+  if (typeof recorded === "string" && createHash("md5").update(bytes).digest("base64") !== recorded) return refuse("broken", "The upload changed");
   const up = readUpload(bytes);
   if ("problem" in up) return refuse("broken", up.problem);
   const hashes = frameHashes(up);
@@ -323,9 +332,19 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
 
   // Nothing from the upload's own text reaches a phone: the clean scene takes the screened name and idea
   const idea = snap.get("idea") as string;
-  const scene: SceneFile = { ...up.scene, name: snap.get("name") as string };
-  delete scene.about;
-  if (idea) scene.about = { description: idea };
+  // and only the fields the format defines are carried over
+  const u = up.scene;
+  const scene: SceneFile = {
+    format: u.format,
+    name: snap.get("name") as string,
+    frames: u.frames,
+    ...(u.weights !== undefined ? { weights: u.weights } : {}),
+    clips: u.clips,
+    stages: u.stages,
+    ...(u.box !== undefined ? { box: u.box } : {}),
+    ...(u.throw !== undefined ? { throw: u.throw } : {}),
+    ...(idea ? { about: { description: idea } } : {}),
+  };
   let clean: Awaited<ReturnType<typeof cleanUpload>>;
   try {
     clean = await cleanUpload({ ...up, scene }, submissionId, 1);
@@ -340,10 +359,12 @@ export async function checkSubmission(deps: MarketDeps, submissionId: string): P
   const results = await inGroups(up.scene.frames, SCREEN_AT_ONCE, async (n) => ({ frame: n, flag: await deps.flagged({ image: up.frames.get(n)! }) }));
   const frames = results.filter((r) => r.flag !== false);
 
-  await bucket.file(`${folder}clean.doompet`).save(clean.pack, { contentType: "application/octet-stream", resumable: false });
-  await Promise.all(clean.stills.map((s, n) => bucket.file(`${folder}s${n}.webp`).save(s, { contentType: "image/webp", resumable: false })));
+  await bucket.file(`${runFolder}clean.doompet`).save(clean.pack, { contentType: "application/octet-stream", resumable: false });
+  await Promise.all(clean.stills.map((s, n) => bucket.file(`${runFolder}s${n}.webp`).save(s, { contentType: "image/webp", resumable: false })));
+  // files, screening and cleanHashes describe the same run, so they are written together
   await finish({
     status: "waiting",
+    files: runFolder,
     screening: { name, idea: ideaFlag, frames, copied },
     frameHashes: hashes,
     cleanHashes: clean.cleanHashes,
