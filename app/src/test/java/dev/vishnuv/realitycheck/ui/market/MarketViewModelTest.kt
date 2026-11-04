@@ -1,14 +1,15 @@
 package dev.vishnuv.realitycheck.ui.market
 
 import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.market.MarketFeed
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MarketViewModelTest {
-    private fun listing(id: String) = Listing(
-        id, "n", "", KitStyle.CLAY, 10, 1, listOf(0f), listOf("s"), "p", 1, "abc", "0123456789abcdef", emptyList(), 0, 0,
+    private fun listing(id: String, creator: String = "0123456789abcdef") = Listing(
+        id, "n", "", KitStyle.CLAY, 10, 1, listOf(0f), listOf("s"), "p", 1, "abc", creator, emptyList(), 0, 0,
     )
 
     private val a = listing("a")
@@ -37,5 +38,25 @@ class MarketViewModelTest {
         assertEquals(30, stageCountAfterThrow(30, 30))
         // A limit below 1 counts as 1
         assertEquals(1, stageCountAfterThrow(0, 0))
+    }
+
+    @Test fun `only the listing being fetched reads Getting it`() {
+        val state = MarketUiState(usingId = "a")
+        assertEquals(UseLook.GETTING, useLook(state, a, broken = false))
+        // Another listing's button is off while one is being fetched, never "Getting it"
+        assertEquals(UseLook.OFF, useLook(state, b, broken = false))
+        assertEquals(UseLook.USE, useLook(MarketUiState(), b, broken = false))
+    }
+
+    @Test fun `a broken listing cannot be used and the one in use reads In use`() {
+        assertEquals(UseLook.OFF, useLook(MarketUiState(), a, broken = true))
+        assertEquals(UseLook.IN_USE, useLook(MarketUiState(inUseListing = "a"), a, broken = false))
+    }
+
+    @Test fun `the door counts the list without hidden creators`() {
+        val ready = MarketFeed.Ready(listOf(a, b, listing("c", creator = "other")), offline = false)
+        assertEquals(3, doorCount(ready, emptySet()))
+        assertEquals(1, doorCount(ready, setOf("0123456789abcdef")))
+        assertNull(doorCount(MarketFeed.Loading, emptySet()))
     }
 }

@@ -110,10 +110,6 @@ internal fun tipOutAt(t: Float, column: Int): Float {
 private val TipOutEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 private val PulseEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-// The floor's light and its soft edge, as the mockup's pool
-internal fun poolColors(dark: Boolean): Pair<Color, Color> =
-    if (dark) Color(0x1CFFBE82) to Color(0x0BFFBE82) else Color(0x161C1C1E) to Color(0x091C1C1E)
-
 // The victim of the selected listing as a picture, with the walk-on when it changes, and the floor's pulse under
 // it. Fills the stage's scene box; the victim stands 60 dp above its floor, like the stage's own.
 // shownLive: the live scene is playing over it, so the picture steps aside.
@@ -124,6 +120,8 @@ internal fun WalkOnVictim(
     shownLive: Boolean,
     animate: Boolean,
     load: suspend (Listing, Int, Int) -> ImageBitmap?,
+    // Any picture of this listing at this stage that is already in memory (a tile's), whatever its size
+    peek: (Listing, Int) -> ImageBitmap?,
     modifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors
@@ -171,11 +169,16 @@ internal fun WalkOnVictim(
                 }
             }
         }
-        if (listing != null) load(listing, stage, px)?.let { standing = it }
+        if (listing != null) {
+            // The tile's picture stands in while the stage-size one comes, so the walk-on never brings nothing
+            if (standing == null) peek(listing, stage)?.let { standing = it }
+            load(listing, stage, px)?.let { standing = it }
+        }
     }
     // The live scene takes over from the picture (the mockup fades it in over 140 ms)
     val cover by animateFloatAsState(if (shownLive) 0f else 1f, if (animate) tween(140) else snap(), label = "still")
-    val (pool, rim) = remember(c.isDark) { poolColors(c.isDark) }
+    val pool = c.stageFloor
+    val rim = c.stageFloorRim
 
     Box(modifier) {
         // The floor: 280 x 56 dp, 56 dp above the bottom

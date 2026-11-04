@@ -86,6 +86,7 @@ internal fun MarketStage(
     paused: Boolean,
     animate: Boolean,
     load: suspend (Listing, Int, Int) -> androidx.compose.ui.graphics.ImageBitmap?,
+    peek: (Listing, Int) -> androidx.compose.ui.graphics.ImageBitmap?,
     prepare: suspend (String, Int) -> PreparedScene?,
     onOpen: () -> Unit,
     onThrow: () -> Unit,
@@ -158,9 +159,10 @@ internal fun MarketStage(
                 shownLive = liveReady && !paused,
                 animate = animate,
                 load = load,
+                peek = peek,
                 modifier = Modifier.fillMaxWidth().height(STAGE_FULL_DP.dp),
             )
-            if (state.downloading != null) {
+            if (state.downloading) {
                 CircularProgressIndicator(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -262,7 +264,7 @@ internal fun MarketStage(
                         .graphicsLayer { alpha = (1f - 3f * fraction()).coerceIn(0f, 1f) }
                         .height(40.dp)
                         .clip(RoundedCornerShape(13.dp))
-                        .background(Color(0x33787880))
+                        .background(c.ink.copy(alpha = 0.12f))
                         .rcButton("Throw one", onClick = onThrow)
                         .padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

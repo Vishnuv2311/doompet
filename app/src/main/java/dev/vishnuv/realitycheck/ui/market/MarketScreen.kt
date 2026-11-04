@@ -122,19 +122,33 @@ fun MarketScreen(
             Toast.makeText(context, "It takes over at the next reel.", Toast.LENGTH_SHORT).show()
         }
     }
+    // Remembered, so a change of state hands the content the same functions and a skipped part stays skipped
+    val load: suspend (Listing, Int, Int) -> ImageBitmap? = remember(model) { { l, stage, px -> model.still(l, stage, px) } }
+    val peek = remember(model) { { l: Listing, stage: Int -> model.peekStill(l, stage) } }
+    val prepare: suspend (String, Int) -> PreparedScene? = remember(model) { { id, px -> model.prepareScene(id, px) } }
+    val onSelect = remember(model) { { id: String -> model.select(id) } }
+    val onChip = remember(model) { { id: String -> model.setChip(id) } }
+    val onThrow = remember(model) { { model.throwOne() } }
+    val onUse = remember(model) { { model.use() } }
+    val onRetry = remember(model) { { model.retry() } }
+    // The download's progress is read only where it is drawn (the Use button), never here
+    val progress = model.useProgress.collectAsStateWithLifecycle()
+    val useProgress = remember(progress) { { progress.value } }
     MarketContent(
         state = state,
         count = count,
         limit = limit,
         paused = paused,
         animate = animate,
-        load = model::still,
-        prepare = model::prepareScene,
-        onSelect = model::select,
-        onChip = model::setChip,
-        onThrow = model::throwOne,
-        onUse = model::use,
-        onRetry = model::retry,
+        useProgress = useProgress,
+        load = load,
+        peek = peek,
+        prepare = prepare,
+        onSelect = onSelect,
+        onChip = onChip,
+        onThrow = onThrow,
+        onUse = onUse,
+        onRetry = onRetry,
         onOpen = onOpen,
         onMakeItMine = onMakeItMine,
         onMake = onMake,
@@ -150,7 +164,9 @@ internal fun MarketContent(
     limit: Int,
     paused: Boolean,
     animate: Boolean,
+    useProgress: () -> Float,
     load: suspend (Listing, Int, Int) -> ImageBitmap?,
+    peek: (Listing, Int) -> ImageBitmap?,
     prepare: suspend (String, Int) -> PreparedScene?,
     onSelect: (String) -> Unit,
     onChip: (String) -> Unit,
@@ -166,6 +182,7 @@ internal fun MarketContent(
     val c = RcTheme.colors
     val density = LocalDensity.current
     val collapse = remember { StageCollapse(with(density) { COLLAPSE_DP.dp.toPx() }, initialCollapse) }
+    val fraction = remember(collapse) { collapse::fraction }
     val visible = remember(state.feed, state.chip, state.hidden) { state.visible() }
     val listing = visible.firstOrNull { it.id == state.selected }
     val chips = remember(state.collections) { chipsFor(state.collections) }
@@ -178,7 +195,7 @@ internal fun MarketContent(
     Box(Modifier.fillMaxSize().background(c.background).nestedScroll(collapse.connection)) {
         Column(Modifier.fillMaxSize()) {
             MarketStage(
-                fraction = collapse::fraction,
+                fraction = fraction,
                 listing = listing,
                 state = state,
                 count = count,
@@ -186,6 +203,7 @@ internal fun MarketContent(
                 paused = paused,
                 animate = animate,
                 load = load,
+                peek = peek,
                 prepare = prepare,
                 onOpen = { listing?.let { onOpen(it.id) } },
                 onThrow = onThrow,
@@ -255,7 +273,7 @@ internal fun MarketContent(
             ActionBar(
                 tray = tray,
                 look = useLook(state, listing, selectedBroken),
-                progress = state.using,
+                progress = useProgress,
                 onUse = onUse,
                 onMakeItMine = { onMakeItMine(listing) },
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -284,9 +302,10 @@ internal fun chipsFor(collections: List<MarketCollection>): List<MarketChip> =
 internal enum class UseLook { USE, GETTING, IN_USE, OFF }
 
 internal fun useLook(state: MarketUiState, listing: Listing, broken: Boolean): UseLook = when {
-    state.using != null -> UseLook.GETTING
+    // Only the listing being fetched reads "Getting it"; while one is, no other can be used
+    state.usingId == listing.id -> UseLook.GETTING
     state.inUseListing == listing.id -> UseLook.IN_USE
-    broken -> UseLook.OFF
+    broken || state.usingId != null -> UseLook.OFF
     else -> UseLook.USE
 }
 
@@ -297,7 +316,7 @@ private val BAR_HEIGHT = RcDimens.ButtonHeight + 18.dp + 12.dp
 private fun ActionBar(
     tray: Color,
     look: UseLook,
-    progress: Float?,
+    progress: () -> Float,
     onUse: () -> Unit,
     onMakeItMine: () -> Unit,
     modifier: Modifier = Modifier,
@@ -320,9 +339,9 @@ private fun ActionBar(
 
 // The button fills with the real download as the pack comes, then reads In use
 @Composable
-private fun UseButton(look: UseLook, progress: Float?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun UseButton(look: UseLook, progress: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
-    val filled by animateFloatAsState(progress ?: 0f, tween(120), label = "useFill")
+    val filled by animateFloatAsState(if (look == UseLook.GETTING) progress() else 0f, tween(120), label = "useFill")
     val done = look == UseLook.IN_USE
     BarButton(
         label = when (look) {
@@ -355,6 +374,7 @@ private fun BarButton(
     dim: Boolean = false,
     fill: () -> Float = { 0f },
 ) {
+    val c = RcTheme.colors
     Row(
         modifier
             .height(RcDimens.ButtonHeight)
@@ -362,7 +382,7 @@ private fun BarButton(
             .background(if (dim) container.copy(alpha = 0.4f) else container)
             .drawBehind {
                 val f = fill()
-                if (f > 0f) drawRect(Color(0x3D1C1C1E), size = Size(size.width * f.coerceAtMost(1f), size.height))
+                if (f > 0f) drawRect(c.onAccent.copy(alpha = 0.24f), size = Size(size.width * f.coerceAtMost(1f), size.height))
             }
             .rcButton(label, enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp),
@@ -450,6 +470,7 @@ private fun PreviewMarket(
     count: Int = 18,
     limit: Int = 30,
     collapse: Float = 0f,
+    useProgress: Float = 0f,
 ) {
     val picture = ImageBitmap.imageResource(R.drawable.style_clay)
     DoomPetTheme(darkTheme = dark) {
@@ -459,7 +480,9 @@ private fun PreviewMarket(
             limit = limit,
             paused = false,
             animate = false,
+            useProgress = { useProgress },
             load = { _, _, _ -> picture },
+            peek = { _, _ -> null },
             prepare = { _, _ -> null },
             onSelect = {},
             onChip = {},
@@ -526,4 +549,4 @@ private fun MarketBrokenPreview() =
 
 @Preview(name = "Market, getting it, light", widthDp = 411, heightDp = 891)
 @Composable
-private fun MarketUsingPreview() = PreviewMarket(dark = false, state = readyState().copy(using = 0.45f))
+private fun MarketUsingPreview() = PreviewMarket(dark = false, state = readyState().copy(usingId = "listing-1"), useProgress = 0.45f)

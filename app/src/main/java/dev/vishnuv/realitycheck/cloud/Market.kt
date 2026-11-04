@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -77,7 +78,10 @@ class Market @Inject constructor(
 
     private val cache = MarketCache(File(context.cacheDir, "market/packs"))
     private val feedState = MutableStateFlow<MarketFeed>(MarketFeed.Loading)
-    private val stills = LruCache<String, ImageBitmap>(MAX_STILLS)
+    // Bounded by the bytes the pictures hold, not by how many there are: a stage-size still is far bigger than a tile's
+    private val stills = object : LruCache<String, ImageBitmap>(STILLS_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.asAndroidBitmap().byteCount
+    }
     // One download or install at a time: a double tap must not fetch or install a scene twice
     private val packLock = Mutex()
 
@@ -151,6 +155,13 @@ class Market @Inject constructor(
         }
     }
 
+    // A picture of this listing at this stage that is already in memory, of any size; null when none is. A tile's
+    // picture is enough to stand in while the stage-size one is decoded.
+    fun peekStill(listing: Listing, stage: Int): ImageBitmap? {
+        val prefix = "${listing.id}:${listing.revision}:$stage:"
+        return stills.snapshot().entries.firstOrNull { it.key.startsWith(prefix) }?.value
+    }
+
     // Downloads the pack into the stage store, to play before choosing it. Returns its local id there.
     suspend fun prepareStage(listing: Listing, progress: (Float) -> Unit): String = packLock.withLock {
         val pack = readPack(listing, progress)
@@ -160,6 +171,13 @@ class Market @Inject constructor(
             stageStore.list().dropLast(KEEP_STAGE).forEach { stageStore.delete(it.localId) }
             localId
         }
+    }
+
+    // A pack on the stage whose frames won't decode: it leaves the stage store and its download is dropped, so a
+    // later tap fetches it afresh
+    fun dropStage(listing: Listing, localId: String) {
+        stageStore.delete(localId)
+        cache.drop(listing.id, listing.revision)
     }
 
     // Puts the scene in the user's own list, once per revision. An installed revision is returned without a download.
@@ -334,7 +352,8 @@ class Market @Inject constructor(
         const val REGION = "us-central1"
         const val LISTINGS = "listings"
         const val LIST_LIMIT = 200L
-        const val MAX_STILLS = 40
+        // About 24 MB of decoded pictures
+        const val STILLS_BYTES = 24 * 1024 * 1024
         // Stills are frames of the pack, whose files are capped at 1 MiB
         const val MAX_STILL_BYTES = 1024L * 1024
         // The cap on a pack (PackLimits)

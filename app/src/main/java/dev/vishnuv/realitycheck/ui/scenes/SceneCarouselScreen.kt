@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +69,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -250,7 +252,7 @@ private fun CarouselContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 MakeCard(onMake, Modifier.weight(1f).fillMaxHeight())
-                MarketCard(marketCount, onMarket, Modifier.weight(1f).fillMaxHeight())
+                MarketCard(marketCount, compact = making != null, onClick = onMarket, modifier = Modifier.weight(1f).fillMaxHeight())
                 if (making != null) JobCardView(making, onOpenJob, Modifier.weight(1f).fillMaxHeight())
             }
             Spacer(Modifier.height(24.dp))
@@ -454,13 +456,16 @@ private fun MakeCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-// The market's door: three small victims in a pile, its name and how many scenes it holds
+// The market's door: three small victims in a pile, its name and how many scenes it holds. The pile is sized from
+// the card's width (the card is a third of the row when a job runs: about 67 dp inside at 360 dp, 84 dp at 411 dp),
+// and beside a job card the caption is the short one.
 @Composable
-private fun MarketCard(count: Int?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun MarketCard(count: Int?, compact: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
     val pile = listOf(R.drawable.style_cartoon, R.drawable.style_clay, R.drawable.style_pixel).map { ImageBitmap.imageResource(it) }
     val line = when {
-        count == null || count <= 0 -> "Scenes, each checked by a person"
+        count == null || count <= 0 -> if (compact) "Checked scenes" else "Scenes, each checked by a person"
+        compact -> if (count == 1) "1 scene" else "$count scenes"
         count == 1 -> "1 scene, checked by a person"
         else -> "$count scenes, each checked by a person"
     }
@@ -473,28 +478,45 @@ private fun MarketCard(count: Int?, onClick: () -> Unit, modifier: Modifier = Mo
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Each overlaps the one before; the pile is decoration, so TalkBack reads the words
-        Box(Modifier.height(56.dp).fillMaxWidth().clearAndSetSemantics { }) {
-            pile.forEachIndexed { i, image ->
-                Image(
-                    image,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.padding(start = (i * 22).dp).size(52.dp),
-                )
-            }
-        }
+        MarketPile(pile)
         Column {
-            Text("Market", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text("Market", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 line,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary,
+                maxLines = if (compact) 2 else 3,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
     }
 }
+
+// Each picture overlaps the one before by 58% of its width, so the three together are 1.84 pictures wide: as
+// wide as the card allows, up to 52 dp each. The pile is decoration, so TalkBack reads the words.
+@Composable
+private fun MarketPile(pile: List<ImageBitmap>) {
+    Layout(
+        content = {
+            pile.forEach { image ->
+                Image(image, contentDescription = null, contentScale = ContentScale.Fit)
+            }
+        },
+        modifier = Modifier.fillMaxWidth().height(56.dp).clearAndSetSemantics { },
+    ) { measurables, constraints ->
+        val widest = 52.dp.roundToPx()
+        val size = if (constraints.hasBoundedWidth) minOf(widest, (constraints.maxWidth / PILE_WIDTH_IN_PICTURES).toInt()) else widest
+        val placeables = measurables.map { it.measure(Constraints.fixed(size, size)) }
+        val step = (size * PILE_STEP).toInt()
+        layout(if (constraints.hasBoundedWidth) constraints.maxWidth else size + step * 2, constraints.minHeight) {
+            placeables.forEachIndexed { i, placeable -> placeable.placeRelative(i * step, 0) }
+        }
+    }
+}
+
+private const val PILE_STEP = 0.42f
+private const val PILE_WIDTH_IN_PICTURES = 1f + 2 * PILE_STEP
 
 // The scene being made: its photo (or the first letter of its words), a spinner, and how far it has got
 @Composable
@@ -597,6 +619,14 @@ private fun PreviewScreen(dark: Boolean, count: Int, limit: Int, yours: Boolean,
         }
     }
 }
+
+@Preview(name = "Market door, three cards, 360 dp", widthDp = 360, heightDp = 800)
+@Composable
+private fun MarketDoorNarrowPreview() = PreviewScreen(dark = false, count = 12, limit = 30, yours = true, job = true)
+
+@Preview(name = "Market door, three cards, 411 dp, dark", widthDp = 411, heightDp = 891)
+@Composable
+private fun MarketDoorWideDarkPreview() = PreviewScreen(dark = true, count = 12, limit = 30, yours = false, job = true)
 
 @Preview(name = "Alive, light, with a job", widthDp = 360, heightDp = 800)
 @Composable

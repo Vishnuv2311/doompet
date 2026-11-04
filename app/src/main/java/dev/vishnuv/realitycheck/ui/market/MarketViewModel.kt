@@ -27,8 +27,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,6 +43,10 @@ fun selectionAfter(previous: String?, visible: List<Listing>): String? =
     if (previous != null && visible.any { it.id == previous }) previous else visible.firstOrNull()?.id
 
 // "Throw one": the stage's count goes up by 3 and stops at the limit. Today's real count never changes.
+// How many scenes the market holds for this person: the list without the creators they hid
+fun doorCount(feed: MarketFeed, hidden: Set<String>): Int? =
+    (feed as? MarketFeed.Ready)?.let { filterListings(it.listings, ALL, hidden).size }
+
 fun stageCountAfterThrow(stageCount: Int, limit: Int): Int {
     val l = limit.coerceAtLeast(1)
     return if (stageCount >= l) stageCount else minOf(stageCount + THROW_STEP, l)
@@ -60,10 +64,11 @@ data class MarketUiState(
     val stageLocalId: String? = null,
     // The count the stage shows; only Throw one moves it, today's real count stays
     val stageCount: Int = 0,
-    // How far the selected listing's pack for the stage has come (0 to 1); null when nothing is downloading
-    val downloading: Float? = null,
-    // The same for Use it
-    val using: Float? = null,
+    // The selected listing's pack for the stage is coming
+    val downloading: Boolean = false,
+    // The listing Use it is downloading (one at a time); how far it has come is MarketViewModel.useProgress, kept
+    // out of this state so a tick redraws only the button
+    val usingId: String? = null,
     val error: MarketError? = null,
     // The listing whose current revision is the scene in use, if it is one
     val inUseListing: String? = null,
@@ -86,6 +91,10 @@ class MarketViewModel @Inject constructor(
 ) : ViewModel() {
     private val _state = MutableStateFlow(MarketUiState())
     val state: StateFlow<MarketUiState> = _state.asStateFlow()
+
+    private val _useProgress = MutableStateFlow(0f)
+    // How far the pack Use it is getting has come (0 to 1)
+    val useProgress: StateFlow<Float> = _useProgress.asStateFlow()
 
     private var limit = 1
     // False when the phone has animations off: scenes show stills and no pack is fetched for the stage
@@ -129,13 +138,13 @@ class MarketViewModel @Inject constructor(
     fun select(id: String) {
         val now = _state.value
         val listing = now.visible().firstOrNull { it.id == id } ?: return
-        if (id == now.selected && (now.stageLocalId != null || now.downloading != null || id in now.broken)) return
+        if (id == now.selected && (now.stageLocalId != null || now.downloading || id in now.broken)) return
         stageJob?.cancel()
         _state.update {
             it.copy(
                 selected = id,
                 stageLocalId = if (id == it.selected) it.stageLocalId else null,
-                downloading = if (live && id !in it.broken) 0f else null,
+                downloading = live && id !in it.broken,
                 error = null,
             )
         }
@@ -146,11 +155,9 @@ class MarketViewModel @Inject constructor(
         stageJob?.cancel()
         stageJob = viewModelScope.launch {
             try {
-                // The callback may come on an IO thread; it only writes to the state
-                val localId = market.prepareStage(listing) { p ->
-                    _state.update { if (it.selected == listing.id && it.downloading != null) it.copy(downloading = p) else it }
-                }
-                _state.update { if (it.selected == listing.id) it.copy(stageLocalId = localId, downloading = null) else it }
+                // The stage shows a spinner only, so the download's progress isn't followed
+                val localId = market.prepareStage(listing) { }
+                _state.update { if (it.selected == listing.id) it.copy(stageLocalId = localId, downloading = false) else it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -164,7 +171,7 @@ class MarketViewModel @Inject constructor(
         _state.update { it.copy(stageCount = stageCountAfterThrow(it.stageCount, limit)) }
         val now = _state.value
         val id = now.selected ?: return
-        if (now.stageLocalId == null && now.downloading == null) select(id)
+        if (now.stageLocalId == null && !now.downloading) select(id)
     }
 
     // Use it: free. The pack is installed (or found installed) and becomes the picked scene.
@@ -172,18 +179,18 @@ class MarketViewModel @Inject constructor(
         val now = _state.value
         val listing = now.visible().firstOrNull { it.id == now.selected } ?: return
         if (useJob?.isActive == true || listing.id in now.broken || now.inUseListing == listing.id) return
-        _state.update { it.copy(using = 0f, error = null) }
+        _useProgress.value = 0f
+        _state.update { it.copy(usingId = listing.id, error = null) }
         useJob = viewModelScope.launch {
             try {
-                val localId = market.use(listing) { p ->
-                    _state.update { if (it.using != null) it.copy(using = p) else it }
-                }
+                // The callback may come on an IO thread; it only writes the progress
+                val localId = market.use(listing) { p -> _useProgress.value = p }
                 settings.setScene(SceneRef.Installed(localId))
-                _state.update { it.copy(using = null, inUseListing = listing.id, usedCount = it.usedCount + 1) }
+                _state.update { it.copy(usingId = null, inUseListing = listing.id, usedCount = it.usedCount + 1) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(using = null) }
+                _state.update { it.copy(usingId = null) }
                 fail(listing.id, e) { use() }
             }
         }
@@ -216,27 +223,47 @@ class MarketViewModel @Inject constructor(
     // A listing's picture at one of its stages (stageAt picks it from a count)
     suspend fun still(listing: Listing, stage: Int, px: Int): ImageBitmap? = market.still(listing, stage, px)
 
-    // The stage's scene, read from the stage store. Null when it can't be made (the stage then keeps the still).
-    suspend fun prepareScene(localId: String, px: Int): PreparedScene? = try {
-        withContext(Dispatchers.IO) { Scenes.prepare(context, SceneRef.Installed(localId), px, market.stageStore) }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
+    // A picture of the listing at that stage already in memory, of any size
+    fun peekStill(listing: Listing, stage: Int): ImageBitmap? = market.peekStill(listing, stage)
+
+    // The stage's scene, read from the stage store. Null when it can't be made: a pack that passed the reader but
+    // whose frames won't decode (Scenes.prepare would show the cat). That listing is then marked broken: the stage
+    // keeps its still, Use it is off, and its downloaded file is dropped.
+    suspend fun prepareScene(localId: String, @Suppress("UNUSED_PARAMETER") px: Int): PreparedScene? {
+        val scene = try {
+            withContext(Dispatchers.IO) { Scenes.prepareInstalled(localId, market.stageStore) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (scene == null) stageBroken(localId)
+        return scene
+    }
+
+    private suspend fun stageBroken(localId: String) {
+        val now = _state.value
+        // Only the pack that is on the stage now
+        if (now.stageLocalId != localId) return
+        val listing = (now.feed as? MarketFeed.Ready)?.listings?.firstOrNull { it.id == now.selected } ?: return
+        _state.update {
+            if (it.stageLocalId == localId) it.copy(stageLocalId = null, error = MarketError.Broken, broken = it.broken + listing.id) else it
+        }
+        withContext(Dispatchers.IO) { market.dropStage(listing, localId) }
     }
 
     private fun fail(id: String, e: Throwable, again: () -> Unit) {
         when (val error = marketError(e)) {
             MarketError.Gone -> {
                 // The list is fetched again, and the listing leaves it
-                _state.update { it.copy(error = error, downloading = null) }
+                _state.update { it.copy(error = error, downloading = false) }
                 viewModelScope.launch { market.refresh() }
             }
-            MarketError.Broken -> _state.update { it.copy(error = error, downloading = null, broken = it.broken + id) }
+            MarketError.Broken -> _state.update { it.copy(error = error, downloading = false, broken = it.broken + id) }
             // Signed out or refused don't happen for a free download; anything else reads as no network
             else -> {
                 retryAction = again
-                _state.update { it.copy(error = MarketError.Offline, downloading = null) }
+                _state.update { it.copy(error = MarketError.Offline, downloading = false) }
             }
         }
     }
@@ -246,7 +273,7 @@ class MarketViewModel @Inject constructor(
         val selected = selectionAfter(s.selected, s.visible())
         if (selected == s.selected) return s
         stageJob?.cancel()
-        return s.copy(selected = selected, stageLocalId = null, downloading = null)
+        return s.copy(selected = selected, stageLocalId = null, downloading = false)
     }
 
     private fun loadConfig() {
@@ -263,12 +290,16 @@ class MarketViewModel @Inject constructor(
     }
 }
 
-// What the Scenes screen's market card needs: how many scenes the market holds. The list is fetched once per
+// What the Scenes screen's market card needs: how many scenes the market holds (hidden creators left out). The list is fetched once per
 // process when the card first shows (the market screen refreshes it each time it opens); no network leaves the
 // count unknown, and the card says so without a number.
 @HiltViewModel
-class MarketDoorViewModel @Inject constructor(private val market: Market) : ViewModel() {
-    val count: StateFlow<Int?> = market.feed().map { (it as? MarketFeed.Ready)?.listings?.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+class MarketDoorViewModel @Inject constructor(
+    private val market: Market,
+    settings: SettingsRepository,
+) : ViewModel() {
+    val count: StateFlow<Int?> = combine(market.feed(), settings.hiddenCreators, ::doorCount)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         viewModelScope.launch {
