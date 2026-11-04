@@ -12,6 +12,8 @@ import dev.vishnuv.realitycheck.data.LimitDayDao
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.WatchDayDao
 import dev.vishnuv.realitycheck.data.buildDatabase
+import dev.vishnuv.realitycheck.cloud.Market
+import dev.vishnuv.realitycheck.market.MarketLinks
 import dev.vishnuv.realitycheck.pack.PackStore
 import java.io.File
 import javax.inject.Singleton
@@ -40,4 +42,9 @@ object AppModule {
     @Singleton
     fun packs(@ApplicationContext context: Context): PackStore =
         PackStore(File(context.noBackupFilesDir, "packs").apply { mkdirs() })
+
+    // The market's record of which scenes came from where, shared by everything that needs it
+    @Provides
+    @Singleton
+    fun marketLinks(market: Market): MarketLinks = market.links
 }

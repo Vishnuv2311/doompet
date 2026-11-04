@@ -75,7 +75,8 @@ private fun isMarketPath(listingId: String, path: String): Boolean {
     val prefix = "market/$listingId/"
     if (!path.startsWith(prefix)) return false
     val segments = path.substring(prefix.length).split('/')
-    return segments.all { PATH_SEGMENT.matches(it) && !it.contains("..") }
+    // A segment of only dots (".", "..") names a folder, not a file
+    return segments.all { PATH_SEGMENT.matches(it) && !it.contains("..") && it.any { c -> c != '.' } }
 }
 
 // Firestore hands back whole numbers as Long, and sometimes as Double. A fraction, NaN or a text is no number.
@@ -110,7 +111,8 @@ data class MarketCollection(val id: String, val label: String, val order: Int)
 
 data class MarketConfig(val collections: List<MarketCollection>, val termsVersion: Int)
 
-// config/market. A collection that isn't complete or repeats an id is dropped; no document is no collections.
+// config/market. A collection that isn't complete, repeats an id or takes a built-in chip's id (all, light) is dropped;
+// no document is no collections.
 fun parseMarketConfig(data: Map<String, Any?>?): MarketConfig {
     if (data == null) return MarketConfig(emptyList(), 0)
     val seen = HashSet<String>()
@@ -119,7 +121,7 @@ fun parseMarketConfig(data: Map<String, Any?>?): MarketConfig {
         val id = item["id"] as? String ?: return@mapNotNull null
         val label = item["label"] as? String ?: return@mapNotNull null
         val order = wholeInt(item["order"]) ?: return@mapNotNull null
-        if (id.isBlank() || label.isBlank() || !seen.add(id)) null else MarketCollection(id, label, order)
+        if (id.isBlank() || label.isBlank() || id == ALL || id == LIGHT || !seen.add(id)) null else MarketCollection(id, label, order)
     }.sortedBy { it.order }
     return MarketConfig(collections, wholeInt(data["termsVersion"]) ?: 0)
 }

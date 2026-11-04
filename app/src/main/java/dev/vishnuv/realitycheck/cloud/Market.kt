@@ -1,0 +1,323 @@
+package dev.vishnuv.realitycheck.cloud
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.snapshots
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
+import com.google.firebase.storage.StorageMetadata
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.market.MarketCache
+import dev.vishnuv.realitycheck.market.MarketConfig
+import dev.vishnuv.realitycheck.market.MarketFeed
+import dev.vishnuv.realitycheck.market.MarketLinks
+import dev.vishnuv.realitycheck.market.MarketReportReason
+import dev.vishnuv.realitycheck.market.PackRejected
+import dev.vishnuv.realitycheck.market.SignedOutException
+import dev.vishnuv.realitycheck.market.nextFeed
+import dev.vishnuv.realitycheck.market.parseListing
+import dev.vishnuv.realitycheck.market.parseMarketConfig
+import dev.vishnuv.realitycheck.overlay.SceneArt
+import dev.vishnuv.realitycheck.pack.Pack
+import dev.vishnuv.realitycheck.pack.PackRead
+import dev.vishnuv.realitycheck.pack.PackReader
+import dev.vishnuv.realitycheck.pack.PackStore
+import dev.vishnuv.realitycheck.ui.builder.KitStyle
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+
+// How a submission stands, as the creator sees it. reason: why it was refused, in the server's words.
+data class SubmissionState(val status: String, val reason: String?, val listingId: String?)
+
+// The market from the app's side: the list, stills, packs to try or use, and what a creator does (join, submit,
+// withdraw). Everything from the network is untrusted: listings go through parseListing, packs through PackReader.
+// Nothing here logs listing text, handles or file names; ids and error classes only.
+@Singleton
+class Market @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val packs: PackStore,
+    @Suppress("unused") private val settings: SettingsRepository,
+) {
+    private val db get() = FirebaseFirestore.getInstance()
+    private val functions get() = FirebaseFunctions.getInstance(REGION)
+    private val storage get() = FirebaseStorage.getInstance()
+    private val auth get() = FirebaseAuth.getInstance()
+
+    private val prefs = context.getSharedPreferences("market", Context.MODE_PRIVATE)
+    val links = MarketLinks(PrefsValues(prefs))
+
+    private val cache = MarketCache(File(context.cacheDir, "market/packs"))
+    private val feedState = MutableStateFlow<MarketFeed>(MarketFeed.Loading)
+    private val stills = LruCache<String, ImageBitmap>(MAX_STILLS)
+    // One download or install at a time: a double tap must not fetch or install a scene twice
+    private val packLock = Mutex()
+
+    // Packs for trying a scene on the stage. They never reach the user's scene list, and a new start empties them.
+    val stageStore: PackStore by lazy {
+        PackStore(File(context.cacheDir, "market/stage").apply { deleteRecursively(); mkdirs() })
+    }
+
+    fun feed(): Flow<MarketFeed> = feedState.asStateFlow()
+
+    // Fetches the list again. A failure keeps the list on screen and marks it offline (nextFeed). Only the list is
+    // fetched: stills come through still(), and a pack only when someone taps.
+    suspend fun refresh() {
+        val loaded = try {
+            val snapshot = db.collection(LISTINGS)
+                .whereEqualTo("status", "live")
+                .orderBy("rank", Query.Direction.DESCENDING)
+                .orderBy("publishedAt", Query.Direction.DESCENDING)
+                .limit(LIST_LIMIT)
+                .get().await()
+            snapshot.documents.mapNotNull { doc -> doc.data?.let { parseListing(doc.id, it) } } to snapshot.metadata.isFromCache
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "List failed: ${e.javaClass.simpleName}")
+            null
+        }
+        feedState.update { previous ->
+            if (loaded == null) {
+                nextFeed(previous, Result.failure(IllegalStateException()))
+            } else {
+                val next = nextFeed(previous, Result.success(loaded.first))
+                // Served from what the phone kept, so it may be old: show it, and say there's no network
+                if (loaded.second && next is MarketFeed.Ready) next.copy(offline = true) else next
+            }
+        }
+    }
+
+    // The terms version and collections. A document that isn't there is no collections; no network is an error.
+    suspend fun config(): MarketConfig =
+        parseMarketConfig(db.collection("config").document("market").get().await().data)
+
+    // One live listing; null when it isn't in the market (taken down, or never was). Other failures are thrown.
+    suspend fun listing(id: String): Listing? {
+        if (id.isEmpty() || id.contains('/')) return null
+        val doc = try {
+            db.collection(LISTINGS).document(id).get().await()
+        } catch (e: FirebaseFirestoreException) {
+            // The rules show a listing only while it is live, so a taken-down one reads as refused
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED || e.code == FirebaseFirestoreException.Code.NOT_FOUND) return null
+            throw e
+        }
+        return doc.data?.let { parseListing(doc.id, it) }
+    }
+
+    // One of a listing's stills, decoded to fit sizePx. Null when it can't be had; a tile just shows no picture.
+    suspend fun still(listing: Listing, stage: Int, sizePx: Int): ImageBitmap? {
+        val path = listing.stills.getOrNull(stage) ?: return null
+        val key = "${listing.id}:${listing.revision}:$stage:$sizePx"
+        stills.get(key)?.let { return it }
+        return try {
+            val bytes = storage.reference.child(path).getBytes(MAX_STILL_BYTES).await()
+            val image = withContext(Dispatchers.Default) { SceneArt.decodeBytes(bytes, sizePx).asImageBitmap() }
+            stills.put(key, image)
+            image
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Still failed for ${listing.id}: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    // Downloads the pack into the stage store, to play before choosing it. Returns its local id there.
+    suspend fun prepareStage(listing: Listing, progress: (Float) -> Unit): String = packLock.withLock {
+        val pack = readPack(listing, progress)
+        withContext(Dispatchers.IO) {
+            val localId = stageStore.install(pack).localId
+            // Only the newest few stay: the stage plays one scene at a time
+            stageStore.list().dropLast(KEEP_STAGE).forEach { stageStore.delete(it.localId) }
+            localId
+        }
+    }
+
+    // Puts the scene in the user's own list, once per revision. An installed revision is returned without a download.
+    suspend fun use(listing: Listing, progress: (Float) -> Unit): String = packLock.withLock {
+        links.installed(listing.id, listing.revision)?.takeIf { packs.get(it) != null }?.let { return@withLock it }
+        val pack = readPack(listing, progress)
+        val localId = withContext(Dispatchers.IO) { packs.install(pack).localId }
+        links.recordInstall(localId, listing.id, listing.revision)
+        // Installed; the download isn't needed again
+        cache.drop(listing.id, listing.revision)
+        localId
+    }
+
+    // The pack, from the cache or downloaded. One that PackReader refuses is deleted from the cache and PackRejected thrown.
+    private suspend fun readPack(listing: Listing, progress: (Float) -> Unit): Pack {
+        if (listing.bytes > MAX_PACK_BYTES) throw PackRejected("pack too large")
+        val file = cache.file(listing.id, listing.revision)
+        if (!file.isFile) download(listing, file, progress)
+        progress(1f)
+        val read = withContext(Dispatchers.IO) { file.inputStream().buffered().use { PackReader.read(it) } }
+        return when (read) {
+            is PackRead.Ok -> read.pack
+            is PackRead.Rejected -> {
+                cache.drop(listing.id, listing.revision)
+                Log.w(TAG, "Pack of ${listing.id} rejected")
+                throw PackRejected(read.reason)
+            }
+        }
+    }
+
+    private suspend fun download(listing: Listing, file: File, progress: (Float) -> Unit) {
+        // Written beside the cache file and renamed when whole, so a cut-off download is never read as a pack
+        val part = cache.partial(listing.id, listing.revision)
+        part.delete()
+        try {
+            val task = storage.reference.child(listing.pack).getFile(part)
+            task.addOnProgressListener { s ->
+                if (s.totalByteCount > 0) progress((s.bytesTransferred.toFloat() / s.totalByteCount).coerceIn(0f, 1f))
+            }
+            try {
+                task.await()
+            } catch (e: CancellationException) {
+                task.cancel()
+                throw e
+            }
+            // The file is the server's word, which the phone doesn't trust to be small
+            if (part.length() > MAX_PACK_BYTES) throw PackRejected("pack too large")
+            check(part.renameTo(file)) { "Pack download failed" }
+        } finally {
+            part.delete()
+        }
+        cache.trim()
+    }
+
+    suspend fun join(handle: String, termsVersion: Int) {
+        functions.getHttpsCallable("joinMarket").call(mapOf("handle" to handle, "termsVersion" to termsVersion)).await()
+    }
+
+    // The handle this account picked; null before joining or when signed out
+    suspend fun myHandle(): String? {
+        val uid = auth.currentUser?.uid ?: return null
+        return db.collection("users").document(uid).get().await().getString("handle")
+    }
+
+    // Offers a scene on this phone to the market, and returns the submission's id. The id is made once and kept, so
+    // a retry after a lost reply finds the same submission and nothing is sent or counted twice.
+    suspend fun submit(localId: String, name: String, idea: String, style: KitStyle, madeWith: String, jobId: String?, replaces: String?): String {
+        val uid = auth.currentUser?.uid ?: throw SignedOutException()
+        val submissionId = submissionIdFor(localId)
+        val file = File(context.cacheDir, "market/upload/$submissionId.doompet")
+        try {
+            // The file may be there already (a retry): the rule then refuses the second write, and the first one stands
+            uploadOnce(
+                uploaded = false,
+                refused = { (it as? StorageException)?.errorCode == StorageException.ERROR_NOT_AUTHORIZED },
+                mark = {},
+            ) {
+                withContext(Dispatchers.IO) {
+                    file.parentFile?.mkdirs()
+                    file.outputStream().buffered().use { packs.export(localId, it) }
+                    if (file.length() >= MAX_PACK_BYTES) throw PackRejected("pack too large")
+                }
+                storage.reference.child("submissions/$uid/$submissionId.doompet")
+                    .putFile(Uri.fromFile(file), StorageMetadata.Builder().setContentType("application/octet-stream").build()).await()
+            }
+        } finally {
+            file.delete()
+        }
+        val request = buildMap {
+            put("submissionId", submissionId)
+            put("name", name)
+            put("idea", idea)
+            put("style", style.name)
+            put("madeWith", madeWith)
+            if (jobId != null) put("jobId", jobId)
+            if (replaces != null) put("replaces", replaces)
+        }
+        functions.getHttpsCallable("submitScene").call(request).await()
+        return submissionId
+    }
+
+    // Reuses the id of a submission that is still going, or was never recorded by the server (the upload or the call
+    // got lost). One that has ended, or is already in the market, is a new offer: a scene fixed since then (a redo)
+    // is a different pack, and the old upload can't be replaced.
+    private suspend fun submissionIdFor(localId: String): String {
+        val known = links.submissionFor(localId)
+        if (known != null) {
+            // A submission the server doesn't have can't be read (the rules), and that reads as "still to send"
+            val status = try {
+                db.collection("submissions").document(known).get().await().getString("status")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (status == null || status in IN_PROGRESS) return known
+        }
+        return UUID.randomUUID().toString().lowercase().also { links.recordSubmission(localId, it) }
+    }
+
+    // Null when the submission isn't there or can't be read
+    fun submission(id: String): Flow<SubmissionState?> =
+        db.collection("submissions").document(id).snapshots()
+            .map { doc ->
+                val status = doc.getString("status") ?: return@map null
+                SubmissionState(status, doc.getString("reason"), doc.getString("listingId"))
+            }
+            .catch { emit(null) }
+
+    suspend fun withdraw(listingId: String) {
+        functions.getHttpsCallable("withdrawListing").call(mapOf("listingId" to listingId)).await()
+    }
+
+    suspend fun report(listingId: String, reason: MarketReportReason) {
+        functions.getHttpsCallable("reportListing").call(mapOf("listingId" to listingId, "reason" to reason.wire)).await()
+    }
+
+    private class PrefsValues(private val prefs: android.content.SharedPreferences) : KeyValues {
+        override fun get(key: String): Any? = prefs.all[key]
+        override fun put(key: String, value: Any) {
+            prefs.edit().apply {
+                when (value) {
+                    is Boolean -> putBoolean(key, value)
+                    is Int -> putInt(key, value)
+                    else -> putString(key, value.toString())
+                }
+            }.apply()
+        }
+        override fun remove(key: String) = prefs.edit().remove(key).apply()
+        override fun keys(): Set<String> = prefs.all.keys.toSet()
+    }
+
+    private companion object {
+        const val TAG = "Market"
+        const val REGION = "us-central1"
+        const val LISTINGS = "listings"
+        const val LIST_LIMIT = 200L
+        const val MAX_STILLS = 40
+        const val MAX_STILL_BYTES = 256L * 1024
+        // The cap on a pack (PackLimits)
+        const val MAX_PACK_BYTES = 32L * 1024 * 1024
+        const val KEEP_STAGE = 2
+        val IN_PROGRESS = setOf("checking", "waiting", "approved")
+    }
+}

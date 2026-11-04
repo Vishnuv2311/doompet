@@ -228,4 +228,26 @@ class ListingTest {
         assertEquals(MarketConfig(emptyList(), 0), parseMarketConfig(mapOf("collections" to "x", "termsVersion" to "y")))
         assertEquals(0, parseMarketConfig(mapOf("termsVersion" to 1.5)).termsVersion)
     }
+
+    @Test
+    fun `a path segment made only of dots is refused`() {
+        assertNull(parseListing(id, doc("pack" to "market/$id/./r2.doompet")))
+        assertNull(parseListing(id, doc("pack" to "market/$id/.")))
+        assertNull(parseListing(id, doc("stills" to listOf("market/$id/r2/./s0.webp", "market/$id/r2/s1.webp", "market/$id/r2/s2.webp", "market/$id/r2/s3.webp"))))
+        assertNotNull(parseListing(id, doc("pack" to "market/$id/r2.doompet")))
+    }
+
+    @Test
+    fun `a collection named like a built-in chip is dropped`() {
+        val config = parseMarketConfig(
+            mapOf(
+                "collections" to listOf(
+                    mapOf("id" to "all", "label" to "All", "order" to 0L),
+                    mapOf("id" to "light", "label" to "Light", "order" to 1L),
+                    mapOf("id" to "bugs", "label" to "Bugs", "order" to 2L),
+                ),
+            ),
+        )
+        assertEquals(listOf(MarketCollection("bugs", "Bugs", 2)), config.collections)
+    }
 }
