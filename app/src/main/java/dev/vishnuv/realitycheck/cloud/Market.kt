@@ -26,12 +26,15 @@ import dev.vishnuv.realitycheck.market.MarketLinks
 import dev.vishnuv.realitycheck.market.MarketReportReason
 import dev.vishnuv.realitycheck.market.PackRejected
 import dev.vishnuv.realitycheck.market.SignedOutException
+import dev.vishnuv.realitycheck.market.installChecked
 import dev.vishnuv.realitycheck.market.nextFeed
 import dev.vishnuv.realitycheck.market.reuseSubmission
 import dev.vishnuv.realitycheck.market.submissionRetryMs
 import dev.vishnuv.realitycheck.market.parseListing
 import dev.vishnuv.realitycheck.market.parseMarketConfig
 import dev.vishnuv.realitycheck.overlay.SceneArt
+import dev.vishnuv.realitycheck.overlay.Scenes
+import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.pack.Pack
 import dev.vishnuv.realitycheck.pack.PackRead
 import dev.vishnuv.realitycheck.pack.PackReader
@@ -163,14 +166,21 @@ class Market @Inject constructor(
     }
 
     // Downloads the pack into the stage store, to play before choosing it. Returns its local id there.
-    suspend fun prepareStage(listing: Listing, progress: (Float) -> Unit): String = packLock.withLock {
+    // trim: keep only the newest few there. A scene's page passes false and deletes its own copy when it closes
+    // (leaveStage), so opening it never pushes out the pack the market's stage is standing on.
+    suspend fun prepareStage(listing: Listing, trim: Boolean = true, progress: (Float) -> Unit): String = packLock.withLock {
         val pack = readPack(listing, progress)
         withContext(Dispatchers.IO) {
             val localId = stageStore.install(pack).localId
             // Only the newest few stay: the stage plays one scene at a time
-            stageStore.list().dropLast(KEEP_STAGE).forEach { stageStore.delete(it.localId) }
+            if (trim) stageStore.list().dropLast(KEEP_STAGE).forEach { stageStore.delete(it.localId) }
             localId
         }
+    }
+
+    // A scene page is done with its copy in the stage store
+    fun leaveStage(localId: String) {
+        stageStore.delete(localId)
     }
 
     // A pack on the stage whose frames won't decode: it leaves the stage store and its download is dropped, so a
@@ -180,13 +190,26 @@ class Market @Inject constructor(
         cache.drop(listing.id, listing.revision)
     }
 
+    // Whether the picked scene is the copy of this listing's current revision. Reads prefs: off the main thread.
+    fun isInUse(listing: Listing, picked: SceneRef): Boolean {
+        val local = (picked as? SceneRef.Installed)?.localId ?: return false
+        return links.listingFor(local) == listing.id && links.installed(listing.id, listing.revision) == local
+    }
+
     // Puts the scene in the user's own list, once per revision. An installed revision is returned without a download.
     suspend fun use(listing: Listing, progress: (Float) -> Unit): String = packLock.withLock {
         val have = withContext(Dispatchers.IO) { links.installed(listing.id, listing.revision)?.takeIf { packs.get(it) != null } }
         if (have != null) return@withLock have
         val pack = readPack(listing, progress)
         withContext(Dispatchers.IO) {
-            val localId = packs.install(pack).localId
+            // Kept only if its frames decode too: a pack can pass PackReader and still not play
+            val localId = try {
+                installChecked(packs, pack) { Scenes.prepareInstalled(it, packs) != null }
+            } catch (e: PackRejected) {
+                cache.drop(listing.id, listing.revision)
+                Log.w(TAG, "Pack of ${listing.id} won't play")
+                throw e
+            }
             links.recordInstall(localId, listing.id, listing.revision)
             // Installed; the download isn't needed again
             cache.drop(listing.id, listing.revision)

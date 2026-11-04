@@ -14,6 +14,7 @@ fun SettingsScreen(
     permissions: List<PermissionRow>,
     onBack: () -> Unit,
 ) {
+    val (hidden, clearHidden) = hiddenCreatorsState()
     SettingsContent(
         themeMode = themeMode,
         onThemeMode = onThemeMode,
@@ -22,5 +23,7 @@ fun SettingsScreen(
         version = BuildConfig.VERSION_NAME,
         onBack = onBack,
         modifier = Modifier.fillMaxSize(),
+        hiddenCreators = hidden,
+        onClearHidden = clearHidden,
     )
 }

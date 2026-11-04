@@ -42,11 +42,11 @@ private const val THROW_STEP = 3
 fun selectionAfter(previous: String?, visible: List<Listing>): String? =
     if (previous != null && visible.any { it.id == previous }) previous else visible.firstOrNull()?.id
 
-// "Throw one": the stage's count goes up by 3 and stops at the limit. Today's real count never changes.
 // How many scenes the market holds for this person: the list without the creators they hid
 fun doorCount(feed: MarketFeed, hidden: Set<String>): Int? =
     (feed as? MarketFeed.Ready)?.let { filterListings(it.listings, ALL, hidden).size }
 
+// "Throw one": the stage's count goes up by 3 and stops at the limit. Today's real count never changes.
 fun stageCountAfterThrow(stageCount: Int, limit: Int): Int {
     val l = limit.coerceAtLeast(1)
     return if (stageCount >= l) stageCount else minOf(stageCount + THROW_STEP, l)

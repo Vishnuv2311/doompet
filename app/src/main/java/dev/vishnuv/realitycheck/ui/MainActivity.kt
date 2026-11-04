@@ -108,6 +108,7 @@ import dev.vishnuv.realitycheck.ui.limits.LimitsScreen
 import dev.vishnuv.realitycheck.ui.limits.usageAccessRow
 import dev.vishnuv.realitycheck.ui.market.MarketDoorViewModel
 import dev.vishnuv.realitycheck.ui.market.MarketScreen
+import dev.vishnuv.realitycheck.ui.market.MarketSceneScreen
 import dev.vishnuv.realitycheck.ui.share.ObituaryExporter
 import dev.vishnuv.realitycheck.ui.share.clearable
 import dev.vishnuv.realitycheck.ui.share.obituaryCard
@@ -543,10 +544,18 @@ class MainActivity : ComponentActivity() {
                                 onBack = ::pop,
                             )
                         }
-                        // The scene's page comes in a later change; until then it only goes back
                         is Route.MarketScene -> {
-                            LaunchedEffect(current) { pop() }
-                            Box(Modifier.fillMaxSize().background(RcTheme.colors.background))
+                            val scene by model.scene.collectAsStateWithLifecycle()
+                            val count by model.today.collectAsStateWithLifecycle()
+                            val limit by model.limit.collectAsStateWithLifecycle()
+                            MarketSceneScreen(
+                                listingId = current.listingId,
+                                count = count ?: 0,
+                                limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
+                                inUse = scene,
+                                onMakeItMine = { stack.add(Route.Make(fromListing = it.id)) },
+                                onBack = ::pop,
+                            )
                         }
                         // Saved or not, it goes back to the app's limit sheet, which shows the new preview
                         is Route.BlockEditor -> BlockEditorScreen(

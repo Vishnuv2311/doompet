@@ -1,6 +1,5 @@
 package dev.vishnuv.realitycheck.ui.market
 
-import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -105,7 +104,7 @@ fun MarketScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     // With animations off in system settings: stills only, no flights, and no scene is fetched for the stage
-    val animate = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
+    val animate = rememberAnimationsOn()
     LaunchedEffect(Unit) { model.open(count, limit, animate) }
     LaunchedEffect(count, limit) { model.bind(count, limit) }
     LaunchedEffect(inUse, state.feed) { model.markInUse(inUse) }
@@ -339,7 +338,7 @@ private fun ActionBar(
 
 // The button fills with the real download as the pack comes, then reads In use
 @Composable
-private fun UseButton(look: UseLook, progress: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun UseButton(look: UseLook, progress: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
     val filled by animateFloatAsState(if (look == UseLook.GETTING) progress() else 0f, tween(120), label = "useFill")
     val done = look == UseLook.IN_USE
@@ -363,7 +362,7 @@ private fun UseButton(look: UseLook, progress: () -> Float, onClick: () -> Unit,
 // The shape of the app's 56 dp buttons. fill: how much of it is covered by the darker download colour (read in the
 // draw phase, so a moving fill never recomposes it).
 @Composable
-private fun BarButton(
+internal fun BarButton(
     label: String,
     container: Color,
     content: Color,

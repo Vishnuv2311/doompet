@@ -79,6 +79,9 @@ fun SettingsContent(
     version: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    // Market creators this phone hides; the row is there only while it is more than none
+    hiddenCreators: Int = 0,
+    onClearHidden: () -> Unit = {},
 ) {
     val c = RcTheme.colors
     val context = LocalContext.current
@@ -141,6 +144,17 @@ fun SettingsContent(
             }
         }
         Section("Account and credits") { account() }
+        if (hiddenCreators > 0) {
+            Section("Market") {
+                SettingsGroup {
+                    GroupRow(
+                        title = "Hidden creators",
+                        subtitle = hiddenSummary(hiddenCreators),
+                        trailing = { PillButton("Clear", ink = false, onClick = onClearHidden) },
+                    )
+                }
+            }
+        }
         Section("About and privacy") {
             SettingsGroup {
                 GroupRow(
@@ -247,7 +261,7 @@ private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
 // ---- Previews: light and dark, Accessibility on and off, a fake account slot, and large text ----
 
 @Composable
-private fun PreviewSettings(dark: Boolean, accessibilityOn: Boolean) {
+private fun PreviewSettings(dark: Boolean, accessibilityOn: Boolean, hidden: Int = 0) {
     DoomPetTheme(darkTheme = dark) {
         SettingsContent(
             themeMode = ThemeMode.SYSTEM,
@@ -264,6 +278,7 @@ private fun PreviewSettings(dark: Boolean, accessibilityOn: Boolean) {
             },
             version = "2.0",
             onBack = {},
+            hiddenCreators = hidden,
         )
     }
 }
@@ -283,6 +298,14 @@ private fun DarkOn() = PreviewSettings(dark = true, accessibilityOn = true)
 @Preview(name = "Dark, accessibility off", widthDp = 360, heightDp = 900)
 @Composable
 private fun DarkOff() = PreviewSettings(dark = true, accessibilityOn = false)
+
+@Preview(name = "Light, creators hidden", widthDp = 360, heightDp = 900)
+@Composable
+private fun LightHidden() = PreviewSettings(dark = false, accessibilityOn = true, hidden = 2)
+
+@Preview(name = "Dark, creators hidden", widthDp = 360, heightDp = 900)
+@Composable
+private fun DarkHidden() = PreviewSettings(dark = true, accessibilityOn = true, hidden = 1)
 
 @Preview(name = "Large text", widthDp = 360, heightDp = 640, fontScale = 1.3f)
 @Composable

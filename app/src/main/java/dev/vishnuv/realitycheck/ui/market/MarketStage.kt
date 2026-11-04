@@ -257,28 +257,38 @@ internal fun MarketStage(
             )
             // One hit on the stage; today's real count never changes. It fades as the stage shrinks.
             if (canThrow) {
-                Row(
+                ThrowOneButton(
+                    onThrow,
                     Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = 12.dp)
-                        .graphicsLayer { alpha = (1f - 3f * fraction()).coerceIn(0f, 1f) }
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(c.ink.copy(alpha = 0.12f))
-                        .rcButton("Throw one", onClick = onThrow)
-                        .padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(16.dp))
-                    Text(
-                        "Throw one",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = c.textPrimary,
-                        maxLines = 1,
-                    )
-                }
+                        .graphicsLayer { alpha = (1f - 3f * fraction()).coerceIn(0f, 1f) },
+                )
             }
         }
+    }
+}
+
+// "Throw one": a 40 dp grey pill with a bolt, on the market's stage and on a scene's page
+@Composable
+internal fun ThrowOneButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    Row(
+        modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(c.ink.copy(alpha = 0.12f))
+            .rcButton("Throw one", onClick = onClick)
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(16.dp))
+        Text(
+            "Throw one",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = c.textPrimary,
+            maxLines = 1,
+        )
     }
 }

@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,13 @@ import kotlinx.coroutines.launch
 // The walk-on, from the mockup's Motion section: the victim on stage tips out to the left (200 ms), the new one
 // drops in with a squash (520 ms, starting 170 ms after the tap), and the floor pulses where it lands (460 ms,
 // 230 ms after the tap). With animations off in system settings none of it runs.
+
+// False when the phone has animations turned off in system settings: scenes then show stills and nothing flies
+@Composable
+internal fun rememberAnimationsOn(): Boolean {
+    val resolver = LocalContext.current.contentResolver
+    return remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
+}
 
 internal const val WALK_OUT_MS = 200
 internal const val WALK_IN_MS = 520
@@ -123,6 +132,8 @@ internal fun WalkOnVictim(
     // Any picture of this listing at this stage that is already in memory (a tile's), whatever its size
     peek: (Listing, Int) -> ImageBitmap?,
     modifier: Modifier = Modifier,
+    // The floor under the victim; the page's pretend reel has none
+    floor: Boolean = true,
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
@@ -182,7 +193,7 @@ internal fun WalkOnVictim(
 
     Box(modifier) {
         // The floor: 280 x 56 dp, 56 dp above the bottom
-        Box(
+        if (floor) Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = FLOOR_BOTTOM_DP.dp)
