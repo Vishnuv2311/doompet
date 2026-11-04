@@ -12,12 +12,15 @@ import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.Market
 import dev.vishnuv.realitycheck.market.Handles
 import dev.vishnuv.realitycheck.market.JoinProblem
+import dev.vishnuv.realitycheck.market.JoinStart
 import dev.vishnuv.realitycheck.market.JoinStep
 import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.market.afterHandle
+import dev.vishnuv.realitycheck.market.canAgree
 import dev.vishnuv.realitycheck.market.firstJoinStep
 import dev.vishnuv.realitycheck.market.joinProblem
 import dev.vishnuv.realitycheck.market.marketError
+import dev.vishnuv.realitycheck.market.rulesLoadNeeded
 import dev.vishnuv.realitycheck.market.termsAccepted
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -51,6 +54,8 @@ data class JoinUi(
     val busy: Boolean = false,
     val error: String? = null,
     val joined: String? = null,
+    // The account already has a handle (the handle step then says "Change")
+    val hasHandle: Boolean = false,
 )
 
 // Joining the market from the app: sign in, a handle, the rules. Whatever is missing is asked for, in order. Nothing
@@ -68,26 +73,28 @@ class MarketJoinViewModel @Inject constructor(
     // The handle this account has, for the settings row; null when none is picked or nobody is signed in
     val handle: StateFlow<String?> = _handle.asStateFlow()
 
-    fun refreshHandle() {
+    // The handle is read again whenever the account changes (a sign-in, a sign-out)
+    init {
         viewModelScope.launch {
-            _handle.value = try {
-                market.myHandle()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
+            account.user.collect { user ->
+                _handle.value = if (user == null) null else try {
+                    market.myHandle()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
             }
         }
     }
 
-    // Starts a join for a sheet about to open. Returns whether anything is to be asked: false means the account is
-    // ready already, and the caller goes straight on.
-    suspend fun begin(changing: Boolean): Boolean {
+    // Starts a join for a sheet about to open. ASK: the sheet opens. READY: the account is ready already, and the caller
+    // goes straight on. FAILED: the account couldn't be read, so the sheet stays shut and the caller says so.
+    suspend fun begin(changing: Boolean): JoinStart {
         val signedIn = account.uid != null
         var handle: String? = null
         var terms = 0
         var accepted = false
-        var error: String? = null
         if (signedIn) {
             try {
                 handle = market.myHandle()
@@ -96,7 +103,10 @@ class MarketJoinViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = CANT_REACH
+                // A joined person is not asked for a handle because the network failed. If this was the step after a
+                // sign-in, the sheet is already open and shows the line.
+                _state.update { it.copy(step = JoinStep.SIGN_IN, changing = changing, busy = false, error = CANT_REACH) }
+                return JoinStart.FAILED
             }
         }
         val step = firstJoinStep(signedIn, handle, changing, accepted)
@@ -107,11 +117,22 @@ class MarketJoinViewModel @Inject constructor(
             text = handle.orEmpty(),
             termsOk = accepted,
             termsVersion = terms,
-            rules = if (step == JoinStep.RULES) readRules() else "",
-            error = error,
+            // Read for every start, so the rules are there whichever way the step gets to them later
+            rules = if (signedIn) readRules() else "",
             joined = if (step == null) handle else null,
+            hasHandle = handle != null,
         )
-        return step != null
+        return if (step != null) JoinStart.ASK else JoinStart.READY
+    }
+
+    // Reads the rules again when the step is the rules and the text isn't there (also the retry line's button)
+    fun ensureRules() {
+        val now = _state.value
+        if (!rulesLoadNeeded(now.step, now.rules)) return
+        viewModelScope.launch {
+            val text = readRules()
+            _state.update { it.copy(rules = text) }
+        }
     }
 
     fun signIn(activity: Context) {
@@ -144,7 +165,12 @@ class MarketJoinViewModel @Inject constructor(
         val now = _state.value
         if (now.busy || Handles.normalize(now.text) == null) return
         val next = afterHandle(now.termsOk)
-        if (next == null) join() else _state.update { it.copy(step = next, error = null, agreed = false) }
+        if (next == null) {
+            join()
+        } else {
+            _state.update { it.copy(step = next, error = null, agreed = false) }
+            ensureRules()
+        }
     }
 
     // Joins with the handle as typed, at the terms version the server has now. A refusal goes back to the step that can
@@ -153,6 +179,8 @@ class MarketJoinViewModel @Inject constructor(
         val now = _state.value
         val handle = Handles.normalize(now.text) ?: return
         if (now.busy) return
+        // Nobody agrees to rules they can't read
+        if (now.step == JoinStep.RULES && !canAgree(now.rules, now.agreed, now.busy)) return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
@@ -165,6 +193,7 @@ class MarketJoinViewModel @Inject constructor(
             } catch (e: Exception) {
                 val code = (e as? FirebaseFunctionsException)?.code?.name
                 _state.update { refusal(it, e, code) }
+                ensureRules()
             }
         }
     }

@@ -13,6 +13,7 @@ import dev.vishnuv.realitycheck.market.MAX_NAME_LENGTH
 import dev.vishnuv.realitycheck.market.MadeWith
 import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.market.canSubmit
+import dev.vishnuv.realitycheck.market.liveListingAfter
 import dev.vishnuv.realitycheck.market.madeWithFor
 import dev.vishnuv.realitycheck.market.marketError
 import dev.vishnuv.realitycheck.market.replacesFor
@@ -27,13 +28,20 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val WITHDRAW_FAILED = "Couldn't take it out. Try again."
+
+// How long a submission that can't be read is waited for before Send is allowed: one the server doesn't have yet (an
+// upload that failed) reads as unknown for good, and must not block sending again
+private const val STATUS_WAIT_MS = 4_000L
 
 // Where a scene's market part stands. canSubmit is null until read; the part shows nothing until then.
 @Immutable
@@ -58,7 +66,17 @@ class SceneMarketViewModel @Inject constructor(
     // The submission's state as the server has it now; null when there is none or it can't be read
     val status: StateFlow<SubmissionState?> = submissionId
         .flatMapLatest { id -> if (id == null) flowOf(null) else market.submission(id) }
+        .onEach(::followLiveListing)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _liveListing = MutableStateFlow<String?>(null)
+    // The scene's listing that is live now, kept apart from the latest submission (a new revision being checked or
+    // refused leaves it live). Taking out and replacing use this one.
+    val liveListing: StateFlow<String?> = _liveListing.asStateFlow()
+
+    private val _statusLoaded = MutableStateFlow(false)
+    // The submission's status has been read once, or there is no submission; Send waits for it
+    val statusLoaded: StateFlow<Boolean> = _statusLoaded.asStateFlow()
 
     private val _state = MutableStateFlow(SceneMarketState())
     val state: StateFlow<SceneMarketState> = _state.asStateFlow()
@@ -68,10 +86,27 @@ class SceneMarketViewModel @Inject constructor(
         if (localId.value == id) return
         localId.value = id
         _state.value = SceneMarketState()
+        _statusLoaded.value = false
         viewModelScope.launch {
             val (allowed, submitted) = withContext(Dispatchers.IO) { canSubmit(id, market.links) to market.links.submissionFor(id) }
+            _liveListing.value = withContext(Dispatchers.IO) { market.links.liveListing(id) }
             submissionId.value = submitted
             _state.update { it.copy(canSubmit = allowed) }
+            if (submitted != null) withTimeoutOrNull(STATUS_WAIT_MS) { status.first { it != null } }
+            _statusLoaded.value = true
+        }
+    }
+
+    // A status read from the server: a live one is the scene's live listing, and a withdrawn or removed one ends it
+    private suspend fun followLiveListing(read: SubmissionState?) {
+        val id = localId.value ?: return
+        withContext(Dispatchers.IO) {
+            val now = market.links.liveListing(id)
+            val next = liveListingAfter(now, read)
+            if (next != now) {
+                if (next == null) market.links.clearLiveListing(id) else market.links.recordLiveListing(id, next)
+            }
+            _liveListing.value = next
         }
     }
 
@@ -83,7 +118,7 @@ class SceneMarketViewModel @Inject constructor(
             val scene = packs.scene(id)
             SubmitDraft(
                 name = (packs.get(id)?.manifest?.name ?: scene?.name).orEmpty().take(MAX_NAME_LENGTH),
-                idea = (job?.description ?: scene?.about?.description).orEmpty().take(MAX_IDEA_LENGTH),
+                idea = (job?.description?.takeIf { it.isNotBlank() } ?: scene?.about?.description).orEmpty().take(MAX_IDEA_LENGTH),
                 style = job?.let { j -> KitStyle.entries.firstOrNull { it.name == j.style } } ?: KitStyle.CARTOON,
             )
         }
@@ -105,7 +140,7 @@ class SceneMarketViewModel @Inject constructor(
                     style = style,
                     madeWith = madeWith.wire,
                     jobId = job.takeIf { madeWith == MadeWith.OUR_AI },
-                    replaces = replacesFor(status.value),
+                    replaces = replacesFor(liveListing.value),
                 )
                 submissionId.value = sent
                 _state.update { it.copy(sending = false) }
@@ -120,22 +155,37 @@ class SceneMarketViewModel @Inject constructor(
 
     // Takes the live listing out of the market. The status follows from the server.
     fun withdraw() {
-        val listing = status.value?.takeIf { it.status == "live" }?.listingId ?: return
+        val id = localId.value ?: return
+        val listing = liveListing.value ?: return
         if (_state.value.withdrawing) return
         _state.update { it.copy(withdrawing = true, error = null) }
         viewModelScope.launch {
             try {
                 market.withdraw(listing)
+                forgetLive(id)
                 _state.update { it.copy(withdrawing = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // A listing that is gone is not live: nothing is left to take out
+                if (marketError(e) == MarketError.Gone) forgetLive(id)
                 _state.update {
                     it.copy(withdrawing = false, error = if (marketError(e) == MarketError.Offline) CANT_REACH else WITHDRAW_FAILED)
                 }
             }
         }
     }
+
+    private suspend fun forgetLive(id: String) {
+        withContext(Dispatchers.IO) { market.links.clearLiveListing(id) }
+        _liveListing.value = null
+    }
+
+    // The submit sheet opens clean: an old failure isn't shown again
+    fun clearError() = _state.update { it.copy(error = null) }
+
+    // The account couldn't be read before the sheet: said on the card
+    fun showOffline() = _state.update { it.copy(error = CANT_REACH) }
 
     // A failure reached the scene's part from outside (a draft that couldn't be read)
     fun showError(e: Throwable, sending: Boolean = _state.value.sending) {

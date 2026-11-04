@@ -34,6 +34,12 @@ class MarketLinks(private val values: KeyValues) {
         values.keys().firstOrNull { it.startsWith(SUBMISSION) && submissionFor(it.removePrefix(SUBMISSION)) == submissionId }
             ?.removePrefix(SUBMISSION)
 
+    // The listing of this scene that is live now. Kept apart from the latest submission: a new revision being checked
+    // or refused leaves the earlier listing live, and the next submit still replaces it.
+    fun liveListing(localId: String) = values[LIVE + localId] as? String
+    fun recordLiveListing(localId: String, listingId: String) = values.put(LIVE + localId, listingId)
+    fun clearLiveListing(localId: String) = values.remove(LIVE + localId)
+
     fun sourceOf(localId: String) = decode(values[SOURCE + localId])
     fun recordSource(localId: String, source: RemixSource) = values.put(SOURCE + localId, encode(source))
 
@@ -61,6 +67,7 @@ class MarketLinks(private val values: KeyValues) {
         values.keys().filter { it.startsWith(INSTALLED) && values[it] == localId }.forEach(values::remove)
         values.remove(LISTING + localId)
         values.remove(SUBMISSION + localId)
+        values.remove(LIVE + localId)
         values.remove(SOURCE + localId)
         values.remove(MADE_HERE + localId)
     }
@@ -80,5 +87,6 @@ class MarketLinks(private val values: KeyValues) {
         const val SOURCE = "mr:"
         const val JOB = "mj:"
         const val MADE_HERE = "mh:"
+        const val LIVE = "mv:"
     }
 }

@@ -18,6 +18,18 @@ fun afterHandle(termsAccepted: Boolean): JoinStep? = if (termsAccepted) null els
 // Accepted when the account's terms are at the current version or later (the server refuses any older)
 fun termsAccepted(accepted: Int?, current: Int): Boolean = accepted != null && accepted >= current
 
+// The rules are read whenever the step is the rules and the text isn't there yet: whichever way the step was reached
+// (the first step, after the handle, after sign-in, or a terms change), a missing text is asked for again
+fun rulesLoadNeeded(step: JoinStep?, rules: String): Boolean = step == JoinStep.RULES && rules.isBlank()
+
+// "Agree and join" works only with the rules text on screen to be agreed to
+fun canAgree(rules: String, agreed: Boolean, busy: Boolean): Boolean = rules.isNotBlank() && agreed && !busy
+
+// How a start ended: something to ask (open the sheet), nothing to ask (carry on), or the account couldn't be read
+enum class JoinStart { ASK, READY, FAILED }
+
+fun handleHeading(hasHandle: Boolean): String = if (hasHandle) "Change your handle" else "Pick a handle"
+
 enum class JoinProblem { TAKEN, NOT_ALLOWED, TERMS_CHANGED, OTHER }
 
 // What the server's refusal of joinMarket means, by its error code

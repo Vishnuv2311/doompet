@@ -48,9 +48,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vishnuv.realitycheck.market.Handles
 import dev.vishnuv.realitycheck.market.JoinStep
+import dev.vishnuv.realitycheck.market.canAgree
+import dev.vishnuv.realitycheck.market.handleHeading
 import dev.vishnuv.realitycheck.market.handleHint
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
@@ -83,6 +86,7 @@ fun JoinSheet(
             onContinue = model::continueHandle,
             onAgree = model::setAgreed,
             onJoin = model::join,
+            onRetryRules = model::ensureRules,
         )
     }
 }
@@ -97,6 +101,7 @@ internal fun JoinContent(
     onAgree: (Boolean) -> Unit,
     onJoin: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetryRules: () -> Unit = {},
 ) {
     Column(
         modifier
@@ -109,7 +114,7 @@ internal fun JoinContent(
         when (state.step) {
             JoinStep.SIGN_IN -> SignInStep(state, onSignIn)
             JoinStep.HANDLE -> HandleStep(state, onText, onContinue)
-            JoinStep.RULES -> RulesStep(state, onAgree, onJoin)
+            JoinStep.RULES -> RulesStep(state, onAgree, onJoin, onRetryRules)
             null -> Unit
         }
     }
@@ -131,7 +136,7 @@ private fun SignInStep(state: JoinUi, onSignIn: () -> Unit) {
 private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -> Unit) {
     val c = RcTheme.colors
     Heading(
-        if (state.changing) "Change your handle" else "Pick a handle",
+        handleHeading(state.hasHandle),
         "Your handle shows on every scene you share.",
     )
     MarketField(
@@ -158,9 +163,16 @@ private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -
 }
 
 @Composable
-private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> Unit) {
+private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> Unit, onRetryRules: () -> Unit) {
     val c = RcTheme.colors
     Heading("Market rules", null)
+    // Without the text there is nothing to agree to: a retry line stands in, and the button stays off
+    if (state.rules.isBlank()) {
+        Text("Couldn't load the rules.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        ErrorLine(state.error)
+        RcSecondaryButton("Try again", onRetryRules, Modifier.fillMaxWidth().padding(top = 12.dp))
+        return
+    }
     val paragraphs = state.rules.split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() }
     Column(
         Modifier
@@ -181,7 +193,7 @@ private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> U
         if (state.busy) "Joining…" else "Agree and join",
         onJoin,
         Modifier.fillMaxWidth().padding(top = 12.dp),
-        enabled = state.agreed && !state.busy,
+        enabled = canAgree(state.rules, state.agreed, state.busy),
     )
 }
 

@@ -19,6 +19,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vishnuv.realitycheck.market.JoinStart
+import dev.vishnuv.realitycheck.market.canSend
+import dev.vishnuv.realitycheck.market.showTakeOut
 import dev.vishnuv.realitycheck.market.submitStatusText
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcCard
@@ -44,9 +47,13 @@ fun SceneMarketSection(
     LaunchedEffect(localId) { model.bind(localId) }
     val state by model.state.collectAsStateWithLifecycle()
     val status by model.status.collectAsStateWithLifecycle()
+    val liveListing by model.liveListing.collectAsStateWithLifecycle()
+    val statusLoaded by model.statusLoaded.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf<MarketSheet?>(null) }
     var draft by remember { mutableStateOf<SubmitDraft?>(null) }
+    // The submit sheet opens clean: an earlier failure isn't shown on it again
+    LaunchedEffect(sheet) { if (sheet == MarketSheet.SUBMIT) model.clearError() }
     if (state.canSubmit != true) return
 
     val current = status?.status
@@ -54,9 +61,10 @@ fun SceneMarketSection(
     SceneMarketContent(
         line = submitStatusText(status),
         refused = current == "refused",
-        live = current == "live",
-        // Nothing is sent again while the last one is still being checked or reviewed
-        canSend = current !in IN_PROGRESS && !state.sending,
+        // Taking out and "a new version" follow the scene's live listing, not the latest submission
+        live = showTakeOut(liveListing),
+        // Nothing is sent before the status is read, or while the last one is still being checked or reviewed
+        canSend = canSend(statusLoaded, current, state.sending),
         busy = state.sending || state.withdrawing,
         // The sheet shows its own failure; the card shows the others
         error = if (sheet == null) state.error else null,
@@ -64,7 +72,12 @@ fun SceneMarketSection(
             scope.launch {
                 try {
                     draft = model.draft()
-                    sheet = if (join.begin(changing = false)) MarketSheet.JOIN else MarketSheet.SUBMIT
+                    when (join.begin(changing = false)) {
+                        JoinStart.ASK -> sheet = MarketSheet.JOIN
+                        JoinStart.READY -> sheet = MarketSheet.SUBMIT
+                        // The sheet stays shut and the card says why
+                        JoinStart.FAILED -> model.showOffline()
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -95,14 +108,11 @@ fun SceneMarketSection(
                 sheet = null
                 model.withdraw()
             },
-            danger = false,
+            danger = true,
         )
         null -> Unit
     }
 }
-
-// Submissions still going: their line is shown, and nothing can be sent until they end
-private val IN_PROGRESS = setOf("checking", "waiting", "approved")
 
 // The card without its model. line: the status ("In the market", "Checking"...), or null for none yet.
 @Composable

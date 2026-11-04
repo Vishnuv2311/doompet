@@ -29,6 +29,33 @@ class JoinTest {
     }
 
     @Test
+    fun `rules are loaded whenever the rules step is on screen without them`() {
+        // Every way into the rules: first step, after the handle, after a sign-in, a terms change
+        assertEquals(JoinStep.RULES, firstJoinStep(signedIn = true, handle = "moth", changing = false, termsAccepted = false))
+        assertEquals(JoinStep.RULES, afterHandle(termsAccepted = false))
+        assertTrue(rulesLoadNeeded(JoinStep.RULES, ""))
+        assertTrue(rulesLoadNeeded(JoinStep.RULES, "  \n"))
+        assertFalse(rulesLoadNeeded(JoinStep.RULES, "The rules"))
+        assertFalse(rulesLoadNeeded(JoinStep.HANDLE, ""))
+        assertFalse(rulesLoadNeeded(null, ""))
+    }
+
+    @Test
+    fun `agreeing needs the rules text`() {
+        assertFalse(canAgree(rules = "", agreed = true, busy = false))
+        assertFalse(canAgree(rules = "  ", agreed = true, busy = false))
+        assertFalse(canAgree(rules = "The rules", agreed = false, busy = false))
+        assertFalse(canAgree(rules = "The rules", agreed = true, busy = true))
+        assertTrue(canAgree(rules = "The rules", agreed = true, busy = false))
+    }
+
+    @Test
+    fun `the handle step says change only when there is a handle`() {
+        assertEquals("Pick a handle", handleHeading(hasHandle = false))
+        assertEquals("Change your handle", handleHeading(hasHandle = true))
+    }
+
+    @Test
     fun `terms are accepted at the current version or later`() {
         assertFalse(termsAccepted(accepted = null, current = 0))
         assertFalse(termsAccepted(accepted = 1, current = 2))

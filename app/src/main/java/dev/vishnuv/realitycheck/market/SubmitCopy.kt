@@ -48,8 +48,28 @@ fun madeWithFor(hasJob: Boolean, madeHere: Boolean): MadeWith = when {
     else -> MadeWith.OTHER
 }
 
-// A new revision replaces the listing that is live now, and only that one
-fun replacesFor(state: SubmissionState?): String? = state?.takeIf { it.status == "live" }?.listingId
+// A new revision replaces the scene's live listing, whatever the latest submission says
+fun replacesFor(liveListing: String?): String? = liveListing?.takeIf { it.isNotBlank() }
+
+// Taking out is offered while the scene has a live listing, even when a newer revision is being checked or refused
+fun showTakeOut(liveListing: String?): Boolean = replacesFor(liveListing) != null
+
+// The scene's live listing after a submission's status was read: a live one with a listing is the live listing; a
+// withdrawn or removed one ends it when it is for the same listing; anything else (checking, refused, unknown) leaves
+// it as it was.
+fun liveListingAfter(current: String?, state: SubmissionState?): String? = when {
+    state == null -> current
+    state.status == "live" && !state.listingId.isNullOrBlank() -> state.listingId
+    (state.status == "withdrawn" || state.status == "removed") && state.listingId == current -> null
+    else -> current
+}
+
+private val IN_PROGRESS_STATUSES = setOf("checking", "waiting", "approved")
+
+// Send is offered once the status has been read (or there is no submission), nothing is in progress, and nothing is
+// being sent
+fun canSend(statusLoaded: Boolean, status: String?, sending: Boolean): Boolean =
+    statusLoaded && !sending && status !in IN_PROGRESS_STATUSES
 
 // The fields the server accepts: a name of 1 to 40 characters once trimmed, an idea of up to 500 (it may be empty)
 fun submitFieldsOk(name: String, idea: String): Boolean =

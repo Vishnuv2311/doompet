@@ -47,6 +47,24 @@ class MarketLinksTest {
     }
 
     @Test
+    fun `a live listing is remembered apart from the submission and forgotten with the scene`() {
+        assertNull(links.liveListing("local1"))
+        links.recordSubmission("local1", "sub-1")
+        links.recordLiveListing("local1", "listing-1")
+        links.recordLiveListing("local2", "listing-2")
+        // A newer submission doesn't touch it
+        links.recordSubmission("local1", "sub-2")
+        assertEquals("listing-1", links.liveListing("local1"))
+        links.clearLiveListing("local1")
+        assertNull(links.liveListing("local1"))
+        assertEquals("listing-2", links.liveListing("local2"))
+        links.recordLiveListing("local1", "listing-1")
+        links.forget("local1")
+        assertNull(links.liveListing("local1"))
+        assertEquals("listing-2", links.liveListing("local2"))
+    }
+
+    @Test
     fun `submissions are remembered`() {
         assertNull(links.submissionFor("local1"))
         links.recordSubmission("local1", "sub-1")

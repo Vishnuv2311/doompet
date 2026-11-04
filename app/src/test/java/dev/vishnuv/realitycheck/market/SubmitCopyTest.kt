@@ -80,11 +80,59 @@ class SubmitCopyTest {
     }
 
     @Test
-    fun `a new revision replaces only the live listing`() {
-        assertEquals("l1", replacesFor(state("live", listingId = "l1")))
-        assertNull(replacesFor(state("refused", "copied", listingId = "l1")))
-        assertNull(replacesFor(state("checking")))
+    fun `a new revision replaces the scene's live listing`() {
+        assertEquals("l1", replacesFor("l1"))
         assertNull(replacesFor(null))
+        assertNull(replacesFor(""))
+    }
+
+    @Test
+    fun `take-out stays while a new revision waits`() {
+        var live: String? = liveListingAfter(null, state("live", listingId = "l1"))
+        assertTrue(showTakeOut(live))
+        // The second submission is checked, then waits for review: the first listing is still live
+        live = liveListingAfter(live, state("checking"))
+        assertTrue(showTakeOut(live))
+        live = liveListingAfter(live, state("waiting"))
+        assertTrue(showTakeOut(live))
+        assertEquals("l1", live)
+    }
+
+    @Test
+    fun `after a refusal the next submit still replaces the live listing`() {
+        var live: String? = liveListingAfter(null, state("live", listingId = "l1"))
+        live = liveListingAfter(live, state("refused", "copied", listingId = null))
+        assertEquals("l1", replacesFor(live))
+        assertTrue(showTakeOut(live))
+        // An unreadable status changes nothing either
+        assertEquals("l1", liveListingAfter(live, null))
+    }
+
+    @Test
+    fun `a withdrawn or removed listing is no longer live`() {
+        assertNull(liveListingAfter("l1", state("withdrawn", listingId = "l1")))
+        assertNull(liveListingAfter("l1", state("removed", listingId = "l1")))
+        // Another listing's end leaves this one
+        assertEquals("l1", liveListingAfter("l1", state("removed", listingId = "l2")))
+        assertFalse(showTakeOut(null))
+    }
+
+    @Test
+    fun `a newer live submission moves the live listing`() {
+        assertEquals("l2", liveListingAfter("l1", state("live", listingId = "l2")))
+        assertEquals("l1", liveListingAfter("l1", state("live", listingId = null)))
+    }
+
+    @Test
+    fun `send waits for the status and for nothing in progress`() {
+        assertFalse(canSend(statusLoaded = false, status = null, sending = false))
+        assertTrue(canSend(statusLoaded = true, status = null, sending = false))
+        assertTrue(canSend(statusLoaded = true, status = "live", sending = false))
+        assertTrue(canSend(statusLoaded = true, status = "refused", sending = false))
+        assertFalse(canSend(statusLoaded = true, status = "checking", sending = false))
+        assertFalse(canSend(statusLoaded = true, status = "waiting", sending = false))
+        assertFalse(canSend(statusLoaded = true, status = "approved", sending = false))
+        assertFalse(canSend(statusLoaded = true, status = null, sending = true))
     }
 
     @Test
