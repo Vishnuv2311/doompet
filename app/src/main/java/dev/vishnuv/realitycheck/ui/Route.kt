@@ -10,8 +10,14 @@ sealed interface Route {
     data object Home : Route
     data object Scenes : Route
 
-    // remaking: the installed scene being made again; fromListing: the market listing a "Make it mine" copy starts from
-    data class Make(val remaking: String? = null, val yourAi: Boolean = false, val fromListing: String? = null) : Route
+    // remaking: the installed scene being made again; fromListing: the market listing a "Make it mine" copy starts from.
+    // pickPhoto: open the photo picker on arrival. It is never encoded, so a restored stack doesn't ask again.
+    data class Make(
+        val remaking: String? = null,
+        val yourAi: Boolean = false,
+        val fromListing: String? = null,
+        val pickPhoto: Boolean = false,
+    ) : Route
     data class Redo(val localId: String) : Route
     data object Settings : Route
     data object Record : Route

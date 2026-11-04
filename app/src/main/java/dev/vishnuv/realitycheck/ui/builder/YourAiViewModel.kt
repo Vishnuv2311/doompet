@@ -46,6 +46,8 @@ data class YourAiState(
     val error: String? = null,
     // The market listing this copy started from, credited on its scene page
     val source: RemixSource? = null,
+    // The idea as the listing gave it, to tell whether the user changed it
+    val listingIdea: String? = null,
 ) {
     // Parsed once per state: the steps, the buttons and the grid all ask for it on every recomposition
     val text: SceneText? by lazy { pasted.takeIf { it.isNotBlank() }?.let(::readSceneText) }
@@ -85,6 +87,7 @@ class YourAiViewModel @Inject constructor(
     fun prefill(description: String, style: KitStyle, frames: Int?) =
         _state.update { it.prefilled(description.take(MAX_DESCRIPTION), style, frames) }
     fun fromListing(listing: Listing) = _state.update { it.filledFrom(listing) }
+    fun leaveListing() = _state.update { it.leftListing() }
     fun setPasted(text: String) = _state.update { it.copy(pasted = text, error = null) }
 
     suspend fun prompt(): String {

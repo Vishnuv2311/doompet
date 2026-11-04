@@ -60,6 +60,8 @@ fun BuilderScreen(
     startOnYourAi: Boolean = false,
     // Make it mine: the market listing whose idea both tabs start from
     fromListing: String? = null,
+    // Open the photo picker on arrival, once ("Add your photo" in the Make it mine sheet)
+    pickPhoto: Boolean = false,
     model: MakeViewModel = hiltViewModel(),
     yourAi: YourAiViewModel = hiltViewModel(),
 ) {
@@ -70,9 +72,14 @@ fun BuilderScreen(
     // must not clear a scene that is ready
     LaunchedEffect(remaking, fromListing) { model.open(remaking, fromListing) }
     DisposableEffect(Unit) { onDispose { model.left() } }
-    // The listing comes once, through the Make model; Your AI is filled from it too
+    var photoAsked by rememberSaveable { mutableStateOf(false) }
+    // The listing comes once, through the Make model. Your AI is filled from it only when that's the way in use, and
+    // a Make that isn't from a listing drops what a listing put there (the Your AI model outlives this screen).
     val listing = state.fromListing
-    LaunchedEffect(listing) { if (listing != null && listing.id == fromListing) yourAi.fromListing(listing) }
+    LaunchedEffect(fromListing) { if (fromListing == null) yourAi.leaveListing() }
+    LaunchedEffect(listing, tab) {
+        if (listing != null && listing.id == fromListing && tab == YOUR_AI) yourAi.fromListing(listing)
+    }
     val c = RcTheme.colors
 
     // A job's screens show on the Our AI side; on Your AI the tabs stay reachable, and switching back shows the job
@@ -131,6 +138,8 @@ fun BuilderScreen(
                         tab = YOUR_AI
                     },
                     modifier = Modifier.weight(1f),
+                    askPhoto = pickPhoto && !photoAsked,
+                    onPhotoAsked = { photoAsked = true },
                     model = model,
                 )
             }

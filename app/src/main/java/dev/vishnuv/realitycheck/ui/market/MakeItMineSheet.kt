@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.ui.Route
+import dev.vishnuv.realitycheck.ui.builder.canMakeWithOurAi
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.components.tile
@@ -61,7 +63,21 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 // count, the balance and the price come next in the Make composer, filled from the listing, because it already
 // handles quotes, price changes, the upload, sign-in and the wait. Nothing about price is shown here: the price
 // comes from sceneQuote, on the composer's button.
-// "Add your photo" goes the Our AI way: that's where the photo is picked, and Your AI needs none.
+// "Add your photo" goes the Our AI way and opens the photo picker there: Your AI needs no photo.
+
+// The ways out of the sheet
+enum class MakeItMineWay {
+    OUR_AI,
+    // Our AI, from the "Add your photo" slot: the composer opens the photo picker once
+    OUR_AI_PHOTO,
+    YOUR_AI;
+
+    fun route(listingId: String): Route.Make =
+        Route.Make(yourAi = this == YOUR_AI, fromListing = listingId, pickPhoto = this == OUR_AI_PHOTO)
+}
+
+// Our AI makes a listing again from its idea; one with none says so (ruling R32)
+internal const val NO_IDEA = "This scene has no idea to make again. Try Your AI."
 
 private val BOX_H = 140.dp
 private val THEIRS_VICTIM = 112.dp
@@ -74,8 +90,7 @@ private val BOX_SHAPE = RoundedCornerShape(20.dp)
 fun MakeItMineSheet(
     listing: Listing,
     load: suspend (Listing, Int, Int) -> ImageBitmap?,
-    onOurAi: () -> Unit,
-    onYourAi: () -> Unit,
+    onWay: (MakeItMineWay) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val c = RcTheme.colors
@@ -88,16 +103,17 @@ fun MakeItMineSheet(
         containerColor = c.sheet,
         dragHandle = { BottomSheetDefaults.DragHandle(color = c.textTertiary) },
     ) {
-        MakeItMineContent(listing.name, still, onOurAi, onYourAi)
+        MakeItMineContent(listing.name, still, ourAi = canMakeWithOurAi(listing), onWay = onWay)
     }
 }
 
+// ourAi: Our AI can make this listing again (it has an idea)
 @Composable
 internal fun MakeItMineContent(
     name: String,
     still: ImageBitmap?,
-    onOurAi: () -> Unit,
-    onYourAi: () -> Unit,
+    ourAi: Boolean,
+    onWay: (MakeItMineWay) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors
@@ -122,12 +138,18 @@ internal fun MakeItMineContent(
         ) {
             Theirs(name, still, Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
-            AddPhoto(onOurAi, Modifier.weight(1f))
+            AddPhoto(enabled = ourAi, onClick = { onWay(MakeItMineWay.OUR_AI_PHOTO) }, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            WayRow("Our AI", "We make it. You get a notification.", end = null, onClick = onOurAi)
-            WayRow("Your AI", "Copy the prompt into ChatGPT or Gemini.", end = "Free", onClick = onYourAi)
+            WayRow(
+                "Our AI",
+                if (ourAi) "We make it. You get a notification." else NO_IDEA,
+                end = null,
+                enabled = ourAi,
+                onClick = { onWay(MakeItMineWay.OUR_AI) },
+            )
+            WayRow("Your AI", "Copy the prompt into ChatGPT or Gemini.", end = "Free", onClick = { onWay(MakeItMineWay.YOUR_AI) })
         }
     }
 }
@@ -166,7 +188,7 @@ private fun Theirs(name: String, still: ImageBitmap?, modifier: Modifier = Modif
 
 // The empty slot for the user's photo
 @Composable
-private fun AddPhoto(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun AddPhoto(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
     Column(
         modifier
@@ -174,12 +196,16 @@ private fun AddPhoto(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clip(BOX_SHAPE)
             .background(c.tile)
             .border(BorderStroke(1.5.dp, c.textTertiary), BOX_SHAPE)
-            .rcButton("Add your photo", onClick = onClick),
+            .rcButton("Add your photo", enabled = enabled, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         Icon(Icons.Rounded.AddAPhoto, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(26.dp))
-        Text("Add your photo", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
+        Text(
+            "Add your photo",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = if (enabled) c.textPrimary else c.textTertiary,
+        )
     }
 }
 
@@ -199,7 +225,7 @@ private fun Tag(text: String, modifier: Modifier = Modifier) {
 
 // One way to make it: a name, a line, and what it costs when that is known without asking the server
 @Composable
-private fun WayRow(title: String, line: String, end: String?, onClick: () -> Unit) {
+private fun WayRow(title: String, line: String, end: String?, onClick: () -> Unit, enabled: Boolean = true) {
     val c = RcTheme.colors
     Row(
         Modifier
@@ -207,29 +233,36 @@ private fun WayRow(title: String, line: String, end: String?, onClick: () -> Uni
             .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.card)
-            .rcButton(listOfNotNull(title, line, end).joinToString(". "), onClick = onClick)
+            .rcButton(listOfNotNull(title, line, end).joinToString(". ") { it.trimEnd('.') }, enabled = enabled, onClick = onClick)
             .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-            Text(line, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium, color = if (enabled) c.textPrimary else c.textTertiary)
+            Text(
+                line,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (enabled) c.textSecondary else c.danger,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
         if (end != null) {
             Text(end, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = c.textPrimary)
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+        if (enabled) {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
 // ---- Previews ----
 
 @Composable
-private fun PreviewMine(dark: Boolean) {
+private fun PreviewMine(dark: Boolean, ourAi: Boolean = true) {
     DoomPetTheme(darkTheme = dark) {
         Box(Modifier.background(RcTheme.colors.sheet)) {
-            MakeItMineContent("Moth vs Lamp", still = null, onOurAi = {}, onYourAi = {})
+            MakeItMineContent("Moth vs Lamp", still = null, ourAi = ourAi, onWay = {})
         }
     }
 }
@@ -241,3 +274,11 @@ private fun MakeItMineLightPreview() = PreviewMine(false)
 @Preview(name = "Make it mine, dark", widthDp = 411)
 @Composable
 private fun MakeItMineDarkPreview() = PreviewMine(true)
+
+@Preview(name = "Make it mine, no idea, light", widthDp = 360)
+@Composable
+private fun MakeItMineNoIdeaLightPreview() = PreviewMine(false, ourAi = false)
+
+@Preview(name = "Make it mine, no idea, dark", widthDp = 411)
+@Composable
+private fun MakeItMineNoIdeaDarkPreview() = PreviewMine(true, ourAi = false)

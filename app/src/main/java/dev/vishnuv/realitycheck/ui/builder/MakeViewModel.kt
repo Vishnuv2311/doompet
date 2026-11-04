@@ -32,6 +32,7 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.market.CANT_REACH
 import dev.vishnuv.realitycheck.ui.market.GONE
+import dev.vishnuv.realitycheck.ui.market.NO_IDEA
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -56,9 +57,16 @@ internal fun StartFailure.text(): String = when (this) {
     StartFailure.Other -> "Couldn't start. Check your connection and try again."
 }
 
-// A listing taken out of the market after the composer opened is refused by the server as not found
-internal fun startErrorText(failure: StartFailure, code: String?, fromListing: Boolean): String =
-    if (fromListing && code == "NOT_FOUND") GONE else failure.text()
+// A listing taken out of the market after the composer opened is refused by the server as not found; one it can't
+// make again (no usable idea) as a failed precondition with no new price
+internal fun startErrorText(failure: StartFailure, code: String?, fromListing: Boolean): String = when {
+    fromListing && code == "NOT_FOUND" -> GONE
+    fromListing && code == "FAILED_PRECONDITION" && failure !is StartFailure.PriceChanged -> NO_IDEA
+    else -> failure.text()
+}
+
+// Our AI makes a listing again from its idea, so a listing with none can only be made with Your AI
+fun canMakeWithOurAi(listing: Listing): Boolean = listing.idea.isNotBlank()
 
 // The market's line for a listing that couldn't be had: null is a listing that isn't there
 internal fun listingProblem(error: MarketError?): String = if (error == null || error == MarketError.Gone) GONE else CANT_REACH
@@ -116,7 +124,7 @@ data class MakeState(
 // Words or a photo. From a listing its idea is the words and the photo is the victim, so the photo is needed.
 private val MakeState.hasBrief: Boolean get() = when {
     listingLoading -> false
-    fromListing != null -> photo != null
+    fromListing != null -> photo != null && canMakeWithOurAi(fromListing)
     else -> description.isNotBlank() || photo != null
 }
 
@@ -389,7 +397,10 @@ class MakeViewModel @Inject constructor(
     private fun failed(e: Throwable) {
         val functions = e as? FirebaseFunctionsException
         val failure = if (e is SceneDeletedException) StartFailure.SceneDeleted else startFailure(functions?.code?.name, functions?.details)
-        val text = startErrorText(failure, functions?.code?.name, fromListing = _state.value.fromListing != null)
+        val fromListing = _state.value.fromListing != null
+        val text = startErrorText(failure, functions?.code?.name, fromListing)
+        // Taken out of the market: the list drops it
+        if (fromListing && functions?.code == FirebaseFunctionsException.Code.NOT_FOUND) viewModelScope.launch { market.refresh() }
         _state.update { it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = text) }
     }
 

@@ -124,8 +124,8 @@ fun MarketSceneScreen(
     count: Int,
     limit: Int,
     inUse: SceneRef,
-    // "Make it mine" opens the chooser sheet; the way picked there (Our AI, or Your AI when yourAi) goes to the caller
-    onMakeItMine: (listing: Listing, yourAi: Boolean) -> Unit,
+    // "Make it mine" opens the chooser sheet; the way picked there goes to the caller
+    onMakeItMine: (listing: Listing, way: MakeItMineWay) -> Unit,
     onBack: () -> Unit,
     model: MarketSceneViewModel = hiltViewModel(key = "market-scene:$listingId"),
 ) {
@@ -163,7 +163,9 @@ fun MarketSceneScreen(
     val prepare: suspend (String) -> PreparedScene? = remember(model) { { id -> model.prepareScene(id) } }
     val progress = model.useProgress.collectAsStateWithLifecycle()
     val useProgress = remember(progress) { { progress.value } }
-    var mine by remember { mutableStateOf<Listing?>(null) }
+    // The sheet's listing, kept by id so the sheet stays open through a rotation
+    var mineId by rememberSaveable { mutableStateOf<String?>(null) }
+    val mine = mineId?.let { id -> (state.listing as? PageListing.Ready)?.listing?.takeIf { it.id == id } }
     MarketSceneContent(
         state = state,
         count = pageCount,
@@ -187,7 +189,7 @@ fun MarketSceneScreen(
         },
         onUse = model::use,
         onRetry = model::retry,
-        onMakeItMine = { mine = it },
+        onMakeItMine = { mineId = it.id },
         onReport = model::openReport,
         onReason = model::report,
         onReportDone = model::closeReport,
@@ -199,15 +201,11 @@ fun MarketSceneScreen(
         MakeItMineSheet(
             listing = listing,
             load = load,
-            onOurAi = {
-                mine = null
-                onMakeItMine(listing, false)
+            onWay = { way ->
+                mineId = null
+                onMakeItMine(listing, way)
             },
-            onYourAi = {
-                mine = null
-                onMakeItMine(listing, true)
-            },
-            onDismiss = { mine = null },
+            onDismiss = { mineId = null },
         )
     }
 }

@@ -58,6 +58,31 @@ class MakeStateTest {
         assertEquals("Sign in with Google", makeButtonText(remix.copy(photo = null, signedIn = false)))
     }
 
+    @Test fun `a listing with no idea can't be made with Our AI`() {
+        val noIdea = remix.copy(fromListing = listing.copy(idea = "  "), description = "  ", photo = photo)
+        assertFalse(noIdea.canMake())
+        assertEquals(MakeAction.WAIT, noIdea.action)
+        assertEquals("Our AI can't make this one", makeButtonText(noIdea))
+        assertFalse(canMakeWithOurAi(listing.copy(idea = "")))
+        assertTrue(canMakeWithOurAi(listing))
+    }
+
+    @Test fun `a listing the server can't remake says to try Your AI`() {
+        assertEquals(
+            "This scene has no idea to make again. Try Your AI.",
+            startErrorText(StartFailure.Other, "FAILED_PRECONDITION", fromListing = true),
+        )
+        // A changed price is still a changed price
+        assertEquals(
+            "The price changed to 3 credits. Tap again to pay that.",
+            startErrorText(StartFailure.PriceChanged(3), "FAILED_PRECONDITION", fromListing = true),
+        )
+        assertEquals(
+            "Couldn't start. Check your connection and try again.",
+            startErrorText(StartFailure.Other, "FAILED_PRECONDITION", fromListing = false),
+        )
+    }
+
     @Test fun `nothing can be made while the listing loads`() {
         val loading = ready.copy(listingId = listing.id, listingLoading = true, photo = photo)
         assertFalse(loading.canMake())

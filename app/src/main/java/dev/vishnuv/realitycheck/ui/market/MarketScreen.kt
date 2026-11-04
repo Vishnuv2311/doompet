@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,8 +95,8 @@ fun MarketScreen(
     limit: Int,
     inUse: SceneRef,
     onOpen: (String) -> Unit,
-    // "Make it mine" opens the chooser sheet; the way picked there (Our AI, or Your AI when yourAi) goes to the caller
-    onMakeItMine: (listing: Listing, yourAi: Boolean) -> Unit,
+    // "Make it mine" opens the chooser sheet; the way picked there goes to the caller
+    onMakeItMine: (listing: Listing, way: MakeItMineWay) -> Unit,
     onMake: () -> Unit,
     onBack: () -> Unit,
     model: MarketViewModel = hiltViewModel(),
@@ -133,7 +134,9 @@ fun MarketScreen(
     // The download's progress is read only where it is drawn (the Use button), never here
     val progress = model.useProgress.collectAsStateWithLifecycle()
     val useProgress = remember(progress) { { progress.value } }
-    var mine by remember { mutableStateOf<Listing?>(null) }
+    // The sheet's listing, kept by id so the sheet stays open through a rotation
+    var mineId by rememberSaveable { mutableStateOf<String?>(null) }
+    val mine = mineId?.let { id -> (state.feed as? MarketFeed.Ready)?.listings?.firstOrNull { it.id == id } }
     MarketContent(
         state = state,
         count = count,
@@ -150,7 +153,7 @@ fun MarketScreen(
         onUse = onUse,
         onRetry = onRetry,
         onOpen = onOpen,
-        onMakeItMine = { mine = it },
+        onMakeItMine = { mineId = it.id },
         onMake = onMake,
         onBack = onBack,
     )
@@ -158,15 +161,11 @@ fun MarketScreen(
         MakeItMineSheet(
             listing = listing,
             load = load,
-            onOurAi = {
-                mine = null
-                onMakeItMine(listing, false)
+            onWay = { way ->
+                mineId = null
+                onMakeItMine(listing, way)
             },
-            onYourAi = {
-                mine = null
-                onMakeItMine(listing, true)
-            },
-            onDismiss = { mine = null },
+            onDismiss = { mineId = null },
         )
     }
 }

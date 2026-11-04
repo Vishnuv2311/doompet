@@ -126,6 +126,26 @@ class YourAiStepsTest {
         assertEquals("A moth. Lamps fall on it.", edited.filledFrom(listing(24, id = "l2")).description)
     }
 
+    @Test fun `leaving a listing drops its credit and its untouched idea, and keeps the pictures`() {
+        val filled = fresh.copy(images = files).filledFrom(listing(24))
+        val left = filled.leftListing()
+        assertEquals(null, left.source)
+        assertEquals("", left.description)
+        assertEquals(files, left.images)
+    }
+
+    @Test fun `leaving a listing keeps words the user wrote`() {
+        val edited = fresh.filledFrom(listing(24)).describe(description = "My own words")
+        val left = edited.leftListing()
+        assertEquals(null, left.source)
+        assertEquals("My own words", left.description)
+    }
+
+    @Test fun `leaving with no listing changes nothing`() {
+        val mine = fresh.describe(description = "a car").copy(copied = true)
+        assertEquals(mine, mine.leftListing())
+    }
+
     @Test fun `the Make screen's own words drop a listing's credit`() {
         val s = fresh.filledFrom(listing(24)).prefilled("my car", KitStyle.CARTOON, 20)
         assertEquals(null, s.source)

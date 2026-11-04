@@ -487,6 +487,7 @@ class MainActivity : ComponentActivity() {
                             },
                             startOnYourAi = current.yourAi,
                             fromListing = current.fromListing,
+                            pickPhoto = current.pickPhoto,
                         )
                         is Route.Redo -> RedoScreen(
                             localId = current.localId,
@@ -539,7 +540,7 @@ class MainActivity : ComponentActivity() {
                                 limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
                                 inUse = scene,
                                 onOpen = { stack.add(Route.MarketScene(it)) },
-                                onMakeItMine = { listing, yourAi -> stack.add(Route.Make(yourAi = yourAi, fromListing = listing.id)) },
+                                onMakeItMine = { listing, way -> stack.add(way.route(listing.id)) },
                                 onMake = { stack.add(Route.Make()) },
                                 onBack = ::pop,
                             )
@@ -553,7 +554,7 @@ class MainActivity : ComponentActivity() {
                                 count = count ?: 0,
                                 limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
                                 inUse = scene,
-                                onMakeItMine = { listing, yourAi -> stack.add(Route.Make(yourAi = yourAi, fromListing = listing.id)) },
+                                onMakeItMine = { listing, way -> stack.add(way.route(listing.id)) },
                                 onBack = ::pop,
                             )
                         }

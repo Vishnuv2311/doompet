@@ -178,7 +178,11 @@ class OurAi @Inject constructor(
     // The job of a whole remake still running for this scene, if any: deleting the scene loses it too
     fun remakeFor(localId: String): String? = links.pendingRemake(localId)
 
-    suspend fun forget(localId: String) = installer.forget(localId)
+    // The scene was deleted: its market links (listing, submission, credit) go with it
+    suspend fun forget(localId: String) {
+        installer.forget(localId)
+        withContext(Dispatchers.IO) { marketLinks.forget(localId) }
+    }
 
     fun keptPhoto(jobId: String): File? = photoFile(jobId).takeIf { it.isFile }
 
