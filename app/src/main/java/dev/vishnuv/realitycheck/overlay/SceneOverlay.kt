@@ -58,6 +58,7 @@ class SceneOverlay(
     // Placed by moveTo; otherwise the default spot
     private var placed = false
 
+    override val rightReach = 1f
     override var onCount: ((count: Int, limit: Int, animated: Boolean) -> Unit)? = null
     override var rider: ClockRider? = null
 

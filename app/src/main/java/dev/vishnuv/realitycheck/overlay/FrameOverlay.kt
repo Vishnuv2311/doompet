@@ -5,6 +5,7 @@ import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.frames.Edge
 import dev.vishnuv.realitycheck.scene.frames.FramePlayer
 import dev.vishnuv.realitycheck.scene.frames.Geometry
+import dev.vishnuv.realitycheck.scene.frames.stageReach
 import dev.vishnuv.realitycheck.scene.frames.stageRect
 import dev.vishnuv.realitycheck.scene.frames.targetWindow
 import kotlin.math.hypot
@@ -40,6 +41,7 @@ class FrameOverlay(
     private var reported = -1
     private var lastMotion = Motion.FULL
 
+    override val rightReach = stageReach(scene.file.box)
     override var onCount: ((count: Int, limit: Int, animated: Boolean) -> Unit)? = null
     override var rider: ClockRider? = null
 

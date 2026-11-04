@@ -20,6 +20,12 @@ class GeometryTest {
         assertEquals(-60f, targetWindow(geo).left)
     }
 
+    @Test fun `a stage's reach right of the widget's left edge is at least the widget`() {
+        assertEquals(1f, stageReach(StageBox()))
+        assertEquals(1.9f, stageReach(StageBox(2f, 0.1f, 0.5f)), 0.001f)
+        assertEquals(1f, stageReach(StageBox(1.2f, 0.5f, 0f)))
+    }
+
     @Test fun `edges come only from the allowed sides`() {
         repeat(50) { seed ->
             val e = chooseEdge(listOf(Side.TOP), 100f, 540f, 400f, 900f, 160f, 10f, Random(seed))

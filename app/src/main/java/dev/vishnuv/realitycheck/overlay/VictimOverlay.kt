@@ -2,6 +2,8 @@ package dev.vishnuv.realitycheck.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -109,6 +111,10 @@ class VictimOverlay(
         init {
             setWillNotDraw(true)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            // The square sits inside the back gesture's zone: a drag from its outer edge is a drag, not Back
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                systemGestureExclusionRects = listOf(Rect(0, 0, widgetPx, widgetPx))
+            }
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -153,6 +159,7 @@ class VictimOverlay(
             (SceneOverlay.MARGIN_DP * density).toInt(),
             (VICTIM_TOP_CLEAR_DP * density).toInt(),
             (VICTIM_BOTTOM_CLEAR_DP * density).toInt(),
+            (widgetPx * scene.rightReach).toInt(),
         )
         this.bounds = bounds
         val at = bounds.px(spot)

@@ -11,6 +11,14 @@ class VictimPlaceTest {
 
     @Test fun `the right side sits the margin from the right edge`() = assertEquals(780, b.px(VictimSpot(VictimSide.RIGHT, 0.5f)).x)
 
+    @Test fun `a scene that spills right sits far enough in to show it`() {
+        // Its stage reaches 380 px right of the widget's left edge
+        val wide = VictimBounds(1000, 2000, 200, 70, 20, 120, 220, rightReachPx = 380)
+        assertEquals(600, wide.px(VictimSpot(VictimSide.RIGHT, 0.5f)).x)
+        assertEquals(600, wide.clamp(5000f, 1000f).x)
+        assertEquals(VictimSide.RIGHT, wide.drop(600, 1000).side)
+    }
+
     @Test fun `a drag stays inside the bounds`() = assertEquals(SpotPx(20, 1510), b.clamp(-50f, 5000f))
 
     @Test fun `a drop picks the nearer side by the widget's centre`() {

@@ -26,6 +26,9 @@ fun stageRect(geo: Geometry, box: StageBox): Window {
     return Window(left, top, left + box.size * w, top + box.size * w)
 }
 
+// How far right of the widget's left edge the scene draws, in widget widths
+fun stageReach(box: StageBox): Float = maxOf(1f, box.size - box.widgetX)
+
 // A start point on a screen edge; (nx, ny) points into the screen
 data class Edge(val x: Float, val y: Float, val nx: Float, val ny: Float)
 

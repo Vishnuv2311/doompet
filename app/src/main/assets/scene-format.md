@@ -91,7 +91,7 @@ Extra fields are ignored.
   - `idle`: plays while nothing is happening.
   - `hit` (optional): plays when a reel lands a hit in this stage.
   - `enter` (optional): plays instead of `hit` when a hit moves the victim into this stage. On the end stage, this is the death.
-- **`box`** (optional): the square the victim's frames cover, in widget widths, so smoke or a falling flag can spill outside the 80 dp widget. `size` is its side (1 to 3.3), and `widgetX`, `widgetY` say where the widget's top-left sits inside it (0 to 0.5, and 0 to 0.7). It may reach at most 2 widths right of the widget's left edge and 1.6 below its top. The widget sits 8 dp from the screen's left edge, so art more than about 0.1 widths left of it is off screen.
+- **`box`** (optional): the square the victim's frames cover, in widget widths, so smoke or a falling flag can spill outside the 80 dp widget. `size` is its side (1 to 3.3), and `widgetX`, `widgetY` say where the widget's top-left sits inside it (0 to 0.5, and 0 to 0.7). It may reach at most 2 widths right of the widget's left edge and 1.6 below its top. The widget starts 8 dp from the screen's left edge, so art more than about 0.1 widths left of it is off screen. The user can drag it to the right side, where it sits far enough in to show the whole box.
 - **`throw`** (optional): things that come on their own, like bees, have no thrower.
   - `edges`: which screen edges it may come from, picked at random. Default: all four.
   - `thrower` (optional): `clip`, `size` (0.1 to 1.5 widths), `faces` (which way the art looks, so it can be mirrored to face the victim: `LEFT`, `RIGHT` or `NONE`) and `release` (the position in the clip's frames where the thrown thing leaves).

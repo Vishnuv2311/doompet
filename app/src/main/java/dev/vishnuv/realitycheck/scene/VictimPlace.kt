@@ -27,7 +27,8 @@ data class VictimSpot(val side: VictimSide = VictimSide.LEFT, val y: Float = DEF
 
 data class SpotPx(val x: Int, val y: Int)
 
-// Where the widget's top-left may go, in screen px, keeping it and the count under it on screen
+// Where the widget's top-left may go, in screen px, keeping it and the count under it on screen. rightReachPx: how
+// far the scene draws right of the widget's left edge; on the right side all of that stays on screen.
 class VictimBounds(
     private val screenW: Int,
     private val screenH: Int,
@@ -36,9 +37,10 @@ class VictimBounds(
     marginPx: Int,
     topPx: Int,
     bottomPx: Int,
+    rightReachPx: Int = widgetPx,
 ) {
     private val minX = marginPx
-    private val maxX = max(minX, screenW - widgetPx - marginPx)
+    private val maxX = max(minX, screenW - rightReachPx - marginPx)
     private val minY = topPx
     private val maxY = max(minY, screenH - bottomPx - countPx - widgetPx)
 

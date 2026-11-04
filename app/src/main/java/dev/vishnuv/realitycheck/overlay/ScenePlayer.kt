@@ -34,6 +34,9 @@ interface ScenePlayer {
     // Puts the widget's top-left at (x, y) in the host's pixels. Moves windows and decodes nothing.
     fun moveTo(x: Int, y: Int)
 
+    // How far right of the widget's left edge the scene draws, in widget widths
+    val rightReach: Float
+
     // The victim now stands at this count: a throw landed (animated), or it changed with no throw
     var onCount: ((count: Int, limit: Int, animated: Boolean) -> Unit)?
 

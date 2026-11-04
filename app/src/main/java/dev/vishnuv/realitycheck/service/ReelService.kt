@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -92,11 +93,13 @@ class ReelService : AccessibilityService() {
     private var foreground: String? = null
     private var listening = false
     private val readNow = Runnable { reader.post(::read) }
+    private var screenSize = 0 to 0 // main thread only
 
     override fun onServiceConnected() {
         dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide.onAccessibilityConnected(this)
         listenForReels(false)
         markWatching()
+        screenSize = currentScreenSize()
         // The overlay is rebuilt whenever another scene is picked, its files or frames shown change,
         // always-on motion is switched, or the victim changes size. A move doesn't rebuild it.
         scope.launch {
@@ -159,6 +162,21 @@ class ReelService : AccessibilityService() {
             if (BuildConfig.DEBUG) Log.w(TAG, "couldn't open the block screen", e)
         }
     }
+
+    // A rotation or unfold while a reel app is in front: the windows go back on for the new screen. Anything else
+    // that changes the configuration costs this one compare.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val size = currentScreenSize()
+        if (size == screenSize) return
+        screenSize = size
+        val pkg = foreground ?: return
+        if (Detectors.forPackage(pkg) == null) return
+        overlay?.hide()
+        showOverlay(pkg)
+    }
+
+    private fun currentScreenSize() = resources.displayMetrics.let { it.widthPixels to it.heightPixels }
 
     private fun useScene(scene: PreparedScene, px: Int, alwaysOn: Boolean, spot: VictimSpot) {
         val wasShowing = overlay != null && Detectors.forPackage(foreground ?: "") != null
