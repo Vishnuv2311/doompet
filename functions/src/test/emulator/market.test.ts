@@ -257,15 +257,38 @@ test("a retry returns the same submission", async () => {
   const { d, queued } = market();
   const first = await submitScene(d, uid, f);
   const at = (await sub(f.submissionId))!.at;
-  // Still checking: the retry queues the (idempotent) check again, but writes and spends nothing
+  // Still checking and just queued: the retry writes and spends nothing, and queues nothing
   assert.deepEqual(await submitScene(d, uid, f), first);
-  assert.deepEqual(queued, [f.submissionId, f.submissionId]);
+  assert.deepEqual(queued, [f.submissionId]);
   assert.deepEqual((await sub(f.submissionId))!.at, at);
   assert.equal((await db.collection("submissions").where("uid", "==", uid).get()).size, 1);
   // Settled: a retry only reports it
   await checkSubmission(d, f.submissionId);
   assert.deepEqual(await submitScene(d, uid, f), { submissionId: f.submissionId, status: "waiting" });
+  assert.equal(queued.length, 1);
+});
+
+test("retries a minute apart queue the check once; one 10 minutes on queues it again", async () => {
+  const { uid, f } = await maker();
+  const queued: string[] = [];
+  let now = 1_000_000;
+  const d: MarketDeps = { ...deps(), now: () => now, enqueueCheck: async (data) => { queued.push(data.submissionId); } };
+  await submitScene(d, uid, f);
+  now += 60_000;
+  await submitScene(d, uid, f);
+  now += 60_000;
+  await submitScene(d, uid, f);
+  assert.equal(queued.length, 1);
+  assert.equal((await sub(f.submissionId))!.queuedAt.toMillis(), 1_000_000);
+  now = 1_000_000 + 10 * 60_000 + 1;
+  await submitScene(d, uid, f);
   assert.equal(queued.length, 2);
+  assert.equal((await sub(f.submissionId))!.queuedAt.toMillis(), now);
+  // a submission from before queuedAt existed is queued once, then spaced
+  await db.collection("submissions").doc(f.submissionId).update({ queuedAt: FieldValue.delete() });
+  await submitScene(d, uid, f);
+  await submitScene(d, uid, f);
+  assert.equal(queued.length, 3);
 });
 
 test("someone else's submission id is refused", async () => {
@@ -592,6 +615,7 @@ test("the sweep queues old checks again, refuses day-old ones and leaves fresh o
   const { d, queued } = market();
   await sweepChecking(d, NOW);
   assert.ok(queued.includes(mid.f.submissionId));
+  assert.equal((await sub(mid.f.submissionId))!.queuedAt.toMillis(), NOW);
   assert.ok(!queued.includes(old.f.submissionId));
   assert.ok(!queued.includes(fresh.f.submissionId));
   assert.equal((await sub(mid.f.submissionId))!.status, "checking");

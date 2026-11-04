@@ -132,6 +132,7 @@ const DAY_MS = 24 * 3600_000;
 const SCREEN_AT_ONCE = 8;
 const COPIED_SHARE = 0.8;
 const RETRY_AFTER_MS = 30 * 60_000;
+const REQUEUE_AFTER_MS = 10 * 60_000;
 const GIVE_UP_AFTER_MS = DAY_MS;
 
 
@@ -205,7 +206,11 @@ export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): 
       if (existing.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your submission");
       // The first try may have made the document and lost its task; checking is safe to queue twice
       const status = existing.get("status") as SubmissionStatus;
-      return { status, enqueue: status === "checking" };
+      // A client can't make checks pile up: it queues one again only when the last one is over 10 minutes old
+      const queued = existing.get("queuedAt");
+      const due = !(queued instanceof Timestamp) || queued.toMillis() <= deps.now() - REQUEUE_AFTER_MS;
+      if (status === "checking" && due) tx.update(ref, { queuedAt: Timestamp.fromMillis(deps.now()) });
+      return { status, enqueue: status === "checking" && due };
     }
     const user = await tx.get(db.collection("users").doc(uid));
     const config = parseMarketConfig((await tx.get(db.collection("config").doc("market"))).data());
@@ -239,10 +244,19 @@ export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): 
       status: "checking",
       uploadMd5: meta.md5Hash,
       at: Timestamp.fromMillis(deps.now()),
+      queuedAt: Timestamp.fromMillis(deps.now()),
     });
     return { status: "checking" as SubmissionStatus, enqueue: true };
   });
-  if (result.enqueue) await enqueue(deps, id);
+  if (result.enqueue) {
+    try {
+      await enqueue(deps, id);
+    } catch (e) {
+      // Not queued after all: the next try must be allowed to queue it
+      await ref.update({ queuedAt: FieldValue.delete() }).catch(() => undefined);
+      throw e;
+    }
+  }
   return { submissionId: id, status: result.status };
 }
 
@@ -369,6 +383,7 @@ export async function sweepChecking(deps: MarketDeps, now: number): Promise<void
         if (out !== "settled") await bucket.deleteFiles({ prefix: checkedFolder(doc.get("uid"), doc.id) });
       } else {
         await enqueue(deps, doc.id);
+        await doc.ref.update({ queuedAt: Timestamp.fromMillis(now) });
       }
     } catch (e) {
       logger.warn("Sweeping a submission failed", { error: e instanceof Error ? e.name : "unknown" });
