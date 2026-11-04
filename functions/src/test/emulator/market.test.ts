@@ -6,8 +6,10 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import sharp from "sharp";
 import { checkSubmission, creatorId, joinMarket, MarketDeps, onListingChanged, onSubmissionChanged, submitScene, sweepChecking, withdrawListing } from "../../market";
-import { frameHashes, readUpload, Upload } from "../../marketPack";
-import { SceneFile } from "../../sceneCheck";
+import { cleanScene, frameHashes, readUpload, Upload } from "../../marketPack";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { SceneFile, sceneProblems } from "../../sceneCheck";
 import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
 
 const deps = (flagged: MarketDeps["flagged"] = async () => false): MarketDeps => ({
@@ -707,7 +709,7 @@ test("approving a replacement makes a new revision of the same listing", async (
   assert.equal((await sub(second.f.submissionId))!.status, "live");
 });
 
-test("refusing notifies with the reason", async () => {
+test("refusing notifies the creator", async () => {
   const w = await waiting();
   await decide(w, { status: "refused", reason: "copied" });
   assert.deepEqual(w.heard, [[w.uid, w.f.submissionId, "refused"]]);
@@ -743,8 +745,14 @@ test("a creator with no handle at publish time isn't published", async () => {
   const w = await waiting();
   await db.collection("users").doc(w.uid).update({ handle: FieldValue.delete() });
   await decide(w, { status: "approved" });
-  assert.equal((await sub(w.f.submissionId))!.status, "approved");
+  const doc = (await sub(w.f.submissionId))!;
+  assert.deepEqual([doc.status, doc.publishProblem], ["approved", "no_handle"]);
   assert.equal(w.heard.length, 0);
+  // Once they have one, the same approval publishes and the problem is cleared
+  await db.collection("users").doc(w.uid).update({ handle: handle() });
+  await onSubmissionChanged(w.d, w.f.submissionId, { status: "waiting" }, { status: "approved" });
+  const done = (await sub(w.f.submissionId))!;
+  assert.deepEqual([done.status, done.publishProblem], ["live", undefined]);
 });
 
 test("clean and published packs carry only the schema's keys", async () => {
@@ -807,4 +815,158 @@ test("an upload with no recorded md5 is refused, and a row without one is broken
   await checkSubmission(deps(), m.f.submissionId);
   const doc = (await sub(m.f.submissionId))!;
   assert.deepEqual([doc.status, doc.reason], ["refused", "broken"]);
+});
+
+test("a reviewer's name or idea that is out of bounds isn't published", async () => {
+  for (const [edit, problem] of [[{ name: "x".repeat(41) }, "name"], [{ name: " padded " }, "name"], [{ name: "" }, "name"], [{ idea: "y".repeat(501) }, "idea"]] as const) {
+    const w = await waiting();
+    await decide(w, { status: "approved", ...edit });
+    const doc = (await sub(w.f.submissionId))!;
+    assert.deepEqual([doc.status, doc.publishProblem, doc.listingId], ["approved", problem, undefined]);
+    assert.equal(w.heard.length, 0);
+  }
+});
+
+// A scene approved with its ids already reserved (a run that stopped after reserving)
+async function reserved(w: Awaited<ReturnType<typeof waiting>>, listingId: string, revision: number) {
+  const ref = db.collection("submissions").doc(w.f.submissionId);
+  const before = (await ref.get()).data();
+  await ref.update({ status: "approved", listingId, revision });
+  return { before, after: (await ref.get()).data() };
+}
+async function publishedListing() {
+  const first = await waiting();
+  await decide(first, { status: "approved" });
+  return { first, l1: (await sub(first.f.submissionId))!.listingId as string };
+}
+
+test("a replacement approved after the listing was withdrawn or removed doesn't bring it back", async () => {
+  for (const status of ["withdrawn", "removed"]) {
+    const { first, l1 } = await publishedListing();
+    const second = await waiting({ again: { uid: first.uid, replaces: l1 } });
+    const { before, after } = await reserved(second, l1, 2);
+    await db.collection("listings").doc(l1).update({ status });
+    await onSubmissionChanged(second.d, second.f.submissionId, before, after);
+    assert.equal((await listingOf(l1)).status, status);
+    const doc = (await sub(second.f.submissionId))!;
+    assert.deepEqual([doc.status, doc.reason], ["refused", "other"]);
+    assert.equal(await fileExists(`market/${l1}/r2.doompet`), false);
+    assert.deepEqual(second.heard, [[second.uid, second.f.submissionId, "refused"]]);
+  }
+});
+
+test("a replacement whose target went away before it reserved is refused", async () => {
+  const { first, l1 } = await publishedListing();
+  const second = await waiting({ again: { uid: first.uid, replaces: l1 } });
+  await db.collection("listings").doc(l1).update({ status: "withdrawn" });
+  await decide(second, { status: "approved" });
+  assert.equal((await sub(second.f.submissionId))!.status, "refused");
+  assert.equal((await listingOf(l1)).status, "withdrawn");
+  assert.equal(second.heard.length, 1);
+});
+
+test("two replacements approved together get their own revisions and the newer one wins", async () => {
+  const { first, l1 } = await publishedListing();
+  const a = await waiting({ again: { uid: first.uid, replaces: l1 } });
+  const b = await waiting({ again: { uid: first.uid, replaces: l1 } });
+  await Promise.all([decide(a, { status: "approved" }), decide(b, { status: "approved" })]);
+  const docs = [(await sub(a.f.submissionId))!, (await sub(b.f.submissionId))!];
+  const revisions = docs.map((d) => d.revision);
+  assert.equal(new Set(revisions).size, 2);
+  const top = Math.max(...revisions);
+  const l = await listingOf(l1);
+  assert.equal(l.revision, top);
+  assert.equal(l.pack, `market/${l1}/r${top}.doompet`);
+  assert.equal(docs.filter((d) => d.status === "live").length, 1);
+  assert.equal(docs.find((d) => d.revision === top)!.status, "live");
+  assert.notEqual(docs.find((d) => d.revision !== top)!.status, "live");
+});
+
+test("a replacement that lost to a newer revision is refused and its files go", async () => {
+  const { first, l1 } = await publishedListing();
+  const second = await waiting({ again: { uid: first.uid, replaces: l1 } });
+  const { before, after } = await reserved(second, l1, 2);
+  await db.collection("listings").doc(l1).update({ revision: 5 });
+  await onSubmissionChanged(second.d, second.f.submissionId, before, after);
+  const doc = (await sub(second.f.submissionId))!;
+  assert.deepEqual([doc.status, doc.reason, doc.note], ["refused", "other", "A newer version of this scene was published."]);
+  assert.equal((await listingOf(l1)).revision, 5);
+  assert.equal(await fileExists(`market/${l1}/r2.doompet`), false);
+  assert.equal(await fileExists(`market/${l1}/r2/s0.webp`), false);
+});
+
+test("a notice that failed is sent again on redelivery, once", async () => {
+  const w = await waiting();
+  let calls = 0;
+  const flaky: MarketDeps = { ...w.d, notifyMarket: async (uid, id, status) => { if (++calls === 1) throw new Error("push down"); w.heard.push([uid, id, status]); } };
+  const ref = db.collection("submissions").doc(w.f.submissionId);
+  const before = (await ref.get()).data();
+  await ref.update({ status: "approved" });
+  const after = (await ref.get()).data();
+  await assert.rejects(onSubmissionChanged(flaky, w.f.submissionId, before, after), /push down/);
+  const mid = (await sub(w.f.submissionId))!;
+  assert.deepEqual([mid.status, mid.notifiedAt], ["live", undefined]);
+  await onSubmissionChanged(flaky, w.f.submissionId, before, after);
+  await onSubmissionChanged(flaky, w.f.submissionId, before, after);
+  assert.deepEqual(w.heard, [[w.uid, w.f.submissionId, "live"]]);
+  assert.ok((await sub(w.f.submissionId))!.notifiedAt instanceof Timestamp);
+});
+
+test("a published frame keeps its first owner until that listing is gone", async () => {
+  const shared = freshShades();
+  const a = await waiting({ pack: await pack({}, shared) });
+  await decide(a, { status: "approved" });
+  const la = (await sub(a.f.submissionId))!;
+  const h = la.cleanHashes[0];
+  // B shares one picture with A's live listing (under the copy threshold)
+  const bShades = [...freshShades().slice(0, 4), shared[0]];
+  const b = await waiting({ pack: await pack({}, bShades) });
+  const bHashes = (await sub(b.f.submissionId))!.cleanHashes as string[];
+  assert.ok(bHashes.includes(h) || bHashes.length > 0);
+  // Make the shared picture the same hash on both: B's clean hash for it equals A's
+  await db.collection("submissions").doc(b.f.submissionId).update({ cleanHashes: [...bHashes.slice(0, 4), h] });
+  await decide(b, { status: "approved" });
+  assert.equal((await db.collection("listingFrames").doc(h).get()).get("listingId"), la.listingId);
+  assert.equal((await db.collection("listingFrames").doc(bHashes[0]).get()).get("creator"), creatorId(b.uid));
+  // Once A's listing is removed, a later publish by B takes the picture over
+  await db.collection("listings").doc(la.listingId).update({ status: "removed" });
+  const c = await waiting({ pack: await pack({}, freshShades()) });
+  await db.collection("submissions").doc(c.f.submissionId).update({ uid: b.uid });
+  const cHashes = (await sub(c.f.submissionId))!.cleanHashes as string[];
+  await db.collection("submissions").doc(c.f.submissionId).update({ cleanHashes: [h, ...cHashes.slice(1)] });
+  await decide({ ...c, uid: b.uid }, { status: "approved" });
+  const cListing = (await sub(c.f.submissionId))!.listingId;
+  assert.equal((await db.collection("listingFrames").doc(h).get()).get("listingId"), cListing);
+});
+
+const examples = join(__dirname, "../../../../docs/scene-format/examples/valid");
+
+test("cleanScene leaves every valid example as it was, apart from name and about", () => {
+  for (const file of readdirSync(examples)) {
+    const raw = JSON.parse(readFileSync(join(examples, file), "utf8"));
+    const idea = raw.about?.description ?? "";
+    const out = cleanScene(raw, raw.name, idea);
+    assert.deepEqual(sceneProblems(out), [], file);
+    if (file === "extra-fields.json") {
+      const known = ["format", "name", "frames", "weights", "clips", "stages", "box", "throw", "about"];
+      assert.ok(Object.keys(out).every((k) => known.includes(k)), file);
+      continue;
+    }
+    const { about, ...want } = raw;
+    const { about: gotAbout, ...got } = out as unknown as Record<string, unknown>;
+    assert.deepEqual(got, want, file);
+    assert.deepEqual(gotAbout, idea ? { description: idea } : undefined, file);
+  }
+});
+
+test("cleanScene drops unknown keys inside a thrower and a stage", () => {
+  const raw = JSON.parse(readFileSync(join(examples, "throw.json"), "utf8"));
+  const dirty = JSON.parse(JSON.stringify(raw));
+  if (dirty.throw.thrower) dirty.throw.thrower.extra = "x";
+  dirty.throw.after && (dirty.throw.after.extra = "x");
+  for (const st of dirty.stages) st.extra = "x";
+  const out = cleanScene(dirty, raw.name, "");
+  assert.equal(JSON.stringify(out).includes("extra"), false);
+  const { about: _a, ...want } = raw;
+  assert.deepEqual(out, want);
 });

@@ -385,15 +385,39 @@ export async function sweepChecking(deps: MarketDeps, now: number): Promise<void
 const marketFile = (listingId: string, revision: number) => `market/${listingId}/r${revision}.doompet`;
 const marketStill = (listingId: string, revision: number, n: number) => `market/${listingId}/r${revision}/s${n}.webp`;
 const MAX_SETS = 20;
+const NOTICE_LEASE_MS = 5 * 60_000;
+const GONE = "The scene it replaces isn't in the market any more.";
+const NEWER = "A newer version of this scene was published.";
 
-interface Reserved {
-  listingId: string;
-  revision: number;
+// Tells the creator how their submission ended, at least once: `notifiedAt` is written only after notifyMarket
+// returns, so a crash or a throw leaves it unset and a redelivery sends the notice again. A short lease keeps two
+// runs at the same moment from both sending it; a failed send gives the lease back.
+async function notice(deps: MarketDeps, ref: DocumentReference, status: "live" | "refused" | "removed"): Promise<void> {
+  const uid = await deps.db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists || s.get("notifiedAt") !== undefined) return null;
+    const at = s.get("noticeAt");
+    if (at instanceof Timestamp && at.toMillis() > deps.now() - NOTICE_LEASE_MS) return null;
+    tx.update(ref, { noticeAt: Timestamp.fromMillis(deps.now()) });
+    return typeof s.get("uid") === "string" ? (s.get("uid") as string) : null;
+  });
+  if (uid === null) return;
+  try {
+    await deps.notifyMarket(uid, ref.id, status);
+  } catch (e) {
+    await ref.update({ noticeAt: FieldValue.delete() }).catch(() => {});
+    throw e;
+  }
+  await ref.update({ notifiedAt: Timestamp.fromMillis(deps.now()) });
 }
 
+type Reserved = { listingId: string; revision: number } | "refused" | null;
+
 // Step 1 of publishing: the listing id and revision go on the approved submission once, so a second delivery of
-// the same approval uses the same ones. Null when the submission isn't approved (any more) or can't be published.
-async function reserve(deps: MarketDeps, ref: DocumentReference): Promise<Reserved | null> {
+// the same approval uses the same ones. Revisions of a listing come from a private counter (listingRevisions, which
+// no client can read), so two replacements approved together never share one; numbers may skip. A replacement whose
+// target isn't live is refused here. Null when the submission isn't approved (any more).
+async function reserve(deps: MarketDeps, ref: DocumentReference): Promise<Reserved> {
   return deps.db.runTransaction(async (tx) => {
     const sub = await tx.get(ref);
     if (!sub.exists || sub.get("status") !== "approved") return null;
@@ -401,30 +425,53 @@ async function reserve(deps: MarketDeps, ref: DocumentReference): Promise<Reserv
     const hadRevision = sub.get("revision");
     if (typeof had === "string" && whole(hadRevision) && hadRevision > 0) return { listingId: had, revision: hadRevision };
     const replaces = sub.get("replaces");
-    let listingId: string = randomUUID();
-    let revision = 1;
-    if (typeof replaces === "string") {
-      const live = await tx.get(deps.db.collection("listings").doc(replaces));
-      if (!live.exists || live.get("status") !== "live" || !whole(live.get("revision"))) {
-        logger.warn("A replacement has nothing to replace", { submission: ref.id });
-        return null;
-      }
-      listingId = replaces;
-      revision = live.get("revision") + 1;
+    if (typeof replaces !== "string") {
+      const listingId = randomUUID();
+      tx.set(deps.db.collection("listingRevisions").doc(listingId), { last: 1 });
+      tx.update(ref, { listingId, revision: 1 });
+      return { listingId, revision: 1 };
     }
-    tx.update(ref, { listingId, revision });
-    return { listingId, revision };
+    const target = await tx.get(deps.db.collection("listings").doc(replaces));
+    const counter = await tx.get(deps.db.collection("listingRevisions").doc(replaces));
+    if (!target.exists || target.get("status") !== "live" || !whole(target.get("revision"))) {
+      tx.update(ref, { status: "refused", reason: "other", note: GONE });
+      return "refused" as const;
+    }
+    const last = counter.get("last");
+    const revision = Math.max(whole(last) ? last : 0, target.get("revision")) + 1;
+    tx.set(counter.ref, { last: revision });
+    tx.update(ref, { listingId: replaces, revision });
+    return { listingId: replaces, revision };
   });
+}
+
+// What a reviewer's edits must satisfy before anything is published
+function editProblem(name: unknown, idea: unknown): "name" | "idea" | null {
+  if (typeof name !== "string" || name !== name.trim() || name.length < 1 || name.length > MAX_NAME) return "name";
+  if (idea !== undefined && (typeof idea !== "string" || idea.length > MAX_IDEA)) return "idea";
+  return null;
 }
 
 // Approval (the owner's website sets `approved`): rebuilds the pack from the checked copy with the approved name and
 // idea, writes it and the stills under market/, then makes the listing and marks the submission live in one
 // transaction. Safe to run twice for one approval: ids are reserved first, files are overwritten, and only the run
-// that finds the submission still approved publishes.
+// that finds the submission still approved publishes. Notices are at-least-once (see `notice`).
 async function publish(deps: MarketDeps, id: string): Promise<void> {
   const { db, bucket } = deps;
   const ref = db.collection("submissions").doc(id);
+  const first = await ref.get();
+  if (!first.exists) return;
+  // A delivery after the outcome was written: only the notice may be missing
+  if (first.get("status") === "live" || first.get("status") === "refused") return notice(deps, ref, first.get("status"));
+  if (first.get("status") !== "approved") return;
+  const problem = editProblem(first.get("name"), first.get("idea"));
+  if (problem) {
+    if (first.get("publishProblem") !== problem) await ref.update({ publishProblem: problem });
+    return;
+  }
+
   const reserved = await reserve(deps, ref);
+  if (reserved === "refused") return notice(deps, ref, "refused");
   if (!reserved) return;
   const { listingId, revision } = reserved;
   const snap = await ref.get();
@@ -453,19 +500,34 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
   const creator = creatorId(uid);
   const listingRef = db.collection("listings").doc(listingId);
   const userRef = db.collection("users").doc(uid);
-  const published = await db.runTransaction(async (tx) => {
+  const distinct = [...new Set(hashes.filter((x): x is string => typeof x === "string"))];
+  const outcome = await db.runTransaction(async (tx) => {
     const now = await tx.get(ref);
-    if (!now.exists || now.get("status") !== "approved") return false;
+    if (!now.exists || now.get("status") !== "approved") return "none" as const;
     // The handle shown is the one the user holds in this transaction
     const handle = (await tx.get(userRef)).get("handle");
     if (typeof handle !== "string") {
       logger.warn("An approved submission's creator has no handle", { submission: id });
-      return false;
+      tx.update(ref, { publishProblem: "no_handle" });
+      return "none" as const;
     }
     const listing = await tx.get(listingRef);
     const replacing = typeof now.get("replaces") === "string";
-    if (replacing && (!listing.exists || !(listing.get("revision") < revision))) return false;
     const older = replacing ? await tx.get(db.collection("submissions").where("listingId", "==", listingId).where("status", "==", "live")) : null;
+    // Each frame keeps its first owner, unless that listing is gone or the owner is this scene or its creator
+    const owned = distinct.length ? await tx.getAll(...distinct.map((h) => db.collection("listingFrames").doc(h))) : [];
+    const others = [...new Set(owned.filter((f) => f.exists && f.get("listingId") !== listingId && f.get("creator") !== creator).map((f) => f.get("listingId") as string))];
+    const otherListings = others.length ? await tx.getAll(...others.map((l) => db.collection("listings").doc(l))) : [];
+    const stillLive = new Set(otherListings.filter((l) => l.exists && l.get("status") === "live").map((l) => l.id));
+
+    if (replacing) {
+      const refuse = (note: string) => {
+        tx.update(ref, { status: "refused", reason: "other", note });
+        return "refused" as const;
+      };
+      if (!listing.exists || listing.get("status") !== "live") return refuse(GONE);
+      if (!(listing.get("revision") < revision)) return refuse(NEWER);
+    }
     const setsFrom = Array.isArray(now.get("sets")) ? now.get("sets") : listing.get("sets");
     const sets = (Array.isArray(setsFrom) ? setsFrom : []).filter((s: unknown): s is string => typeof s === "string").slice(0, MAX_SETS);
     const rankFrom = typeof now.get("rank") === "number" ? now.get("rank") : listing.get("rank");
@@ -486,31 +548,41 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
       rank: typeof rankFrom === "number" && Number.isFinite(rankFrom) ? rankFrom : 0,
       publishedAt: Timestamp.fromMillis(deps.now()),
     });
-    for (const h of new Set(hashes.filter((x): x is string => typeof x === "string"))) tx.set(db.collection("listingFrames").doc(h), { listingId, creator });
-    for (const old of older?.docs ?? []) if (old.id !== id) tx.update(old.ref, { status: "removed" });
-    tx.update(ref, { status: "live", listingId });
-    return true;
+    owned.forEach((f, i) => {
+      const other = f.exists && f.get("listingId") !== listingId && f.get("creator") !== creator;
+      if (!other || !stillLive.has(f.get("listingId"))) tx.set(db.collection("listingFrames").doc(distinct[i]), { listingId, creator });
+    });
+    // The earlier version's submission is over; its creator needs no notice
+    for (const old of older?.docs ?? []) if (old.id !== id) tx.update(old.ref, { status: "removed", notifiedAt: Timestamp.fromMillis(deps.now()) });
+    tx.update(ref, { status: "live", listingId, publishProblem: FieldValue.delete() });
+    return "live" as const;
   });
-  if (published) await deps.notifyMarket(uid, id, "live");
+  if (outcome === "refused") {
+    await bucket.deleteFiles({ prefix: `market/${listingId}/r${revision}/` });
+    await bucket.file(marketFile(listingId, revision)).delete({ ignoreNotFound: true });
+  }
+  if (outcome !== "none") await notice(deps, ref, outcome);
 }
 
 // The owner's website decides: `approved` publishes, `refused` tells the creator
 export async function onSubmissionChanged(deps: MarketDeps, id: string, before: DocumentData | undefined, after: DocumentData | undefined): Promise<void> {
   if (!after || before?.status === after.status) return;
   if (after.status === "approved") await publish(deps, id);
-  else if (after.status === "refused" && typeof after.uid === "string") await deps.notifyMarket(after.uid, id, "refused");
+  else if (after.status === "refused") await notice(deps, deps.db.collection("submissions").doc(id), "refused");
 }
 
-// A listing the owner's website took down: its submission says so and the creator hears. The files stay for review.
+// A listing the owner's website took down: its submission says so and the creator hears (at least once). The files
+// stay for review.
 export async function onListingChanged(deps: MarketDeps, id: string, before: DocumentData | undefined, after: DocumentData | undefined): Promise<void> {
   if (before?.status !== "live" || after?.status !== "removed") return;
   const { db } = deps;
-  const marked = await db.runTransaction(async (tx) => {
+  await db.runTransaction(async (tx) => {
     const subs = await tx.get(db.collection("submissions").where("listingId", "==", id).where("status", "==", "live"));
-    for (const s of subs.docs) tx.update(s.ref, { status: "removed" });
-    return subs.docs.map((s) => ({ id: s.id, uid: s.get("uid") as string }));
+    for (const s of subs.docs) tx.update(s.ref, { status: "removed", notifiedAt: FieldValue.delete(), noticeAt: FieldValue.delete() });
   });
-  for (const s of marked) await deps.notifyMarket(s.uid, s.id, "removed");
+  // Each ending is its own notice, so the live notice's marks are cleared above. Replaced versions carry a notifiedAt, so only the one taken down is left to tell
+  const removed = await db.collection("submissions").where("listingId", "==", id).where("status", "==", "removed").get();
+  for (const s of removed.docs) await notice(deps, s.ref, "removed");
 }
 
 // The creator takes their scene out of the market. Ownership is found through their submissions, because a listing
