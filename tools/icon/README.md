@@ -12,7 +12,8 @@ generator. Python only keys out the flat background, resizes and masks; it draws
 - `export_icon.py` writes, per density, `mipmap-*/ic_launcher_foreground.webp` (108 dp layer, background
   keyed to alpha), `ic_launcher_monochrome.webp` (light shapes only, for themed icons) and the
   legacy `ic_launcher.webp` / `ic_launcher_round.webp`; plus `art/ic_launcher-playstore.png`
-  (512 px) and `art/preview.png` (masks, themed tint, 48/64/96 px).
+  (512 px), the iPhone app's `ios/DoomPet/Assets.xcassets/AppIcon.appiconset/AppIcon.png`
+  (1024 px, opaque, the same square as the Play icon) and `art/preview.png` (masks, themed tint, 48/64/96 px).
 - The adaptive background is `@color/ic_launcher_background` (`#017385`, sampled from the art).
 
 ## Replacing the icon

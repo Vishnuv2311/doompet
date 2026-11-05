@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / 'art/scroll/scroll_07_bandaged.png'
 RES = HERE.parents[1] / 'app/src/main/res'
+IOS_ICON = HERE.parents[1] / 'ios/DoomPet/Assets.xcassets/AppIcon.appiconset/AppIcon.png'
 
 # The full source square is the 108 dp adaptive-icon layer; launchers show the
 # central 72 dp and keep the central 66 dp circle unmasked.
@@ -119,6 +120,8 @@ def main():
         save_webp(masked(icon, legacy, 'rounded'), folder / 'ic_launcher.webp')
         save_webp(masked(icon, legacy, 'circle'), folder / 'ic_launcher_round.webp')
     icon.resize((512, 512), Image.LANCZOS).convert('RGBA').save(HERE / 'art/ic_launcher-playstore.png')
+    # iOS masks the full square itself and rejects an icon with alpha.
+    icon.resize((1024, 1024), Image.LANCZOS).convert('RGB').save(IOS_ICON)
     preview(fg, mono, HERE / 'art/preview.png')
 
 

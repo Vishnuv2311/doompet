@@ -37,12 +37,14 @@ const { imageCeiling, imagesFor, maxImages, packSheets } = require('../functions
 const RUPEES_PER_IMAGE = 2.2;
 const MAX_IMAGES = Number(process.env.PROOF_MAX_IMAGES ?? Infinity);
 
-const SCENES = [
+// PROOF_SCENES=<file.json> runs that list instead (same fields); PROOF_AT_ONCE runs that many scenes at a time
+const SCENES = process.env.PROOF_SCENES ? JSON.parse(readFileSync(resolve(process.env.PROOF_SCENES), 'utf8')) : [
   { name: 'balloon', style: 'CARTOON', frames: 10, description: 'a red balloon, kids throw darts at it, it pops at the end' },
   { name: 'vase', style: 'CLAY', frames: 20, description: 'a clay vase, arrows hit it, it shatters at the end' },
   { name: 'robot', style: 'PIXEL', frames: 30, description: 'a small robot, people throw spanners at it' },
   { name: 'pet', style: 'PHOTO', frames: 20, description: 'people throw pebbles at it', photo: true },
 ];
+const AT_ONCE = Math.max(1, Number(process.env.PROOF_AT_ONCE ?? 1));
 
 const env = Object.fromEntries(readFileSync(join(ROOT, 'functions/.env'), 'utf8').split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s).slice(0, 2)));
 const KEY = execFileSync('firebase', ['functions:secrets:access', 'OPENAI_API_KEY', '--project', 'reality-check-36679'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
@@ -125,4 +127,9 @@ async function make(scene) {
 }
 
 const asked = process.argv.slice(2);
-for (const scene of SCENES.filter((s) => !asked.length || asked.includes(s.name))) await make(scene);
+const todo = SCENES.filter((s) => !asked.length || asked.includes(s.name));
+await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+  for (let scene = todo.shift(); scene; scene = todo.shift()) {
+    await make(scene).catch((e) => console.log(`${scene.name}: crashed: ${e && e.message}`));
+  }
+}));

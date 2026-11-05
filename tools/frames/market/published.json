@@ -1,0 +1,82 @@
+{
+ "monkey": {
+  "submissionId": "7ba24ae6-5d20-4d41-9b4b-f209c8d4a703",
+  "listingId": "5c00c0e0-274b-4468-bac3-62d0cbc8f374"
+ },
+ "chai": {
+  "submissionId": "206139f5-0b08-40dc-9d5b-b94b443b8981",
+  "listingId": "d8d459a2-ce73-48f7-b89d-ec263b1178bd"
+ },
+ "brain": {
+  "submissionId": "59006ace-6024-447a-b238-bdb5a8b08cc7",
+  "listingId": "38bffed4-cf71-404b-a7c5-32339e295dc2"
+ },
+ "cockroach": {
+  "submissionId": "b1227930-9f5e-4877-804c-1b75e8c2cabc",
+  "listingId": "9b329890-43d6-4f93-b51b-25e090c5ec90"
+ },
+ "penguin": {
+  "submissionId": "878f30a4-6f40-4786-b069-10882c8a6986",
+  "listingId": "99db7f17-8db8-4ea6-add1-8060ec61a2c6"
+ },
+ "momos": {
+  "submissionId": "18e894aa-420d-45f3-b01f-9d3edb0c88ae",
+  "listingId": "dad956fa-9dd1-451c-b9a2-ffe9522daa76"
+ },
+ "raccoon": {
+  "submissionId": "e5a760e3-57c2-420a-849b-649808536330",
+  "listingId": "6cece6b1-c07f-4c5f-997d-5dadd8911de6"
+ },
+ "tumbler": {
+  "submissionId": "78e2a9a8-84df-421c-b8f7-4f55c1af2407",
+  "listingId": "4aae13c4-583b-4dd2-964b-a558c154f82d"
+ },
+ "capybara": {
+  "submissionId": "cb2f53d5-5209-4f46-aa7d-79c817c75fff",
+  "listingId": "8554ab64-76d9-48a4-8857-ba408652543e"
+ },
+ "laptop": {
+  "submissionId": "d02baf66-6c7a-43d9-a8bf-dad348d1a1b2",
+  "listingId": "73850642-463b-4707-91d8-b432be94bd29"
+ },
+ "dosa": {
+  "submissionId": "16218df7-747a-4ab0-a207-309f3b0b26e0",
+  "listingId": "69c7d795-0b57-4e03-aac1-eca48d3ea594"
+ },
+ "grass": {
+  "submissionId": "02b108a5-77c4-4194-a828-a94a36148843",
+  "listingId": "e8032c4a-13a7-4464-8f48-be4eac64414c"
+ },
+ "hamster": {
+  "submissionId": "81d037d8-a98d-431c-afe4-2ff746ac7a05",
+  "listingId": "d3612eff-1c51-49eb-aacb-5e899a29c8d7"
+ },
+ "auto": {
+  "submissionId": "3debdc7d-83e7-400d-9ef6-9849f9085ec0",
+  "listingId": "4cec1115-c3d8-4f8d-afb6-37b8bfc8d3e9"
+ },
+ "sneaker": {
+  "submissionId": "067fa4bd-0ed9-46c2-a894-5c3694e224c6",
+  "listingId": "0a8dd39c-eb19-4a7d-ad24-4ba0b5234f7d"
+ },
+ "books": {
+  "submissionId": "db5530d2-c0c5-41f4-b169-2e43acf8bb6b",
+  "listingId": "c6e3dce2-cedc-47e6-b154-a0a926c80259"
+ },
+ "frog": {
+  "submissionId": "b714cc22-279d-4f2a-908e-88eff0e36977",
+  "listingId": "618ce2a9-7271-46ad-bba9-11f9ac698d2e"
+ },
+ "icecream": {
+  "submissionId": "18261d89-d567-4dca-822b-69bb09cdd9b9",
+  "listingId": "332a0030-fca3-4e6c-874c-559a391c3943"
+ },
+ "tubeman": {
+  "submissionId": "16918f51-366d-4254-aefa-19c136ae26de",
+  "listingId": "b85fc49d-a89d-4bfa-a1b8-6d98acd00645"
+ },
+ "piggy": {
+  "submissionId": "d6a1a125-6071-4138-8e3a-621a3fba2bcb",
+  "listingId": "517a421e-6090-47f8-8617-3646ddeb1201"
+ }
+}
