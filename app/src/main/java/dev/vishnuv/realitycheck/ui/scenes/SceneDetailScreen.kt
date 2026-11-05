@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
@@ -371,7 +370,7 @@ internal fun SceneDetailContent(
                     Column(Modifier.weight(1f)) {
                         Text("Keep scenes moving", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                         Text(
-                            "Uses more battery",
+                            "Not only after a reel",
                             style = MaterialTheme.typography.labelMedium,
                             color = c.textSecondary,
                             modifier = Modifier.padding(top = 2.dp),
@@ -457,14 +456,6 @@ private fun FramesShownCard(range: FrameRange, framesShown: Int?, onFramesShown:
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Fewest", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             Text("All ${range.frames}", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
-        }
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Rounded.BatteryFull, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
-            Text(
-                "Fewer frames use less battery",
-                style = MaterialTheme.typography.labelMedium,
-                color = c.textSecondary,
-            )
         }
     }
 }
