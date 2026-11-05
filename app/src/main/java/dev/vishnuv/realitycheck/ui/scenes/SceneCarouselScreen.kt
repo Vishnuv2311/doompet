@@ -207,7 +207,9 @@ private fun CarouselContent(
                     pageSize = PageSize.Fixed(CARD_W),
                     pageSpacing = 12.dp,
                     contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 14.dp),
-                    key = { cards[it].ref.encode() },
+                    // The page count updates before this BoxWithConstraints content does, so right after a scene
+                    // is added this can be asked for a page past the list it still holds
+                    key = { cards.getOrNull(it)?.ref?.encode() ?: it },
                 ) { page ->
                     val card = cards[page]
                     val revision = revisionOf(card.ref)
