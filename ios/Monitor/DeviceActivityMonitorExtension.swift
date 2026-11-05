@@ -17,8 +17,12 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
 
     override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
         super.eventDidReachThreshold(event, activity: activity)
-        if MonitorSteps.onEvent(event.rawValue, activity: activity.rawValue, ledger: .shared, now: .now) {
-            Locks.lock(Ledger.shared.selection)
+        let ledger = Ledger.shared
+        let now = Date.now
+        _ = MonitorSteps.onEvent(event.rawValue, activity: activity.rawValue, ledger: ledger, now: now)
+        // Locked whenever today is dead, also for a mark fired again, so a restart never leaves the apps open
+        if ledger.day(on: now).dead {
+            Locks.lock(ledger.selection)
         }
         // DoomPet may be open: a changed limit fires the passed marks again within seconds
         LedgerSignal.post()
