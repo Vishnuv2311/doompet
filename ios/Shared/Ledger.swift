@@ -26,7 +26,20 @@ nonisolated struct Ledger {
             }
             return selection
         }
-        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.selection) }
+        nonmutating set {
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.selection)
+            defaults.set(newValue.pickedCount, forKey: Key.picks)
+        }
+    }
+
+    /// How many apps, categories and sites are picked, stored beside the picks so the widgets needn't decode them
+    /// (decoding needs Family Controls, which the widgets don't have). Picks saved before the count existed are
+    /// counted from the picks themselves, and the app stores it on its next open (`keepPicksCount`).
+    var picks: Int { defaults.object(forKey: Key.picks) as? Int ?? selection.pickedCount }
+
+    /// Stores the count for picks saved before it existed
+    func keepPicksCount() {
+        if defaults.object(forKey: Key.picks) == nil { defaults.set(selection.pickedCount, forKey: Key.picks) }
     }
 
     var limitMinutes: Int {
@@ -91,6 +104,7 @@ nonisolated struct Ledger {
 
     private enum Key {
         static let selection = "selection"
+        static let picks = "picks"
         static let limitMinutes = "limitMinutes"
         static let onboarded = "onboarded"
         static let hitsDay = "hitsDay"

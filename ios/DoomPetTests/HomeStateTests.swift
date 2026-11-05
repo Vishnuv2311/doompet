@@ -42,13 +42,14 @@ struct HomeStateTests {
         }
     }
 
-    /// Setup goes on to notes and widgets after Apps, so its save doesn't end setup; the last step does
+    /// Setup goes on to notes and widgets after Apps, so its save keeps the setup screens up; but the limit is live,
+    /// so the ledger already counts setup as done (widgets, and a relaunch that lands on Home)
     @MainActor @Test func saveDuringSetupDoesntFinish() {
         withModel(accessOn: true) { model, ledger, keeper in
             model.save(FamilyActivitySelection(), minutes: 30, finish: false)
             #expect(keeper.applied.count == 1)
             #expect(!model.onboarded)
-            #expect(!ledger.onboarded)
+            #expect(ledger.onboarded)
             model.finishSetup()
             #expect(model.onboarded)
             #expect(ledger.onboarded)

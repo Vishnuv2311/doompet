@@ -15,7 +15,7 @@ nonisolated enum WidgetFace: Equatable {
     }
 
     static func make(ledger: Ledger, at date: Date) -> WidgetFace {
-        make(picks: ledger.selection.pickedCount, onboarded: ledger.onboarded, day: ledger.day(on: date),
+        make(picks: ledger.picks, onboarded: ledger.onboarded, day: ledger.day(on: date),
              limitMinutes: ledger.limitMinutes)
     }
 

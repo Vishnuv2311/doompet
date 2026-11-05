@@ -38,6 +38,7 @@ final class AppModel {
         self.screenTime = access
         self.keeper = keeper
         self.access = access.isOn()
+        ledger.keepPicksCount()
         onboarded = ledger.onboarded
         selection = ledger.selection
         limitMinutes = ledger.limitMinutes
@@ -83,6 +84,9 @@ final class AppModel {
         ledger.limitMinutes = minutes
         reload(now: now)
         keep { try keeper.apply(selection, minutes, day.hits, ledger.setupStart(on: now)) }
+        // The limit is live from here, so the ledger counts setup as done even while setup shows notes and widgets:
+        // the widget watches, and a relaunch lands on Home
+        ledger.onboarded = true
         WidgetCenter.shared.reloadAllTimelines()
         if finish { finishSetup() }
     }

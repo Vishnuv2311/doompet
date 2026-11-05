@@ -135,4 +135,20 @@ struct LedgerTests {
             #expect(ledger.setupStart(on: at(5, 16, 0)) == at(5, 16, 0))
         }
     }
+
+    /// The widgets read how many apps are picked without decoding the picks, which needs Family Controls
+    @Test func savingPicksStoresTheirCount() {
+        withLedger { ledger, defaults in
+            #expect(ledger.picks == 0)
+            ledger.selection = FamilyActivitySelection()
+            #expect(defaults.object(forKey: "picks") as? Int == 0)
+        }
+    }
+
+    @Test func picksReadsTheStoredCount() {
+        withLedger { ledger, defaults in
+            defaults.set(3, forKey: "picks")
+            #expect(ledger.picks == 3)
+        }
+    }
 }
