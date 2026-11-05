@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let art = root.appending(path: "tools/animals/art")
 let catalog = root.appending(path: "ios/Shared/Cat.xcassets")
+let noteArt = root.appending(path: "ios/Monitor/NoteArt")
 let size = 512
 let feet = CGPoint(x: 256, y: 470)
 
@@ -73,9 +74,14 @@ for pose in poses {
     let folder = catalog.appending(path: "\(pose.name).imageset")
     try write(#"{ "images" : [ { "filename" : "\#(pose.name).png", "idiom" : "universal" } ], "info" : { "author" : "xcode", "version" : 1 } }"#,
               to: folder.appending(path: "Contents.json"))
-    let url = folder.appending(path: "\(pose.name).png")
-    let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(destination, render(pose, from: load(art.appending(path: pose.source))), nil)
-    guard CGImageDestinationFinalize(destination) else { fatalError("Can't write \(url.path)") }
-    print("wrote \(url.path)")
+    let image = render(pose, from: load(art.appending(path: pose.source)))
+    // The same picture as a plain file for the Monitor's hit notes: an attachment needs a file, and the Monitor's
+    // 6 MB can't spare decoding one from the catalog
+    try FileManager.default.createDirectory(at: noteArt, withIntermediateDirectories: true)
+    for url in [folder.appending(path: "\(pose.name).png"), noteArt.appending(path: "\(pose.name).png")] {
+        let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { fatalError("Can't write \(url.path)") }
+        print("wrote \(url.path)")
+    }
 }
