@@ -29,6 +29,8 @@ android {
         versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Firebase Analytics and Crashlytics collect (AndroidManifest.xml); off for debug below
+        manifestPlaceholders["statsOn"] = "true"
     }
 
     signingConfigs {
@@ -51,6 +53,10 @@ android {
     }
 
     buildTypes {
+        // Testing on our own phones stays out of the crash reports and statistics
+        debug {
+            manifestPlaceholders["statsOn"] = "false"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

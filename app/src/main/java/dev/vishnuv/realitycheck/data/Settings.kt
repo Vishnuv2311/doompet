@@ -1,7 +1,6 @@
 package dev.vishnuv.realitycheck.data
 
 import android.content.Context
-import android.util.Log
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -10,7 +9,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.market.isCreatorId
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.scene.VictimSpot
@@ -23,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import dev.vishnuv.realitycheck.stats.Stats
 
 private val Context.settings by preferencesDataStore("settings")
 
@@ -47,7 +46,7 @@ class SettingsRepository @Inject constructor(
         try {
             keepOldDefault()
         } catch (e: IOException) {
-            Log.w("Settings", "keepOldDefault failed", e)
+            Stats.error("keepOldDefault failed", e)
         }
     }
 
@@ -133,7 +132,7 @@ class SettingsRepository @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 // The setting is saved; a missing history row only makes the record use the setting
-                if (BuildConfig.DEBUG) Log.w("Settings", "limit history not saved", e)
+                Stats.error("limit history not saved", e)
             }
         }
     }

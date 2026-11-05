@@ -127,6 +127,17 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/reel_service" />
         </service>
+        <!-- Firebase statistics (stats/Stats). Debug builds collect nothing (statsOn in app/build.gradle.kts).
+             Screens are Compose routes, logged by MainActivity, so the activity-based automatic screen views stay off. -->
+        <meta-data
+            android:name="firebase_analytics_collection_enabled"
+            android:value="${statsOn}" />
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="${statsOn}" />
+        <meta-data
+            android:name="google_analytics_automatic_screen_reporting_enabled"
+            android:value="false" />
     </application>
 
 </manifest>

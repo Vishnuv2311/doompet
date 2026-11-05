@@ -64,6 +64,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import dev.vishnuv.realitycheck.stats.Stats
 
 // How a submission stands, as the creator sees it. reason: why it was refused, in the server's words. note: the
 // reviewer's or the server's note on a refusal, untrusted text (refusalNoteText decides what of it is shown).
@@ -250,6 +251,8 @@ class Market @Inject constructor(
             } catch (e: PackRejected) {
                 cache.drop(listing.id, listing.revision)
                 Log.w(TAG, "Pack of ${listing.id} won't play")
+                // A live listing passed the server's check, so this is our bug. A fixed message: no reason or file names
+                Stats.error("market pack won't play", IllegalStateException("market pack won't play"))
                 throw e
             }
             links.recordInstall(localId, listing.id, listing.revision)
@@ -271,6 +274,7 @@ class Market @Inject constructor(
             is PackRead.Rejected -> {
                 cache.drop(listing.id, listing.revision)
                 Log.w(TAG, "Pack of ${listing.id} rejected")
+                Stats.error("market pack rejected", IllegalStateException("market pack rejected"))
                 throw PackRejected(read.reason)
             }
         }

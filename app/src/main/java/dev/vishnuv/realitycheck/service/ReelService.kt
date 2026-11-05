@@ -18,6 +18,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.BuildConfig
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
 import dev.vishnuv.realitycheck.data.AppLimitDao
 import dev.vishnuv.realitycheck.data.ReelDayDao
 import dev.vishnuv.realitycheck.data.SettingsRepository
@@ -76,7 +78,7 @@ class ReelService : AccessibilityService() {
 
     // App limits. A failed check is logged and dropped, never a crash of the service.
     private val limitScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> Log.w(TAG, "limit check failed", e) },
+        SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> Stats.error("limit check failed", e) },
     )
     private lateinit var limitWatch: LimitWatch
     private val closingNotice by lazy { ClosingNotice(this) } // main thread only
@@ -103,6 +105,8 @@ class ReelService : AccessibilityService() {
         dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide.onAccessibilityConnected(this)
         listenForReels(false)
         markWatching()
+        // Once per install, for our own statistics
+        scope.launch(Dispatchers.IO) { Stats.trackingOn(this@ReelService) }
         screenSize = currentScreenSize()
         // The overlay is rebuilt whenever another scene is picked, its files or frames shown change,
         // always-on motion is switched, or the victim changes size. A move doesn't rebuild it.
@@ -113,6 +117,8 @@ class ReelService : AccessibilityService() {
                 val dp = if (big) VICTIM_BIG_DP else SceneOverlay.TARGET_DP
                 val px = (dp * resources.displayMetrics.density).toInt()
                 val prepared = Scenes.prepare(this@ReelService, ref, px, packs, framesShown)
+                // What a crash in the overlay was playing: a built-in's name, or only "pack"
+                Stats.key("scene", StatEvent.sceneKey(ref))
                 val spot = settings.victimSpot.first()
                 withContext(Dispatchers.Main) { useScene(prepared, px, alwaysOn, spot) }
             }
@@ -129,7 +135,7 @@ class ReelService : AccessibilityService() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (BuildConfig.DEBUG) Log.w(TAG, "usage read failed", e)
+                    Stats.error("usage read failed", e)
                     null // unknown: never block on it
                 }
             },
@@ -163,7 +169,7 @@ class ReelService : AccessibilityService() {
         try {
             startActivity(BlockActivity.intent(this, pkg, usedMs, limitMinutes))
         } catch (e: RuntimeException) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "couldn't open the block screen", e)
+            Stats.error("couldn't open the block screen", e)
         }
     }
 
@@ -206,7 +212,7 @@ class ReelService : AccessibilityService() {
         try {
             startActivity(intent)
         } catch (e: RuntimeException) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "couldn't open DoomPet", e)
+            Stats.error("couldn't open DoomPet", e)
         }
     }
 
@@ -303,7 +309,7 @@ class ReelService : AccessibilityService() {
                 throw e
             } catch (e: Exception) {
                 watchGuard.forget()
-                if (BuildConfig.DEBUG) Log.w(TAG, "watch day not saved", e)
+                Stats.error("watch day not saved", e)
             }
         }
     }

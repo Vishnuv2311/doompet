@@ -12,6 +12,7 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.scene.frames.showing
+import dev.vishnuv.realitycheck.stats.Stats
 
 // The scenes that ship with the app; user-made scenes come from installed packs. A built-in is a Lottie pet
 // (petRes), a frame scene in the assets' builtin/ folder (frames), or, with neither, the car.
@@ -50,14 +51,17 @@ object Scenes {
     fun prepare(context: Context, ref: SceneRef, sizePx: Int, packs: PackStore, framesShown: Int? = null): PreparedScene = when (ref) {
         is SceneRef.BuiltIn -> builtIn(context, SceneChoice.from(ref), sizePx, framesShown)
         is SceneRef.Installed -> prepareInstalled(ref.localId, packs, framesShown) ?: builtIn(context, SceneChoice.CAT, sizePx)
-        is SceneRef.Lab -> runCatching { frames(FrameScenes.lab(context, ref.id), framesShown) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
+        is SceneRef.Lab -> runCatching { frames(FrameScenes.lab(context, ref.id), framesShown) }.onFailure { Stats.error("test scene won't play", it) }.getOrNull()
+            ?: builtIn(context, SceneChoice.CAT, sizePx)
     }
 
     // An installed pack as a scene, or null when it is gone or its frames won't read or decode (prepare then falls
     // back to the cat; the market's stage shows its picture instead).
     @WorkerThread
     fun prepareInstalled(localId: String, packs: PackStore, framesShown: Int? = null): PreparedScene? =
-        packs.get(localId)?.let { pack -> runCatching { frames(FrameScenes.pack(packs, pack), framesShown) }.getOrNull() }
+        packs.get(localId)?.let { pack ->
+            runCatching { frames(FrameScenes.pack(packs, pack), framesShown) }.onFailure { Stats.error("pack won't play", it) }.getOrNull()
+        }
 
     // The frame test scenes in this build (none in release)
     fun labScenes(context: Context): List<LabScene> = FrameScenes.labScenes(context)
@@ -70,7 +74,8 @@ object Scenes {
     private fun builtIn(context: Context, choice: SceneChoice, sizePx: Int, framesShown: Int? = null): PreparedScene {
         // A built-in frame scene plays like a pack; one that won't read falls back to the cat
         choice.frames?.let { id ->
-            return runCatching { frames(FrameScenes.builtIn(context, id), framesShown) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
+            return runCatching { frames(FrameScenes.builtIn(context, id), framesShown) }.onFailure { Stats.error("built-in scene $id won't play", it) }.getOrNull()
+                ?: builtIn(context, SceneChoice.CAT, sizePx)
         }
         val petRes = choice.petRes
         if (petRes == null) {

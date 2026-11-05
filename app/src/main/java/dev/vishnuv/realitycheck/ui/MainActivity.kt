@@ -146,6 +146,11 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.vishnuv.realitycheck.stats.SceneSource
+import dev.vishnuv.realitycheck.stats.Shareable
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
+import dev.vishnuv.realitycheck.stats.screenName
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -253,7 +258,9 @@ class MainViewModel @Inject constructor(
     }
 
     suspend fun finishOnboarding() {
+        val wasDone = settings.firstLaunch.first().done
         settings.finishOnboarding(LocalDate.now().toString())
+        if (!wasDone) Stats.log(StatEvent.OnboardingDone)
     }
 
     // Whether to ask for a Play review now; asking is recorded first, so it's asked at most once ever.
@@ -287,8 +294,9 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settings.setLivingAlwaysOn(on) }
     }
 
-    fun pickScene(ref: SceneRef) {
+    fun pickScene(ref: SceneRef, from: SceneSource = SceneSource.LIST) {
         viewModelScope.launch { settings.setScene(ref) }
+        Stats.log(StatEvent.ScenePicked(ref, from))
     }
 
     fun setLimit(limit: Int) {
@@ -333,6 +341,7 @@ class MainViewModel @Inject constructor(
             val installed = withContext(Dispatchers.IO) { store.install(pending.pack) }
             refreshPacks()
             settings.setScene(SceneRef.Installed(installed.localId))
+            Stats.log(StatEvent.ScenePicked(SceneRef.Installed(installed.localId), SceneSource.IMPORT))
         }
     }
 
@@ -471,6 +480,9 @@ class MainActivity : ComponentActivity() {
                     }
                     // Play's review, asked at most once, only on Home (reviewDueNow holds the rest of the rule)
                     val top = stack.last()
+                    // One screen view per screen shown: keyed on the name, so a route's ids never reach it
+                    val screenNow = screenName(top)
+                    LaunchedEffect(screenNow) { Stats.screen(screenNow, "MainActivity") }
                     LaunchedEffect(top, resumed) {
                         if (top == Route.Home && model.reviewDueNow(trackingOn.value)) requestReview(this@MainActivity)
                     }
@@ -478,12 +490,12 @@ class MainActivity : ComponentActivity() {
                         is Route.Make -> BuilderScreen(
                             onDone = { localId ->
                                 pop()
-                                if (localId != null) model.pickScene(SceneRef.Installed(localId))
+                                if (localId != null) model.pickScene(SceneRef.Installed(localId), SceneSource.MADE)
                             },
                             remaking = current.remaking,
                             onFixFrames = { localId ->
                                 model.refreshPacks()
-                                model.pickScene(SceneRef.Installed(localId))
+                                model.pickScene(SceneRef.Installed(localId), SceneSource.MADE)
                                 replaceTop(Route.Redo(localId))
                             },
                             onImport = {
@@ -607,7 +619,7 @@ class MainActivity : ComponentActivity() {
                                 packFrames = packFrames,
                                 labScenes = labScenes,
                                 preview = model::preview,
-                                onPickScene = model::pickScene,
+                                onPickScene = { model.pickScene(it) },
                                 onOpenScene = { stack.add(Route.SceneDetail(it)) },
                                 onMake = { stack.add(Route.Make()) },
                                 onOpenJob = { stack.add(Route.Make()) },
@@ -719,7 +731,7 @@ class MainActivity : ComponentActivity() {
                                 picked = pick.ref,
                                 limit = limit,
                                 prepare = prepare,
-                                onPick = model::pickScene,
+                                onPick = { model.pickScene(it, SceneSource.ONBOARDING) },
                                 onNext = { stack.add(Route.Accessibility(true)) },
                             )
                         }
@@ -852,6 +864,7 @@ class MainActivity : ComponentActivity() {
                 val date = LocalDate.now()
                 val card = obituaryCard(today, perApp, date) ?: return@launch
                 val uri = obituaryExporter.export(ref, card, date)
+                Stats.log(StatEvent.Shared(Shareable.OBITUARY))
                 // Our own image inbox takes pictures for the scene builder; offering it for the obituary is noise
                 val chooser = Intent.createChooser(obituaryShareIntent(uri), "Share the obituary")
                     .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this@MainActivity, ShareInActivity::class.java)))
@@ -869,6 +882,7 @@ class MainActivity : ComponentActivity() {
     private fun share(localId: String) {
         lifecycleScope.launch {
             val uri = model.exportPack(localId)
+            Stats.log(StatEvent.Shared(Shareable.SCENE))
             val send = Intent(Intent.ACTION_SEND)
                 .setType(PACK_MIME)
                 .putExtra(Intent.EXTRA_STREAM, uri)

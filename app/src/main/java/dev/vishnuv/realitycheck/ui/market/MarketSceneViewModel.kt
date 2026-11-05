@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.vishnuv.realitycheck.stats.SceneSource
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
 
 // The reels one swipe on the page's pretend reel counts for
 private const val SCROLL_STEP = 1
@@ -198,6 +201,7 @@ class MarketSceneViewModel @Inject constructor(
                 // The callback may come on an IO thread; it only writes the progress
                 val localId = market.use(listing) { p -> _useProgress.value = p }
                 settings.setScene(SceneRef.Installed(localId))
+                Stats.log(StatEvent.ScenePicked(SceneRef.Installed(localId), SceneSource.MARKET))
                 _state.update { it.copy(using = false, inUse = true, usedCount = it.usedCount + 1) }
             } catch (e: CancellationException) {
                 throw e

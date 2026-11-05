@@ -3,7 +3,6 @@ package dev.vishnuv.realitycheck.ui.blockscreen
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.SavedStateHandle
@@ -46,6 +45,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.vishnuv.realitycheck.stats.Stats
 
 /**
  * What the editor shows. [design] is null until the first load. [editing] is the layer in the text tool: a
@@ -96,7 +96,7 @@ private class AndroidEditorIo(private val context: Context) : EditorIo {
     }
 
     override fun log(what: String, e: Throwable) {
-        Log.w("BlockEditor", what, e)
+        Stats.error("block editor: $what", e)
     }
 }
 

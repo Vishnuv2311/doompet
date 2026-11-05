@@ -153,18 +153,27 @@
 
     <h2 id="statistics">Crash reports and statistics</h2>
     <h3>Crash reports</h3>
-    <p>If the app crashes, it sends a report to Firebase Crashlytics. The report says what went wrong in the code, and gives your phone model, Android version, app version and a random ID for this install. We add nothing of our own to it: no reel counts, no scene names, no account ID.</p>
+    <p>If the app crashes, or hits an error it can carry on from, it sends a report to Firebase Crashlytics. The report says what went wrong in the code, and gives your phone model, Android version, app version and a random ID for this install. We add the screens you opened just before, and which of our built-in scenes was playing (for a scene of your own, only that it was one). Never reel counts, your scenes' names or an account ID.</p>
 
     <h3>Usage statistics</h3>
-    <p>DoomPet includes Google Analytics for Firebase. We don't log any events of our own. Analytics records some things by itself, such as:</p>
+    <p>DoomPet includes Google Analytics for Firebase. Analytics records some things by itself, such as:</p>
     <ul>
-      <li>that the app was opened for the first time, how often it's used and for how long, and which screens are opened;</li>
+      <li>that the app was opened for the first time, and how often it's used and for how long;</li>
       <li>app updates, Android updates, and the app being removed;</li>
       <li>credit purchases, with the pack and its price;</li>
       <li>your phone model, Android version, language, app version and rough location (country or city, worked out from your internet address);</li>
       <li>a random ID for this install and, if your phone allows it, your phone's advertising ID.</li>
     </ul>
-    <p>None of it includes reel counts, what you watch, your app times, your words or your photos, and we don't link it to your account. You can reset or delete your advertising ID in your phone's settings.</p>
+    <p>The app also tells Analytics:</p>
+    <ul>
+      <li>which screens you open;</li>
+      <li>when you finish setting up, and when you first turn tracking on;</li>
+      <li>when you pick a scene: which of our built-in scenes, or only that it's one of your own, and where you picked it;</li>
+      <li>when you start, fix or receive an Our AI scene, with its number of frames and the options you chose, and when you save a Your AI scene;</li>
+      <li>when you open the share sheet for a scene or an obituary, and when you sign in;</li>
+      <li>when you set an app limit, with its minutes but not which app.</li>
+    </ul>
+    <p>None of it includes reel counts, what you watch, your time in apps, your words or your photos, and we don't link it to your account. You can reset or delete your advertising ID in your phone's settings.</p>
 
     <h2 id="sharing">Sharing scenes</h2>
     <p>When you share a scene, DoomPet makes a <code>.doompet</code> file and hands it to the app you pick. It goes only where you send it. The file holds the scene's pictures, its name and how it plays. For an Our AI scene, it also holds the words you made it from, and pictures made from your photo may look like it.</p>

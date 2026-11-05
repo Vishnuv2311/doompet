@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
 
 // Our AI from the app's side: uploads the photo, starts jobs and redos at the price the user saw, follows them, and
 // installs each finished pack. Which job made which scene is kept here, since only this phone's scenes can be fixed.
@@ -125,6 +127,7 @@ class OurAi @Inject constructor(
             throw e
         }
         prefs.edit().putString(LAST_SCENE, jobId).remove(UPLOADED + jobId).apply()
+        Stats.log(StatEvent.SceneJobStarted(frames, ultra, photo != null, fromListing = listingId != null, remake = replacing != null))
     }
 
     suspend fun startRedo(jobId: String, redoId: String, frames: List<Int>, note: String?, credits: Int) {
@@ -136,6 +139,7 @@ class OurAi @Inject constructor(
             if (!note.isNullOrBlank()) put("note", note)
         }
         functions.getHttpsCallable("startRedo").call(request).await()
+        Stats.log(StatEvent.RedoStarted(frames.size))
     }
 
     // localId: a scene this phone made; only those offer the flag
@@ -164,7 +168,7 @@ class OurAi @Inject constructor(
         jobId,
         read = { id -> sceneJobOf(db.collection(SCENE_JOBS).document(id).get().await()) },
         download = { path -> FirebaseStorage.getInstance().reference.child(path).getBytes(MAX_PACK_BYTES).await() },
-    )?.also { prefs.edit().putString(LAST_SCENE, jobId).apply() }
+    )?.also { prefs.edit().putString(LAST_SCENE, jobId).apply(); Stats.log(StatEvent.SceneReady) }
         // A Make it mine job's credit moves to its scene once the scene is on the phone
         .also { links.localIdFor(jobId)?.let { localId -> marketLinks.moveJobSource(jobId, localId) } }
 

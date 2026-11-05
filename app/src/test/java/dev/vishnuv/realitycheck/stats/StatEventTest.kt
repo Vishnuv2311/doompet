@@ -1,0 +1,88 @@
+package dev.vishnuv.realitycheck.stats
+
+import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.ui.Route
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StatEventTest {
+    // One of every event, with ids and names that must never reach Analytics
+    private val events = listOf(
+        StatEvent.OnboardingDone,
+        StatEvent.TrackingOn,
+        StatEvent.ScenePicked(SceneRef.BuiltIn("BABY"), SceneSource.ONBOARDING),
+        StatEvent.ScenePicked(SceneRef.Installed("secret-local-id-1234"), SceneSource.MARKET),
+        StatEvent.ScenePicked(SceneRef.Lab("snow"), SceneSource.LIST),
+        StatEvent.SceneJobStarted(frames = 20, ultra = false, photo = true, fromListing = true, remake = false),
+        StatEvent.RedoStarted(3),
+        StatEvent.SceneReady,
+        StatEvent.YourAiSaved(10),
+        StatEvent.Shared(Shareable.SCENE),
+        StatEvent.Shared(Shareable.OBITUARY),
+        StatEvent.SignedIn,
+        StatEvent.AppLimitSet(30),
+    ) + SceneSource.entries.map { StatEvent.ScenePicked(SceneRef.DEFAULT, it) }
+
+    // GA's rules: https://support.google.com/analytics/answer/9267744
+    private val gaName = Regex("[a-zA-Z][a-zA-Z0-9_]{0,39}")
+    private val reserved = listOf("firebase_", "google_", "ga_")
+
+    @Test
+    fun namesAndParamsKeepAnalyticsRules() {
+        for (e in events) {
+            assertTrue(e.name, gaName.matches(e.name))
+            assertTrue(e.name, reserved.none { e.name.startsWith(it) })
+            assertTrue("${e.name}: at most 25 params", e.params.size <= 25)
+            for ((k, v) in e.params) {
+                assertTrue("${e.name}.$k", gaName.matches(k))
+                assertTrue("${e.name}.$k", reserved.none { k.startsWith(it) })
+                assertTrue("${e.name}.$k is ${v.javaClass}", v is String || v is Long || v is Double)
+                if (v is String) assertTrue("${e.name}.$k too long", v.length <= 100)
+            }
+        }
+    }
+
+    @Test
+    fun anInstalledPackIsOnlyAPack() {
+        val picked = StatEvent.ScenePicked(SceneRef.Installed("secret-local-id-1234"), SceneSource.IMPORT)
+        assertEquals(mapOf("scene_kind" to "pack", "source" to "import"), picked.params)
+        assertFalse(picked.params.values.any { it.toString().contains("secret") })
+        assertEquals("pack", StatEvent.sceneKey(SceneRef.Installed("secret-local-id-1234")))
+    }
+
+    @Test
+    fun aBuiltInSceneIsNamed() {
+        val picked = StatEvent.ScenePicked(SceneRef.BuiltIn("BABY"), SceneSource.ONBOARDING)
+        assertEquals(mapOf("scene_kind" to "builtin", "scene" to "baby", "source" to "onboarding"), picked.params)
+        assertEquals("baby", StatEvent.sceneKey(SceneRef.BuiltIn("BABY")))
+    }
+
+    @Test
+    fun screenNamesCarryNoIds() {
+        val routes = listOf(
+            Route.Home, Route.Scenes, Route.Settings, Route.Record, Route.Market,
+            Route.Welcome, Route.Pick, Route.Accessibility(true), Route.Accessibility(false),
+            Route.Make(), Route.Make(remaking = "secret", yourAi = true, fromListing = "secret"),
+            Route.Redo("secret"), Route.Limits(open = "com.secret.app"), Route.SceneDetail(SceneRef.Installed("secret-local-id-1234")),
+            Route.BlockEditor("com.secret.app", 30, shared = false), Route.MarketScene("secret"),
+        )
+        val names = routes.map(::screenName) + BLOCK_SCREEN
+        for (n in names) {
+            assertTrue(n, Regex("[a-z_]{1,40}").matches(n))
+            assertFalse(n, n.contains("secret"))
+        }
+        assertEquals("make_your_ai", screenName(Route.Make(yourAi = true)))
+        assertEquals("onboarding_access", screenName(Route.Accessibility(true)))
+    }
+
+    @Test
+    fun loggingBeforeStartDoesNothing() {
+        // As in every other JVM test: Stats.start never ran, so these must not reach Firebase or throw
+        Stats.log(StatEvent.SceneReady)
+        Stats.screen("home", "MainActivity")
+        Stats.error("test", RuntimeException("boom"))
+        Stats.key("scene", "baby")
+    }
+}

@@ -7,13 +7,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.util.Log
 import com.airbnb.lottie.LottieDrawable
 import dev.vishnuv.realitycheck.scene.LifePreset
 import dev.vishnuv.realitycheck.scene.StuckBody
 import dev.vishnuv.realitycheck.scene.petPose
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import dev.vishnuv.realitycheck.stats.Stats
 
 // A built-in pet. At rest it shows one pre-rendered pose bitmap, so it costs no more than a still
 // image; poses are rendered off the main thread when health changes. Only the death sequence plays
@@ -99,7 +99,7 @@ class PetTargetView(
         worker.execute {
             // A failed render must not take the accessibility service down; the pet keeps its last pose
             val rendered = runCatching { renderer.render(missing, sizePx) }
-                .onFailure { Log.e(TAG, "Pose render failed", it) }
+                .onFailure { Stats.error("pose render failed", it) }
                 .getOrNull()
             post {
                 rendering = false
@@ -116,7 +116,7 @@ class PetTargetView(
     private fun die() {
         deathStarted = true
         worker.execute {
-            val drawable = runCatching { renderer.load() }.onFailure { Log.e(TAG, "Death failed to load", it) }.getOrNull()
+            val drawable = runCatching { renderer.load() }.onFailure { Stats.error("death failed to load", it) }.getOrNull()
                 ?: return@execute
             val dead = drawable.renderMarker(DEAD, sizePx)
             post {
@@ -170,7 +170,6 @@ class PetTargetView(
     }
 
     private companion object {
-        const val TAG = "PetTarget"
         const val DEAD = "dead"
         const val DEATH = "death"
         const val AFRAID = "afraid"

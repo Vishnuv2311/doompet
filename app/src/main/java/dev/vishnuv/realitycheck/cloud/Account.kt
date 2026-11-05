@@ -35,6 +35,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
 
 // The signed-in account (Google Sign-In only) and its Our AI credits. Credits are kept by the server;
 // the app only reads them.
@@ -86,6 +88,7 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
         val result = CredentialManager.create(activityContext).getCredential(activityContext, request)
         val idToken = GoogleIdTokenCredential.createFrom(result.credential.data).idToken
         auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+        Stats.log(StatEvent.SignedIn)
     }
 
     suspend fun signOut() {

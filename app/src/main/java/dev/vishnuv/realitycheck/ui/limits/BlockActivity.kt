@@ -131,6 +131,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.vishnuv.realitycheck.stats.BLOCK_SCREEN
+import dev.vishnuv.realitycheck.stats.Stats
 
 // What the block screen shows: today's count against the limit, read once when it opens. It stays as it was,
 // so the stage never takes a hit while the screen is up. [design] is the app's own design, else the shared one;
@@ -287,6 +289,8 @@ class BlockActivity : ComponentActivity() {
         }
         model.load(packageName, preview)
         if (!preview) silenceBlockedApp()
+        // Not the editor's preview, and once per block (not again after a rotation)
+        if (!preview && savedInstanceState == null) Stats.screen(BLOCK_SCREEN, "BlockActivity")
         val still = animationsOff()
         setContent {
             // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's

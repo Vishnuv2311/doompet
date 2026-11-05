@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
 
 data class YourAiState(
     val description: String = "",
@@ -149,6 +151,7 @@ class YourAiViewModel @Inject constructor(
                         // Your AI leaves no job behind, so the phone keeps that it was made here, and from which idea
                         links.recordMadeHere(localId)
                         if (source != null) links.recordSource(localId, source)
+                        Stats.log(StatEvent.YourAiSaved(read.pack.scene?.frames?.size ?: 0))
                     }
                 }
             }

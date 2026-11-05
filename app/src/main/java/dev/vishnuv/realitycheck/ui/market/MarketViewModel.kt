@@ -35,6 +35,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.vishnuv.realitycheck.stats.SceneSource
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
 
 // How far "Throw one" moves the stage's own count
 private const val THROW_STEP = 3
@@ -211,6 +214,7 @@ class MarketViewModel @Inject constructor(
                 // The callback may come on an IO thread; it only writes the progress
                 val localId = market.use(listing) { p -> _useProgress.value = p }
                 settings.setScene(SceneRef.Installed(localId))
+                Stats.log(StatEvent.ScenePicked(SceneRef.Installed(localId), SceneSource.MARKET))
                 _state.update { it.copy(usingId = null, inUseListing = listing.id, usedCount = it.usedCount + 1) }
             } catch (e: CancellationException) {
                 throw e

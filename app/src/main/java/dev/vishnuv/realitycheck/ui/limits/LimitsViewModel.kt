@@ -47,6 +47,8 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
 
 data class LimitsState(val rows: List<AppRow>, val usageGranted: Boolean)
 
@@ -142,7 +144,10 @@ class LimitsViewModel @Inject constructor(
     }
 
     fun setLimit(packageName: String, minutes: Int) {
-        viewModelScope.launch { dao.set(AppLimit(packageName, minutes)) }
+        viewModelScope.launch {
+            dao.set(AppLimit(packageName, minutes))
+            Stats.log(StatEvent.AppLimitSet(minutes))
+        }
     }
 
     fun removeLimit(packageName: String) {
