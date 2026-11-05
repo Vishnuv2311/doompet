@@ -13,8 +13,10 @@ import dev.vishnuv.realitycheck.scene.Motion
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.scene.frames.showing
 
-// The scenes that ship with the app; user-made scenes come from installed packs
-enum class SceneChoice(val label: String, @RawRes val petRes: Int?) {
+// The scenes that ship with the app; user-made scenes come from installed packs. A built-in is a Lottie pet
+// (petRes), a frame scene in the assets' builtin/ folder (frames), or, with neither, the car.
+enum class SceneChoice(val label: String, @RawRes val petRes: Int?, val frames: String? = null) {
+    BABY("Baby", null, frames = "baby"),
     CAR("Car", null),
     CAT("Cat", R.raw.animal_cat),
     DOG("Dog", R.raw.animal_dog),
@@ -25,7 +27,10 @@ enum class SceneChoice(val label: String, @RawRes val petRes: Int?) {
     val ref: SceneRef get() = SceneRef.BuiltIn(name)
 
     companion object {
-        fun from(ref: SceneRef.BuiltIn) = entries.firstOrNull { it.name == ref.name } ?: CAT
+        // New users start on this (SceneRef.DEFAULT); a broken or missing scene still falls back to the cat
+        val DEFAULT = BABY
+
+        fun from(ref: SceneRef.BuiltIn) = entries.firstOrNull { it.name == ref.name } ?: DEFAULT
     }
 }
 
@@ -43,7 +48,7 @@ object Scenes {
     // rather than leaving no overlay. framesShown: how many of a frame scene's frames show (null: all).
     @WorkerThread
     fun prepare(context: Context, ref: SceneRef, sizePx: Int, packs: PackStore, framesShown: Int? = null): PreparedScene = when (ref) {
-        is SceneRef.BuiltIn -> builtIn(context, SceneChoice.from(ref), sizePx)
+        is SceneRef.BuiltIn -> builtIn(context, SceneChoice.from(ref), sizePx, framesShown)
         is SceneRef.Installed -> prepareInstalled(ref.localId, packs, framesShown) ?: builtIn(context, SceneChoice.CAT, sizePx)
         is SceneRef.Lab -> runCatching { frames(FrameScenes.lab(context, ref.id), framesShown) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
     }
@@ -62,7 +67,11 @@ object Scenes {
         return PreparedScene { ctx, host, px, motion, alwaysOn -> FrameOverlay(ctx, host, scene, px, motion, alwaysOn) }
     }
 
-    private fun builtIn(context: Context, choice: SceneChoice, sizePx: Int): PreparedScene {
+    private fun builtIn(context: Context, choice: SceneChoice, sizePx: Int, framesShown: Int? = null): PreparedScene {
+        // A built-in frame scene plays like a pack; one that won't read falls back to the cat
+        choice.frames?.let { id ->
+            return runCatching { frames(FrameScenes.builtIn(context, id), framesShown) }.getOrNull() ?: builtIn(context, SceneChoice.CAT, sizePx)
+        }
         val petRes = choice.petRes
         if (petRes == null) {
             val art = SceneArt.car(context.resources, sizePx)

@@ -64,10 +64,10 @@ import kotlinx.coroutines.launch
 
 private val PICK_PET_MAX = 220.dp
 private const val PICK_PET_SHARE = 0.30f
-private val TILE_SIZE = 60.dp
-private val TILE_ART = 48.dp
-// Five tiles and their gaps and margins come to 356 dp, so they fit a 360 dp screen
-private val TILE_GAP = 8.dp
+private val TILE_SIZE = 50.dp
+private val TILE_ART = 42.dp
+// Six tiles and their gaps and margins come to 354 dp, so they fit a 360 dp screen
+private val TILE_GAP = 6.dp
 private val TILE_EDGE = 12.dp
 
 // Second screen: Welcome's frame with a row of victims to choose from. Each newly picked victim takes one
@@ -83,7 +83,7 @@ fun PickScreen(
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
-    val choice = (picked as? SceneRef.BuiltIn)?.let(SceneChoice::from) ?: SceneChoice.CAT
+    val choice = (picked as? SceneRef.BuiltIn)?.let(SceneChoice::from) ?: SceneChoice.DEFAULT
     // Each victim starts uncounted, so each one's first hit lands once it shows
     var throws by rememberSaveable(picked) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -151,7 +151,7 @@ fun PickScreen(
                         Text(choice.label, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            pickLine(limit),
+                            pickLine(limit, choice),
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.textSecondary,
                             textAlign = TextAlign.Center,

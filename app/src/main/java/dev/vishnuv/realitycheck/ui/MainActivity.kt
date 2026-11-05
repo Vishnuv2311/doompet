@@ -88,6 +88,7 @@ import dev.vishnuv.realitycheck.ui.onboarding.LaunchFacts
 import dev.vishnuv.realitycheck.ui.onboarding.PickScreen
 import dev.vishnuv.realitycheck.ui.onboarding.WelcomeScreen
 import dev.vishnuv.realitycheck.ui.onboarding.decideStart
+import dev.vishnuv.realitycheck.ui.onboarding.welcomeCopy
 import dev.vishnuv.realitycheck.ui.onboarding.exitAccessibility
 import dev.vishnuv.realitycheck.ui.onboarding.guardStack
 import dev.vishnuv.realitycheck.ui.onboarding.guide.GuideKind
@@ -507,7 +508,7 @@ class MainActivity : ComponentActivity() {
                             val packs by model.packs.collectAsStateWithLifecycle()
                             val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
                             val labScenes by model.labScenes.collectAsStateWithLifecycle()
-                            val name = picked?.let { sceneName(it.ref, packs, packsLoaded, labScenes) } ?: SceneChoice.CAT.label
+                            val name = picked?.let { sceneName(it.ref, packs, packsLoaded, labScenes) } ?: SceneChoice.DEFAULT.label
                             // Turning the service off needs no disclosure; turning it on always goes through it
                             val openAccessibility: () -> Unit = {
                                 if (trackingOn.value) PermissionUtils.launchAccessibilitySettings(this) else stack.add(Route.Accessibility(false))
@@ -710,8 +711,8 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
-                        Route.Welcome -> WithPick { _, name, limit, prepare ->
-                            WelcomeScreen(name = name, limit = limit, prepare = prepare, onNext = { stack.add(Route.Pick) })
+                        Route.Welcome -> WithPick { pick, name, limit, prepare ->
+                            WelcomeScreen(name = name, limit = limit, prepare = prepare, onNext = { stack.add(Route.Pick) }, copy = welcomeCopy(pick.ref, limit))
                         }
                         Route.Pick -> WithPick { pick, _, limit, prepare ->
                             PickScreen(

@@ -31,13 +31,13 @@ class SceneCardsTest {
     @Test fun cardsInOrder() {
         val cards = sceneCards(SceneRef.Installed("bbbbbbbb"), listOf(a, b), ranges, listOf(lab), emptyMap())
         assertEquals(
-            listOf(SceneRef.Installed("aaaaaaaa"), SceneRef.Installed("bbbbbbbb"), SceneRef.Lab("pixel")) + listOf("CAT", "DOG", "BUNNY", "PANDA", "CAR").map { SceneRef.BuiltIn(it) },
+            listOf(SceneRef.Installed("aaaaaaaa"), SceneRef.Installed("bbbbbbbb"), SceneRef.Lab("pixel")) + listOf("BABY", "CAT", "DOG", "BUNNY", "PANDA", "CAR").map { SceneRef.BuiltIn(it) },
             cards.map { it.ref },
         )
-        assertEquals(listOf("Spanners in the Works", "Second", "Pixel lab", "Cat", "Dog", "Bunny", "Panda", "Car"), cards.map { it.name })
-        assertEquals(List(3) { SceneGroup.YOURS } + List(5) { SceneGroup.BUILT_IN }, cards.map { it.group })
+        assertEquals(listOf("Spanners in the Works", "Second", "Pixel lab", "Baby", "Cat", "Dog", "Bunny", "Panda", "Car"), cards.map { it.name })
+        assertEquals(List(3) { SceneGroup.YOURS } + List(6) { SceneGroup.BUILT_IN }, cards.map { it.group })
         assertEquals(listOf(SceneRef.Installed("bbbbbbbb")), cards.filter { it.inUse }.map { it.ref })
-        assertEquals(List(3) { true } + List(5) { false }, cards.map { it.hasOptions })
+        assertEquals(List(3) { true } + List(6) { false }, cards.map { it.hasOptions })
     }
 
     @Test fun kinds() {
@@ -54,7 +54,8 @@ class SceneCardsTest {
     @Test fun startPage() {
         val packs = listOf(a, b)
         assertEquals(1, startPage(sceneCards(SceneRef.Installed("bbbbbbbb"), packs, ranges, emptyList(), emptyMap())))
-        assertEquals(5, startPage(sceneCards(SceneRef.BuiltIn("PANDA"), packs, ranges, emptyList(), emptyMap())))
+        assertEquals(6, startPage(sceneCards(SceneRef.BuiltIn("PANDA"), packs, ranges, emptyList(), emptyMap())))
+        assertEquals(2, startPage(sceneCards(SceneRef.DEFAULT, packs, ranges, emptyList(), emptyMap())))
         assertEquals(0, startPage(sceneCards(SceneRef.Installed("gone0000"), packs, ranges, emptyList(), emptyMap())))
         assertEquals(0, startPage(emptyList()))
     }

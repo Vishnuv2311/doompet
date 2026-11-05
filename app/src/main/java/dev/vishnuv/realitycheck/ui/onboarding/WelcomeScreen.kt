@@ -1,7 +1,11 @@
 package dev.vishnuv.realitycheck.ui.onboarding
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.res.painterResource
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.overlay.SceneChoice
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -72,6 +76,7 @@ fun WelcomeScreen(
     prepare: suspend (Int) -> PreparedScene?,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
+    copy: WelcomeCopy = welcomeCopy(SceneChoice.CAT.ref, limit),
 ) {
     val c = RcTheme.colors
     var throws by rememberSaveable { mutableIntStateOf(0) }
@@ -124,17 +129,17 @@ fun WelcomeScreen(
                         .padding(bottom = pinnedRoom()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ThrowPill(enabled = canThrow(throws, limit), onClick = { throws++ })
+                    ThrowPill(copy, enabled = canThrow(throws, limit), onClick = { throws++ })
                     Spacer(Modifier.height(44.dp))
                     Text(
-                        "Meet your victim.",
+                        copy.title,
                         style = MaterialTheme.typography.displaySmall,
                         color = c.textPrimary,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        welcomeLine(limit),
+                        copy.line,
                         style = MaterialTheme.typography.bodyLarge,
                         color = c.textSecondary,
                         textAlign = TextAlign.Center,
@@ -142,7 +147,7 @@ fun WelcomeScreen(
                 }
             }
         }
-        PinnedButton("Pick your victim", onNext, Modifier.align(Alignment.BottomCenter))
+        PinnedButton(copy.button, onNext, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -168,15 +173,15 @@ internal fun PinnedButton(text: String, onClick: () -> Unit, modifier: Modifier 
     )
 }
 
-// 44 dp of pill inside a 48 dp target: an outlined capsule with the arrow, then the label
+// 44 dp of pill inside a 48 dp target: an outlined capsule with the arrow (or, for the baby, a mosquito), then the label
 @Composable
-private fun ThrowPill(enabled: Boolean, onClick: () -> Unit) {
+private fun ThrowPill(copy: WelcomeCopy, enabled: Boolean, onClick: () -> Unit) {
     val c = RcTheme.colors
     Box(
         Modifier
             .height(48.dp)
             .clip(CircleShape)
-            .rcButton("Tap to throw", enabled = enabled, onClick = onClick),
+            .rcButton(copy.pill, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -187,10 +192,14 @@ private fun ThrowPill(enabled: Boolean, onClick: () -> Unit) {
                 .padding(start = 14.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ThrowArrow(Modifier.size(width = 34.dp, height = 13.dp))
+            if (copy.bites) {
+                Image(painterResource(R.drawable.scene_mosquito_icon), contentDescription = null, modifier = Modifier.size(width = 30.dp, height = 28.dp))
+            } else {
+                ThrowArrow(Modifier.size(width = 34.dp, height = 13.dp))
+            }
             Spacer(Modifier.width(10.dp))
             Text(
-                "Tap to throw",
+                copy.pill,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold,

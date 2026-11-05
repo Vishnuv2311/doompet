@@ -18,7 +18,8 @@ sealed interface SceneRef {
     }
 
     companion object {
-        val DEFAULT: SceneRef = BuiltIn("CAT")
+        // The baby (SceneChoice.DEFAULT). Users from before it keep the cat: SettingsRepository.keepOldDefault
+        val DEFAULT: SceneRef = BuiltIn("BABY")
         private const val PACK = "pack:"
         private const val LAB = "lab:"
         private val LAB_ID = Regex("""[a-z]{1,32}""")

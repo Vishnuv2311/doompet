@@ -1,0 +1,264 @@
+{
+ "format": 1,
+ "name": "Baby · mosquitoes",
+ "frames": [
+  "f000.webp",
+  "f001.webp",
+  "f002.webp",
+  "f003.webp",
+  "f004.webp",
+  "f005.webp",
+  "f006.webp",
+  "f007.webp",
+  "f008.webp",
+  "f009.webp",
+  "f010.webp",
+  "f011.webp",
+  "f012.webp",
+  "f013.webp",
+  "f014.webp",
+  "f015.webp",
+  "f016.webp",
+  "f017.webp",
+  "f018.webp",
+  "f019.webp"
+ ],
+ "weights": [
+  100,
+  45,
+  100,
+  100,
+  50,
+  100,
+  100,
+  50,
+  100,
+  100,
+  60,
+  100,
+  70,
+  100,
+  100,
+  100,
+  100,
+  50,
+  60,
+  100
+ ],
+ "clips": {
+  "idle0": {
+   "frames": [
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0
+   ],
+   "fps": 3
+  },
+  "hit0": {
+   "frames": [
+    2,
+    2,
+    2,
+    2,
+    0
+   ],
+   "fps": 6
+  },
+  "idle1": {
+   "frames": [
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    3,
+    4
+   ],
+   "fps": 2
+  },
+  "hit1": {
+   "frames": [
+    5,
+    5,
+    5,
+    5,
+    5,
+    3
+   ],
+   "fps": 6
+  },
+  "idle2": {
+   "frames": [
+    6,
+    6,
+    7,
+    7,
+    6,
+    7
+   ],
+   "fps": 2
+  },
+  "hit2": {
+   "frames": [
+    8,
+    8,
+    8,
+    8,
+    8,
+    6
+   ],
+   "fps": 6
+  },
+  "idle3": {
+   "frames": [
+    9,
+    9,
+    10,
+    10,
+    10,
+    9,
+    10
+   ],
+   "fps": 2
+  },
+  "hit3": {
+   "frames": [
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    9
+   ],
+   "fps": 6
+  },
+  "sicken": {
+   "frames": [
+    12,
+    12,
+    12,
+    12,
+    15,
+    15
+   ],
+   "fps": 4
+  },
+  "sick": {
+   "frames": [
+    15,
+    15,
+    13,
+    13,
+    13,
+    15,
+    13,
+    13
+   ],
+   "fps": 2
+  },
+  "wail": {
+   "frames": [
+    14,
+    14,
+    14,
+    14,
+    14,
+    15
+   ],
+   "fps": 6
+  },
+  "fly": {
+   "frames": [
+    16,
+    17
+   ],
+   "fps": 18
+  },
+  "away": {
+   "frames": [
+    18,
+    18,
+    19,
+    19,
+    19,
+    19,
+    19,
+    19
+   ],
+   "fps": 10
+  }
+ },
+ "stages": [
+  {
+   "from": 0,
+   "idle": "idle0",
+   "hit": "hit0"
+  },
+  {
+   "from": 0.25,
+   "idle": "idle1",
+   "hit": "hit1",
+   "enter": "hit1"
+  },
+  {
+   "from": 0.5,
+   "idle": "idle2",
+   "hit": "hit2",
+   "enter": "hit2"
+  },
+  {
+   "from": 0.75,
+   "idle": "idle3",
+   "hit": "hit3",
+   "enter": "hit3"
+  },
+  {
+   "from": 1,
+   "idle": "sick",
+   "hit": "wail",
+   "enter": "sicken"
+  }
+ ],
+ "box": {
+  "size": 1.25,
+  "widgetX": 0.1,
+  "widgetY": 0.15
+ },
+ "throw": {
+  "edges": [
+   "RIGHT",
+   "TOP",
+   "BOTTOM"
+  ],
+  "thrown": {
+   "clip": "fly",
+   "size": 0.3,
+   "to": {
+    "x": 0.52,
+    "y": 0.4
+   },
+   "lift": 0.15,
+   "ms": 1100
+  },
+  "after": {
+   "clip": "away",
+   "dx": 0.9,
+   "dy": -0.8,
+   "lift": 0.1,
+   "ms": 900
+  }
+ },
+ "about": {
+  "description": "A baby bitten by mosquitoes, sicker with every reel",
+  "madeBy": "Codex image generation"
+ }
+}

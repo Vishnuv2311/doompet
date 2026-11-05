@@ -15,7 +15,9 @@ import dev.vishnuv.realitycheck.market.MarketLinks
 import dev.vishnuv.realitycheck.market.credit
 import dev.vishnuv.realitycheck.market.deleteTakingOut
 import dev.vishnuv.realitycheck.market.marketError
+import dev.vishnuv.realitycheck.overlay.FrameScenes
 import dev.vishnuv.realitycheck.overlay.SceneArt
+import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.overlay.SceneStill
 import dev.vishnuv.realitycheck.overlay.StillKind
 import dev.vishnuv.realitycheck.overlay.stillIndex
@@ -208,7 +210,7 @@ class ScenesViewModel @Inject constructor(
         "$encoded|${stillIndex(kind, scene.takeIf { kind == StillKind.FRAMES }, count, limit)}|$sizePx|$edition"
 
     private fun sceneFile(ref: SceneRef, encoded: String): SceneFile? {
-        if (ref is SceneRef.BuiltIn) return null
+        if (ref is SceneRef.BuiltIn && SceneChoice.from(ref).frames == null) return null
         val began: Int
         synchronized(known) {
             if (sceneFiles.containsKey(encoded)) return sceneFiles[encoded]
@@ -220,7 +222,7 @@ class ScenesViewModel @Inject constructor(
                 val text = context.assets.open("scenes/${ref.id}/scene.json").bufferedReader().use { it.readText() }
                 (parseScene(text) as? ParsedScene.Ok)?.scene
             }.getOrNull()
-            is SceneRef.BuiltIn -> null
+            is SceneRef.BuiltIn -> SceneChoice.from(ref).frames?.let { FrameScenes.builtInFile(context, it) }
         }
         synchronized(known) { if (generation == began) sceneFiles[encoded] = read }
         return read

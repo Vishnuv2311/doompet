@@ -45,7 +45,7 @@ data class SceneCard(
     val hasOptions: Boolean,
 )
 
-private val BUILT_IN_ORDER = listOf(SceneChoice.CAT, SceneChoice.DOG, SceneChoice.BUNNY, SceneChoice.PANDA, SceneChoice.CAR)
+private val BUILT_IN_ORDER = listOf(SceneChoice.BABY, SceneChoice.CAT, SceneChoice.DOG, SceneChoice.BUNNY, SceneChoice.PANDA, SceneChoice.CAR)
 
 private fun frames(n: Int) = if (n == 1) "1 frame" else "$n frames"
 

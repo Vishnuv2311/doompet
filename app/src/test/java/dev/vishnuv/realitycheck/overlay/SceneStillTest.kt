@@ -37,6 +37,7 @@ class SceneStillTest {
         assertEquals(FRAMES, stillKindFor(SceneRef.Installed("x"), true))
         assertEquals(CAR, stillKindFor(SceneChoice.CAR.ref, true))
         assertEquals(PET, stillKindFor(SceneChoice.PANDA.ref, true))
+        assertEquals(FRAMES, stillKindFor(SceneChoice.BABY.ref, true))
         assertEquals(FRAMES, stillKindFor(SceneRef.Lab("y"), true))
     }
 

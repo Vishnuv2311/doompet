@@ -17,4 +17,16 @@ class LabFrameScenesTest {
             assertTrue(id, id.matches(Regex("[a-z]{1,32}"))) // SceneRef.Lab ids
         }
     }
+
+    // Every built-in frame scene (SceneChoice.frames) is in every build's assets, parses, and has all its frames
+    @Test fun `every built-in frame scene is valid`() {
+        val dir = File("src/main/assets/builtin")
+        val ids = dev.vishnuv.realitycheck.overlay.SceneChoice.entries.mapNotNull { it.frames }
+        assertTrue(ids.isNotEmpty())
+        for (id in ids) {
+            val parsed = parseScene(File(dir, "$id/scene.json").readText())
+            assertTrue("$id: $parsed", parsed is ParsedScene.Ok)
+            (parsed as ParsedScene.Ok).scene.frames.forEach { assertTrue("$id/$it", File(dir, "$id/$it").isFile) }
+        }
+    }
 }

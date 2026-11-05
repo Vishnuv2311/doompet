@@ -14,6 +14,10 @@ class SceneRefTest {
         assertEquals(SceneRef.BuiltIn("DOG"), SceneRef.decode("DOG"))
     }
 
+    @Test fun `the default is the baby`() {
+        assertEquals(SceneRef.BuiltIn("BABY"), SceneRef.DEFAULT)
+    }
+
     @Test fun `missing or malformed values fall back to the default`() {
         assertEquals(SceneRef.DEFAULT, SceneRef.decode(null))
         assertEquals(SceneRef.DEFAULT, SceneRef.decode("pack:"))

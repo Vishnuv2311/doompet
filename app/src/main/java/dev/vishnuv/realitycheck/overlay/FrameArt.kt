@@ -90,6 +90,8 @@ class LabScene(val id: String, val name: String, val range: FrameRange)
 
 object FrameScenes {
     private const val DIR = "scenes"
+    // The frame scenes that ship in every build, such as the baby (SceneChoice.frames names the folder)
+    const val BUILT_IN_DIR = "builtin"
     private const val CHECK_PX = 32
 
     // The test scenes bundled in this build (none in release)
@@ -103,15 +105,27 @@ object FrameScenes {
 
     // A test scene from the assets; throws when its scene.json has problems or a frame is missing
     @WorkerThread
-    fun lab(context: Context, id: String): FrameScene {
+    fun lab(context: Context, id: String): FrameScene = fromAssets(context, "$DIR/$id", "lab:$id")
+
+    // A built-in frame scene from the assets; throws as lab does
+    @WorkerThread
+    fun builtIn(context: Context, id: String): FrameScene = fromAssets(context, "$BUILT_IN_DIR/$id", "builtin:$id")
+
+    // A built-in frame scene's scene.json, or null when it won't read
+    @WorkerThread
+    fun builtInFile(context: Context, id: String): SceneFile? = runCatching {
+        (parseScene(context.assets.open("$BUILT_IN_DIR/$id/scene.json").bufferedReader().use { it.readText() }) as? ParsedScene.Ok)?.scene
+    }.getOrNull()
+
+    private fun fromAssets(context: Context, dir: String, sceneId: String): FrameScene {
         val assets = context.assets
-        val text = assets.open("$DIR/$id/scene.json").bufferedReader().use { it.readText() }
+        val text = assets.open("$dir/scene.json").bufferedReader().use { it.readText() }
         val scene = when (val parsed = parseScene(text)) {
             is ParsedScene.Ok -> parsed.scene
-            is ParsedScene.Bad -> error("Scene $id: ${parsed.problems.first()}")
+            is ParsedScene.Bad -> error("Scene $sceneId: ${parsed.problems.first()}")
         }
-        val bytes = Array(scene.frames.size) { i -> assets.open("$DIR/$id/${scene.frames[i]}").use { it.readBytes() } }
-        return playable("lab:$id", scene, bytes)
+        val bytes = Array(scene.frames.size) { i -> assets.open("$dir/${scene.frames[i]}").use { it.readBytes() } }
+        return playable(sceneId, scene, bytes)
     }
 
     // An installed frame pack; throws when its scene.json has gone bad or a frame is missing

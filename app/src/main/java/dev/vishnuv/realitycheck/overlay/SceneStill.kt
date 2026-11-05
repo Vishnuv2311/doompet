@@ -24,7 +24,13 @@ enum class StillKind { PET, CAR, FRAMES }
 
 // A pack that is gone draws the cat, as Scenes.prepare does
 fun stillKindFor(ref: SceneRef, packExists: Boolean): StillKind = when (ref) {
-    is SceneRef.BuiltIn -> if (SceneChoice.from(ref).petRes == null) StillKind.CAR else StillKind.PET
+    is SceneRef.BuiltIn -> SceneChoice.from(ref).let {
+        when {
+            it.frames != null -> StillKind.FRAMES
+            it.petRes == null -> StillKind.CAR
+            else -> StillKind.PET
+        }
+    }
     is SceneRef.Installed -> if (packExists) StillKind.FRAMES else StillKind.PET
     is SceneRef.Lab -> StillKind.FRAMES
 }
@@ -79,7 +85,16 @@ object SceneStill {
             when (ref) {
                 is SceneRef.BuiltIn -> {
                     val choice = SceneChoice.from(ref)
-                    if (choice.petRes == null) car(context, sizePx, pick(StillKind.CAR, null)) else pet(context, choice, sizePx, pick(StillKind.PET, null))
+                    val id = choice.frames
+                    when {
+                        id != null -> {
+                            val dir = "${FrameScenes.BUILT_IN_DIR}/$id"
+                            val scene = (FrameScenes.builtInFile(context, id) ?: return cat()).shown(framesShown)
+                            frames(scene, sizePx, pick(StillKind.FRAMES, scene)) { name, px -> SceneArt.decodeAsset(context.assets, "$dir/$name", px) }
+                        }
+                        choice.petRes == null -> car(context, sizePx, pick(StillKind.CAR, null))
+                        else -> pet(context, choice, sizePx, pick(StillKind.PET, null))
+                    }
                 }
                 is SceneRef.Installed -> {
                     val id = ref.localId

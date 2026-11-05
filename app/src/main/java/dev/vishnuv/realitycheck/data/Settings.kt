@@ -14,6 +14,7 @@ import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.market.isCreatorId
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.scene.VictimSpot
+import java.io.IOException
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 private val Context.settings by preferencesDataStore("settings")
 
@@ -39,9 +41,19 @@ class SettingsRepository @Inject constructor(
 ) {
     val dailyLimit: Flow<Int> = context.settings.data.map { it[DAILY_LIMIT] ?: DEFAULT_LIMIT }
 
-    val scene: Flow<SceneRef> = context.settings.data.map { SceneRef.decode(it[SCENE]) }
+    // keepOldDefault runs before the first read, so no reader ever sees the baby where the cat was meant
+    // (a failed write is tried again at the next read)
+    private val sceneData = context.settings.data.onStart {
+        try {
+            keepOldDefault()
+        } catch (e: IOException) {
+            Log.w("Settings", "keepOldDefault failed", e)
+        }
+    }
 
-    val picked: Flow<PickedScene> = context.settings.data.map {
+    val scene: Flow<SceneRef> = sceneData.map { SceneRef.decode(it[SCENE]) }
+
+    val picked: Flow<PickedScene> = sceneData.map {
         val ref = SceneRef.decode(it[SCENE])
         PickedScene(ref, it[framesShownKey(ref)], it[SCENE_EDITION] ?: 0)
     }
@@ -153,6 +165,17 @@ class SettingsRepository @Inject constructor(
         context.settings.edit { it[REVIEW_ASKED] = true }
     }
 
+    // Once per install, at the first process start of a build with the baby as the default: a user who finished
+    // onboarding and never saved a scene was on the cat by default, so the cat is saved for them. A fresh install
+    // isn't onboarded yet at that moment, so it keeps the baby.
+    suspend fun keepOldDefault() {
+        context.settings.edit {
+            if (it[DEFAULT_KEPT] == true) return@edit
+            it[DEFAULT_KEPT] = true
+            if (it[ONBOARDING_DONE] == true && SCENE !in it) it[SCENE] = OLD_DEFAULT
+        }
+    }
+
     // The first release's pet, limit and theme, each only where this store has nothing of its own yet
     suspend fun importLegacy(i: LegacyImport) {
         context.settings.edit {
@@ -179,7 +202,11 @@ class SettingsRepository @Inject constructor(
         private val ONBOARDING_CHECKED = booleanPreferencesKey("onboarding_checked")
         private val FIRST_DAY = stringPreferencesKey("first_day")
         private val REVIEW_ASKED = booleanPreferencesKey("review_asked")
-        private val ONBOARDING_KEYS = setOf(ONBOARDING_DONE, ONBOARDING_CHECKED, FIRST_DAY, REVIEW_ASKED)
+        private val DEFAULT_KEPT = booleanPreferencesKey("default_kept")
+        // The default scene before the baby
+        private const val OLD_DEFAULT = "CAT"
+        // DEFAULT_KEPT is written at every first start, so it mustn't make a fresh install look like a tester
+        private val ONBOARDING_KEYS = setOf(ONBOARDING_DONE, ONBOARDING_CHECKED, FIRST_DAY, REVIEW_ASKED, DEFAULT_KEPT)
         private fun framesShownKey(ref: SceneRef) = intPreferencesKey("frames_shown:${ref.encode()}")
     }
 }
