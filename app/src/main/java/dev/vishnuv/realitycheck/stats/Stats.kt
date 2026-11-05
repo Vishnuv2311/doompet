@@ -36,13 +36,25 @@ object Stats {
 
     /**
      * An error the app caught and carried on from, sent to Crashlytics as a non-fatal. [where] says what failed in
-     * our words. The exception's own message goes too, so never pass one built from a caption, a user's words or a
-     * pack's file names: wrap it in an exception with a fixed message instead.
+     * our own fixed words. Only [scrub]'s copy is sent: the exception's message never leaves the phone.
      */
     fun error(where: String, e: Throwable) {
         if (BuildConfig.DEBUG) Log.w(TAG, where, e)
-        sink?.run { guarded { error(where, e) } }
+        sink?.run { guarded { error(where, scrub(where, e)) } }
     }
+
+    /**
+     * What a non-fatal sends: each exception in the chain keeps its class name and stack, and loses its message,
+     * which can hold a file path (with a limited app's package name), a pack's scene.json text or a server reply.
+     */
+    internal fun scrub(where: String, e: Throwable, depth: Int = 0): Throwable {
+        val cause = e.cause?.takeIf { it !== e && depth < MAX_CAUSES }?.let { scrub("caused by", it, depth + 1) }
+        return Scrubbed("$where: ${e.javaClass.name}", cause).apply { stackTrace = e.stackTrace }
+    }
+
+    internal class Scrubbed(message: String, cause: Throwable?) : Exception(message, cause)
+
+    private const val MAX_CAUSES = 8
 
     // A Crashlytics key, sent with any later crash or non-fatal
     fun key(name: String, value: String) {
@@ -103,6 +115,7 @@ object Stats {
             crashlytics.log("screen $name")
         }
 
+        // e: already scrubbed
         override fun error(where: String, e: Throwable) {
             // https://firebase.google.com/docs/crashlytics/android/customize-crash-reports#log-excepts
             crashlytics.log(where)

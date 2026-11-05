@@ -85,4 +85,31 @@ class StatEventTest {
         Stats.error("test", RuntimeException("boom"))
         Stats.key("scene", "baby")
     }
+
+    @Test
+    fun aNonFatalKeepsClassesAndStacksButNoMessages() {
+        val root = java.io.FileNotFoundException("/data/block_screens/com.secret.app/photo.jpg")
+        val wrapped = IllegalStateException("scene.json: secret words", root)
+        val sent = Stats.scrub("design load failed", wrapped)
+
+        assertEquals("design load failed: java.lang.IllegalStateException", sent.message)
+        assertEquals("caused by: java.io.FileNotFoundException", sent.cause?.message)
+        assertTrue(sent.stackTrace.contentEquals(wrapped.stackTrace))
+        assertTrue(sent.cause!!.stackTrace.contentEquals(root.stackTrace))
+        var t: Throwable? = sent
+        while (t != null) {
+            assertFalse(t.toString(), t.toString().contains("secret"))
+            t = t.cause
+        }
+    }
+
+    @Test
+    fun aLongCauseChainIsCut() {
+        var e: Throwable = RuntimeException("0")
+        repeat(50) { e = RuntimeException("x", e) }
+        var depth = 0
+        var t: Throwable? = Stats.scrub("deep", e)
+        while (t != null) { depth++; t = t.cause }
+        assertTrue("depth $depth", depth <= 9)
+    }
 }
