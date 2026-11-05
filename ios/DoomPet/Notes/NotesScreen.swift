@@ -11,9 +11,10 @@ struct NotesScreen: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
             Text("Cat can only scream through notifications.").tBig().padding(.top, 18)
+            Text("Only when Cat is hit. Nothing else.").tBody().padding(.top, 8)
             VStack(spacing: 8) {
-                MockNote(time: "now", text: "Cat took a hit. 30 of 45 minutes.")
-                MockNote(time: "10:41", text: "5 minutes left. Cat is bracing.")
+                MockNote(time: "now", text: "Cat took a hit. 30 of 45 minutes.", day: CatDay(hits: 6, limitMinutes: 45))
+                MockNote(time: "10:41", text: "5 minutes left. Cat is bracing.", day: CatDay(hits: 8, limitMinutes: 45))
             }
             .padding(.top, 22)
             VStack(alignment: .leading, spacing: 12) {
@@ -34,16 +35,17 @@ struct NotesScreen: View {
     }
 }
 
-/// A note as iOS draws it, for the screen's example
+/// A note as iOS draws one with a picture: the app's icon on the left, the picture on the right
 private struct MockNote: View {
     let time: String
     let text: String
+    let day: CatDay
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image("cat_worried").resizable().scaledToFit()
+        HStack(alignment: .center, spacing: 10) {
+            Image("AppMark").resizable().scaledToFit()
                 .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.raised))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text("DoomPet").tSm(.t1)
@@ -52,6 +54,10 @@ private struct MockNote: View {
                 }
                 Text(text).tBody(.t1)
             }
+            Image(day.art).resizable().scaledToFit()
+                .frame(width: 40, height: 40)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.raised))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.card))
