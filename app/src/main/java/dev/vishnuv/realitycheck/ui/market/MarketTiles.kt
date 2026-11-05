@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -79,8 +81,10 @@ internal fun rememberStill(
     stage: Int,
     px: Int,
     load: suspend (Listing, Int, Int) -> ImageBitmap?,
+    // A picture already in memory, of any size, drawn at once while the right size comes (no empty first frame)
+    peek: (Listing, Int) -> ImageBitmap? = { _, _ -> null },
 ): MutableState<ImageBitmap?> {
-    val image = remember(listing.id, listing.revision) { mutableStateOf<ImageBitmap?>(null) }
+    val image = remember(listing.id, listing.revision) { mutableStateOf(peek(listing, stage)) }
     LaunchedEffect(listing.id, listing.revision, stage, px) {
         load(listing, stage, px)?.let { image.value = it }
     }
@@ -98,13 +102,14 @@ internal fun MarketTile(
     load: suspend (Listing, Int, Int) -> ImageBitmap?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    peek: (Listing, Int) -> ImageBitmap? = { _, _ -> null },
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
     val shape = RoundedCornerShape(18.dp)
     val dead = count >= limit.coerceAtLeast(1)
     val px = with(density) { TILE_VICTIM.roundToPx() }
-    val image by rememberStill(listing, listing.stageAt(count, limit), px, load)
+    val image by rememberStill(listing, listing.stageAt(count, limit), px, load, peek)
     val stops = remember(c, dead) { spotlight(if (dead) c.stageCold else c.stagePool, c.background, c.isDark) }
     val petPx = with(density) { TILE_VICTIM.toPx() }
     val petYPx = with(density) { (TILE_PREVIEW_H - TILE_VICTIM_BOTTOM - TILE_VICTIM / 2).toPx() }
@@ -172,7 +177,19 @@ internal fun MarketTile(
 
 internal class MarketChip(val id: String, val label: String)
 
-// All, the collections, Light on battery. The chosen one is ink; the rest sit raised on the tray.
+// A collection's name over its tiles in the tray
+@Composable
+internal fun SectionTitle(label: String, modifier: Modifier = Modifier) {
+    Text(
+        label,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = RcTheme.colors.textPrimary,
+        maxLines = 1,
+        modifier = modifier.padding(top = 10.dp, bottom = 2.dp).semantics { heading() },
+    )
+}
+
+// All, then the styles. The chosen one is ink; the rest sit raised on the tray.
 @Composable
 internal fun MarketChips(chips: List<MarketChip>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors

@@ -53,7 +53,7 @@ A third card on the Scenes screen, beside "Make your own" (and "Being made" when
 ### Market screen (option C)
 
 - **Stage, top.** 430 dp tall at rest. The selected listing's victim at today's stage, 240 dp, in the spotlight, live. Top bar: back, "Market", and today's count ("18 of 30 reels today"). Bottom of the stage: the name with a chevron (opens the scene page), "by @handle · style", and a **Throw one** button that throws one hit and moves the stage's own count forward by 3 (today's real count never changes).
-- **Tray, below.** Chips: All, the collections from `config/market`, and "Light on battery" (20 frames or fewer, computed by the app). Then 3 columns of tiles: each tile is the listing's still at today's stage on a small spotlight, and its name in two lines at most. The selected tile has an orange edge; the scene in use has the ink edge and a check.
+- **Tray, below.** Chips: All and the collections from `config/market`. (A "Light on battery" chip was dropped 2026-11-04: the owner felt it told users the app uses a lot of battery.) Then 3 columns of tiles: each tile is the listing's still at today's stage on a small spotlight, and its name in two lines at most. The selected tile has an orange edge; the scene in use has the ink edge and a check.
 - **Collapse.** Scrolling the tray shrinks the stage to 136 dp and the victim to 80 dp, the widget's real size, moved to the right; the line "Real size: this is how big it sits on a reel" fades in under the name. The chips stick under the shrunk stage.
 - **Bottom bar,** pinned over the tray: **Use it** (orange) and **Make it mine**.
 - **End of the list:** "That's all of them. A person checks every scene, so this list has an end." and a "Make your own" link.

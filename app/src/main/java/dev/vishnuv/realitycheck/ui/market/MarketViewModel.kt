@@ -15,6 +15,8 @@ import dev.vishnuv.realitycheck.market.MarketCollection
 import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.market.MarketFeed
 import dev.vishnuv.realitycheck.market.filterListings
+import dev.vishnuv.realitycheck.market.stylesIn
+import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import dev.vishnuv.realitycheck.market.marketError
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.Scenes
@@ -76,9 +78,15 @@ data class MarketUiState(
     val broken: Set<String> = emptySet(),
     // Goes up each time Use it finished, for the toast and the confirm haptic
     val usedCount: Int = 0,
+    // A pull on the tray is fetching the list again
+    val refreshing: Boolean = false,
 ) {
     fun visible(): List<Listing> =
         (feed as? MarketFeed.Ready)?.let { filterListings(it.listings, chip, hidden) }.orEmpty()
+
+    // The styles some shown listing has, for the chips
+    fun styles(): List<KitStyle> =
+        (feed as? MarketFeed.Ready)?.let { stylesIn(filterListings(it.listings, ALL, hidden)) }.orEmpty()
 
     val offline: Boolean get() = (feed as? MarketFeed.Ready)?.offline == true || error == MarketError.Offline
 }
@@ -103,6 +111,8 @@ class MarketViewModel @Inject constructor(
     private var useJob: Job? = null
     // What a retry does again
     private var retryAction: (() -> Unit)? = null
+    // Throw one was pressed before the selected scene was playing: it lands once the stage says it is ready
+    private var pendingThrow = false
 
     init {
         viewModelScope.launch {
@@ -114,19 +124,19 @@ class MarketViewModel @Inject constructor(
         loadConfig()
     }
 
-    // Called each time the screen opens: today's count and limit, and a fresh list. The stage starts at today's count.
-    fun open(count: Int, limit: Int, live: Boolean) {
+    // Called each time the screen opens: today's limit, and a fresh list. The stage starts healthy, so every scene is
+    // seen alive first; Throw one moves it on. Today's count only shows in the top bar.
+    fun open(limit: Int, live: Boolean) {
         this.limit = limit
         this.live = live
-        _state.update { it.copy(stageCount = count, error = null) }
+        _state.update { it.copy(stageCount = 0, error = null) }
         viewModelScope.launch { market.refresh() }
         if (_state.value.collections.isEmpty()) loadConfig()
     }
 
-    // Today's count moved while the screen is open (or the limit changed): the stage follows it
-    fun bind(count: Int, limit: Int) {
+    // The limit changed while the screen is open: Throw one steps toward the new one
+    fun bind(limit: Int) {
         this.limit = limit
-        _state.update { it.copy(stageCount = count) }
     }
 
     fun setChip(id: String) {
@@ -139,11 +149,14 @@ class MarketViewModel @Inject constructor(
         val now = _state.value
         val listing = now.visible().firstOrNull { it.id == id } ?: return
         if (id == now.selected && (now.stageLocalId != null || now.downloading || id in now.broken)) return
+        if (id != now.selected) pendingThrow = false
         stageJob?.cancel()
         _state.update {
             it.copy(
                 selected = id,
                 stageLocalId = if (id == it.selected) it.stageLocalId else null,
+                // Another scene starts healthy; going back to one starts it healthy again
+                stageCount = if (id == it.selected) it.stageCount else 0,
                 downloading = live && id !in it.broken,
                 error = null,
             )
@@ -167,11 +180,23 @@ class MarketViewModel @Inject constructor(
     }
 
     // One hit on the stage, and the stage's own count moves on by 3. A scene that isn't playing yet starts to come.
+    // A throw before the scene plays waits for it, so it lands as a hit instead of the scene appearing already hit.
     fun throwOne() {
-        _state.update { it.copy(stageCount = stageCountAfterThrow(it.stageCount, limit)) }
         val now = _state.value
         val id = now.selected ?: return
-        if (now.stageLocalId == null && !now.downloading) select(id)
+        if (now.stageLocalId == null && live && id !in now.broken) {
+            pendingThrow = true
+            if (!now.downloading) select(id)
+            return
+        }
+        _state.update { it.copy(stageCount = stageCountAfterThrow(it.stageCount, limit)) }
+    }
+
+    // The stage's live scene has appeared
+    fun stageReady() {
+        if (!pendingThrow) return
+        pendingThrow = false
+        _state.update { it.copy(stageCount = stageCountAfterThrow(it.stageCount, limit)) }
     }
 
     // Use it: free. The pack is installed (or found installed) and becomes the picked scene.
@@ -192,6 +217,20 @@ class MarketViewModel @Inject constructor(
             } catch (e: Exception) {
                 _state.update { it.copy(usingId = null) }
                 fail(listing.id, e) { use() }
+            }
+        }
+    }
+
+    // A pull on the tray: the list and the shelves again. The list that was there stays until the new one comes.
+    fun pullRefresh() {
+        if (_state.value.refreshing) return
+        _state.update { it.copy(refreshing = true, error = null) }
+        loadConfig()
+        viewModelScope.launch {
+            try {
+                market.refresh()
+            } finally {
+                _state.update { it.copy(refreshing = false) }
             }
         }
     }
@@ -279,7 +318,7 @@ class MarketViewModel @Inject constructor(
         val selected = selectionAfter(s.selected, s.visible())
         if (selected == s.selected) return s
         stageJob?.cancel()
-        return s.copy(selected = selected, stageLocalId = null, downloading = false)
+        return s.copy(selected = selected, stageLocalId = null, downloading = false, stageCount = 0)
     }
 
     private fun loadConfig() {
@@ -290,7 +329,7 @@ class MarketViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // No collections: All and Light on battery are still there
+                // No collections: All is still there
             }
         }
     }

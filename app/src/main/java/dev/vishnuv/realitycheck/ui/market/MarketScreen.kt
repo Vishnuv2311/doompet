@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
 import android.widget.Toast
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -22,13 +24,21 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -37,6 +47,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,11 +83,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.market.ALL
-import dev.vishnuv.realitycheck.market.LIGHT
 import dev.vishnuv.realitycheck.market.Listing
 import dev.vishnuv.realitycheck.market.MarketCollection
 import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.market.MarketFeed
+import dev.vishnuv.realitycheck.market.sectionsOf
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
@@ -106,8 +118,8 @@ fun MarketScreen(
     val haptics = LocalHapticFeedback.current
     // With animations off in system settings: stills only, no flights, and no scene is fetched for the stage
     val animate = rememberAnimationsOn()
-    LaunchedEffect(Unit) { model.open(count, limit, animate) }
-    LaunchedEffect(count, limit) { model.bind(count, limit) }
+    LaunchedEffect(Unit) { model.open(limit, animate) }
+    LaunchedEffect(limit) { model.bind(limit) }
     LaunchedEffect(inUse, state.feed) { model.markInUse(inUse) }
     // The stage stops and lets go of its scene whenever the screen is not in front
     var paused by remember { mutableStateOf(false) }
@@ -129,8 +141,10 @@ fun MarketScreen(
     val onSelect = remember(model) { { id: String -> model.select(id) } }
     val onChip = remember(model) { { id: String -> model.setChip(id) } }
     val onThrow = remember(model) { { model.throwOne() } }
+    val onReady = remember(model) { { model.stageReady() } }
     val onUse = remember(model) { { model.use() } }
     val onRetry = remember(model) { { model.retry() } }
+    val onRefresh = remember(model) { { model.pullRefresh() } }
     // The download's progress is read only where it is drawn (the Use button), never here
     val progress = model.useProgress.collectAsStateWithLifecycle()
     val useProgress = remember(progress) { { progress.value } }
@@ -150,8 +164,10 @@ fun MarketScreen(
         onSelect = onSelect,
         onChip = onChip,
         onThrow = onThrow,
+        onReady = onReady,
         onUse = onUse,
         onRetry = onRetry,
+        onRefresh = onRefresh,
         onOpen = onOpen,
         onMakeItMine = { mineId = it.id },
         onMake = onMake,
@@ -171,6 +187,7 @@ fun MarketScreen(
 }
 
 // The screen without its model, so previews can show it
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MarketContent(
     state: MarketUiState,
@@ -186,11 +203,13 @@ internal fun MarketContent(
     onChip: (String) -> Unit,
     onThrow: () -> Unit,
     onUse: () -> Unit,
+    onReady: () -> Unit = {},
     onRetry: () -> Unit,
     onOpen: (String) -> Unit,
     onMakeItMine: (Listing) -> Unit,
     onMake: () -> Unit,
     onBack: () -> Unit,
+    onRefresh: () -> Unit = {},
     initialCollapse: Float = 0f,
 ) {
     val c = RcTheme.colors
@@ -199,14 +218,58 @@ internal fun MarketContent(
     val fraction = remember(collapse) { collapse::fraction }
     val visible = remember(state.feed, state.chip, state.hidden) { state.visible() }
     val listing = visible.firstOrNull { it.id == state.selected }
-    val chips = remember(state.collections) { chipsFor(state.collections) }
+    // Across: the styles the market holds. Down: the admin's collections as titled sections (Trending, Animals...).
+    val chips = remember(state.feed, state.hidden) { chipsFor(state.styles()) }
+    val sections = remember(visible, state.collections) { sectionsOf(visible, state.collections) }
     val tray = if (c.isDark) c.tile else c.card
     val trayShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val barPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val selectedBroken = listing != null && listing.id in state.broken
     val notice = notice(state, selectedBroken)
+    val pull = rememberPullToRefreshState()
+    val grid = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    // A tap on a tile opens the stage again, as a photo picker brings its preview back, and keeps the tile in view
+    // The stage grows and the tray scrolls in one motion, so the tile glides to where it stays in view
+    val pick: (String, String) -> Unit = { key, id ->
+        onSelect(id)
+        scope.launch {
+            val from = collapse.px()
+            val info = grid.layoutInfo
+            val tile = info.visibleItemsInfo.firstOrNull { it.key == key }
+            // The tray loses the stage's growth at its top, so its visible bottom moves up by as much
+            val bottom = info.viewportEndOffset - info.afterContentPadding - from
+            val need = tile?.let { (it.offset.y + it.size.height - bottom).coerceAtLeast(0f) } ?: 0f
+            if (from <= 0f && need <= 0f) return@launch
+            if (!animate) {
+                collapse.setPx(0f)
+                withFrameNanos { }
+                grid.scrollBy(need)
+                return@launch
+            }
+            var done = 0f
+            grid.scroll {
+                animate(0f, 1f, animationSpec = tween(350, easing = FastOutSlowInEasing)) { p, _ ->
+                    collapse.setPx(from * (1f - p))
+                    done += scrollBy(need * p - done)
+                }
+            }
+            // Near the list's end the tray can only scroll once its smaller size is laid out
+            if (need - done > 0.5f) {
+                withFrameNanos { }
+                grid.animateScrollBy(need - done)
+            }
+        }
+    }
 
-    Box(Modifier.fillMaxSize().background(c.background).nestedScroll(collapse.connection)) {
+    // The pull sits outside the stage's collapse, so a pull down first opens the stage and only then refreshes
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(c.background)
+            .pullToRefresh(isRefreshing = state.refreshing, state = pull, enabled = state.feed !is MarketFeed.Loading, onRefresh = onRefresh)
+            .nestedScroll(collapse.connection),
+    ) {
         Column(Modifier.fillMaxSize()) {
             MarketStage(
                 fraction = fraction,
@@ -222,6 +285,7 @@ internal fun MarketContent(
                 onOpen = { listing?.let { onOpen(it.id) } },
                 onThrow = onThrow,
                 onBack = onBack,
+                onReady = onReady,
             )
             Box(
                 Modifier
@@ -256,21 +320,33 @@ internal fun MarketContent(
                         else -> LazyVerticalGrid(
                             columns = GridCells.Fixed(3),
                             modifier = Modifier.fillMaxSize(),
+                            state = grid,
                             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = BAR_HEIGHT + barPad + 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            items(visible, key = { it.id }) { item ->
-                                MarketTile(
-                                    listing = item,
-                                    count = count,
-                                    limit = limit,
-                                    selected = item.id == state.selected,
-                                    inUse = item.id == state.inUseListing,
-                                    load = load,
-                                    onClick = { onSelect(item.id) },
-                                    modifier = Modifier.animateItem(),
-                                )
+                            sections.forEach { section ->
+                                section.label?.let { label ->
+                                    item(key = "title/${section.id}", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
+                                        SectionTitle(label, Modifier.animateItem())
+                                    }
+                                }
+                                // A listing can sit in several sections, so a tile's key is its section and its id
+                                items(section.listings, key = { "${section.id}/${it.id}" }, contentType = { "tile" }) { item ->
+                                    val key = "${section.id}/${item.id}"
+                                    MarketTile(
+                                        listing = item,
+                                        // Tiles show every scene healthy, whatever today's count
+                                        count = 0,
+                                        limit = limit,
+                                        selected = item.id == state.selected,
+                                        inUse = item.id == state.inUseListing,
+                                        load = load,
+                                        peek = peek,
+                                        onClick = { pick(key, item.id) },
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
                             }
                             // Offline with nothing loaded isn't "nothing here": the line above says what happened
                             if (visible.isNotEmpty() || !state.offline) {
@@ -281,6 +357,13 @@ internal fun MarketContent(
                         }
                     }
                 }
+                PullToRefreshDefaults.Indicator(
+                    state = pull,
+                    isRefreshing = state.refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    containerColor = c.card,
+                    color = c.textPrimary,
+                )
             }
         }
         if (listing != null) {
@@ -308,9 +391,9 @@ internal fun notice(state: MarketUiState, selectedBroken: Boolean): String? = wh
     else -> null
 }
 
-// All, the collections in the config's order, Light on battery
-internal fun chipsFor(collections: List<MarketCollection>): List<MarketChip> =
-    listOf(MarketChip(ALL, "All")) + collections.map { MarketChip(it.id, it.label) } + MarketChip(LIGHT, "Light on battery")
+// All, then the collections in the config's order
+internal fun chipsFor(styles: List<KitStyle>): List<MarketChip> =
+    listOf(MarketChip(ALL, "All")) + styles.map { MarketChip(it.name, it.label) }
 
 // How the Use it button reads
 internal enum class UseLook { USE, GETTING, IN_USE, OFF }
@@ -423,6 +506,13 @@ internal class StageCollapse(private val maxPx: Float, initial: Float = 0f) {
     private var offset by mutableFloatStateOf(initial.coerceIn(0f, 1f) * maxPx)
 
     fun fraction(): Float = if (maxPx <= 0f) 0f else offset / maxPx
+
+    // How far the stage has shrunk, in px; a tap on a tile drives it back to 0
+    fun px(): Float = offset
+
+    fun setPx(value: Float) {
+        offset = value.coerceIn(0f, maxPx)
+    }
 
     val connection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {

@@ -23,6 +23,7 @@ import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.market.Listing
 import dev.vishnuv.realitycheck.market.MarketCache
 import dev.vishnuv.realitycheck.market.MarketConfig
+import dev.vishnuv.realitycheck.market.StillStore
 import dev.vishnuv.realitycheck.market.MarketFeed
 import dev.vishnuv.realitycheck.market.MarketLinks
 import dev.vishnuv.realitycheck.market.PackRejected
@@ -87,6 +88,8 @@ class Market @Inject constructor(
     val links = MarketLinks(PrefsValues(prefs))
 
     private val cache = MarketCache(File(context.cacheDir, "market/packs"))
+    // Stills as downloaded: the memory copies go when the app is out of sight, these stay for the next visit
+    private val stillFiles = StillStore(File(context.cacheDir, "market/stills"))
     private val feedState = MutableStateFlow<MarketFeed>(MarketFeed.Loading)
     // Bounded by the bytes the pictures hold, not by how many there are: a stage-size still is far bigger than a tile's
     private val stills = object : LruCache<String, ImageBitmap>(STILLS_BYTES) {
@@ -176,8 +179,15 @@ class Market @Inject constructor(
         val key = "${listing.id}:${listing.revision}:$stage:$sizePx"
         stills.get(key)?.let { return it }
         return try {
-            val bytes = storage.reference.child(path).getBytes(MAX_STILL_BYTES).await()
-            val image = withContext(Dispatchers.Default) { SceneArt.decodeBytes(bytes, sizePx).asImageBitmap() }
+            val kept = withContext(Dispatchers.IO) { stillFiles.read(path) }
+            val bytes = kept ?: storage.reference.child(path).getBytes(MAX_STILL_BYTES).await()
+            val image = try {
+                withContext(Dispatchers.Default) { SceneArt.decodeBytes(bytes, sizePx).asImageBitmap() }
+            } catch (e: Exception) {
+                if (kept != null) withContext(Dispatchers.IO) { stillFiles.drop(path) }
+                throw e
+            }
+            if (kept == null) withContext(Dispatchers.IO) { stillFiles.write(path, bytes) }
             stills.put(key, image)
             image
         } catch (e: CancellationException) {

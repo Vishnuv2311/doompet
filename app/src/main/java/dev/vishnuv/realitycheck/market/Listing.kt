@@ -26,7 +26,6 @@ data class Listing(
 private const val MAX_NAME = 40
 private const val MAX_IDEA = 500
 private const val MAX_FRAMES = 300
-private const val LIGHT_FRAMES = 20
 
 private val LISTING_ID = Regex("[A-Za-z0-9_-]{1,128}")
 private val CREATOR = Regex("[0-9a-f]{16}")
@@ -104,15 +103,13 @@ fun Listing.stageAt(count: Int, limit: Int): Int {
     return stage
 }
 
-// Few enough frames to play on little power
-val Listing.lightOnBattery: Boolean get() = frames <= LIGHT_FRAMES
-
 data class MarketCollection(val id: String, val label: String, val order: Int)
 
 data class MarketConfig(val collections: List<MarketCollection>, val termsVersion: Int)
 
-// config/market. A collection that isn't complete, repeats an id or takes a built-in chip's id (all, light) is dropped;
-// no document is no collections.
+// config/market. Its collections are the tray's sections, top to bottom by order (Trending, Animals, ...); the
+// admin portal makes them and puts listings in them through `sets`. A collection that isn't complete, repeats an id
+// or takes the All chip's or the rest's id is dropped; no document is no collections.
 fun parseMarketConfig(data: Map<String, Any?>?): MarketConfig {
     if (data == null) return MarketConfig(emptyList(), 0)
     val seen = HashSet<String>()
@@ -121,23 +118,39 @@ fun parseMarketConfig(data: Map<String, Any?>?): MarketConfig {
         val id = item["id"] as? String ?: return@mapNotNull null
         val label = item["label"] as? String ?: return@mapNotNull null
         val order = wholeInt(item["order"]) ?: return@mapNotNull null
-        if (id.isBlank() || label.isBlank() || id == ALL || id == LIGHT || !seen.add(id)) null else MarketCollection(id, label, order)
+        if (id.isBlank() || label.isBlank() || id == ALL || id == REST || !seen.add(id)) null else MarketCollection(id, label, order)
     }.sortedBy { it.order }
     return MarketConfig(collections, wholeInt(data["termsVersion"]) ?: 0)
 }
 
 const val ALL = "all"
-const val LIGHT = "light"
+// The section of listings in no collection
+const val REST = "rest"
 
-// The chips on the market: everything, the light ones, or one collection. Hidden creators never show. Order is kept.
+// The chips across the market: everything or one style (a KitStyle's name). Hidden creators never show. Order is kept.
 fun filterListings(listings: List<Listing>, chip: String, hidden: Set<String>): List<Listing> =
-    listings.filter { listing ->
-        listing.creator !in hidden && when (chip) {
-            ALL -> true
-            LIGHT -> listing.lightOnBattery
-            else -> chip in listing.sets
-        }
+    listings.filter { listing -> listing.creator !in hidden && (chip == ALL || listing.style.name == chip) }
+
+// The styles to offer as chips: only those some listing has, in the app's own order
+fun stylesIn(listings: List<Listing>): List<KitStyle> = KitStyle.entries.filter { style -> listings.any { it.style == style } }
+
+// A titled group of tiles in the tray. A listing shows in every collection it's in; label null is the one plain
+// group when there are no collections.
+data class MarketSection(val id: String, val label: String?, val listings: List<Listing>)
+
+// The tray, top to bottom: each collection with listings (in collection order), then the listings in none of
+// them. With no collection holding anything, one plain group of everything.
+fun sectionsOf(listings: List<Listing>, collections: List<MarketCollection>): List<MarketSection> {
+    val shelves = collections.mapNotNull { c ->
+        listings.filter { c.id in it.sets }.takeIf { it.isNotEmpty() }?.let { MarketSection(c.id, c.label, it) }
     }
+    if (shelves.isEmpty()) return if (listings.isEmpty()) emptyList() else listOf(MarketSection(REST, null, listings))
+    val shown = shelves.flatMapTo(HashSet()) { section -> section.listings.map { it.id } }
+    val rest = listings.filter { it.id !in shown }
+    return if (rest.isEmpty()) shelves else shelves + MarketSection(REST, MORE_LABEL, rest)
+}
+
+const val MORE_LABEL = "More scenes"
 
 object Handles {
     val PATTERN = Regex("[a-z0-9_.]{3,20}")

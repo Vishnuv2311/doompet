@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -92,6 +93,8 @@ internal fun MarketStage(
     onThrow: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    // The live scene is on the stage, so a throw made while it was coming can land now
+    onReady: () -> Unit = {},
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
@@ -102,6 +105,7 @@ internal fun MarketStage(
     val localId = state.stageLocalId
     // The live scene has made its first view; until then the picture stands in
     var liveReady by remember(localId, paused) { mutableStateOf(false) }
+    LaunchedEffect(liveReady) { if (liveReady) onReady() }
 
     Box(
         modifier
@@ -150,6 +154,7 @@ internal fun MarketStage(
                         petSize = VICTIM_DP.dp,
                         modifier = Modifier.fillMaxWidth().height(STAGE_FULL_DP.dp),
                         edge = c.background,
+                        everyRiseHits = true,
                     )
                 }
             }

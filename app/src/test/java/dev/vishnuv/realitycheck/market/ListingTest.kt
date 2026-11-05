@@ -3,10 +3,8 @@ package dev.vishnuv.realitycheck.market
 import com.google.firebase.Timestamp
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListingTest {
@@ -160,24 +158,37 @@ class ListingTest {
     }
 
     @Test
-    fun `light on battery is twenty frames or fewer`() {
-        assertTrue(listing(frames = 20).lightOnBattery)
-        assertFalse(listing(frames = 21).lightOnBattery)
-    }
-
-    @Test
-    fun `filters keep order and drop hidden creators`() {
-        val a = listing(frames = 10, sets = listOf("bugs"), creator = "aaaaaaaaaaaaaaaa").copy(id = "a")
-        val b = listing(frames = 40, sets = listOf("bugs", "pets"), creator = "bbbbbbbbbbbbbbbb").copy(id = "b")
-        val c = listing(frames = 20, sets = listOf("pets"), creator = "cccccccccccccccc").copy(id = "c")
+    fun `style chips keep order and drop hidden creators`() {
+        val a = listing(creator = "aaaaaaaaaaaaaaaa").copy(id = "a", style = KitStyle.CLAY)
+        val b = listing(creator = "bbbbbbbbbbbbbbbb").copy(id = "b", style = KitStyle.CARTOON)
+        val c = listing(creator = "cccccccccccccccc").copy(id = "c", style = KitStyle.CLAY)
         val all = listOf(a, b, c)
         assertEquals(listOf("a", "b", "c"), filterListings(all, ALL, emptySet()).map { it.id })
         assertEquals(listOf("a", "c"), filterListings(all, ALL, setOf("bbbbbbbbbbbbbbbb")).map { it.id })
-        assertEquals(listOf("a", "c"), filterListings(all, LIGHT, emptySet()).map { it.id })
-        assertEquals(listOf("c"), filterListings(all, LIGHT, setOf("aaaaaaaaaaaaaaaa")).map { it.id })
-        assertEquals(listOf("a", "b"), filterListings(all, "bugs", emptySet()).map { it.id })
-        assertEquals(listOf("b"), filterListings(all, "bugs", setOf("aaaaaaaaaaaaaaaa")).map { it.id })
+        assertEquals(listOf("a", "c"), filterListings(all, "CLAY", emptySet()).map { it.id })
+        assertEquals(listOf("c"), filterListings(all, "CLAY", setOf("aaaaaaaaaaaaaaaa")).map { it.id })
         assertEquals(emptyList<String>(), filterListings(all, "nothing", emptySet()).map { it.id })
+        assertEquals(listOf(KitStyle.CARTOON, KitStyle.CLAY), stylesIn(all))
+    }
+
+    @Test
+    fun `sections follow the collections, then the rest`() {
+        val a = listing(sets = listOf("pets", "hot")).copy(id = "a")
+        val b = listing(sets = listOf("pets")).copy(id = "b")
+        val c = listing().copy(id = "c")
+        val d = listing(sets = listOf("gone")).copy(id = "d")
+        val shelves = listOf(MarketCollection("hot", "Trending", 0), MarketCollection("pets", "Animals", 1), MarketCollection("cars", "Vehicles", 2))
+        val sections = sectionsOf(listOf(a, b, c, d), shelves)
+        assertEquals(listOf("hot", "pets", REST), sections.map { it.id })
+        assertEquals(listOf(listOf("a"), listOf("a", "b"), listOf("c", "d")), sections.map { s -> s.listings.map { it.id } })
+        assertEquals(MORE_LABEL, sections.last().label)
+    }
+
+    @Test
+    fun `with no collection in use the tray is one plain group`() {
+        val a = listing().copy(id = "a")
+        assertEquals(listOf(MarketSection(REST, null, listOf(a))), sectionsOf(listOf(a), listOf(MarketCollection("cars", "Vehicles", 0))))
+        assertEquals(emptyList<MarketSection>(), sectionsOf(emptyList(), emptyList()))
     }
 
     @Test
@@ -238,12 +249,12 @@ class ListingTest {
     }
 
     @Test
-    fun `a collection named like a built-in chip is dropped`() {
+    fun `a collection named like the All chip or the rest is dropped`() {
         val config = parseMarketConfig(
             mapOf(
                 "collections" to listOf(
                     mapOf("id" to "all", "label" to "All", "order" to 0L),
-                    mapOf("id" to "light", "label" to "Light", "order" to 1L),
+                    mapOf("id" to "rest", "label" to "More", "order" to 1L),
                     mapOf("id" to "bugs", "label" to "Bugs", "order" to 2L),
                 ),
             ),

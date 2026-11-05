@@ -140,9 +140,9 @@ fun MarketSceneScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { paused = true }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { paused = false }
 
-    // The page's own count, 0 to the limit: Its day, Throw one and the pretend reel move it. Today's count is
-    // where it starts and is never changed.
-    var pageCount by rememberSaveable { mutableIntStateOf(count.coerceIn(0, limit.coerceAtLeast(1))) }
+    // The page's own count, 0 to the limit: Its day, Throw one and the pretend reel move it. It starts healthy;
+    // today's count is never changed.
+    var pageCount by rememberSaveable { mutableIntStateOf(0) }
     var reel by rememberSaveable { mutableStateOf(false) }
 
     var announced by remember { mutableIntStateOf(state.usedCount) }
@@ -493,6 +493,7 @@ private fun PageStage(
                         edge = c.background,
                         // The spotlight steps aside for the reel
                         light = !reel,
+                        everyRiseHits = true,
                     )
                 }
             }

@@ -149,7 +149,14 @@ Public, read by the app and the server. A bad value takes its default.
 | `termsVersion` | whole number | The lowest version of the app's market rules that counts as accepted. The app shows its own copy of the rules and sends that copy's version (`RULES_VERSION`, 1 now) when someone joins; the server keeps it as `users/{uid}.marketTerms`. Joining with an older version is refused (`failed-precondition`, details `{reason: "old_rules"}`), and submitting needs `marketTerms` at or above it. Raise it only to a version a released app shows: an app with older rules says "Update DoomPet to read the new market rules." and can't join | 0 |
 | `maxWaiting` | whole number, 1 or more | Submissions a creator may have checking or waiting | 3 |
 | `maxPerDay` | whole number, 1 or more | Submissions a creator may make in 24 hours | 10 |
-| `collections` | list of `{id, label, order}` | The shelves the market shows, by `order`; `id` and `label` text, `order` a whole number. A bad entry (an `order` of 1.5 too) is dropped | none |
+| `collections` | list of `{id, label, order}` | The sections down the market's tray (for example Trending, Animals, Vehicles), top to bottom by `order`; `id` and `label` text, `order` a whole number. A listing shows in every collection named in its `sets`; listings in none come last under "More scenes". With no collection holding a live listing, the tray is one plain grid. A bad entry (an `order` of 1.5 too), a repeated `id`, or the ids `all` and `rest` are dropped | none |
+
+### Categories
+
+The market has two ways to narrow it:
+
+- **Across the top, style chips:** All, then each style that some live listing has (Cartoon, 3D clay, Pixel art, Like the photo). They come from each listing's `style`, so the website does nothing for them.
+- **Down the tray, collections:** the website makes them in `config/market.collections` and puts a scene in one or more with `sets` (on the submission when approving it, or on `listings/{id}` once live). Removing a collection from the list hides its section; listings that named it fall to "More scenes" until their `sets` change, and approving a submission whose `sets` names a missing collection fails with `publishProblem: sets`.
 
 ## Clean-up
 

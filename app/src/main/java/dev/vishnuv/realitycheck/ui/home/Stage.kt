@@ -57,6 +57,9 @@ fun Stage(
     still: Boolean = false,
     // False draws no light at all: the scene stands over whatever is behind the stage (the market page's pretend reel)
     light: Boolean = true,
+    // Every rise in count is a hit, the first one after the scene appears too, and a death plays where it happens.
+    // The market sets it: its count starts known and only Throw one moves it, so nothing has to catch up.
+    everyRiseHits: Boolean = false,
 ) {
     val c = RcTheme.colors
     val pool = if (dead) c.stageCold else c.stagePool
@@ -88,7 +91,7 @@ fun Stage(
     ) {
         val sizePx = with(density) { petSize.roundToPx() }.coerceAtLeast(1)
         if (!LocalInspectionMode.current) {
-            StagePlayerView(prepare, count, limit, petYPx, sizePx, constraints.maxWidth, constraints.maxHeight, still)
+            StagePlayerView(prepare, count, limit, petYPx, sizePx, constraints.maxWidth, constraints.maxHeight, still, everyRiseHits)
         }
         // TalkBack finds the pet where it stands, not as the whole screen. It comes after the player's view,
         // which would otherwise cover it and hide it from accessibility.
@@ -116,9 +119,10 @@ private fun StagePlayerView(
     stageW: Int,
     stageH: Int,
     still: Boolean,
+    everyRiseHits: Boolean,
 ) {
     val host = hostRect(stageW, stageH, petYPx, sizePx, SceneOverlay.MARGIN_DP * LocalDensity.current.density)
-    val player = remember { StagePlayer(still) }
+    val player = remember { StagePlayer(still, everyRiseHits) }
     DisposableEffect(Unit) { onDispose(player::release) }
     // A new prepare (another scene was picked) or a new size builds the scene again. Scenes.prepare already
     // falls back to the cat for a missing or broken pack; if even that failed, the light shows alone.
@@ -193,7 +197,7 @@ internal fun spotlight(pool: Color, edge: Color, dark: Boolean): Array<Pair<Floa
 // Only a count seen going up on screen is a hit: the first change after the player is made or comes back
 // on screen only shows (a cold start reads 0 before today's count arrives; reels counted in the reel apps
 // played there).
-private class StagePlayer(private val still: Boolean) {
+private class StagePlayer(private val still: Boolean, private val everyRiseHits: Boolean) {
     private var layout: FrameLayout? = null
     private var laidOut = false
     private var scene: PreparedScene? = null
@@ -231,8 +235,8 @@ private class StagePlayer(private val still: Boolean) {
         val o = overlay ?: return
         if (!visible || (count == shownCount && limit == shownLimit)) return
         // Died off screen (or before today's count arrived): a fresh view starts dead, with no death replayed
-        if (rebase && diesOffScreen()) return startSoon()
-        if (!still && count > shownCount && !rebase) o.hit(count, limit, Motion.FULL, spaced = true) else o.show(count, limit)
+        if (rebase && !everyRiseHits && diesOffScreen()) return startSoon()
+        if (!still && count > shownCount && (!rebase || everyRiseHits)) o.hit(count, limit, Motion.FULL, spaced = true) else o.show(count, limit)
         rebase = false
         shownCount = count
         shownLimit = limit
