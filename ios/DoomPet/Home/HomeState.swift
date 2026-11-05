@@ -17,6 +17,9 @@ nonisolated enum HomeState: Equatable {
 }
 
 nonisolated enum HomeCopy {
+    /// Home offers "Hear each hit" only until Apple has an answer; after a no, only Settings can change it
+    static func showsNoteAsk(_ status: NoteStatus) -> Bool { status == .notAsked }
+
     static func obituary(limitMinutes: Int) -> String { "\(limitMinutes) minutes. Back at midnight." }
 
     static func date(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {

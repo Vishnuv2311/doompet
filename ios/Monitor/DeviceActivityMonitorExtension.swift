@@ -1,5 +1,6 @@
 import DeviceActivity
 import Foundation
+import WidgetKit
 
 // Counts Cat's hits: Screen Time calls this at every 5-minute mark of use in the picked apps, and when each
 // schedule's interval starts (the day's at midnight, setup day's at the setup minute). It runs in about 6 MB, so it
@@ -15,6 +16,7 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             Locks.unlock()
         }
         LedgerSignal.post()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
@@ -29,7 +31,9 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         // DoomPet may be open: a changed limit fires the passed marks again within seconds
         LedgerSignal.post()
         switch outcome {
-        case .hit(let day), .died(let day): HitNotes.post(HitNote.make(day, limitMinutes: ledger.limitMinutes))
+        case .hit(let day), .died(let day):
+            WidgetCenter.shared.reloadAllTimelines()
+            HitNotes.post(HitNote.make(day, limitMinutes: ledger.limitMinutes))
         case .none: break
         }
     }

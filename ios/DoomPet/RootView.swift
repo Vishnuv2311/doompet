@@ -41,11 +41,11 @@ struct RootView: View {
     }
 }
 
-/// Welcome → Screen Time → (Said no) → Apps and minutes
+/// Welcome → Screen Time → (Said no) → Apps and minutes → notes → widgets
 private struct OnboardingFlow: View {
     let model: AppModel
 
-    enum Step: Hashable { case access, saidNo, apps }
+    enum Step: Hashable { case access, saidNo, apps, notes, widgets }
 
     @State private var path: [Step] = []
 
@@ -61,8 +61,15 @@ private struct OnboardingFlow: View {
                         SaidNoScreen(access: model.screenTime, onApproved: approved, onLookAround: model.lookAround)
                     case .apps:
                         AppsScreen(mode: .onboarding, selection: model.selection, minutes: model.limitMinutes) {
-                            model.save($0, minutes: $1)
+                            model.save($0, minutes: $1, finish: false)
+                            path.append(.notes)
                         }
+                    case .notes:
+                        NotesScreen(access: .live) { path.append(.widgets) }
+                    case .widgets:
+                        WidgetsScreen(face: .make(picks: model.selection.pickedCount, onboarded: true, day: model.day,
+                                                  limitMinutes: model.limitMinutes),
+                                      onDone: model.finishSetup)
                     }
                 }
         }
@@ -80,6 +87,8 @@ private struct OnboardingFlow: View {
         case "access": path = [.access]
         case "saidno": path = [.access, .saidNo]
         case "apps": path = [.access, .apps]
+        case "notes": path = [.access, .apps, .notes]
+        case "widgets": path = [.access, .apps, .notes, .widgets]
         default: break
         }
         #endif

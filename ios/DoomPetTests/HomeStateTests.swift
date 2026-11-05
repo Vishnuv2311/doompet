@@ -42,6 +42,25 @@ struct HomeStateTests {
         }
     }
 
+    /// Setup goes on to notes and widgets after Apps, so its save doesn't end setup; the last step does
+    @MainActor @Test func saveDuringSetupDoesntFinish() {
+        withModel(accessOn: true) { model, ledger, keeper in
+            model.save(FamilyActivitySelection(), minutes: 30, finish: false)
+            #expect(keeper.applied.count == 1)
+            #expect(!model.onboarded)
+            #expect(!ledger.onboarded)
+            model.finishSetup()
+            #expect(model.onboarded)
+            #expect(ledger.onboarded)
+        }
+    }
+
+    @Test func noteAskShowsOnlyBeforeApplesAnswer() {
+        #expect(HomeCopy.showsNoteAsk(.notAsked))
+        #expect(!HomeCopy.showsNoteAsk(.on))
+        #expect(!HomeCopy.showsNoteAsk(.off))
+    }
+
     @MainActor @Test func refusedMonitoringTurnsTheLightsOff() {
         withModel(accessOn: true) { model, _, keeper in
             keeper.failure = KeeperError.noAccess

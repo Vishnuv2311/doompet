@@ -1,6 +1,7 @@
 import FamilyControls
 import Foundation
 import Observation
+import WidgetKit
 
 /// The app's state: Screen Time access, the limit and today's hits, read from the ledger the extensions write.
 @Observable
@@ -51,7 +52,9 @@ final class AppModel {
     /// put right even when access reads off; lifting yesterday's lock needs no permission.
     func refresh(now: Date = .now) {
         access = screenTime.isOn() || approvedHere
+        let hits = day.hits
         reload(now: now)
+        if day.hits != hits { WidgetCenter.shared.reloadAllTimelines() }
         keep { try keeper.repair(selection, limitMinutes, day.hits, ledger.setupStart(on: now)) }
     }
 
@@ -72,18 +75,20 @@ final class AppModel {
     }
 
     /// Saves the limit and hands it to Screen Time, which has the last word on access. The first apps picked start
-    /// the count, so use from earlier that day doesn't hurt Cat.
-    func save(_ selection: FamilyActivitySelection, minutes: Int, now: Date = .now) {
+    /// the count, so use from earlier that day doesn't hurt Cat. Setup saves without finishing: notes and widgets
+    /// come after Apps.
+    func save(_ selection: FamilyActivitySelection, minutes: Int, now: Date = .now, finish: Bool = true) {
         if ledger.selection.pickedCount == 0, selection.pickedCount > 0 { ledger.startCounting(at: now) }
         ledger.selection = selection
         ledger.limitMinutes = minutes
         reload(now: now)
         keep { try keeper.apply(selection, minutes, day.hits, ledger.setupStart(on: now)) }
-        finishOnboarding()
+        WidgetCenter.shared.reloadAllTimelines()
+        if finish { finishSetup() }
     }
 
     func lookAround() {
-        finishOnboarding()
+        finishSetup()
     }
 
     private func keep(_ step: () throws -> Void) {
@@ -99,9 +104,11 @@ final class AppModel {
         }
     }
 
-    private func finishOnboarding() {
+    /// Setup is done: Home from now on
+    func finishSetup() {
         ledger.onboarded = true
         onboarded = true
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func reload(now: Date) {
@@ -132,7 +139,7 @@ final class AppModel {
 #if DEBUG
 /// Launch arguments for Simulator screenshots, which has no Screen Time. They do nothing unless passed:
 /// -fakeAccess YES (access on, Apple always says yes, nothing reaches Screen Time),
-/// -fakeHits N (today's hits, straight to Home), -fakeScreen access|saidno|apps (a setup step),
+/// -fakeHits N (today's hits, straight to Home), -fakeScreen access|saidno|apps|notes|widgets (a setup step),
 /// -fakeAutoAsk YES (each "ask Apple" button asks as its screen opens, as if tapped),
 /// -fakeRefusal passcode|offline|icloud|restricted|other (Apple refuses by itself).
 struct DebugFakes {

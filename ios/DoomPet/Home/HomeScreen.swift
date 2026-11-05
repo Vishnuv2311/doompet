@@ -9,6 +9,9 @@ struct HomeScreen: View {
 
     @State private var editing = false
     @State private var asking = false
+    /// Apple's answer about notes; until it has one, Home offers "Hear each hit"
+    @State private var noteStatus = NoteStatus.on
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ScrollView {
@@ -30,6 +33,7 @@ struct HomeScreen: View {
         .scrollBounceBehavior(.basedOnSize)
         .background(.bg)
         .multilineTextAlignment(.center)
+        .task(id: phase) { if phase == .active { noteStatus = await NoteAccess.live.status() } }
         .overlay { if asking { ContinuePointer() } }
         .animation(.easeOut(duration: 0.2), value: asking)
         .sheet(isPresented: $editing) {
@@ -47,6 +51,7 @@ struct HomeScreen: View {
             Text(day.status).tH1().padding(.top, 10)
             watching.padding(.top, 10)
             applyFailedLine
+            noteAsk
             StageView(day: day, lights: .warm, size: 230).padding(.top, 4)
             MinutesToday(selection: model.selection, counted: model.setupDay ? day.hits * CatDay.minutesPerHit : nil)
             Chip("of \(model.limitMinutes) minutes", trailingImage: "pencil") { editing = true }
@@ -72,6 +77,7 @@ struct HomeScreen: View {
             .buttonStyle(.plain)
             .padding(.top, 10)
             applyFailedLine
+            noteAsk
             StageView(day: day, lights: .cold, size: 250).padding(.top, 6)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -140,6 +146,26 @@ struct HomeScreen: View {
             .capsuleLabel()
         }
         .buttonStyle(.plain)
+    }
+
+    /// For people set up before notes were asked in setup
+    @ViewBuilder private var noteAsk: some View {
+        if HomeCopy.showsNoteAsk(noteStatus) {
+            Button {
+                Task {
+                    _ = await NoteAccess.live.request()
+                    noteStatus = await NoteAccess.live.status()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "bell").font(.system(size: 12, weight: .semibold))
+                    Text("Hear each hit")
+                }
+                .capsuleLabel()
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+        }
     }
 
     @ViewBuilder private var applyFailedLine: some View {
