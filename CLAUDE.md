@@ -8,7 +8,21 @@ DoomPet is a single-module Android app (`:app`, package `dev.vishnuv.realitychec
 
 Stack: Kotlin, custom Views for the overlay, Jetpack Compose (Material 3) for app screens, Hilt, Room, DataStore, Lottie (core, View-based) and Firebase Analytics/Crashlytics. `minSdk` 26, `compile`/`targetSdk` 36, Java 21. AGP 9 with built-in Kotlin (no `kotlin-android` plugin; the `kotlin.compose` plugin's version sets the Kotlin version). Dependency versions live in `gradle/libs.versions.toml`.
 
-`ios/` holds the iPhone app, started 2026-11-03: `ios/DoomPet.xcodeproj` (SwiftUI, iOS 26 and up, iPhone only, portrait) with the same name and the Android package as its bundle ID. So far it is the empty app, four Screen Time extension stubs from Xcode's templates (`Monitor`, `Shield`, `ShieldAction`, `Report`, bundle IDs `dev.vishnuv.realitycheck.` plus the lowercase name) that share the Family Controls entitlement and the App Group `group.dev.vishnuv.realitycheck`, and three tests that hold the name, the bundle ID and the extension IDs. Its design (App Limits instead of reel counting, Apple's Screen Time shield as the block screen) is `.agent/ios-research/design.md` (untracked).
+`ios/` holds the iPhone app, started 2026-11-03: `ios/DoomPet.xcodeproj` (SwiftUI, iOS 26 and up, iPhone only, portrait) with the same name and the Android package as its bundle ID. Its design (App Limits instead of reel counting, Apple's Screen Time shield as the block screen) is `.agent/ios-research/design.md` (untracked), and the first part's plan is `docs/superpowers/plans/2026-11-04-ios-1-screen-time-and-one-limit.md`.
+- **What it does so far.** Setup asks for Screen Time (with "Said no" and "Can't allow" for Apple's refusals), then one limit: the picked apps (Apple's picker) and minutes a day. Cat takes a hit every 5 minutes of use across them. The marks count from midnight, so minutes spent before setup count too; whether to count from setup instead is still the owner's call. At the limit, Apple's shield shows Cat and keeps them shut until midnight. Home shows Cat alive, dead or with the lights off (no Screen Time).
+- **Access.** Apple's `authorizationStatus` can lag, so the app follows its publisher, keeps an approval made in the same run, and treats Screen Time's own refusal (`MonitoringError.unauthorized`, `KeeperError.noAccess`) as access off.
+- **Extensions.** There are four, with bundle IDs `dev.vishnuv.realitycheck.` plus the lowercase name. They share the Family Controls entitlement and the App Group `group.dev.vishnuv.realitycheck`:
+  - `Monitor` gets an event at each 5-minute mark (`LimitPlan`, `includesPastActivity`), records it and locks at the limit. It then posts `LedgerSignal`, a Darwin notification, so an open Home reloads: a save fires the passed marks again within a second.
+  - `Shield` fills Apple's block screen. Apple draws its button text with vibrancy, so dark text washes out on orange in dark mode; `Palette.shieldButtonText` is white there. Time behind the shield counts as the app's use.
+  - `ShieldAction` closes the app.
+  - `Report` draws today's minutes on Home; only it may see them. It sums each picked app's and site's own time, because a segment's total is all screen-on time.
+- **Shared code.** `ios/Shared/` is compiled into the app and all four extensions, and the tests reach it through `@testable import DoomPet`. Its logic types are `nonisolated` (its views and styles are MainActor as usual), because only the app target defaults to MainActor. It holds:
+  - `CatDay`: Android's stages and lines.
+  - `Ledger`: App Group defaults with the picks, minutes and today's hits, keeping the highest mark per day, because restarting the marks fires passed ones again.
+  - `Locks`: a named ManagedSettingsStore.
+  - `MonitorSteps`, `LedgerSignal`, `ShieldText`, `Palette`, `Manrope` and `Cat.xcassets`.
+- **Cat pictures.** They are made from `tools/animals/art` by `swift tools/animals/export_ios.swift`, with `generate_lottie.py`'s geometry.
+- **Debug launch flags.** For the Simulator, which has no Screen Time: `-fakeAccess YES`, `-fakeHits N`, `-fakeScreen access|saidno|apps`, `-fakeAutoAsk YES`, `-fakeRefusal <id>` (see `DebugFakes`).
 
 ## Commands
 
@@ -23,7 +37,8 @@ Stack: Kotlin, custom Views for the overlay, Jetpack Compose (Material 3) for ap
 (cd functions && npm test)              # server: compile and run its tests (also runs before every deploy)
 (cd functions && npm run test:emulator) # frame scene jobs on the Firestore and Storage emulators with a fake OpenAI (needs JDK 21+: Android Studio's, or JAVA_HOME_21)
 firebase deploy --only functions        # needs functions/.env; OPENAI_API_KEY is a Secret Manager secret
-xcodebuild -project ios/DoomPet.xcodeproj -scheme DoomPet -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test   # iPhone app: build and run its tests
+xcodebuild -project ios/DoomPet.xcodeproj -scheme DoomPet -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -parallel-testing-enabled NO test   # iPhone app: build and run its tests (no parallel clones: they cost disk)
+xcodebuild -project ios/DoomPet.xcodeproj -scheme DoomPet -destination 'generic/platform=iOS' -allowProvisioningUpdates build   # for a phone in Developer Mode; then `xcrun devicectl device install app --device <UDID> <DoomPet.app>` (UDID from `xcrun devicectl list devices`). A first build to a new phone needs `-destination 'id=<UDID>' -allowProvisioningDeviceRegistration` once
 ```
 
 Measure CPU and battery on the `profile` build, never on debug (debug code is unoptimized). After reinstalling, Android may leave the accessibility service enabled but unbound; toggle it off and on (in Settings, or by rewriting `enabled_accessibility_services`).

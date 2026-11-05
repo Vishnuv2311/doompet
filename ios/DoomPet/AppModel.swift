@@ -1,0 +1,147 @@
+import FamilyControls
+import Foundation
+import Observation
+
+/// The app's state: Screen Time access, the limit and today's hits, read from the ledger the extensions write.
+@Observable
+final class AppModel {
+    private(set) var access: Bool
+    private(set) var onboarded: Bool
+    private(set) var selection: FamilyActivitySelection
+    private(set) var limitMinutes: Int
+    private(set) var day: CatDay
+    /// Screen Time refused the limit for a reason other than access
+    private(set) var applyFailed = false
+
+    @ObservationIgnored let screenTime: ScreenTimeAccess
+    @ObservationIgnored private let ledger: Ledger
+    @ObservationIgnored private let keeper: LimitKeeper
+    /// Apple said yes in this run; a later read of the old status must not undo it
+    @ObservationIgnored private var approvedHere = false
+
+    init(ledger: Ledger = .shared, access: ScreenTimeAccess = .live, keeper: LimitKeeper = .live) {
+        var access = access
+        var keeper = keeper
+        #if DEBUG
+        if DebugFakes.current.access {
+            access = ScreenTimeAccess(isOn: { true }, request: { .approved })
+            keeper = LimitKeeper(apply: { _, _, _ in }, repair: { _, _, _ in })
+        }
+        if let refusal = DebugFakes.current.refusal {
+            access = ScreenTimeAccess(isOn: { false }, request: { .problem(refusal) })
+        }
+        #endif
+        self.ledger = ledger
+        self.screenTime = access
+        self.keeper = keeper
+        self.access = access.isOn()
+        onboarded = ledger.onboarded
+        selection = ledger.selection
+        limitMinutes = ledger.limitMinutes
+        day = ledger.day(on: .now)
+        applyFakes()
+    }
+
+    var homeState: HomeState { .make(access: access, picks: picks, day: day) }
+
+    /// On each open and just after midnight: read everything again and put Screen Time right for today. The lock is
+    /// put right even when access reads off; lifting yesterday's lock needs no permission.
+    func refresh(now: Date = .now) {
+        access = screenTime.isOn() || approvedHere
+        reload(now: now)
+        keep { try keeper.repair(selection, limitMinutes, day.hits) }
+    }
+
+    /// Apple's status arrived or changed: at launch it can come after the first read
+    func statusChanged(_ on: Bool) {
+        let now = on || approvedHere
+        guard now != access else { return }
+        access = now
+        if access { keep { try keeper.repair(selection, limitMinutes, day.hits) } }
+    }
+
+    /// Apple said yes; its status can take a moment to catch up
+    func approved() {
+        approvedHere = true
+        access = true
+        reload(now: .now)
+        keep { try keeper.repair(selection, limitMinutes, day.hits) }
+    }
+
+    /// Saves the limit and hands it to Screen Time, which has the last word on access
+    func save(_ selection: FamilyActivitySelection, minutes: Int, now: Date = .now) {
+        ledger.selection = selection
+        ledger.limitMinutes = minutes
+        reload(now: now)
+        keep { try keeper.apply(selection, minutes, day.hits) }
+        finishOnboarding()
+    }
+
+    func lookAround() {
+        finishOnboarding()
+    }
+
+    private func keep(_ step: () throws -> Void) {
+        do {
+            try step()
+            applyFailed = false
+        } catch KeeperError.noAccess {
+            access = false
+            approvedHere = false
+            applyFailed = false
+        } catch {
+            applyFailed = true
+        }
+    }
+
+    private func finishOnboarding() {
+        ledger.onboarded = true
+        onboarded = true
+    }
+
+    private func reload(now: Date) {
+        selection = ledger.selection
+        limitMinutes = ledger.limitMinutes
+        day = ledger.day(on: now)
+        applyFakes()
+    }
+
+    private var picks: Int {
+        #if DEBUG
+        if DebugFakes.current.hits != nil { return max(selection.pickedCount, 3) }
+        #endif
+        return selection.pickedCount
+    }
+
+    private func applyFakes() {
+        #if DEBUG
+        if let hits = DebugFakes.current.hits {
+            day = CatDay(hits: hits, limitMinutes: limitMinutes)
+            onboarded = true
+        }
+        #endif
+    }
+}
+
+#if DEBUG
+/// Launch arguments for Simulator screenshots, which has no Screen Time. They do nothing unless passed:
+/// -fakeAccess YES (access on, Apple always says yes, nothing reaches Screen Time),
+/// -fakeHits N (today's hits, straight to Home), -fakeScreen access|saidno|apps (a setup step),
+/// -fakeAutoAsk YES (each "ask Apple" button asks as its screen opens, as if tapped),
+/// -fakeRefusal passcode|offline|icloud|restricted|other (Apple refuses by itself).
+struct DebugFakes {
+    let access: Bool
+    let hits: Int?
+    let screen: String?
+    let autoAsk: Bool
+    let refusal: AccessProblem?
+
+    static let current = DebugFakes(
+        access: UserDefaults.standard.bool(forKey: "fakeAccess"),
+        hits: UserDefaults.standard.string(forKey: "fakeHits").flatMap { Int($0) },
+        screen: UserDefaults.standard.string(forKey: "fakeScreen"),
+        autoAsk: UserDefaults.standard.bool(forKey: "fakeAutoAsk"),
+        refusal: [AccessProblem.passcode, .offline, .iCloud, .restricted, .other]
+            .first { $0.id == UserDefaults.standard.string(forKey: "fakeRefusal") })
+}
+#endif
