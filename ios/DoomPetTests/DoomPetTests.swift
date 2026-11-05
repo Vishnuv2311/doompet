@@ -12,8 +12,9 @@ struct DoomPetTests {
         #expect(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "DoomPet")
     }
 
-    /// Apple's Family Controls approval names these bundle IDs exactly, capitals included.
-    @Test func embedsTheFourScreenTimeExtensions() throws {
+    /// Apple's Family Controls approval names the four Screen Time bundle IDs exactly, capitals included. The widgets
+    /// need only the App Group.
+    @Test func embedsTheScreenTimeExtensionsAndTheWidgets() throws {
         let app = Bundle.main.bundleURL
         let ids = try ["PlugIns", "Extensions"].flatMap { folder in
             try FileManager.default.contentsOfDirectory(at: app.appending(path: folder), includingPropertiesForKeys: nil)
@@ -25,6 +26,7 @@ struct DoomPetTests {
             "dev.vishnuv.realitycheck.shield",
             "dev.vishnuv.realitycheck.shieldaction",
             "dev.vishnuv.realitycheck.report",
+            "dev.vishnuv.realitycheck.widgets",
         ])
     }
 }
