@@ -10,6 +10,8 @@ final class AppModel {
     private(set) var selection: FamilyActivitySelection
     private(set) var limitMinutes: Int
     private(set) var day: CatDay
+    /// Where today's minutes and hits count from: the setup minute on setup day, else midnight
+    private(set) var countStart: Date
     /// Screen Time refused the limit for a reason other than access
     private(set) var applyFailed = false
 
@@ -25,7 +27,7 @@ final class AppModel {
         #if DEBUG
         if DebugFakes.current.access {
             access = ScreenTimeAccess(isOn: { true }, request: { .approved })
-            keeper = LimitKeeper(apply: { _, _, _ in }, repair: { _, _, _ in })
+            keeper = LimitKeeper(apply: { _, _, _, _ in }, repair: { _, _, _, _ in })
         }
         if let refusal = DebugFakes.current.refusal {
             access = ScreenTimeAccess(isOn: { false }, request: { .problem(refusal) })
@@ -39,6 +41,7 @@ final class AppModel {
         selection = ledger.selection
         limitMinutes = ledger.limitMinutes
         day = ledger.day(on: .now)
+        countStart = ledger.countStart(on: .now)
         applyFakes()
     }
 
@@ -49,7 +52,7 @@ final class AppModel {
     func refresh(now: Date = .now) {
         access = screenTime.isOn() || approvedHere
         reload(now: now)
-        keep { try keeper.repair(selection, limitMinutes, day.hits) }
+        keep { try keeper.repair(selection, limitMinutes, day.hits, ledger.setupStart(on: now)) }
     }
 
     /// Apple's status arrived or changed: at launch it can come after the first read
@@ -57,7 +60,7 @@ final class AppModel {
         let now = on || approvedHere
         guard now != access else { return }
         access = now
-        if access { keep { try keeper.repair(selection, limitMinutes, day.hits) } }
+        if access { keep { try keeper.repair(selection, limitMinutes, day.hits, ledger.setupStart(on: .now)) } }
     }
 
     /// Apple said yes; its status can take a moment to catch up
@@ -65,15 +68,17 @@ final class AppModel {
         approvedHere = true
         access = true
         reload(now: .now)
-        keep { try keeper.repair(selection, limitMinutes, day.hits) }
+        keep { try keeper.repair(selection, limitMinutes, day.hits, ledger.setupStart(on: .now)) }
     }
 
-    /// Saves the limit and hands it to Screen Time, which has the last word on access
+    /// Saves the limit and hands it to Screen Time, which has the last word on access. The first apps picked start
+    /// the count, so use from earlier that day doesn't hurt Cat.
     func save(_ selection: FamilyActivitySelection, minutes: Int, now: Date = .now) {
+        if ledger.selection.pickedCount == 0, selection.pickedCount > 0 { ledger.startCounting(at: now) }
         ledger.selection = selection
         ledger.limitMinutes = minutes
         reload(now: now)
-        keep { try keeper.apply(selection, minutes, day.hits) }
+        keep { try keeper.apply(selection, minutes, day.hits, ledger.setupStart(on: now)) }
         finishOnboarding()
     }
 
@@ -103,6 +108,7 @@ final class AppModel {
         selection = ledger.selection
         limitMinutes = ledger.limitMinutes
         day = ledger.day(on: now)
+        countStart = ledger.countStart(on: now)
         applyFakes()
     }
 

@@ -48,7 +48,7 @@ struct HomeScreen: View {
             watching.padding(.top, 10)
             applyFailedLine
             StageView(day: day, lights: .warm, size: 230).padding(.top, 4)
-            MinutesToday(selection: model.selection)
+            MinutesToday(selection: model.selection, from: model.countStart)
             Chip("of \(model.limitMinutes) minutes", trailingImage: "pencil") { editing = true }
                 .padding(.top, 8)
             HealthBar(day: day).padding(.top, 16)
@@ -151,9 +151,11 @@ struct HomeScreen: View {
     }
 }
 
-/// Today's minutes in the picked apps, drawn by the Report extension: only it may see the number
+/// Today's minutes in the picked apps, drawn by the Report extension: only it may see the number. On setup day they
+/// count from the setup minute, as the hits do.
 private struct MinutesToday: View {
     let selection: FamilyActivitySelection
+    let from: Date
 
     var body: some View {
         #if DEBUG
@@ -170,7 +172,8 @@ private struct MinutesToday: View {
 
     private var report: some View {
         // No devices: only this iPhone, where the hits are counted
-        let today = Calendar.current.dateInterval(of: .day, for: .now)!
+        let day = Calendar.current.dateInterval(of: .day, for: from)!
+        let today = DateInterval(start: from, end: day.end)
         return DeviceActivityReport(.totalActivity, filter: DeviceActivityFilter(
             segment: .daily(during: today), applications: selection.applicationTokens,
             categories: selection.categoryTokens, webDomains: selection.webDomainTokens))

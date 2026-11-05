@@ -2,7 +2,7 @@ import FamilyControls
 import Foundation
 
 /// What DoomPet, its Screen Time extensions and the shield share, in the App Group's defaults: the picks,
-/// the minutes a day and today's hits. Nothing here leaves the phone.
+/// the minutes a day, today's hits and the minute counting began. Nothing here leaves the phone.
 nonisolated struct Ledger {
     static let appGroup = "group.dev.vishnuv.realitycheck"
     static let defaultMinutes = 45
@@ -39,6 +39,30 @@ nonisolated struct Ledger {
         nonmutating set { defaults.set(newValue, forKey: Key.onboarded) }
     }
 
+    /// The minute the first apps were picked. On that day only, use from before it doesn't hurt Cat.
+    var setupAt: Date? {
+        get { defaults.object(forKey: Key.setupAt) as? Date }
+        nonmutating set { defaults.set(newValue, forKey: Key.setupAt) }
+    }
+
+    /// The first apps were just picked: counting starts this minute, unless today already counts (Cat was hit, or
+    /// setup was earlier today), so clearing the picks and picking again can't wipe a day
+    func startCounting(at now: Date) {
+        guard hits(on: now) == 0, setupStart(on: now) == nil else { return }
+        setupAt = calendar.dateInterval(of: .minute, for: now)!.start
+    }
+
+    /// The setup minute when setup was on now's day, else nil
+    func setupStart(on now: Date) -> Date? {
+        guard let setupAt, calendar.isDate(setupAt, inSameDayAs: now) else { return nil }
+        return setupAt
+    }
+
+    /// Where today's count starts: the setup minute on setup day, else midnight
+    func countStart(on now: Date) -> Date {
+        setupStart(on: now) ?? calendar.startOfDay(for: now)
+    }
+
     /// Hits recorded on now's day; a count left from an earlier day reads as 0
     func hits(on now: Date) -> Int {
         defaults.string(forKey: Key.hitsDay) == Self.dayKey(now, calendar: calendar) ? defaults.integer(forKey: Key.hits) : 0
@@ -55,9 +79,9 @@ nonisolated struct Ledger {
 
     func day(on now: Date) -> CatDay { CatDay(hits: hits(on: now), limitMinutes: limitMinutes) }
 
-    /// Whole minutes since local midnight
-    func minutesIntoDay(_ now: Date) -> Int {
-        Int(now.timeIntervalSince(calendar.startOfDay(for: now)) / 60)
+    /// Whole minutes since today's count started
+    func minutesCounted(_ now: Date) -> Int {
+        Int(now.timeIntervalSince(countStart(on: now)) / 60)
     }
 
     static func dayKey(_ now: Date, calendar: Calendar) -> String {
@@ -71,5 +95,6 @@ nonisolated struct Ledger {
         static let onboarded = "onboarded"
         static let hitsDay = "hitsDay"
         static let hits = "hits"
+        static let setupAt = "setupAt"
     }
 }

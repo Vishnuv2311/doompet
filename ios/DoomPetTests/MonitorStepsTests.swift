@@ -26,10 +26,10 @@ struct MonitorStepsTests {
 
     @Test func eventsCountAndLockAtTheLimit() {
         withLedger { ledger in
-            #expect(!MonitorSteps.onEvent("hit.1", ledger: ledger, now: at(4, 12)))
-            #expect(MonitorSteps.onEvent("hit.2", ledger: ledger, now: at(4, 12)))
+            #expect(!MonitorSteps.onEvent("hit.1", activity: HitEvents.dayActivity, ledger: ledger, now: at(4, 12)))
+            #expect(MonitorSteps.onEvent("hit.2", activity: HitEvents.dayActivity, ledger: ledger, now: at(4, 12)))
             // A mark fired again after a restart keeps Cat where it was
-            #expect(MonitorSteps.onEvent("hit.1", ledger: ledger, now: at(4, 13)))
+            #expect(MonitorSteps.onEvent("hit.1", activity: HitEvents.dayActivity, ledger: ledger, now: at(4, 13)))
             #expect(ledger.hits(on: at(4, 13)) == 2)
         }
     }
@@ -38,17 +38,47 @@ struct MonitorStepsTests {
     @Test func earlyMarksAfterMidnightAreIgnored() {
         withLedger { ledger in
             let oneAfterMidnight = Self.ist.date(from: DateComponents(year: 2026, month: 11, day: 5, hour: 0, minute: 1))!
-            #expect(!MonitorSteps.onEvent("hit.2", ledger: ledger, now: oneAfterMidnight))
+            #expect(!MonitorSteps.onEvent("hit.2", activity: HitEvents.dayActivity, ledger: ledger, now: oneAfterMidnight))
             #expect(ledger.hits(on: oneAfterMidnight) == 0)
             let fiveAfter = Self.ist.date(from: DateComponents(year: 2026, month: 11, day: 5, hour: 0, minute: 5))!
-            #expect(!MonitorSteps.onEvent("hit.1", ledger: ledger, now: fiveAfter))
+            #expect(!MonitorSteps.onEvent("hit.1", activity: HitEvents.dayActivity, ledger: ledger, now: fiveAfter))
             #expect(ledger.hits(on: fiveAfter) == 1)
+        }
+    }
+
+    private func at(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+        Self.ist.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+    }
+
+    /// On setup day the day's marks carry use from before setup; only the setup schedule's marks count
+    @Test func setupDayCountsOnlyTheSetupMarks() {
+        withLedger { ledger in
+            ledger.startCounting(at: at(5, 14, 0))
+            #expect(!MonitorSteps.onEvent("hit.2", activity: HitEvents.dayActivity, ledger: ledger, now: at(5, 14, 0)))
+            #expect(ledger.hits(on: at(5, 14, 1)) == 0)
+            // A setup mark can't pass sooner than its minutes after setup
+            #expect(!MonitorSteps.onEvent("hit.1", activity: HitEvents.setupActivity, ledger: ledger, now: at(5, 14, 3)))
+            #expect(ledger.hits(on: at(5, 14, 3)) == 0)
+            #expect(!MonitorSteps.onEvent("hit.1", activity: HitEvents.setupActivity, ledger: ledger, now: at(5, 14, 6)))
+            #expect(MonitorSteps.onEvent("hit.2", activity: HitEvents.setupActivity, ledger: ledger, now: at(5, 14, 20)))
+            #expect(ledger.hits(on: at(5, 14, 20)) == 2)
+        }
+    }
+
+    /// The next day counts from midnight again, and a setup mark delivered late is ignored
+    @Test func theDayAfterSetupCountsTheDayMarks() {
+        withLedger { ledger in
+            ledger.startCounting(at: at(5, 14, 0))
+            #expect(!MonitorSteps.onEvent("hit.1", activity: HitEvents.setupActivity, ledger: ledger, now: at(6, 9, 0)))
+            #expect(ledger.hits(on: at(6, 9, 0)) == 0)
+            #expect(!MonitorSteps.onEvent("hit.1", activity: HitEvents.dayActivity, ledger: ledger, now: at(6, 9, 0)))
+            #expect(ledger.hits(on: at(6, 9, 0)) == 1)
         }
     }
 
     @Test func nonHitEventsDoNothing() {
         withLedger { ledger in
-            #expect(!MonitorSteps.onEvent("lights", ledger: ledger, now: at(4, 12)))
+            #expect(!MonitorSteps.onEvent("lights", activity: HitEvents.dayActivity, ledger: ledger, now: at(4, 12)))
             #expect(ledger.hits(on: at(4, 12)) == 0)
         }
     }

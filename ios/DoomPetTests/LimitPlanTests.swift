@@ -28,6 +28,36 @@ struct LimitPlanTests {
         #expect(schedule.repeats)
     }
 
+    private static let ist: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Kolkata")!
+        return calendar
+    }()
+
+    private func at(_ hour: Int, _ minute: Int) -> Date {
+        Self.ist.date(from: DateComponents(year: 2026, month: 11, day: 5, hour: hour, minute: minute))!
+    }
+
+    /// Setup day's schedule runs once, from the setup minute to the day's end, on that date only
+    @Test func setupScheduleRunsFromSetupToTheDaysEnd() throws {
+        let schedule = try #require(LimitPlan.setupSchedule(from: at(14, 32), calendar: Self.ist))
+        #expect(schedule.intervalStart == DateComponents(year: 2026, month: 11, day: 5, hour: 14, minute: 32))
+        #expect(schedule.intervalEnd == DateComponents(year: 2026, month: 11, day: 5, hour: 23, minute: 59))
+        #expect(!schedule.repeats)
+    }
+
+    /// Screen Time refuses an interval under 15 minutes, so a setup that late gets none
+    @Test func noSetupScheduleInTheDaysLast15Minutes() {
+        #expect(LimitPlan.setupSchedule(from: at(23, 44), calendar: Self.ist) != nil)
+        #expect(LimitPlan.setupSchedule(from: at(23, 45), calendar: Self.ist) == nil)
+    }
+
+    @Test func setupAndDayActivitiesDiffer() {
+        #expect(LimitPlan.activity.rawValue == HitEvents.dayActivity)
+        #expect(LimitPlan.setupActivity.rawValue == HitEvents.setupActivity)
+        #expect(LimitPlan.activity != LimitPlan.setupActivity)
+    }
+
     @Test func steppedClamps() {
         #expect(LimitPlan.stepped(5, by: -5) == 5)
         #expect(LimitPlan.stepped(240, by: 5) == 240)

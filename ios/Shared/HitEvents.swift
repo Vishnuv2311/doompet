@@ -3,6 +3,10 @@ import Foundation
 /// Screen Time reports each 5-minute mark in the picked apps as a named event; the name carries the hit's number.
 nonisolated enum HitEvents {
     private static let prefix = "hit."
+    /// The marks of every day, counted from midnight
+    static let dayActivity = "doompet.day"
+    /// The marks of setup day only, counted from the setup minute
+    static let setupActivity = "doompet.setup"
 
     static func name(_ n: Int) -> String { prefix + String(n) }
 

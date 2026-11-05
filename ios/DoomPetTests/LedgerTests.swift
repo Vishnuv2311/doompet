@@ -86,4 +86,53 @@ struct LedgerTests {
             #expect(ledger.day(on: at(5, 9, 0)) == CatDay(hits: 0, limitMinutes: 30))
         }
     }
+
+    @Test func countStartsAtMidnightWithoutSetup() {
+        withLedger { ledger, _ in
+            #expect(ledger.setupStart(on: at(5, 14, 0)) == nil)
+            #expect(ledger.countStart(on: at(5, 14, 0)) == at(5, 0, 0))
+            #expect(ledger.minutesCounted(at(5, 14, 0)) == 14 * 60)
+        }
+    }
+
+    @Test func setupDayCountsFromTheSetupMinute() {
+        withLedger { ledger, _ in
+            let setup = at(5, 14, 0).addingTimeInterval(40)
+            ledger.startCounting(at: setup)
+            #expect(ledger.setupStart(on: at(5, 20, 0)) == at(5, 14, 0))
+            #expect(ledger.countStart(on: at(5, 20, 0)) == at(5, 14, 0))
+            #expect(ledger.minutesCounted(at(5, 14, 25)) == 25)
+            // The next day is a whole day again
+            #expect(ledger.setupStart(on: at(6, 9, 0)) == nil)
+            #expect(ledger.countStart(on: at(6, 9, 0)) == at(6, 0, 0))
+        }
+    }
+
+    /// Clearing the picks and picking again later the same day keeps the first setup minute
+    @Test func pickingAgainKeepsTheFirstSetup() {
+        withLedger { ledger, _ in
+            ledger.startCounting(at: at(5, 10, 0))
+            ledger.startCounting(at: at(5, 18, 0))
+            #expect(ledger.setupStart(on: at(5, 19, 0)) == at(5, 10, 0))
+        }
+    }
+
+    /// Once Cat was hit today, picking again can't make the day's earlier use free
+    @Test func aHitDayKeepsCountingFromMidnight() {
+        withLedger { ledger, _ in
+            ledger.recordHit(3, at: at(5, 12, 0))
+            ledger.startCounting(at: at(5, 13, 0))
+            #expect(ledger.setupStart(on: at(5, 13, 0)) == nil)
+            #expect(ledger.hits(on: at(5, 13, 0)) == 3)
+        }
+    }
+
+    /// A setup on an earlier day doesn't stop a new one
+    @Test func aLaterDayCanStartAgain() {
+        withLedger { ledger, _ in
+            ledger.startCounting(at: at(3, 10, 0))
+            ledger.startCounting(at: at(5, 16, 0))
+            #expect(ledger.setupStart(on: at(5, 16, 0)) == at(5, 16, 0))
+        }
+    }
 }

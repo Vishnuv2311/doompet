@@ -92,19 +92,35 @@ struct HomeStateTests {
         }
     }
 
+    /// Setup day's schedule goes to Screen Time on setup day only, and Home's minutes count from the same minute
+    @MainActor @Test func setupDayHandsOverTheSetupMinute() {
+        withModel(accessOn: true) { model, ledger, keeper in
+            let now = Date.now
+            ledger.startCounting(at: now)
+            let minute = Calendar.current.dateInterval(of: .minute, for: now)!.start
+            model.refresh(now: now)
+            #expect(keeper.repaired.last?.setupStart == minute)
+            #expect(model.countStart == minute)
+            let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now)!
+            model.refresh(now: tomorrow)
+            #expect(keeper.repaired.last?.setupStart == nil)
+            #expect(model.countStart == Calendar.current.startOfDay(for: tomorrow))
+        }
+    }
+
     final class Keeper {
-        var applied: [(minutes: Int, hits: Int)] = []
-        var repaired: [(minutes: Int, hits: Int)] = []
+        var applied: [(minutes: Int, hits: Int, setupStart: Date?)] = []
+        var repaired: [(minutes: Int, hits: Int, setupStart: Date?)] = []
         var failure: Error?
 
         var limitKeeper: LimitKeeper {
             LimitKeeper(
-                apply: { _, minutes, hits in
-                    self.applied.append((minutes, hits))
+                apply: { _, minutes, hits, setupStart in
+                    self.applied.append((minutes, hits, setupStart))
                     if let failure = self.failure { throw failure }
                 },
-                repair: { _, minutes, hits in
-                    self.repaired.append((minutes, hits))
+                repair: { _, minutes, hits, setupStart in
+                    self.repaired.append((minutes, hits, setupStart))
                     if let failure = self.failure { throw failure }
                 })
         }
