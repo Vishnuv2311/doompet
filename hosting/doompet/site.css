@@ -1,0 +1,309 @@
+/* DoomPet site: the app's "Night stage" look. Colours come from the app's ui/theme/Color.kt. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #FFFFFF;
+  --card: #F5F5F6;
+  --border: #EBEBED;
+  --t1: #1C1C1E;
+  --t2: #6E6E73;
+  --accent: #FE7A02;
+  --on-accent: #1C1C1E;
+  /* The spotlight behind the pet: a solid pool that fades to the page */
+  --glow: #78797D;
+  --glow-mid: rgba(120, 121, 125, .55);
+  --g-flat: 44%;
+  --g-mid: 58%;
+  --g-end: 76%;
+  --floor: rgba(28, 28, 30, .085);
+  /* Once the pet is dead the light goes cold */
+  --cold: #7F8794;
+  --cold-mid: rgba(127, 135, 148, .55);
+  --r-btn: 16px;
+  --measure: 68ch;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E0E0F;
+    --card: #1B1B1D;
+    --border: #2A2A2D;
+    --t1: #F2F2F3;
+    --t2: #8E8E93;
+    --glow: #74726F;
+    --glow-mid: rgba(116, 114, 111, .55);
+    --g-flat: 0%;
+    --g-mid: 42%;
+    --g-end: 100%;
+    --floor: rgba(255, 190, 130, .11);
+    --cold: #4A5563;
+    --cold-mid: rgba(74, 85, 99, .6);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0E0E0F;
+  --card: #1B1B1D;
+  --border: #2A2A2D;
+  --t1: #F2F2F3;
+  --t2: #8E8E93;
+  --glow: #74726F;
+  --glow-mid: rgba(116, 114, 111, .55);
+  --g-flat: 0%;
+  --g-mid: 42%;
+  --g-end: 100%;
+  --floor: rgba(255, 190, 130, .11);
+  --cold: #4A5563;
+  --cold-mid: rgba(74, 85, 99, .6);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--t1);
+  font: 500 1.0625rem/1.6 "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+img { display: block; max-width: 100%; height: auto; }
+
+a { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 3px; }
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+.skip { position: absolute; left: 16px; top: -48px; padding: 8px 12px; background: var(--accent); color: var(--on-accent); border-radius: 8px; text-decoration: none; font-weight: 700; }
+.skip:focus { top: 12px; }
+
+/* ---------- Top bar ---------- */
+
+.bar {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 1.125rem;
+  letter-spacing: -.01em;
+  text-decoration: none;
+}
+.brand img { width: 32px; height: 32px; }
+
+.bar nav a { font-weight: 700; font-size: .9375rem; text-decoration: none; color: var(--t2); }
+.bar nav a:hover { color: var(--t1); }
+
+/* ---------- The stage: a pet in a spotlight ---------- */
+
+.stage {
+  position: relative;
+  width: min(84vw, 380px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--glow) 0%, var(--glow) var(--g-flat), var(--glow-mid) var(--g-mid), transparent var(--g-end));
+}
+.stage::after {
+  /* The floor under the pet */
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 12%;
+  height: 9%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--floor), transparent);
+}
+.stage img {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 8%;
+  width: 78%;
+  transform: translateX(-50%);
+}
+.stage.cold { background: radial-gradient(circle closest-side, var(--cold) 0%, var(--cold) var(--g-flat), var(--cold-mid) var(--g-mid), transparent var(--g-end)); }
+
+/* ---------- Home ---------- */
+
+.hero {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 8px 16px 56px;
+  text-align: center;
+}
+
+.hero h1 {
+  margin: 12px auto 0;
+  max-width: 16ch;
+  font-size: clamp(2.125rem, 7.5vw, 3.5rem);
+  line-height: 1.06;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+
+.hero .lede {
+  margin: 20px auto 0;
+  max-width: 46ch;
+  color: var(--t2);
+  font-size: 1.125rem;
+  text-wrap: pretty;
+}
+
+.actions {
+  margin: 32px auto 0;
+  max-width: 360px;
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 24px;
+  border-radius: var(--r-btn);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 800;
+  font-size: 1rem;
+  text-decoration: none;
+}
+.btn:hover { filter: brightness(1.06); }
+
+.actions .quiet { font-weight: 700; font-size: .9375rem; }
+
+.day {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 48px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.day h2, .make h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 4.5vw, 2rem);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.day > p, .make > p { margin: 12px 0 0; max-width: 56ch; color: var(--t2); }
+
+.day ol {
+  list-style: none;
+  margin: 32px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.day li { text-align: center; }
+.day .stage { width: 100%; }
+.day .count { display: block; margin-top: 4px; font-weight: 800; font-size: 1.0625rem; letter-spacing: -.01em; }
+.day .note { display: block; color: var(--t2); font-size: .875rem; line-height: 1.4; }
+
+.make {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 48px 16px 64px;
+  border-top: 1px solid var(--border);
+}
+.make dl { margin: 24px 0 0; display: grid; gap: 16px; max-width: 56ch; }
+.make dt { font-weight: 800; }
+.make dd { margin: 2px 0 0; color: var(--t2); }
+
+/* ---------- Footer ---------- */
+
+.foot {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px 40px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  color: var(--t2);
+  font-size: .9375rem;
+}
+.foot a { font-weight: 700; color: var(--t1); }
+
+/* ---------- Privacy policy ---------- */
+
+.doc {
+  max-width: calc(var(--measure) + 32px);
+  margin: 0 auto;
+  padding: 16px 16px 64px;
+}
+
+.doc h1 {
+  margin: 16px 0 0;
+  font-size: clamp(2.125rem, 7vw, 3rem);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+
+.doc .effective { margin: 8px 0 0; color: var(--t2); font-weight: 700; }
+
+.doc h2 {
+  margin: 48px 0 0;
+  font-size: 1.375rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -.015em;
+  scroll-margin-top: 16px;
+}
+
+.doc h3 { margin: 24px 0 0; font-size: 1.0625rem; font-weight: 800; }
+
+.doc p, .doc ul, .doc ol { margin: 12px 0 0; }
+.doc code { font-size: .9em; }
+.doc ul { padding-left: 1.25em; }
+.doc ol { padding-left: 1.5em; }
+.doc li + li { margin-top: 6px; }
+.doc li::marker { color: var(--accent); }
+
+.short {
+  margin: 32px 0 0;
+  padding: 20px 20px 22px;
+  background: var(--card);
+  border-radius: 20px;
+}
+.short h2 { margin: 0; }
+
+.contents { margin: 32px 0 0; }
+.contents h2 { margin: 0; font-size: 1.0625rem; }
+.contents ol { margin: 8px 0 0; padding-left: 1.5em; columns: 2 16ch; column-gap: 32px; }
+.contents li { break-inside: avoid; margin: 0 0 6px; }
+.contents li::marker { color: var(--t2); }
+
+/* ---------- 404 ---------- */
+
+.lost { max-width: 960px; margin: 0 auto; padding: 8px 16px 64px; text-align: center; }
+.lost h1 { margin: 12px 0 0; font-size: clamp(1.75rem, 6vw, 2.5rem); line-height: 1.1; font-weight: 800; letter-spacing: -.02em; }
+.lost p { margin: 12px auto 0; max-width: 40ch; color: var(--t2); }
+.lost .actions { margin-top: 28px; }
+
+@media (min-width: 720px) {
+  .bar { padding: 24px 32px; }
+  .hero, .day, .make, .foot, .lost { padding-left: 32px; padding-right: 32px; }
+  .day ol { gap: 24px; max-width: 720px; }
+  .day .note { font-size: .9375rem; }
+}
