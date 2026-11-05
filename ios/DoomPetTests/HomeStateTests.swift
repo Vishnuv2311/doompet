@@ -92,7 +92,7 @@ struct HomeStateTests {
         }
     }
 
-    /// Setup day's schedule goes to Screen Time on setup day only, and Home's minutes count from the same minute
+    /// Setup day's schedule goes to Screen Time on setup day only, and Home's minutes come from the hits that day
     @MainActor @Test func setupDayHandsOverTheSetupMinute() {
         withModel(accessOn: true) { model, ledger, keeper in
             let now = Date.now
@@ -100,11 +100,11 @@ struct HomeStateTests {
             let minute = Calendar.current.dateInterval(of: .minute, for: now)!.start
             model.refresh(now: now)
             #expect(keeper.repaired.last?.setupStart == minute)
-            #expect(model.countStart == minute)
+            #expect(model.setupDay)
             let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now)!
             model.refresh(now: tomorrow)
             #expect(keeper.repaired.last?.setupStart == nil)
-            #expect(model.countStart == Calendar.current.startOfDay(for: tomorrow))
+            #expect(!model.setupDay)
         }
     }
 

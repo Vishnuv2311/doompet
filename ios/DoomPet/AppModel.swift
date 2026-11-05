@@ -10,8 +10,8 @@ final class AppModel {
     private(set) var selection: FamilyActivitySelection
     private(set) var limitMinutes: Int
     private(set) var day: CatDay
-    /// Where today's minutes and hits count from: the setup minute on setup day, else midnight
-    private(set) var countStart: Date
+    /// Today is the day the first apps were picked, so the hits count from the setup minute
+    private(set) var setupDay: Bool
     /// Screen Time refused the limit for a reason other than access
     private(set) var applyFailed = false
 
@@ -41,7 +41,7 @@ final class AppModel {
         selection = ledger.selection
         limitMinutes = ledger.limitMinutes
         day = ledger.day(on: .now)
-        countStart = ledger.countStart(on: .now)
+        setupDay = ledger.setupStart(on: .now) != nil
         applyFakes()
     }
 
@@ -108,7 +108,7 @@ final class AppModel {
         selection = ledger.selection
         limitMinutes = ledger.limitMinutes
         day = ledger.day(on: now)
-        countStart = ledger.countStart(on: now)
+        setupDay = ledger.setupStart(on: now) != nil
         applyFakes()
     }
 
