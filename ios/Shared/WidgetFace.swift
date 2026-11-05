@@ -24,3 +24,10 @@ nonisolated enum WidgetFace: Equatable {
         [now, calendar.startOfDay(for: calendar.date(byAdding: .day, value: 1, to: now)!)]
     }
 }
+
+/// The widgets' kinds, which the app also needs for its "I added it" check
+nonisolated enum WidgetKinds {
+    static let home = "doompet.cat"
+    static let lock = "doompet.cat.lock"
+    static let all = [home, lock]
+}

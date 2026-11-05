@@ -10,12 +10,6 @@ struct DoomPetWidgets: WidgetBundle {
     }
 }
 
-/// Kinds, shared with the app's "I added it" check (WidgetSteps)
-enum WidgetKinds {
-    static let home = "doompet.cat"
-    static let lock = "doompet.cat.lock"
-}
-
 struct CatEntry: TimelineEntry {
     let date: Date
     let face: WidgetFace
