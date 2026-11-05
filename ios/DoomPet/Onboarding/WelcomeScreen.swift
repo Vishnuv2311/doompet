@@ -11,7 +11,7 @@ struct WelcomeScreen: View {
                 .padding(.top, 8)
             StageView(day: CatDay(hits: 0, limitMinutes: Ledger.defaultMinutes), lights: .warm, size: 236)
                 .padding(.top, 26)
-            Text("Meet your victim.")
+            Text("Meet your pet.")
                 .tBig()
                 .padding(.top, 34)
             Text("Every 5 minutes in your scroll apps is a hit. Cat can take 45 minutes a day.")
