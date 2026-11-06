@@ -15,6 +15,8 @@ import dev.vishnuv.realitycheck.market.marketError
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.ui.onboarding.HappyMoment
+import dev.vishnuv.realitycheck.ui.onboarding.HappyMoments
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -99,6 +101,7 @@ data class MarketSceneState(
 class MarketSceneViewModel @Inject constructor(
     private val market: Market,
     private val settings: SettingsRepository,
+    private val happyMoments: HappyMoments,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MarketSceneState())
     val state: StateFlow<MarketSceneState> = _state.asStateFlow()
@@ -202,6 +205,7 @@ class MarketSceneViewModel @Inject constructor(
                 val localId = market.use(listing) { p -> _useProgress.value = p }
                 settings.setScene(SceneRef.Installed(localId))
                 Stats.log(StatEvent.ScenePicked(SceneRef.Installed(localId), SceneSource.MARKET))
+                happyMoments.happened(HappyMoment.MARKET_SCENE)
                 _state.update { it.copy(using = false, inUse = true, usedCount = it.usedCount + 1) }
             } catch (e: CancellationException) {
                 throw e

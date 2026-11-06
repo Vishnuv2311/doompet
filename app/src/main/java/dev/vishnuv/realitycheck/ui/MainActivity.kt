@@ -100,6 +100,9 @@ import dev.vishnuv.realitycheck.ui.home.sceneName
 import dev.vishnuv.realitycheck.ui.onboarding.AccessibilityScreen
 import dev.vishnuv.realitycheck.ui.onboarding.FirstScreen
 import dev.vishnuv.realitycheck.ui.onboarding.LaunchFacts
+import dev.vishnuv.realitycheck.ui.onboarding.HappyMoment
+import dev.vishnuv.realitycheck.ui.onboarding.HappyMoments
+import dev.vishnuv.realitycheck.ui.onboarding.ReviewHistory
 import dev.vishnuv.realitycheck.ui.onboarding.PickScreen
 import dev.vishnuv.realitycheck.ui.onboarding.WelcomeScreen
 import dev.vishnuv.realitycheck.ui.onboarding.decideStart
@@ -328,9 +331,10 @@ class MainViewModel @Inject constructor(
         if (!wasDone) Stats.log(StatEvent.OnboardingDone)
     }
 
-    // Whether to ask for a Play review now; asking is recorded first, so it's asked at most once ever.
-    // Never during onboarding. Yesterday is judged by its own limit when limit_days has one.
-    suspend fun reviewDueNow(watching: Boolean): Boolean {
+    // Whether to ask for a Play review now, after this happy moment; a yes is recorded as the ask in the same
+    // edit (reviewDue holds the rule). Never during onboarding. Yesterday is judged by its own limit when
+    // limit_days has one.
+    suspend fun reviewDueNow(moment: HappyMoment, watching: Boolean): Boolean {
         val prefs = settings.firstLaunch.first()
         if (!prefs.done) return false
         val now = LocalDate.now()
@@ -338,17 +342,21 @@ class MainViewModel @Inject constructor(
         val yesterday = now.minusDays(1).toString()
         val limit = settings.dailyLimit.first()
         val yesterdayLimit = limitOn(yesterday, limitDays.all().first(), limit, todayIso)
-        val due = reviewDue(
-            firstDay = prefs.firstDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-            today = now,
-            yesterdayCount = reelDays.totalNow(yesterday),
-            limit = yesterdayLimit,
-            deadNow = Today(reelDays.totalNow(todayIso), limit, "", watching).dead,
-            watching = watching,
-            asked = prefs.reviewAsked,
-        )
-        if (due) settings.markReviewAsked()
-        return due
+        val yesterdayCount = reelDays.totalNow(yesterday)
+        val deadNow = Today(reelDays.totalNow(todayIso), limit, "", watching).dead
+        val firstDay = prefs.firstDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        return settings.claimReviewAsk(todayIso) { asks, lastDay ->
+            reviewDue(
+                moment = moment,
+                firstDay = firstDay,
+                today = now,
+                history = ReviewHistory(asks, lastDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }),
+                yesterdayCount = yesterdayCount,
+                limit = yesterdayLimit,
+                deadNow = deadNow,
+                watching = watching,
+            )
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -453,6 +461,7 @@ class MainActivity : ComponentActivity() {
     private val requestedRoute = mutableStateOf<Route?>(null)
     @Inject lateinit var obituaryExporter: ObituaryExporter
     @Inject lateinit var remote: RemoteConfigs
+    @Inject lateinit var happyMoments: HappyMoments
     private val updates = Updates(this)
     // One card is written at a time
     private val obituaryBusy = mutableStateOf(false)
@@ -484,6 +493,17 @@ class MainActivity : ComponentActivity() {
             openSceneIfAsked(intent)
         }
         setContent {
+        // Play's review, after a happy moment: once the screen has settled, and only if the app is still in front.
+        // One at a time, so two moments at once ask once.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                happyMoments.moments.collect { moment ->
+                    delay(REVIEW_SETTLE_MS)
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@collect
+                    if (model.reviewDueNow(moment, trackingOn.value)) requestReview(this@MainActivity)
+                }
+            }
+        }
             // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's,
             // and until the first screen is decided, so a cold start never shows Home and then Welcome, or the reverse
             val storedMode by model.themeMode.collectAsStateWithLifecycle()
@@ -562,19 +582,22 @@ class MainActivity : ComponentActivity() {
                         if (screen.firstRun) model.finishOnboarding()
                         if (stack.lastOrNull() == screen) setStack(exitAccessibility(stack.toList(), screen.firstRun))
                     }
-                    // Play's review, asked at most once, only on Home (reviewDueNow holds the rest of the rule)
+                    // Home after a survived day is one of the happy moments (reviewDue holds the rest of the rule)
                     val top = stack.last()
                     // One screen view per screen shown: keyed on the name, so a route's ids never reach it
                     val screenNow = screenName(top)
                     LaunchedEffect(screenNow) { Stats.screen(screenNow, "MainActivity") }
                     LaunchedEffect(top, resumed) {
-                        if (top == Route.Home && model.reviewDueNow(trackingOn.value)) requestReview(this@MainActivity)
+                        if (top == Route.Home) happyMoments.happened(HappyMoment.SURVIVED_DAY)
                     }
                     when (val current = stack.last()) {
                         is Route.Make -> BuilderScreen(
                             onDone = { localId ->
                                 pop()
-                                if (localId != null) model.pickScene(SceneRef.Installed(localId), SceneSource.MADE)
+                                if (localId != null) {
+                                    model.pickScene(SceneRef.Installed(localId), SceneSource.MADE)
+                                    happyMoments.happened(HappyMoment.SCENE_MADE)
+                                }
                             },
                             remaking = current.remaking,
                             onFixFrames = { localId ->
@@ -1021,3 +1044,5 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val MIDNIGHT_TICK_MS = 60_000L
+// A happy moment's screen change and animation finish before Play's review sheet comes up
+private const val REVIEW_SETTLE_MS = 1_200L

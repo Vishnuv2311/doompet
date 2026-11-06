@@ -31,7 +31,7 @@ data class PickedScene(val ref: SceneRef, val framesShown: Int?, val edition: In
 
 // Onboarding's own keys. done: onboarding ended (one way). checked: the one-time check for returning users ran.
 // firstDay: the ISO date onboarding ended, for the review prompt. touched: the store holds any other key.
-data class FirstLaunchPrefs(val done: Boolean, val checked: Boolean, val firstDay: String?, val reviewAsked: Boolean, val touched: Boolean)
+data class FirstLaunchPrefs(val done: Boolean, val checked: Boolean, val firstDay: String?, val touched: Boolean)
 
 @Singleton
 class SettingsRepository @Inject constructor(
@@ -142,7 +142,6 @@ class SettingsRepository @Inject constructor(
             done = prefs[ONBOARDING_DONE] ?: false,
             checked = prefs[ONBOARDING_CHECKED] ?: false,
             firstDay = prefs[FIRST_DAY],
-            reviewAsked = prefs[REVIEW_ASKED] ?: false,
             touched = prefs.asMap().keys.any { it !in ONBOARDING_KEYS },
         )
     }
@@ -160,8 +159,18 @@ class SettingsRepository @Inject constructor(
         context.settings.edit { it[ONBOARDING_CHECKED] = true }
     }
 
-    suspend fun markReviewAsked() {
-        context.settings.edit { it[REVIEW_ASKED] = true }
+    // Read and written in one edit, so two moments at once can't both pass the rule
+    suspend fun claimReviewAsk(today: String, due: (asks: Int, lastDay: String?) -> Boolean): Boolean {
+        var claimed = false
+        context.settings.edit {
+            // Builds before the count asked once at most and kept only that they had, not the day
+            val asks = it[REVIEW_ASKS] ?: if (it[REVIEW_ASKED] == true) 1 else 0
+            if (!due(asks, it[REVIEW_LAST_DAY])) return@edit
+            it[REVIEW_ASKS] = asks + 1
+            it[REVIEW_LAST_DAY] = today
+            claimed = true
+        }
+        return claimed
     }
 
     // Once per install, at the first process start of a build with the baby as the default: a user who finished
@@ -201,11 +210,13 @@ class SettingsRepository @Inject constructor(
         private val ONBOARDING_CHECKED = booleanPreferencesKey("onboarding_checked")
         private val FIRST_DAY = stringPreferencesKey("first_day")
         private val REVIEW_ASKED = booleanPreferencesKey("review_asked")
+        private val REVIEW_ASKS = intPreferencesKey("review_asks")
+        private val REVIEW_LAST_DAY = stringPreferencesKey("review_last_day")
         private val DEFAULT_KEPT = booleanPreferencesKey("default_kept")
         // The default scene before the baby
         private const val OLD_DEFAULT = "CAT"
         // DEFAULT_KEPT is written at every first start, so it mustn't make a fresh install look like a tester
-        private val ONBOARDING_KEYS = setOf(ONBOARDING_DONE, ONBOARDING_CHECKED, FIRST_DAY, REVIEW_ASKED, DEFAULT_KEPT)
+        private val ONBOARDING_KEYS = setOf(ONBOARDING_DONE, ONBOARDING_CHECKED, FIRST_DAY, REVIEW_ASKED, REVIEW_ASKS, REVIEW_LAST_DAY, DEFAULT_KEPT)
         private fun framesShownKey(ref: SceneRef) = intPreferencesKey("frames_shown:${ref.encode()}")
     }
 }
