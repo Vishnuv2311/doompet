@@ -8,7 +8,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Monochrome palette sampled from design/app_design.png.
+ * Monochrome palette sampled from the first design mockup.
  * Dark mode inverts it: the "ink" cards turn light so they still stand out.
  */
 @Immutable

@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
-// Geometry measured off design/app_design.png (phone width ≈ 390dp)
+// Geometry measured off the first design mockup (phone width ≈ 390dp)
 object RcDimens {
     val ScreenPadding = 20.dp
     val SectionGap = 24.dp
