@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DetectorsTest {
@@ -66,6 +67,46 @@ class DetectorsTest {
         val after = SnapchatSpotlightDetector.read(spotlight("Bob", "Contains: Song", "12.4K", survey = true), DumpNode.PHONE)
         assertEquals(ReelScreen("Bob|Contains: Song"), before)
         assertEquals(before, after)
+    }
+
+    // The reel apps in Spanish and Hindi: no label is listed for them, and they are still counted
+    private val spanish: (String) -> String = {
+        it.replace("Reel by ", "Reel de ").replace("Double tap to play or pause.", "Toca dos veces para reproducir o pausar.")
+            .replace("Go to channel ", "Ir al canal ").replace("Subscribe to ", "Suscribirse a ")
+    }
+    private val hindi: (String) -> String = {
+        it.replace(Regex("Go to channel (@[^\"]+)"), "$1 चैनल पर जाएं").replace("Reel by ", "रील: ")
+    }
+
+    @Test fun `instagram in another language is identified, and told apart`() {
+        val one = InstagramDetector.read(DumpNode.load("instagram_reel_1", spanish), DumpNode.PHONE)
+        val two = InstagramDetector.read(DumpNode.load("instagram_reel_2", spanish), DumpNode.PHONE)
+        assertNotNull(one?.fingerprint)
+        assertNotEquals(one, two)
+        assertEquals(two, InstagramDetector.read(DumpNode.load("instagram_reel_comments", spanish), DumpNode.PHONE))
+        assertNotNull(InstagramDetector.read(DumpNode.load("instagram_reel_1", hindi), DumpNode.PHONE)?.fingerprint)
+    }
+
+    @Test fun `youtube in another language is identified by the channel handle`() {
+        for (language in listOf(spanish, hindi)) {
+            val one = YouTubeShortsDetector.read(DumpNode.load("youtube_shorts_1", language), DumpNode.PHONE)
+            val two = YouTubeShortsDetector.read(DumpNode.load("youtube_shorts_2", language), DumpNode.PHONE)
+            assertNotNull(one?.fingerprint)
+            assertNotEquals(one, two)
+            assertTrue(one!!.fingerprint!!.startsWith("@"))
+        }
+    }
+
+    @Test fun `youtube comments in another language still count nothing`() {
+        assertEquals(ReelScreen(null), YouTubeShortsDetector.read(DumpNode.load("youtube_shorts_comments", spanish), DumpNode.PHONE))
+    }
+
+    @Test fun `an unlisted language reads the same reel as english would, apart from the label`() {
+        assertEquals("Reel by bob", reelAuthor("Reel by bob. Double tap to play or pause.", listOf("Reel by ")))
+        assertEquals("Reel de bob", reelAuthor("Reel de bob. Toca dos veces.", listOf("Reel by ")))
+        assertNull(reelAuthor("Loading", listOf("Reel by ")))
+        assertEquals("@bob", channelHandle("Ir al canal @bob"))
+        assertNull(channelHandle("@commenter"))
     }
 
     @Test fun `detectors tell their reel viewer from other screens`() {

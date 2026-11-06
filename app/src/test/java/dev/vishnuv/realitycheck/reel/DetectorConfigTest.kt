@@ -42,10 +42,9 @@ class DetectorConfigTest {
         assertNotNull(InstagramReels(InstagramIds()).read(dump, DumpNode.PHONE)?.fingerprint)
         // Instagram renamed its pager: the old id finds no viewer
         assertNull(InstagramReels(InstagramIds(pager = ViewIds("clips_pager_v2"))).read(dump, DumpNode.PHONE))
-        // Only another language's label: the viewer is found, the reel isn't told apart
-        assertEquals(ReelScreen(null), InstagramReels(InstagramIds(reelBy = listOf("Reel de "))).read(dump, DumpNode.PHONE))
-        // Both languages: counted again
-        assertNotNull(InstagramReels(InstagramIds(reelBy = listOf("Reel de ", "Reel by "))).read(dump, DumpNode.PHONE)?.fingerprint)
+        // Only another language's label: the reel is still told apart, by its description's first sentence
+        val unlisted = InstagramReels(InstagramIds(reelBy = listOf("Reel de "))).read(dump, DumpNode.PHONE)
+        assertEquals(InstagramReels(InstagramIds()).read(dump, DumpNode.PHONE), unlisted)
     }
 
     @Test fun `the server's config replaces the detectors in use`() {

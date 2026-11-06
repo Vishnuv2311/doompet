@@ -55,7 +55,7 @@ The values above are the built-in ones.
 - `youtube.channel`: the channel button's description ("Go to channel @name").
 - `youtube.of`: the time bar's separator ("0:05 of 0:31").
 
-These three are translated by the apps. **A phone set to another language is not counted until its label is listed here.** To add one, take a `uiautomator dump` with the phone in that language, on the reel, and add the label.
+These three are translated by the apps. A phone in a language with no listed label is still counted: Instagram by the first sentence of the reel's description ("Reel de name"), YouTube by the `@handle` in the channel button. Without a listed `youtube.of`, two shorts in a row from one channel count once, because the duration can't be read. Listing a language's labels makes its counting exact again. To add one, take a `uiautomator dump` with the phone in that language, on the reel, and add the label.
 
 ### Knowing when a detector broke
 

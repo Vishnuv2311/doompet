@@ -41,13 +41,15 @@ val SnapchatSpotlightDetector: ReelDetector = SnapchatSpotlight(SnapchatIds())
 
 // Reels viewer: a pager of clips_video_container pages, each described "Reel by <author>. ...".
 // The caption sits under clips_caption_component and stays put when the comments sheet opens.
+// Instagram translates "Reel by ", so a description no listed label starts is still read: its first sentence
+// ("Reel de <author>", in any language) names the reel as well, it just isn't parsed.
 data class InstagramReels(val ids: InstagramIds) : ReelDetector {
     private val prefix = "com.instagram.android:id/"
 
     override fun read(root: ReelNode, screen: Box): ReelScreen? {
         ids.pager.find(root, prefix).mostVisible(screen) ?: return null
         val video = ids.video.find(root, prefix).mostVisible(screen) ?: return ReelScreen(null)
-        val author = video.description?.substringBefore(". ")?.takeIf { d -> ids.reelBy.any { d.startsWith(it) } } ?: return ReelScreen(null)
+        val author = video.description?.let { reelAuthor(it, ids.reelBy) } ?: return ReelScreen(null)
         val caption = ids.caption.find(root, prefix).mostVisible(screen)
             ?.firstLabel { it.description ?: it.text }
         return ReelScreen(listOfNotNull(author, caption).joinToString("|"))
@@ -65,7 +67,7 @@ data class YouTubeShorts(val ids: YouTubeIds) : ReelDetector {
         val overlay = ids.overlay.find(root, prefix).mostVisible(screen) ?: return ReelScreen(null)
         val channel = overlay.firstLabel { node ->
             node.description?.let { d -> ids.channel.firstOrNull { d.startsWith(it) }?.let { d.removePrefix(it) } }
-        } ?: return ReelScreen(null)
+        } ?: overlay.firstLabel { node -> node.description?.let(::channelHandle) } ?: return ReelScreen(null)
         val duration = ids.timeBar.find(root, prefix).firstOrNull()
             ?.firstLabel { node -> node.description?.let { d -> ids.of.firstNotNullOfOrNull { d.substringAfter(it, "").ifEmpty { null } } } }
         return ReelScreen(listOfNotNull(channel, duration).joinToString("|"))
@@ -96,6 +98,26 @@ data class SnapchatSpotlight(val ids: SnapchatIds) : ReelDetector {
         const val COUNTER_CHARS = "0123456789kKmM.,+ "
     }
 }
+
+// "Reel by <author>" for a listed label; else the first sentence of a description in any language
+internal fun reelAuthor(description: String, labels: List<String>): String? {
+    val first = description.substringBefore(". ")
+    if (labels.any { first.startsWith(it) }) return first
+    // Only a described reel ("<words>. Double tap to play or pause."), never a bare loading label
+    val sentence = SENTENCE_END.find(description) ?: return null
+    return description.substring(0, sentence.range.first).trim().ifEmpty { null }
+}
+
+// The channel button in any language: "Go to channel @x", "Ir al canal @x", "@x चैनल पर जाएं". A description that is
+// only a handle (a commenter, in the comments panel) isn't the button.
+internal fun channelHandle(description: String): String? {
+    val handle = HANDLE.find(description) ?: return null
+    if (description.trim() == handle.value) return null
+    return handle.value
+}
+
+private val SENTENCE_END = Regex("""[.。।]\s""")
+private val HANDLE = Regex("""@[\p{L}\p{N}._\-]{3,30}""")
 
 // The pager keeps neighbouring pages in the tree; the current one covers the most of the screen
 private fun List<ReelNode>.mostVisible(screen: Box): ReelNode? =

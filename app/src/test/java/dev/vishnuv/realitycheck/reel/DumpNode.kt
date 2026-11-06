@@ -27,9 +27,11 @@ class DumpNode(
     companion object {
         val PHONE = Box(0, 0, 1080, 2400)
 
-        fun load(name: String): DumpNode {
+        // rewrite: the dump's text before parsing, e.g. to stand in for the reel app in another language
+        fun load(name: String, rewrite: (String) -> String = { it }): DumpNode {
             val stream = DumpNode::class.java.getResourceAsStream("/dumps/$name.xml") ?: error("No dump $name")
-            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(stream)
+            val xml = rewrite(stream.bufferedReader().readText())
+            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xml.byteInputStream())
             val hierarchy = doc.documentElement
             val roots = hierarchy.childElements().map(::parse)
             return DumpNode(null, null, null, PHONE, roots)
