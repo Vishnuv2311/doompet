@@ -217,7 +217,7 @@ class MarketViewModel @Inject constructor(
                 // The callback may come on an IO thread; it only writes the progress
                 val localId = market.use(listing) { p -> _useProgress.value = p }
                 settings.setScene(SceneRef.Installed(localId))
-                Stats.log(StatEvent.ScenePicked(SceneRef.Installed(localId), SceneSource.MARKET))
+                Stats.log(StatEvent.ScenePicked(SceneRef.Installed(localId), SceneSource.MARKET, listing.id))
                 happyMoments.happened(HappyMoment.MARKET_SCENE)
                 _state.update { it.copy(usingId = null, inUseListing = listing.id, usedCount = it.usedCount + 1) }
             } catch (e: CancellationException) {

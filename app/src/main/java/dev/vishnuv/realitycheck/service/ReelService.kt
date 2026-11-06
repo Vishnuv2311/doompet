@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.ads.MetaEvents
+import dev.vishnuv.realitycheck.cloud.marketLinks
 import dev.vishnuv.realitycheck.stats.StatEvent
 import dev.vishnuv.realitycheck.stats.Stats
 import dev.vishnuv.realitycheck.data.AppLimitDao
@@ -42,6 +43,7 @@ import dev.vishnuv.realitycheck.overlay.SceneOverlay
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.overlay.VictimOverlay
 import dev.vishnuv.realitycheck.overlay.WindowHost
+import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.scene.VICTIM_BIG_DP
 import dev.vishnuv.realitycheck.scene.VictimSpot
 import dev.vishnuv.realitycheck.pack.PackStore
@@ -133,8 +135,10 @@ class ReelService : AccessibilityService() {
                 val dp = if (big) VICTIM_BIG_DP else SceneOverlay.TARGET_DP
                 val px = (dp * resources.displayMetrics.density).toInt()
                 val prepared = Scenes.prepare(this@ReelService, ref, px, packs, framesShown)
-                // What a crash in the overlay was playing: a built-in's name, or only "pack"
-                Stats.key("scene", StatEvent.sceneKey(ref))
+                // What a crash in the overlay was playing, and which victim people use: a built-in's name, a market
+                // listing's id, or only "pack"
+                val listing = (ref as? SceneRef.Installed)?.let { marketLinks(this@ReelService).listingFor(it.localId) }
+                Stats.sceneInUse(ref, listing)
                 val spot = settings.victimSpot.first()
                 withContext(Dispatchers.Main) { useScene(prepared, px, alwaysOn, spot) }
                 // The home screen widget shows the same scene

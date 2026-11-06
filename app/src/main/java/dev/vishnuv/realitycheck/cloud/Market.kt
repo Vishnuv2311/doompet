@@ -85,7 +85,7 @@ class Market @Inject constructor(
     private val storage get() = FirebaseStorage.getInstance()
     private val auth get() = FirebaseAuth.getInstance()
 
-    private val prefs = context.getSharedPreferences("market", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(MARKET_PREFS, Context.MODE_PRIVATE)
     val links = MarketLinks(PrefsValues(prefs))
 
     private val cache = MarketCache(File(context.cacheDir, "market/packs"))
@@ -407,7 +407,7 @@ class Market @Inject constructor(
         functions.getHttpsCallable("reportListing", ONE_USE_TOKEN).call(mapOf("listingId" to listingId, "reason" to reason.wire)).await()
     }
 
-    private class PrefsValues(private val prefs: android.content.SharedPreferences) : KeyValues {
+    internal class PrefsValues(private val prefs: android.content.SharedPreferences) : KeyValues {
         override fun get(key: String): Any? = prefs.all[key]
         override fun put(key: String, value: Any) {
             prefs.edit().apply {
@@ -436,3 +436,9 @@ class Market @Inject constructor(
         const val KEEP_STAGE = 2
     }
 }
+
+// The links alone, for the reel service, which names the market listing a scene came from (Stats.sceneInUse).
+// Reads prefs: call off the main thread.
+fun marketLinks(context: Context) = MarketLinks(Market.PrefsValues(context.getSharedPreferences(MARKET_PREFS, Context.MODE_PRIVATE)))
+
+private const val MARKET_PREFS = "market"

@@ -16,8 +16,9 @@ sealed class StatEvent(val name: String, val params: Map<String, Any> = emptyMap
     // The reel service connected for the first time on this install: the activation
     data object TrackingOn : StatEvent("tracking_on")
 
-    // A scene became the picked one
-    class ScenePicked(ref: SceneRef, from: SceneSource) : StatEvent("select_scene", sceneParams(ref) + ("source" to from.value))
+    // A scene became the picked one; listingId: the market listing it was installed from, if any
+    class ScenePicked(ref: SceneRef, from: SceneSource, listingId: String? = null) :
+        StatEvent("select_scene", sceneParams(ref, listingId) + ("source" to from.value))
 
     // Our AI took a job (charged); remake: a whole scene made again; fromListing: Make it mine
     class SceneJobStarted(frames: Int, ultra: Boolean, photo: Boolean, fromListing: Boolean, remake: Boolean) : StatEvent(
@@ -81,19 +82,25 @@ sealed class StatEvent(val name: String, val params: Map<String, Any> = emptyMap
     companion object {
         private fun yesNo(b: Boolean) = if (b) "yes" else "no"
 
-        // A built-in or test scene's name is ours; an installed pack is only "pack" (its name is the user's)
-        fun sceneParams(ref: SceneRef): Map<String, String> = when (ref) {
+        // A built-in or test scene's name is ours, and so is a market listing's id (public, reviewed, never the
+        // user's own); any other installed pack is only "pack" (its name is the user's). listing: the listing an
+        // installed pack came from, ignored for any other scene.
+        fun sceneParams(ref: SceneRef, listing: String? = null): Map<String, String> = when (ref) {
             is SceneRef.BuiltIn -> mapOf("scene_kind" to "builtin", "scene" to ref.name.lowercase())
             is SceneRef.Lab -> mapOf("scene_kind" to "lab", "scene" to ref.id)
-            is SceneRef.Installed -> mapOf("scene_kind" to "pack")
+            is SceneRef.Installed ->
+                if (listing == null) mapOf("scene_kind" to "pack") else mapOf("scene_kind" to "market", "listing" to listingId(listing))
         }
 
-        // The scene as a Crashlytics key: the same, in one value
-        fun sceneKey(ref: SceneRef): String = when (ref) {
+        // The scene as a Crashlytics key and the Analytics user property "scene": the same, in one value
+        fun sceneKey(ref: SceneRef, fromMarket: Boolean = false): String = when (ref) {
             is SceneRef.BuiltIn -> ref.name.lowercase()
             is SceneRef.Lab -> "lab"
-            is SceneRef.Installed -> "pack"
+            is SceneRef.Installed -> if (fromMarket) "market" else "pack"
         }
+
+        // A listing id as GA takes it (a user property value holds at most 36 characters; ours are UUIDs, 36)
+        fun listingId(id: String) = id.take(36)
     }
 }
 

@@ -6,6 +6,7 @@ import android.util.Log
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import dev.vishnuv.realitycheck.BuildConfig
+import dev.vishnuv.realitycheck.scene.SceneRef
 
 /**
  * The app's one way into Google Analytics for Firebase and Crashlytics. Debug builds send nothing (the manifest
@@ -62,6 +63,25 @@ object Stats {
     }
 
     /**
+     * The scene the overlay over reels plays, set each time the reel service builds it: the Crashlytics key
+     * "scene", and the Analytics user property "scene", which GA attaches to every later event, so active users
+     * split by scene shows which victim people really use (the default included, which select_scene never sees).
+     * The value is a built-in's name, "lab", "market" or only "pack" (sceneKey). A scene installed from the market
+     * also sets "market_scene" to its listing's id; any other scene clears it. Each needs a user-scoped custom
+     * dimension in GA before reports can show it.
+     */
+    fun sceneInUse(ref: SceneRef, listingId: String?) {
+        val fromMarket = ref is SceneRef.Installed && listingId != null
+        val value = StatEvent.sceneKey(ref, fromMarket)
+        key(SCENE, value)
+        val listing = if (fromMarket) StatEvent.listingId(listingId!!) else null
+        sink?.run { guarded { userProperty(SCENE, value); userProperty(MARKET_SCENE, listing) } }
+    }
+
+    private const val SCENE = "scene"
+    private const val MARKET_SCENE = "market_scene"
+
+    /**
      * The reel service connected: logs TrackingOn the first time on this install. Marked only when it was sent,
      * so a debug build never uses up the first time. Reads prefs: call off the main thread.
      */
@@ -90,6 +110,8 @@ object Stats {
         fun screen(name: String, screenClass: String)
         fun error(where: String, e: Throwable)
         fun key(name: String, value: String)
+        // null clears it
+        fun userProperty(name: String, value: String?)
     }
 
     private class FirebaseSink(context: Context) : Sink {
@@ -125,6 +147,11 @@ object Stats {
         override fun key(name: String, value: String) {
             // https://firebase.google.com/docs/crashlytics/android/customize-crash-reports#add-keys
             crashlytics.setCustomKey(name, value)
+        }
+
+        override fun userProperty(name: String, value: String?) {
+            // https://firebase.google.com/docs/analytics/user-properties?platform=android
+            analytics.setUserProperty(name, value)
         }
 
         private fun bundleOf(params: Map<String, Any>) = Bundle().apply {

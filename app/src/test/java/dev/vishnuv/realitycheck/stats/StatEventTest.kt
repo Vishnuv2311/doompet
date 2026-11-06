@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.stats
 
+import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.Route
 import org.junit.Assert.assertEquals
@@ -15,6 +16,7 @@ class StatEventTest {
         StatEvent.ScenePicked(SceneRef.BuiltIn("BABY"), SceneSource.ONBOARDING),
         StatEvent.ScenePicked(SceneRef.Installed("secret-local-id-1234"), SceneSource.MARKET),
         StatEvent.ScenePicked(SceneRef.Lab("snow"), SceneSource.LIST),
+        StatEvent.ScenePicked(SceneRef.Installed("secret-local-id-1234"), SceneSource.MARKET, "0b6f3c1e-8a2d-4f5b-9c7e-1d2a3b4c5d6e"),
         StatEvent.SceneJobStarted(frames = 20, ultra = false, photo = true, fromListing = true, remake = false),
         StatEvent.RedoStarted(3),
         StatEvent.SceneReady,
@@ -65,6 +67,30 @@ class StatEventTest {
         val picked = StatEvent.ScenePicked(SceneRef.BuiltIn("BABY"), SceneSource.ONBOARDING)
         assertEquals(mapOf("scene_kind" to "builtin", "scene" to "baby", "source" to "onboarding"), picked.params)
         assertEquals("baby", StatEvent.sceneKey(SceneRef.BuiltIn("BABY")))
+    }
+
+    @Test
+    fun aMarketSceneIsNamedByItsListing() {
+        val listing = "0b6f3c1e-8a2d-4f5b-9c7e-1d2a3b4c5d6e"
+        val picked = StatEvent.ScenePicked(SceneRef.Installed("secret-local-id-1234"), SceneSource.MARKET, listing)
+        assertEquals(mapOf("scene_kind" to "market", "listing" to listing, "source" to "market"), picked.params)
+        assertEquals("market", StatEvent.sceneKey(SceneRef.Installed("secret-local-id-1234"), fromMarket = true))
+        assertEquals(36, StatEvent.listingId(listing + "-and-more").length)
+        // A built-in is never a market scene
+        assertEquals("baby", StatEvent.sceneKey(SceneRef.BuiltIn("BABY"), fromMarket = true))
+        assertEquals(mapOf("scene_kind" to "builtin", "scene" to "baby"), StatEvent.sceneParams(SceneRef.BuiltIn("BABY"), listing))
+    }
+
+    // The scene is also the Analytics user property "scene" (Stats.sceneInUse): GA caps its value at 36 characters
+    @Test
+    fun everySceneFitsAUserProperty() {
+        val refs = SceneChoice.entries.map { it.ref } + SceneRef.Lab("a-long-test-scene-id-that-goes-on-and-on") +
+            SceneRef.Installed("secret-local-id-1234")
+        for (ref in refs) for (fromMarket in listOf(false, true)) {
+            val value = StatEvent.sceneKey(ref, fromMarket)
+            assertTrue(value, gaName.matches(value) && value.length <= 36)
+            assertFalse(value, value.contains("secret"))
+        }
     }
 
     @Test
