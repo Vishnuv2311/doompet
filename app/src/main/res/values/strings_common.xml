@@ -3,12 +3,17 @@
     <!-- Words many screens use -->
     <string name="action_back">Back</string>
     <!-- Toasts -->
-    <string name="toast_image_unusable">DoomPet couldn\'t use that image</string>
+    <string name="toast_image_unusable">That picture won\'t open.</string>
     <string name="toast_obituary_failed">Couldn\'t write the obituary. Try again.</string>
-    <string name="toast_no_app_for_link">No app here can open that link</string>
     <string name="toast_takes_over_next_reel">It takes over at the next reel.</string>
     <string name="toast_line_copied">Line copied</string>
     <string name="toast_prompt_copied">Prompt copied</string>
     <string name="toast_no_clipboard_text">No text on the clipboard</string>
-    <string name="toast_no_clipboard_image">No image on the clipboard</string>
+    <string name="toast_no_clipboard_image">Nothing to paste. Copy a picture first.</string>
+    <!-- Error parts (ui/components/Problems.kt) -->
+    <string name="problem_try_again">Try again</string>
+    <string name="problem_pick_another">Pick another</string>
+    <string name="problem_ok">OK</string>
+    <string name="problem_update">Update</string>
+    <string name="problem_not_now">Not now</string>
 </resources>

@@ -31,7 +31,7 @@ class RedoCopyTest {
     @Test fun `the remake button says what is missing, then what it costs`() {
         assertEquals("Tap the frames to fix", remakeButtonText(state()))
         assertEquals("Getting the price…", remakeButtonText(state(selected = 3)))
-        assertEquals("Couldn't get the price", remakeButtonText(state(selected = 3, priceFailed = true)))
+        assertEquals("Remake 3 frames", remakeButtonText(state(selected = 3, priceFailed = true)))
         assertEquals("Remake 3 frames · Free", remakeButtonText(state(selected = 3, price = 0)))
         assertEquals("Remake 1 frame · 1 credit", remakeButtonText(state(selected = 1, price = 1)))
         assertEquals("Remake 3 frames · 2 credits", remakeButtonText(state(selected = 3, price = 2)))

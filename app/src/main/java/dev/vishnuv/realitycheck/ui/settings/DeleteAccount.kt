@@ -17,10 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,9 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -42,6 +36,7 @@ import dev.vishnuv.realitycheck.cloud.AccountDeleter
 import dev.vishnuv.realitycheck.cloud.DELETE_FAILED
 import dev.vishnuv.realitycheck.cloud.DeleteState
 import dev.vishnuv.realitycheck.cloud.deleteAccountLines
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.onDanger
 import dev.vishnuv.realitycheck.ui.components.rcButton
@@ -99,19 +94,8 @@ private fun DeleteAccountCard(credits: Int?, state: DeleteState, onDelete: () ->
             Text(stringResource(R.string.delete_account_this_can_t_be_undone), style = body, color = c.textPrimary)
             deleteAccountLines(credits).forEach { Text(it, style = body, color = c.textSecondary) }
         }
-        if (state is DeleteState.Failed) {
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = c.danger, modifier = Modifier.padding(top = 1.dp).size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    state.message,
-                    style = body,
-                    color = c.textPrimary,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-        }
+        // Right above the buttons; the red Delete is the Try again
+        ProblemLine((state as? DeleteState.Failed)?.message, Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DialogButton(stringResource(R.string.delete_account_keep_account), onKeep, Modifier.weight(1f), enabled = !working, container = c.card, content = c.textPrimary)

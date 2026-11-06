@@ -1,7 +1,10 @@
 package dev.vishnuv.realitycheck.market
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.Txt
+import dev.vishnuv.realitycheck.util.plural
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.util.txt
 import dev.vishnuv.realitycheck.cloud.SubmissionState
 import kotlinx.coroutines.CancellationException
 
@@ -12,13 +15,14 @@ import kotlinx.coroutines.CancellationException
 const val MAX_NAME_LENGTH = 40
 const val MAX_IDEA_LENGTH = 500
 
-// Same words as the market screen's line for an unreachable market
-private val OFFLINE_COPY: String get() = str(R.string.submit_copy_can_t_reach_the_market)
+// The market's line for no network, under its head (OFFLINE_HEAD: "You're offline")
+val OFFLINE_COPY: String get() = str(R.string.market_offline_line)
+val OFFLINE_HEAD: String get() = str(R.string.market_offline_head)
 val HANDLE_RULE: String get() = str(R.string.submit_copy_use_3_to_20_letters)
 
 // The line on the scene page for a submission. Null for none to show: withdrawn, an unknown status, or no submission.
 fun submitStatusText(state: SubmissionState?): String? = when (state?.status) {
-    "checking" -> "Checking"
+    "checking" -> str(R.string.submit_copy_checking)
     "waiting", "approved" -> str(R.string.submit_copy_waiting_for_review)
     "live" -> str(R.string.submit_copy_in_the_market)
     "refused" -> refusedText(state.reason)
@@ -28,28 +32,32 @@ fun submitStatusText(state: SubmissionState?): String? = when (state?.status) {
 
 // The refusal reasons the server writes on a submission, in the words a creator reads after "Not accepted: "
 private val REFUSAL_WHY = mapOf(
-    "copied" to "copied from someone else",
-    "real_person_no_consent" to "shows a real person without their consent",
-    "sexual" to "sexual content",
-    "violent" to "far too violent or gory",
-    "hate" to "hate or bullying",
-    "broken" to "the scene is broken",
-    "other" to "something else",
+    "copied" to R.string.submit_why_copied,
+    "real_person_no_consent" to R.string.submit_why_real_person,
+    "sexual" to R.string.submit_why_sexual,
+    "violent" to R.string.submit_why_violent,
+    "hate" to R.string.submit_why_hate,
+    "broken" to R.string.submit_why_broken,
+    "other" to R.string.submit_why_other,
 )
 
-private fun refusedText(reason: String?): String = REFUSAL_WHY[reason]?.let { str(R.string.submit_copy_not_accepted, it) } ?: str(R.string.submit_copy_not_accepted_2)
+private fun refusedText(reason: String?): String =
+    REFUSAL_WHY[reason]?.let { str(R.string.submit_copy_not_accepted, str(it)) } ?: str(R.string.submit_copy_not_accepted_2)
 
-// The notes the server writes itself (functions/src/market.ts), each shown as this app's own words. Matched exactly,
-// so nothing the server didn't write as one of these is shown as one.
+// The notes the server writes itself (functions/src/market.ts, word for word), each shown as this app's own words.
+// Matched exactly, so nothing the server didn't write as one of these is shown as one. resend: sending it again fixes
+// it (the upload went missing, or the check didn't finish).
+private class ServerNote(val text: Int, val resend: Boolean = false)
+
 private val SERVER_NOTES = mapOf(
-    str(R.string.submit_copy_the_upload_changed) to str(R.string.submit_copy_the_upload_changed),
-    str(R.string.submit_copy_the_upload_is_missing) to str(R.string.submit_copy_the_upload_is_missing),
-    str(R.string.submit_copy_the_check_didn_t_finish) to str(R.string.submit_copy_the_check_didn_t_finish),
-    str(R.string.submit_copy_a_file_in_the_scene) to str(R.string.submit_copy_a_file_in_the_scene),
-    str(R.string.submit_copy_a_picture_can_t_be) to str(R.string.submit_copy_a_picture_in_the_scene),
-    str(R.string.submit_copy_most_of_the_pictures_are) to str(R.string.submit_copy_most_of_the_pictures_are_2),
-    str(R.string.submit_copy_a_newer_version_of_this) to str(R.string.submit_copy_a_newer_version_of_this),
-    str(R.string.submit_copy_the_scene_it_replaces_isn) to str(R.string.submit_copy_the_scene_it_replaces_isn),
+    "The upload changed" to ServerNote(R.string.submit_note_didnt_arrive, resend = true),
+    "The upload is missing" to ServerNote(R.string.submit_note_didnt_arrive, resend = true),
+    "The check didn't finish" to ServerNote(R.string.submit_note_check, resend = true),
+    "A file in the scene couldn't be read." to ServerNote(R.string.submit_note_part_damaged),
+    "A picture can't be decoded" to ServerNote(R.string.submit_note_picture_damaged),
+    "Most of the pictures are already in the market" to ServerNote(R.string.submit_copy_most_of_the_pictures_are_2),
+    "A newer version of this scene was published." to ServerNote(R.string.submit_copy_a_newer_version_of_this),
+    "The scene it replaces isn't in the market any more." to ServerNote(R.string.submit_copy_the_scene_it_replaces_isn),
 )
 
 // A reviewer's note is shown as they wrote it, up to this many characters
@@ -60,12 +68,17 @@ const val MAX_NOTE_LENGTH = 300
 fun refusalNoteText(state: SubmissionState?): String? {
     if (state?.status != "refused") return null
     val note = state.note?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    SERVER_NOTES[note]?.let { return it }
+    SERVER_NOTES[note]?.let { return str(it.text) }
     if (note.length <= MAX_NOTE_LENGTH) return note
     // Never half a character: a cut that would split a surrogate pair stops before it
     val end = if (note[MAX_NOTE_LENGTH - 1].isHighSurrogate()) MAX_NOTE_LENGTH - 1 else MAX_NOTE_LENGTH
     return note.substring(0, end).trimEnd()
 }
+
+// The refusal's note says to send the scene again (the upload went missing, or the check didn't finish): the card's
+// button then reads Send again
+fun refusalSaysResend(state: SubmissionState?): Boolean =
+    state?.status == "refused" && SERVER_NOTES[state.note?.trim()]?.resend == true
 
 // A scene that came from the market is someone else's and can't be put in the market again from here
 fun canSubmit(localId: String, links: MarketLinks): Boolean = links.listingFor(localId) == null
@@ -110,13 +123,63 @@ fun submitFieldsOk(name: String, idea: String): Boolean =
 // The hint under a handle being typed: shown only while what is typed can't be a handle
 fun handleHint(input: String): String? = if (input.isEmpty() || Handles.normalize(input) != null) null else HANDLE_RULE
 
-// The line under a submit that didn't go. A refusal shows the server's own words when it has some.
-fun submitProblemText(error: MarketError, serverMessage: String?): String = when (error) {
-    MarketError.Offline -> OFFLINE_COPY
-    MarketError.Refused -> serverMessage?.takeIf { it.isNotBlank() } ?: str(R.string.submit_copy_couldn_t_send_it_try)
-    MarketError.Broken -> str(R.string.submit_copy_this_scene_can_t_be)
-    MarketError.SignedOut -> str(R.string.submit_copy_sign_in_to_share_a)
-    MarketError.Gone -> str(R.string.submit_copy_couldn_t_send_it_try)
+// What stopped a submit, in the terms the sheet speaks
+enum class SubmitProblem { OFFLINE, SIGNED_OUT, NO_HANDLE, TERMS, WAITING, TODAY, NAME, IDEA, TOO_BIG, OTHER }
+
+// submitScene's refusals (functions/src/market.ts), word for word: the server sends no reason with them, so the code
+// and the words together say which one it was. Never shown: each is mapped to the app's own line.
+internal const val SERVER_WAITING = "Too many scenes are waiting"
+internal const val SERVER_TODAY = "Too many scenes today"
+internal const val SERVER_NAME = "Name it in up to 40 characters"
+internal const val SERVER_IDEA = "The idea is up to 500 characters"
+internal const val SERVER_HANDLE = "Pick a handle first"
+internal const val SERVER_TERMS = "Accept the terms first"
+
+// What a failed submit means. code is the callable's error code (FirebaseFunctionsException.Code's name) and message
+// its words; anything not known here is OTHER, whatever the server said. Broken is the one PackRejected a submit
+// throws: the scene is over the market's size.
+fun submitProblem(error: MarketError, code: String?, message: String?): SubmitProblem = when (error) {
+    MarketError.Offline -> SubmitProblem.OFFLINE
+    MarketError.SignedOut -> SubmitProblem.SIGNED_OUT
+    MarketError.Broken -> SubmitProblem.TOO_BIG
+    MarketError.Gone -> SubmitProblem.OTHER
+    MarketError.Refused -> when (code to message?.trim()) {
+        "RESOURCE_EXHAUSTED" to SERVER_WAITING -> SubmitProblem.WAITING
+        "RESOURCE_EXHAUSTED" to SERVER_TODAY -> SubmitProblem.TODAY
+        "INVALID_ARGUMENT" to SERVER_NAME -> SubmitProblem.NAME
+        "INVALID_ARGUMENT" to SERVER_IDEA -> SubmitProblem.IDEA
+        "FAILED_PRECONDITION" to SERVER_HANDLE -> SubmitProblem.NO_HANDLE
+        "FAILED_PRECONDITION" to SERVER_TERMS -> SubmitProblem.TERMS
+        else -> SubmitProblem.OTHER
+    }
+}
+
+// The line for a submit that didn't go. maxWaiting and maxPerDay are config/market's (the server's defaults when it
+// couldn't be read). Offline is the line under OFFLINE_HEAD.
+fun submitProblemText(problem: SubmitProblem, maxWaiting: Int = DEFAULT_MAX_WAITING, maxPerDay: Int = DEFAULT_MAX_PER_DAY): Txt = when (problem) {
+    SubmitProblem.OFFLINE -> txt(R.string.market_offline_line)
+    SubmitProblem.SIGNED_OUT -> txt(R.string.submit_copy_sign_in_to_share_a)
+    SubmitProblem.NO_HANDLE -> txt(R.string.submit_problem_handle)
+    SubmitProblem.TERMS -> txt(R.string.submit_problem_terms)
+    SubmitProblem.WAITING -> plural(R.plurals.submit_problem_waiting, maxWaiting)
+    SubmitProblem.TODAY -> plural(R.plurals.submit_problem_today, maxPerDay)
+    SubmitProblem.NAME -> txt(R.string.submit_problem_name)
+    SubmitProblem.IDEA -> txt(R.string.submit_problem_idea)
+    SubmitProblem.TOO_BIG -> txt(R.string.submit_problem_too_big)
+    SubmitProblem.OTHER -> txt(R.string.submit_copy_couldn_t_send_it_try)
+}
+
+// Which attempt the market part is on: each send, take-out or cleared line starts a new one. A failure's line that
+// took a while (it waited on config/market) is shown only while its attempt is still the latest, so an old line never
+// lands on top of a later send that went through.
+class Attempts {
+    private var latest = 0L
+
+    @Synchronized
+    fun next(): Long = ++latest
+
+    @Synchronized
+    fun isLatest(attempt: Long): Boolean = attempt == latest
 }
 
 // The line under a take-out that didn't go (anything but no network)

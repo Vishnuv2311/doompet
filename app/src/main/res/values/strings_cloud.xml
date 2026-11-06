@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="account_deletion_couldn_t_delete_the_account">Couldn\'t delete the account. Check the connection and try again.</string>
+    <string name="account_deletion_couldn_t_delete_the_account">Couldn\'t delete your account. Try again.</string>
     <string name="account_deletion_unused_credits_go_and_don">Unused credits go, and don\'t come back.</string>
     <string name="account_deletion_your_1_credit_goes_and">Your 1 credit goes, and doesn\'t come back.</string>
     <string name="account_deletion_your_credits_go_and_don">Your %1$s credits go, and don\'t come back.</string>
@@ -10,8 +10,8 @@
     <string name="market_notices_tap_to_open_it">Tap to open it.</string>
     <string name="pack_rates_a_credit">%1$s a credit</string>
     <string name="results_tap_to_see_it_play">Tap to see it play.</string>
-    <string name="results_couldn_t_make_your_scene">Couldn\'t make your scene</string>
-    <string name="results_something_went_wrong_if_nothing">Something went wrong. If nothing was made, your credits are back.</string>
+    <string name="results_failed_title">Your scene couldn\'t be made</string>
+    <string name="results_failed_text">Tap to see why and try again.</string>
     <string name="results_our_ai_scenes">Our AI scenes</string>
     <string name="scene_report_sexual_content">Sexual content</string>
     <string name="scene_report_far_too_violent_or_gory">Far too violent or gory</string>
@@ -19,8 +19,6 @@
     <string name="scene_report_shows_a_real_person_or">Shows a real person or a child</string>
     <string name="scene_report_copied_from_someone_else">Copied from someone else</string>
     <string name="scene_report_something_else">Something else</string>
-    <string name="scene_report_couldn_t_send_it_check">Couldn\'t send it. Check the connection and try again.</string>
-    <string name="shop_sign_in_first">Sign in first</string>
+    <string name="scene_report_couldn_t_send_it_check">Couldn\'t send. Try again.</string>
     <string name="shop_added_credits">Added %1$s credits</string>
-    <string name="shop_your_purchase_is_safe_credits">Your purchase is safe; credits will be added next time you open DoomPet</string>
 </resources>

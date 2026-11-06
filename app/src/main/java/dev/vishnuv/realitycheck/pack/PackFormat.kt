@@ -58,7 +58,25 @@ fun <T : Any> previews(pack: Pack, decode: (ByteArray) -> T?): PackPreviews<T> {
 
 sealed interface PackRead {
     data class Ok(val pack: Pack) : PackRead
-    data class Rejected(val reason: String) : PackRead
+
+    /** [reason] is technical and for logs and tests only; people see words for [problem]. */
+    data class Rejected(val reason: String, val problem: PackProblem = PackProblem.DAMAGED) : PackRead
+}
+
+/** What a refused pack means to the person holding it. */
+enum class PackProblem {
+    /** Broken, not a scene, or its parts don't match. */
+    DAMAGED,
+    /** One of its pictures isn't a picture DoomPet plays. */
+    PICTURE,
+    /** Over the limits: too many pictures, or too many bytes in all. */
+    TOO_BIG,
+    /** One picture is over the size a frame may be (pixels or bytes). */
+    PICTURE_TOO_BIG,
+    /** Made for a newer DoomPet. */
+    NEWER,
+    /** Made for an early DoomPet that played stills. */
+    OLDER,
 }
 
 data class PackLimits(
@@ -76,14 +94,14 @@ internal val FILE_NAME = Regex("""[a-z0-9_][a-z0-9_-]{0,39}\.(png|webp)""")
 private val ID = Regex("""[A-Za-z0-9-]{8,64}""")
 private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-private class Reject(reason: String) : Exception(reason)
+private class Reject(reason: String, val problem: PackProblem = PackProblem.DAMAGED) : Exception(reason)
 
 object PackReader {
     fun read(input: InputStream, limits: PackLimits = PackLimits()): PackRead = try {
         PackRead.Ok(validate(entries(input, limits), limits))
     } catch (e: Reject) {
         // Names in a reason come from the pack, and the reason goes into a dialog: a megabyte of text freezes it
-        PackRead.Rejected((e.message ?: "invalid pack").take(MAX_REASON))
+        PackRead.Rejected((e.message ?: "invalid pack").take(MAX_REASON), e.problem)
     } catch (e: Exception) {
         // A malformed zip or manifest is a rejection, never a crash
         PackRead.Rejected("unreadable pack: ${e.javaClass.simpleName}")
@@ -100,10 +118,10 @@ object PackReader {
                 val name = entry.name
                 if (entry.isDirectory || (name != MANIFEST && name != SCENE_FILE && !FILE_NAME.matches(name))) throw Reject("bad entry name: $name")
                 if (name in entries) throw Reject("duplicate entry: $name")
-                if (entries.size >= limits.maxSceneEntries) throw Reject("too many entries")
-                val bytes = readCapped(zip, limits.maxSceneFileBytes) ?: throw Reject("entry too large: $name")
+                if (entries.size >= limits.maxSceneEntries) throw Reject("too many entries", PackProblem.TOO_BIG)
+                val bytes = readCapped(zip, limits.maxSceneFileBytes) ?: throw Reject("entry too large: $name", PackProblem.PICTURE_TOO_BIG)
                 total += bytes.size
-                if (total > limits.maxSceneBytes) throw Reject("pack too large")
+                if (total > limits.maxSceneBytes) throw Reject("pack too large", PackProblem.TOO_BIG)
                 entries[name] = bytes
             }
         }
@@ -125,8 +143,11 @@ object PackReader {
     private fun validate(entries: Map<String, ByteArray>, limits: PackLimits): Pack {
         val manifest = PackManifest.parse(entries[MANIFEST] ?: throw Reject("no manifest"))
         if (manifest.format != PackManifest.FORMAT) throw Reject("not a DoomPet pack")
-        if (manifest.schema != PackManifest.SCHEMA_FRAMES) throw Reject("unsupported schema ${manifest.schema}")
-        if (manifest.minRenderer > PackManifest.RENDERER) throw Reject("needs a newer DoomPet")
+        if (manifest.schema != PackManifest.SCHEMA_FRAMES) throw Reject(
+            "unsupported schema ${manifest.schema}",
+            if (manifest.schema < PackManifest.SCHEMA_FRAMES) PackProblem.OLDER else PackProblem.NEWER,
+        )
+        if (manifest.minRenderer > PackManifest.RENDERER) throw Reject("needs a newer DoomPet", PackProblem.NEWER)
         if (!ID.matches(manifest.id)) throw Reject("bad id")
         return framePack(manifest, entries, limits)
     }
@@ -145,9 +166,9 @@ object PackReader {
         }
         for (name in scene.frames) {
             val bytes = files.getValue(name)
-            val (w, h) = ImageHeader.size(bytes) ?: throw Reject("not an image: $name")
-            if (!ImageHeader.isWebp(bytes)) throw Reject("not a WebP: $name")
-            if (w < 1 || h < 1 || w > limits.maxImageSide || h > limits.maxImageSide) throw Reject("bad image size: $name")
+            val (w, h) = ImageHeader.size(bytes) ?: throw Reject("not an image: $name", PackProblem.PICTURE)
+            if (!ImageHeader.isWebp(bytes)) throw Reject("not a WebP: $name", PackProblem.PICTURE)
+            if (w < 1 || h < 1 || w > limits.maxImageSide || h > limits.maxImageSide) throw Reject("bad image size: $name", PackProblem.PICTURE_TOO_BIG)
         }
         return Pack(manifest.copy(name = scene.name), files, scene)
     }

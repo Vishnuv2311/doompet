@@ -163,6 +163,7 @@ class FramePackTest {
 
     @Test fun `rejects a pack over the total cap, while reading`() {
         assertTrue(rejected(packBytes(), PackLimits(maxSceneBytes = 256)).contains("too large"))
+        assertEquals(PackProblem.TOO_BIG, (read(packBytes(), PackLimits(maxSceneBytes = 256)) as PackRead.Rejected).problem)
     }
 
     @Test fun `rejects too many entries`() {

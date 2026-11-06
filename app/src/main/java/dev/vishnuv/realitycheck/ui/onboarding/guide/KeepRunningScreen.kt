@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.ui.components.LocalProblemPill
 import dev.vishnuv.realitycheck.ui.components.RcCard
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
@@ -44,6 +44,7 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 @Composable
 fun KeepRunningScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val pill = LocalProblemPill.current
     val c = RcTheme.colors
     val brand = remember { brandOf(Build.MANUFACTURER) }
     val steps = remember(brand) { keepRunningSteps(brand) }
@@ -70,7 +71,15 @@ fun KeepRunningScreen(onBack: () -> Unit) {
                             Text(stringResource(step.text), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
                             if (step.target != KeepTarget.NONE) {
                                 Spacer(Modifier.height(12.dp))
-                                RcPrimaryButton(stringResource(R.string.keep_open), { openKeepTarget(context, brand, step.target) }, Modifier.fillMaxWidth())
+                                val didntOpen = stringResource(R.string.keep_couldnt_open)
+                                val openSettings = stringResource(R.string.keep_open_settings)
+                                RcPrimaryButton(stringResource(R.string.keep_open), {
+                                    if (!openKeepTarget(context, brand, step.target)) {
+                                        pill.show(didntOpen, openSettings) {
+                                            openSystemSettings(context)
+                                        }
+                                    }
+                                }, Modifier.fillMaxWidth())
                             }
                         }
                     }
@@ -81,23 +90,32 @@ fun KeepRunningScreen(onBack: () -> Unit) {
     }
 }
 
-/** Opens a step's page: the maker's own first, then the app's info page, then Android's settings. */
-fun openKeepTarget(context: Context, brand: Brand, target: KeepTarget) {
+/** Opens a step's page: the maker's own first, then the app's info page, then Android's settings. False when none opened. */
+fun openKeepTarget(context: Context, brand: Brand, target: KeepTarget): Boolean {
     val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
     val tries = when (target) {
         KeepTarget.AUTOSTART, KeepTarget.SAMSUNG_BATTERY ->
             autostartPages(brand).map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) } + appInfo
         KeepTarget.APP_INFO -> listOf(appInfo)
-        KeepTarget.NONE -> return
+        KeepTarget.NONE -> return true
     } + Intent(Settings.ACTION_SETTINGS)
     for (intent in tries) {
         try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
+            return true
         } catch (_: ActivityNotFoundException) {
         } catch (_: SecurityException) {
             // The maker's page exists but isn't exported to other apps on this version
         }
     }
-    Toast.makeText(context, R.string.keep_couldnt_open, Toast.LENGTH_SHORT).show()
+    return false
+}
+
+// The pill's Open Settings: the phone's Settings app, where the step can be found by hand
+private fun openSystemSettings(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+    } catch (_: SecurityException) {
+    }
 }

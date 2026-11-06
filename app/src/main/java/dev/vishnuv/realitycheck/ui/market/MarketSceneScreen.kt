@@ -79,7 +79,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -105,6 +107,8 @@ import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.home.Stage
+import dev.vishnuv.realitycheck.ui.components.ProblemIcon
+import dev.vishnuv.realitycheck.ui.components.ProblemMark
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlin.math.floor
@@ -253,8 +257,8 @@ internal fun MarketSceneContent(
                     strokeWidth = 2.dp,
                 )
             }
-            PageListing.Gone -> Message(GONE, null, onBack)
-            PageListing.Offline -> Message(CANT_REACH, onRetry, onBack)
+            PageListing.Gone -> Message(null, GONE, ProblemIcon.ALERT, null, onBack)
+            PageListing.Offline -> Message(stringResource(R.string.market_offline_head), CANT_REACH, ProblemIcon.OFFLINE, onRetry, onBack)
             is PageListing.Ready -> ReadyPage(
                 listing = state.listing.listing,
                 state = state,
@@ -323,15 +327,24 @@ private fun PageTopBar(listing: Listing?, onReport: () -> Unit, onHide: () -> Un
 
 // The scene can't be shown: what happened, and the way out (Try again where asking again could help)
 @Composable
-private fun Message(text: String, onRetry: (() -> Unit)?, onBack: () -> Unit) {
+private fun Message(head: String?, text: String, icon: ProblemIcon, onRetry: (() -> Unit)?, onBack: () -> Unit) {
     val c = RcTheme.colors
     Column(
-        Modifier.fillMaxSize().padding(horizontal = RcDimens.ScreenPadding * 2),
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = RcDimens.ScreenPadding * 2)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
-        Text(text, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, textAlign = TextAlign.Center)
-        if (onRetry != null) RcSecondaryButton(stringResource(R.string.our_ai_tab_try_again), onClick = onRetry, modifier = Modifier.fillMaxWidth())
+        ProblemMark(icon, size = 64.dp)
+        if (head != null) {
+            Text(head, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, textAlign = TextAlign.Center)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center)
+        } else {
+            Text(text, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, textAlign = TextAlign.Center)
+        }
+        if (onRetry != null) RcSecondaryButton(stringResource(R.string.problem_try_again), onClick = onRetry, modifier = Modifier.fillMaxWidth())
         RcSecondaryButton(stringResource(R.string.action_back), onClick = onBack, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -364,7 +377,11 @@ private fun ReadyPage(
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             PageStage(listing, state, count, limit, reel, paused, animate, load, peek, prepare, onReel, onThrow, onScroll)
-            if (notice != null) ErrorLine(notice, if (notice == CANT_REACH) onRetry else null)
+            MarketProblem(
+                notice,
+                Modifier.padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, top = 4.dp),
+                onRetry = if (notice == CANT_REACH) onRetry else null,
+            )
             Column(Modifier.padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, top = 12.dp)) {
                 Text(
                     listing.name,

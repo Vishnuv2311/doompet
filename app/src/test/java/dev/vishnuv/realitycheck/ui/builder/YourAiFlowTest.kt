@@ -38,11 +38,40 @@ class YourAiFlowTest {
     }
 
     @Test fun `problems are said in plain words`() {
-        assertTrue(wrongCountText(Added.Wrong(4, null)).startsWith("You added 4 pictures."))
-        assertEquals("The plan in your zip has 12 frames, and the zip holds 9 pictures.", wrongCountText(Added.Wrong(9, 12)))
-        assertTrue(cutProblemText(CutProblem.Empty(1, 5)).startsWith("Cell 5 of picture 1 is empty."))
-        assertTrue(cutProblemText(CutProblem.NotPlain(2)).startsWith("Picture 2 doesn't have one plain background"))
-        assertTrue(cutProblemText(CutProblem.NotSquare(1)).startsWith("Picture 1 isn't square."))
+        val wrong = addedProblem(Added.Wrong(4, null), planBroken = false)!!
+        assertEquals("Wrong number of pictures", wrong.head)
+        assertEquals("Add 1 picture of 9, or 9 single pictures. (More: 2, or 18.)", wrong.text)
+        assertEquals(ProblemAction.REMOVE_ALL, wrong.action)
+        assertTrue(wrong.wrongCount)
+        assertEquals("Your zip needs 12 pictures and has 9. Ask your AI again.", addedProblem(Added.Wrong(9, 12), planBroken = false)!!.text)
+        assertEquals("Square 5 of picture 1 is empty. Ask your AI to redraw it.", cutProblem(CutProblem.Empty(1, 5)).text)
+        assertEquals("Picture 3 is empty. Ask your AI to redraw it.", cutProblem(CutProblem.Empty(3, null)).text)
+        assertEquals("Picture 2 needs a plain background. Ask your AI to redraw it.", cutProblem(CutProblem.NotPlain(2)).text)
+        assertEquals("Picture 1 isn't square. Ask your AI for a square of 3 by 3.", cutProblem(CutProblem.NotSquare(1)).text)
+        assertEquals("Picture 2 won't open.", wontOpenProblem(2).text)
+    }
+
+    @Test fun `a picture to blame can be removed alone`() {
+        val p = cutProblem(CutProblem.NotPlain(2))
+        assertEquals(ProblemAction.REMOVE, p.action)
+        assertEquals(2, p.picture)
+        assertEquals(4, wontOpenProblem(4).picture)
+    }
+
+    @Test fun `a zip plan that can't be read says so instead of the count`() {
+        val p = addedProblem(Added.Wrong(5, null), planBroken = true)!!
+        assertEquals("The plan in your zip can't be read. Ask your AI again.", p.text)
+        assertFalse(p.wrongCount)
+        // Counts that work need no plan, broken or not
+        assertNull(addedProblem(Added.Singles(9), planBroken = true))
+        assertNull(addedProblem(Added.Nothing, planBroken = false))
+    }
+
+    @Test fun `a scene that won't play never shows the reader's reason`() {
+        assertEquals(ProblemCopy(null, "This scene needs 9 pictures. You added 7.", ProblemAction.ADD_MORE), draftProblem(9, 7))
+        assertEquals(ProblemAction.REMOVE_ALL, draftProblem(9, 11).action)
+        assertEquals(ProblemCopy(null, "This scene won't play. Ask your AI to make it again.", ProblemAction.START_OVER), draftProblem(9, 9))
+        assertEquals(ProblemAction.START_OVER, draftProblem(null, 9).action)
     }
 
     @Test fun `sending needs enough words`() {

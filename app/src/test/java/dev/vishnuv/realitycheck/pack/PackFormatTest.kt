@@ -27,6 +27,14 @@ class PackFormatTest {
             "files":{"intact.png":"$hash","final.png":"$hash","stone.png":"$hash"}}"""
         val reason = rejected(zip("manifest.json" to old.toByteArray(), "intact.png" to image, "final.png" to image, "stone.png" to image))
         assertEquals("unsupported schema 1", reason)
+        val problem = (read(zip("manifest.json" to old.toByteArray(), "intact.png" to image, "final.png" to image, "stone.png" to image)) as PackRead.Rejected).problem
+        assertEquals(PackProblem.OLDER, problem)
+    }
+
+    // People see words for the problem, never the reason; a broken zip is damaged, not a crash
+    @Test fun `a broken zip is damaged`() {
+        val result = read("not a zip at all".toByteArray())
+        assertEquals(PackProblem.DAMAGED, (result as PackRead.Rejected).problem)
     }
 
     @Test fun `rejects path traversal`() {

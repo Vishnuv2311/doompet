@@ -60,6 +60,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.data.ThemeMode
+import dev.vishnuv.realitycheck.ui.components.LocalProblemPill
 import dev.vishnuv.realitycheck.ui.components.RcChevron
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcRowShape
@@ -92,6 +93,7 @@ fun SettingsContent(
 ) {
     val c = RcTheme.colors
     val context = LocalContext.current
+    val pill = LocalProblemPill.current
     var showReads by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier
@@ -182,7 +184,7 @@ fun SettingsContent(
                     title = stringResource(R.string.settings_privacy_policy),
                     leading = { RowIcon(Icons.Outlined.Description) },
                     trailing = { OpenIcon() },
-                    onClick = { openLink(context, PRIVACY_POLICY_URL) },
+                    onClick = { openLink(context, PRIVACY_POLICY_URL, pill) },
                 )
                 // The libraries DoomPet is built from and their licences (the oss-licenses plugin's list)
                 val licences = stringResource(R.string.settings_licences)
@@ -212,7 +214,7 @@ fun SettingsContent(
                 .padding(horizontal = RcDimens.ScreenPadding)
                 .padding(top = 12.dp)
                 .clip(RcRowShape)
-                .rcButton(stringResource(R.string.settings_rate_doompet_on_google_play)) { openStoreListing(context) },
+                .rcButton(stringResource(R.string.settings_rate_doompet_on_google_play)) { openStoreListing(context, pill) },
         )
         Spacer(Modifier.navigationBarsPadding().height(32.dp))
     }

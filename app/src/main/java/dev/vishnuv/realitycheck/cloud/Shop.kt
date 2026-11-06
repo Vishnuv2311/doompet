@@ -1,7 +1,5 @@
 package dev.vishnuv.realitycheck.cloud
 
-import dev.vishnuv.realitycheck.R
-import dev.vishnuv.realitycheck.util.str
 import android.app.Activity
 import android.content.Context
 import com.android.billingclient.api.BillingClient
@@ -42,13 +40,41 @@ data class Pack(
     internal val details: ProductDetails,
 )
 
+/** What the shop has to say after a tap or a purchase; ShopCopy has the words. */
+sealed interface ShopNote {
+    data class Added(val credits: Int) : ShopNote
+    /** Buying needs an account. */
+    data object SignIn : ShopNote
+    /** The shop's own sign-in didn't work (closing the picker isn't this). */
+    data object SignInFailed : ShopNote
+    /** Paid, but the credits weren't granted yet; the next start redeems it. */
+    data object Redeem : ShopNote
+    /** Play holds the payment (cash, a slow bank); the credits come when it clears. */
+    data object Pending : ShopNote
+    /** Play's flow failed. Nothing was charged. */
+    data object Failed : ShopNote
+}
+
+/** What Play's purchase answer means to the person (null: say nothing). Cancelling stays silent. */
+fun purchaseNote(responseCode: Int, anyPending: Boolean): ShopNote? = when (responseCode) {
+    BillingClient.BillingResponseCode.OK -> if (anyPending) ShopNote.Pending else null
+    BillingClient.BillingResponseCode.USER_CANCELED -> null
+    // Bought before and not consumed yet: the next refresh redeems it
+    BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> ShopNote.Redeem
+    else -> ShopNote.Failed
+}
+
 // Credit packs through Google Play (one-time, consumable). The server checks every purchase with Play
 // and grants its credits; only then is it consumed so it can be bought again.
 @Singleton
 class Shop @Inject constructor(@ApplicationContext context: Context, private val account: Account) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val client: BillingClient = BillingClient.newBuilder(context)
-        .setListener { result, purchases -> if (result.responseCode == BillingClient.BillingResponseCode.OK) redeem(purchases.orEmpty()) }
+        .setListener { result, purchases ->
+            val list = purchases.orEmpty()
+            purchaseNote(result.responseCode, list.any { it.purchaseState == Purchase.PurchaseState.PENDING })?.let { _message.value = it }
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) redeem(list)
+        }
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
         .enableAutoServiceReconnection()
         .build()
@@ -65,11 +91,15 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     // True once a refresh has finished, with packs or without (no Play, no connection), so the shop can stop waiting
     val packsLoaded = _packsLoaded.asStateFlow()
 
-    private val _message = MutableStateFlow<String?>(null)
+    private val _message = MutableStateFlow<ShopNote?>(null)
     val message = _message.asStateFlow()
 
     fun dismissMessage() {
         _message.value = null
+    }
+
+    fun show(note: ShopNote) {
+        _message.value = note
     }
 
     private val _sheets = MutableStateFlow(0)
@@ -119,7 +149,7 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     }
 
     fun buy(activity: Activity, pack: Pack) {
-        val uid = account.uid ?: return run { _message.value = str(R.string.shop_sign_in_first) }
+        val uid = account.uid ?: return run { _message.value = ShopNote.SignIn }
         val params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(pack.details).build()))
             // Ties the purchase to this account; the server checks it before granting credits
@@ -142,8 +172,8 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
                     client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()) { _, _ -> cont.resume(Unit) }
                 }
                 ((answer.getData() as Map<*, *>)["granted"] as? Number)?.toInt() ?: 0
-            }.onSuccess { granted -> if (granted > 0) _message.value = str(R.string.shop_added_credits, granted) }
-                .onFailure { _message.value = str(R.string.shop_your_purchase_is_safe_credits) }
+            }.onSuccess { granted -> if (granted > 0) _message.value = ShopNote.Added(granted) }
+                .onFailure { _message.value = ShopNote.Redeem }
             redeeming.remove(purchase.purchaseToken)
         }
     }

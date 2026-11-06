@@ -35,10 +35,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +85,8 @@ import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.overlay.frameRange
 import dev.vishnuv.realitycheck.pack.InstalledPack
+import dev.vishnuv.realitycheck.pack.Pack
+import dev.vishnuv.realitycheck.pack.PackProblem
 import dev.vishnuv.realitycheck.pack.PackRead
 import dev.vishnuv.realitycheck.pack.PackReader
 import dev.vishnuv.realitycheck.pack.PackStore
@@ -92,7 +95,11 @@ import dev.vishnuv.realitycheck.ui.blockscreen.BlockEditorScreen
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
 import dev.vishnuv.realitycheck.ui.builder.RedoScreen
 import dev.vishnuv.realitycheck.ui.builder.SceneKitScreen
-import dev.vishnuv.realitycheck.ui.components.RcDialog
+import dev.vishnuv.realitycheck.ui.components.LocalProblemPill
+import dev.vishnuv.realitycheck.ui.components.ProblemPill
+import dev.vishnuv.realitycheck.ui.components.ProblemPillHost
+import dev.vishnuv.realitycheck.ui.shop.shopNoteText
+import dev.vishnuv.realitycheck.util.text
 import dev.vishnuv.realitycheck.ui.home.NightHome
 import dev.vishnuv.realitycheck.ui.home.Today
 import dev.vishnuv.realitycheck.ui.home.dayFlow
@@ -152,6 +159,8 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -221,8 +230,13 @@ class MainViewModel @Inject constructor(
     val packFrames = _packFrames.asStateFlow()
     private val _pending = MutableStateFlow<PendingPack?>(null)
     val pending = _pending.asStateFlow()
-    private val _message = MutableStateFlow<String?>(null)
-    val message = _message.asStateFlow()
+    // Why the last file picked or opened won't open (a sheet says it in words, never the reader's reason)
+    private val _importProblem = MutableStateFlow<PackProblem?>(null)
+    val importProblem = _importProblem.asStateFlow()
+    // A scene the user chose to add that couldn't be installed, kept for the pill's Try again
+    private var failedAdd: Pack? = null
+    private val _addFailed = Channel<Unit>(Channel.CONFLATED)
+    val addFailed = _addFailed.receiveAsFlow()
     // The frame test scenes in this build (none in release)
     private val _labScenes = MutableStateFlow<List<LabScene>>(emptyList())
     val labScenes = _labScenes.asStateFlow()
@@ -422,8 +436,8 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settings.setDailyLimit(limit) }
     }
 
-    fun dismissMessage() {
-        _message.value = null
+    fun dismissImportProblem() {
+        _importProblem.value = null
     }
 
     fun dismissShopMessage() {
@@ -439,18 +453,15 @@ class MainViewModel @Inject constructor(
                     runInterruptible {
                         runCatching { context.contentResolver.openInputStream(uri)?.use { PackReader.read(it) } }.getOrNull()
                     }
-                } ?: PackRead.Rejected("couldn't open the file")
+                } ?: PackRead.Rejected("couldn't open the file", PackProblem.DAMAGED)
             }
             when (result) {
                 is PackRead.Ok -> {
                     val pending = withContext(Dispatchers.IO) { PendingPack.of(result.pack) }
-                    if (pending.broken != null) {
-                        _message.value = str(R.string.main_activity_that_isn_t_a_pack, pending.broken)
-                    } else {
-                        _pending.value = pending
-                    }
+                    // A frame that won't decode for the preview is a damaged picture
+                    if (pending.broken != null) _importProblem.value = PackProblem.PICTURE else _pending.value = pending
                 }
-                is PackRead.Rejected -> _message.value = str(R.string.main_activity_that_isn_t_a_pack_2, result.reason)
+                is PackRead.Rejected -> _importProblem.value = result.problem
             }
         }
     }
@@ -460,8 +471,28 @@ class MainViewModel @Inject constructor(
         val pending = _pending.value ?: return
         _pending.value = null
         if (!add) return
+        addPack(pending.pack)
+    }
+
+    // The pill's Try again after an add that failed
+    fun retryAdd() {
+        val pack = failedAdd ?: return
+        failedAdd = null
+        addPack(pack)
+    }
+
+    private fun addPack(pack: Pack) {
         viewModelScope.launch {
-            val installed = withContext(Dispatchers.IO) { store.install(pending.pack) }
+            val installed = try {
+                withContext(Dispatchers.IO) { store.install(pack) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Stats.error("imported scene not added", e)
+                failedAdd = pack
+                _addFailed.trySend(Unit)
+                return@launch
+            }
             refreshPacks()
             settings.setScene(SceneRef.Installed(installed.localId))
             Stats.log(StatEvent.ScenePicked(SceneRef.Installed(installed.localId), SceneSource.IMPORT))
@@ -533,6 +564,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var happyMoments: HappyMoments
     @Inject lateinit var remote: RemoteConfigs
     private val updates = Updates(this)
+    // Quick failures (a save, a share) for whatever screen is showing
+    private val pill = ProblemPill()
     // One card is written at a time
     private val obituaryBusy = mutableStateOf(false)
 
@@ -550,8 +583,11 @@ class MainActivity : ComponentActivity() {
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
             val saved = model.savePack(localId, uri)
-            val line = if (saved) R.string.scene_saved else R.string.scene_not_saved
-            Toast.makeText(this@MainActivity, line, Toast.LENGTH_SHORT).show()
+            if (saved) {
+                Toast.makeText(this@MainActivity, R.string.scene_saved, Toast.LENGTH_SHORT).show()
+            } else {
+                pill.show(str(R.string.scene_not_saved), str(R.string.problem_try_again)) { saveToPhone(localId) }
+            }
         }
     }
 
@@ -563,7 +599,7 @@ class MainActivity : ComponentActivity() {
                 saveLauncher.launch(name)
             } catch (e: android.content.ActivityNotFoundException) {
                 savingPack = null
-                Toast.makeText(this@MainActivity, R.string.scene_not_saved, Toast.LENGTH_SHORT).show()
+                pill.show(str(R.string.scene_not_saved))
             }
         }
     }
@@ -604,6 +640,14 @@ class MainActivity : ComponentActivity() {
             openLimitsIfAsked(intent)
             openKeepRunningIfAsked(intent)
             openSceneIfAsked(intent)
+        }
+        // A scene the user chose to add that couldn't be installed
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                model.addFailed.collect {
+                    pill.show(str(R.string.import_add_failed), str(R.string.problem_try_again)) { model.retryAdd() }
+                }
+            }
         }
         // Play's review, after a happy moment: once the screen has settled, and only if the app is still in front.
         // One at a time, so two moments at once ask once.
@@ -648,6 +692,8 @@ class MainActivity : ComponentActivity() {
                 return@setContent
             }
             DoomPetTheme(darkTheme = dark) {
+                // Quick failures on any screen show in the pill at the bottom (ui/components/Problems.kt)
+                CompositionLocalProvider(LocalProblemPill provides pill) {
                 Surface(Modifier.fillMaxSize()) {
                     val stack = rememberSaveable(
                         saver = listSaver(
@@ -703,6 +749,9 @@ class MainActivity : ComponentActivity() {
                     // One screen view per screen shown: keyed on the name, so a route's ids never reach it
                     val screenNow = screenName(top)
                     LaunchedEffect(screenNow) { Stats.screen(screenNow, "MainActivity") }
+                    // A pill's action belongs to the screen that showed it (its launchers, its callbacks): leaving
+                    // that screen takes the pill too
+                    LaunchedEffect(top) { pill.hide() }
                     LaunchedEffect(top, resumed) {
                         if (top == Route.Home) happyMoments.happened(HappyMoment.SURVIVED_DAY)
                     }
@@ -1049,29 +1098,30 @@ class MainActivity : ComponentActivity() {
                     }
                     // A pack opened from another app or picked in the builder is confirmed here, whatever screen is showing
                     val pending by model.pending.collectAsStateWithLifecycle()
-                    val message by model.message.collectAsStateWithLifecycle()
+                    val importProblem by model.importProblem.collectAsStateWithLifecycle()
                     ImportDialogs(
                         pending,
-                        message,
+                        importProblem,
                         { add ->
                             model.confirmImport(add)
                             if (add && importLeavesBuilder) setStack(leaveBuilder(stack.toList()))
                             importLeavesBuilder = false
                         },
-                        model::dismissMessage,
+                        model::dismissImportProblem,
+                        onPickAnother = { pickPack(importLeavesBuilder) },
+                        onUpdate = { Updates.openStore(this@MainActivity) },
                     )
-                    // What the shop did, wherever it was started or redeemed (a purchase finished at start too)
-                    val shopMessage by model.shopMessage.collectAsStateWithLifecycle()
-                    shopMessage?.let { text ->
-                        RcDialog(
-                            title = str(R.string.builder_our_ai),
-                            onDismissRequest = model::dismissShopMessage,
-                            confirmText = "OK",
-                            onConfirm = model::dismissShopMessage,
-                        ) {
-                            Text(text, style = MaterialTheme.typography.bodyMedium, color = RcTheme.colors.textSecondary)
-                        }
+                    // What the shop did, wherever it was started or redeemed (a purchase finished at start too), in
+                    // the pill: no dialog titled for one feature over whatever screen is open
+                    val shopNote by model.shopMessage.collectAsStateWithLifecycle()
+                    LaunchedEffect(shopNote) {
+                        val note = shopNote ?: return@LaunchedEffect
+                        pill.show(this@MainActivity.text(shopNoteText(note)))
+                        model.dismissShopMessage()
                     }
+                    // Last, so it sits over every screen
+                    ProblemPillHost(pill, Modifier.fillMaxSize().wrapContentSize(Alignment.BottomCenter))
+                }
                 }
             }
         }
@@ -1186,7 +1236,7 @@ class MainActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(this@MainActivity, R.string.toast_obituary_failed, Toast.LENGTH_SHORT).show()
+                pill.show(str(R.string.toast_obituary_failed))
             } finally {
                 obituaryBusy.value = false
             }

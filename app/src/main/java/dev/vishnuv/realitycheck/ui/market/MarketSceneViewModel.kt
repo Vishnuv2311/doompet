@@ -284,7 +284,7 @@ class MarketSceneViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 val error = marketError(e)
-                if (error == MarketError.Gone) gone() else _state.update { it.copy(report = ReportPhase.Failed(error)) }
+                if (error == MarketError.Gone) gone() else _state.update { it.copy(report = ReportPhase.Failed(error, reason)) }
             }
         }
     }

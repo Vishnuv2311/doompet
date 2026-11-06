@@ -21,7 +21,8 @@ fun remakeButtonText(s: RedoUiState): String {
     val price = s.price
     return when {
         count == 0 -> str(R.string.redo_copy_tap_the_frames_to_fix)
-        s.priceFailed -> str(R.string.make_copy_couldn_t_get_the_price)
+        // The line over the button says the price didn't load
+        s.priceFailed -> str(R.string.redo_copy_remake_frames, frames(count))
         price == null -> str(R.string.make_copy_getting_the_price)
         price == 0 -> str(R.string.redo_copy_remake_free, frames(count))
         else -> str(R.string.redo_copy_remake, frames(count), credits(price))

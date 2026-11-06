@@ -6,20 +6,24 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import dev.vishnuv.realitycheck.ui.components.ProblemPill
 
 // The published policy, on DoomPet's own Firebase Hosting site
 const val PRIVACY_POLICY_URL = "https://doompet.web.app/privacy"
 
-fun openLink(context: Context, url: String) {
-    if (!start(context, url)) Toast.makeText(context, R.string.toast_no_app_for_link, Toast.LENGTH_SHORT).show()
+/** Opens [url] in another app. With no app for it, [pill] says so; without a pill (outside the app's screens), a toast. */
+fun openLink(context: Context, url: String, pill: ProblemPill? = null) {
+    if (start(context, url)) return
+    val text = context.getString(R.string.link_no_app)
+    if (pill != null) pill.show(text) else Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 }
 
 // A store link, not the in-app review API: Play says not to trigger that from a button, and its quota can
 // show nothing. The automatic review prompt belongs to onboarding.
-fun openStoreListing(context: Context) {
+fun openStoreListing(context: Context, pill: ProblemPill? = null) {
     val id = context.packageName
     if (start(context, "market://details?id=$id")) return
-    openLink(context, "https://play.google.com/store/apps/details?id=$id")
+    openLink(context, "https://play.google.com/store/apps/details?id=$id", pill)
 }
 
 private fun start(context: Context, url: String): Boolean {

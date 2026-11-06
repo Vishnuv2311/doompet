@@ -90,6 +90,7 @@ import dev.vishnuv.realitycheck.market.Listing
 import dev.vishnuv.realitycheck.market.MarketCollection
 import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.market.MarketFeed
+import dev.vishnuv.realitycheck.market.OFFLINE_COPY
 import dev.vishnuv.realitycheck.market.sectionsOf
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.scene.SceneRef
@@ -314,9 +315,13 @@ internal fun MarketContent(
                 )
                 Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
                     MarketChips(chips, state.chip, onChip, Modifier.padding(top = 10.dp, bottom = 2.dp))
-                    if (notice != null) {
-                        ErrorLine(notice, if (notice == CANT_REACH) onRetry else null)
-                    }
+                    // At the top of the list, over what is loaded (an offline refresh keeps the list)
+                    MarketProblem(
+                        notice,
+                        Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp),
+                        onRetry = if (notice == CANT_REACH) onRetry else null,
+                        boxed = true,
+                    )
                     when {
                         state.feed is MarketFeed.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(
@@ -391,9 +396,10 @@ internal fun MarketContent(
     }
 }
 
-internal val CANT_REACH: String get() = str(R.string.submit_copy_can_t_reach_the_market)
-internal val GONE: String get() = str(R.string.market_this_scene_isn_t_in)
-internal val BROKEN: String get() = str(R.string.market_this_scene_can_t_be)
+// The market's lines for no network (shown under "You're offline"), a scene that left, and one that won't play
+internal val CANT_REACH: String get() = OFFLINE_COPY
+internal val GONE: String get() = str(R.string.market_gone)
+internal val BROKEN: String get() = str(R.string.market_broken)
 
 // The one line under the chips, if there is something to say. Gone and broken are about the scene on the stage.
 internal fun notice(state: MarketUiState, selectedBroken: Boolean): String? = when {

@@ -235,6 +235,20 @@ class ListingTest {
     }
 
     @Test
+    fun `the submit limits are read, and a bad one is the server's default`() {
+        val set = parseMarketConfig(mapOf("maxWaiting" to 5L, "maxPerDay" to 20.0))
+        assertEquals(5, set.maxWaiting)
+        assertEquals(20, set.maxPerDay)
+        listOf(null, 0L, -2L, 1.5, "3").forEach { bad ->
+            val config = parseMarketConfig(mapOf("maxWaiting" to bad, "maxPerDay" to bad))
+            assertEquals(DEFAULT_MAX_WAITING, config.maxWaiting)
+            assertEquals(DEFAULT_MAX_PER_DAY, config.maxPerDay)
+        }
+        assertEquals(3, DEFAULT_MAX_WAITING)
+        assertEquals(10, DEFAULT_MAX_PER_DAY)
+    }
+
+    @Test
     fun `a malformed config never throws`() {
         assertEquals(MarketConfig(emptyList(), 0), parseMarketConfig(mapOf("collections" to "x", "termsVersion" to "y")))
         assertEquals(0, parseMarketConfig(mapOf("termsVersion" to 1.5)).termsVersion)

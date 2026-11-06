@@ -79,25 +79,25 @@ class MakeStateTest {
     @Test fun `a listing the server can't remake says to try Your AI`() {
         // Only a refusal that says no_idea is about the idea
         assertEquals(
-            "This scene has no idea to make again. Try Your AI.",
-            startErrorText(startFailure("FAILED_PRECONDITION", mapOf("reason" to "no_idea")), "FAILED_PRECONDITION", fromListing = true),
+            "Our AI can't remake this one. Try Your AI.",
+            startProblem(startFailure("FAILED_PRECONDITION", mapOf("reason" to "no_idea")), "FAILED_PRECONDITION", fromListing = true).text,
         )
         // A changed price is still a changed price
         assertEquals(
-            "The price changed to 3 credits. Tap again to pay that.",
-            startErrorText(StartFailure.PriceChanged(3), "FAILED_PRECONDITION", fromListing = true),
+            ProblemCopy(null, "It's 3 credits now. Tap Make to go on.", ProblemAction.MAKE),
+            startProblem(StartFailure.PriceChanged(3), "FAILED_PRECONDITION", fromListing = true),
         )
         assertEquals(
-            "Couldn't start. Check your connection and try again.",
-            startErrorText(StartFailure.Other, "FAILED_PRECONDITION", fromListing = false),
+            ProblemCopy(null, "Couldn't start. Try again.", ProblemAction.TRY_AGAIN),
+            startProblem(StartFailure.Other, "FAILED_PRECONDITION", fromListing = false),
         )
     }
 
     @Test fun `another failed precondition from a listing is not about the idea`() {
         // Our AI isn't available, or the photo isn't uploaded yet: no details, or another reason
         for (details in listOf(null, mapOf("reason" to "photo"), mapOf("other" to "no_idea"))) {
-            val text = startErrorText(startFailure("FAILED_PRECONDITION", details), "FAILED_PRECONDITION", fromListing = true)
-            assertEquals("Couldn't start. Check your connection and try again.", text)
+            val text = startProblem(startFailure("FAILED_PRECONDITION", details), "FAILED_PRECONDITION", fromListing = true).text
+            assertEquals("Couldn't start. Try again.", text)
         }
     }
 
@@ -108,7 +108,7 @@ class MakeStateTest {
     }
 
     @Test fun `a listing that couldn't load leaves the normal composer`() {
-        val failed = ready.copy(listingId = listing.id, listingProblem = "Can't reach the market.")
+        val failed = ready.copy(listingId = listing.id, listingProblem = "Connect, then try again.")
         assertTrue(failed.canMake())
     }
 
@@ -123,16 +123,19 @@ class MakeStateTest {
     }
 
     @Test fun `the market's lines when a listing can't be had`() {
-        assertEquals("This scene isn't in the market any more.", listingProblem(null))
-        assertEquals("This scene isn't in the market any more.", listingProblem(MarketError.Gone))
-        assertEquals("Can't reach the market.", listingProblem(MarketError.Offline))
-        assertEquals("Can't reach the market.", listingProblem(MarketError.Refused))
+        assertEquals("This scene left the market.", listingProblem(null))
+        assertEquals("This scene left the market.", listingProblem(MarketError.Gone))
+        assertEquals("Connect, then try again.", listingProblem(MarketError.Offline))
+        assertEquals("Connect, then try again.", listingProblem(MarketError.Refused))
     }
 
     @Test fun `a listing taken out before the start says so`() {
-        assertEquals("This scene isn't in the market any more.", startErrorText(StartFailure.Other, "NOT_FOUND", fromListing = true))
-        assertEquals("Couldn't start. Check your connection and try again.", startErrorText(StartFailure.Other, "NOT_FOUND", fromListing = false))
-        assertEquals("No credits left. Buy a pack in Settings.", startErrorText(StartFailure.NoCredits, "RESOURCE_EXHAUSTED", fromListing = true))
+        assertEquals("This scene left the market.", startProblem(StartFailure.Other, "NOT_FOUND", fromListing = true).text)
+        assertEquals("Couldn't start. Try again.", startProblem(StartFailure.Other, "NOT_FOUND", fromListing = false).text)
+        assertEquals(
+            ProblemCopy("Out of credits", "Get more to make this scene.", ProblemAction.GET_CREDITS),
+            startProblem(StartFailure.NoCredits, "RESOURCE_EXHAUSTED", fromListing = true),
+        )
     }
 
     @Test fun `Ultra Thinking is off by default`() {
@@ -162,18 +165,41 @@ class MakeStateTest {
         assertEquals(MakePhase.Ready("p1"), ready.copy(job = job("done"), madeLocalId = "p1").phase)
         assertEquals(MakePhase.Arriving(true), ready.copy(job = job("done"), fetchFailed = true).phase)
         assertEquals(MakePhase.Arriving(false), ready.copy(job = job("done")).phase)
-        val failed = ready.copy(job = job("failed", error = "Couldn't make it", refunded = true))
+        val failed = ready.copy(job = job("failed", error = "Something went wrong making the scene", refunded = true))
         assertEquals(MakePhase.Compose, failed.phase)
-        assertEquals("Couldn't make it. Your credits are back.", failed.failure)
+        assertEquals(JobFailure("Your scene couldn't be made", "Your credits are back.", refused = false), failed.failure)
         assertNull(ready.failure)
         assertNull(ready.copy(job = running).failure)
+    }
+
+    @Test fun `make it again pays only at the price on its button`() {
+        val failed = ready.copy(job = job("failed", error = "Something went wrong making the scene", refunded = true))
+        assertTrue(failed.againStarts())
+        assertEquals("Make it again \u00b7 1 credit", againLabel(failed))
+        assertEquals("Make it again \u00b7 3 credits", againLabel(failed.copy(price = 3, credits = 5)))
+        // No price yet, or too few credits: the button says no price and starts nothing
+        assertFalse(failed.copy(price = null).againStarts())
+        assertEquals("Make it again", againLabel(failed.copy(price = null)))
+        assertFalse(failed.copy(credits = 0).againStarts())
+        // Picked up after a restart, the composer is empty: it is only filled, and the person taps Make
+        val empty = failed.copy(description = "", photo = null)
+        assertFalse(empty.againStarts())
+        assertEquals("Make it again", againLabel(empty))
+    }
+
+    @Test fun `a failed job knows it was Make it mine, even picked up again`() {
+        val failed = ready.copy(job = job("failed"))
+        assertFalse(failed.failureFromListing)
+        assertTrue(failed.copy(job = job("failed").copy(fromListing = "L1")).failureFromListing)
+        assertTrue(failed.copy(listingId = "L1").failureFromListing)
     }
 
     @Test fun buttonText() {
         assertEquals("Sign in with Google", makeButtonText(ready.copy(signedIn = false)))
         assertEquals("Starting\u2026", makeButtonText(ready.copy(starting = true)))
         assertEquals("Getting the price\u2026", makeButtonText(ready.copy(price = null)))
-        assertEquals("Couldn't get the price", makeButtonText(ready.copy(price = null, priceFailed = true)))
+        // The line under the frames says the price didn't load
+        assertEquals("Make scene", makeButtonText(ready.copy(price = null, priceFailed = true)))
         assertEquals("Make scene \u00b7 1 credit", makeButtonText(ready))
         assertEquals("Make scene \u00b7 2 credits", makeButtonText(ready.copy(price = 2)))
         assertEquals("Our AI isn't in this version yet", makeButtonText(ready.copy(available = false)))

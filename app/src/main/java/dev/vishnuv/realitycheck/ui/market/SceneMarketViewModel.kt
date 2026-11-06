@@ -1,10 +1,12 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.functions.FirebaseFunctionsException
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.cloud.Market
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.SubmissionState
@@ -18,7 +20,14 @@ import dev.vishnuv.realitycheck.market.liveListingAfter
 import dev.vishnuv.realitycheck.market.madeWithFor
 import dev.vishnuv.realitycheck.market.marketError
 import dev.vishnuv.realitycheck.market.replacesFor
+import dev.vishnuv.realitycheck.market.Attempts
+import dev.vishnuv.realitycheck.market.DEFAULT_MAX_PER_DAY
+import dev.vishnuv.realitycheck.market.DEFAULT_MAX_WAITING
+import dev.vishnuv.realitycheck.market.MarketConfig
+import dev.vishnuv.realitycheck.market.SubmitProblem
+import dev.vishnuv.realitycheck.market.submitProblem
 import dev.vishnuv.realitycheck.market.submitProblemText
+import dev.vishnuv.realitycheck.util.text
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import javax.inject.Inject
@@ -43,18 +52,25 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val STATUS_WAIT_MS = 4_000L
 
 // Where a scene's market part stands. canSubmit is null until read; the part shows nothing until then.
+// error: the line to show, never the server's words. problem: what stopped a submit, so the sheet can put the line
+// by the field it is about. retry: what the line's Try again does, when it has one.
 @Immutable
 data class SceneMarketState(
     val canSubmit: Boolean? = null,
     val sending: Boolean = false,
     val withdrawing: Boolean = false,
     val error: String? = null,
+    val problem: SubmitProblem? = null,
+    val retry: MarketRetry? = null,
 )
+
+enum class MarketRetry { PUT, TAKE_OUT }
 
 // One local scene's market part: its submission's status, sending it, and taking its listing out. Nothing about the
 // scene's words is logged. The view model is keyed by the scene, so each scene starts from its own state.
 @HiltViewModel
 class SceneMarketViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val market: Market,
     private val packs: PackStore,
     private val ourAi: OurAi,
@@ -78,12 +94,14 @@ class SceneMarketViewModel @Inject constructor(
     val statusLoaded: StateFlow<Boolean> = _statusLoaded.asStateFlow()
 
     private val _state = MutableStateFlow(SceneMarketState())
+    private val attempts = Attempts()
     val state: StateFlow<SceneMarketState> = _state.asStateFlow()
 
     // The scene this part is for; reads its market links once
     fun bind(id: String) {
         if (localId.value == id) return
         localId.value = id
+        attempts.next()
         _state.value = SceneMarketState()
         _statusLoaded.value = false
         viewModelScope.launch {
@@ -127,7 +145,8 @@ class SceneMarketViewModel @Inject constructor(
     fun submit(name: String, idea: String, style: KitStyle, onDone: () -> Unit) {
         val id = localId.value ?: return
         if (_state.value.sending) return
-        _state.update { it.copy(sending = true, error = null) }
+        val attempt = attempts.next()
+        _state.update { it.copy(sending = true, error = null, problem = null, retry = null) }
         viewModelScope.launch {
             try {
                 val (job, madeHere) = withContext(Dispatchers.IO) { ourAi.jobFor(id) to market.links.madeHere(id) }
@@ -147,7 +166,8 @@ class SceneMarketViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                showError(e, sending = false)
+                // Sending stays on until the line is ready, so Send can't be tapped again under a line still coming
+                showFailure(e, attempt, sending = false)
             }
         }
     }
@@ -157,7 +177,8 @@ class SceneMarketViewModel @Inject constructor(
         val id = localId.value ?: return
         val listing = liveListing.value ?: return
         if (_state.value.withdrawing) return
-        _state.update { it.copy(withdrawing = true, error = null) }
+        attempts.next()
+        _state.update { it.copy(withdrawing = true, error = null, problem = null, retry = null) }
         viewModelScope.launch {
             try {
                 market.withdraw(listing)
@@ -169,7 +190,11 @@ class SceneMarketViewModel @Inject constructor(
                 // A listing that is gone is not live: nothing is left to take out
                 if (marketError(e) == MarketError.Gone) forgetLive(id)
                 _state.update {
-                    it.copy(withdrawing = false, error = if (marketError(e) == MarketError.Offline) CANT_REACH else WITHDRAW_FAILED_COPY)
+                    it.copy(
+                        withdrawing = false,
+                        error = if (marketError(e) == MarketError.Offline) CANT_REACH else WITHDRAW_FAILED_COPY,
+                        retry = MarketRetry.TAKE_OUT,
+                    )
                 }
             }
         }
@@ -181,14 +206,52 @@ class SceneMarketViewModel @Inject constructor(
     }
 
     // The submit sheet opens clean: an old failure isn't shown again
-    fun clearError() = _state.update { it.copy(error = null) }
+    fun clearError() {
+        attempts.next()
+        _state.update { it.copy(error = null, problem = null, retry = null) }
+    }
 
     // The account couldn't be read before the sheet: said on the card
-    fun showOffline() = _state.update { it.copy(error = CANT_REACH) }
+    fun showOffline() {
+        attempts.next()
+        _state.update { it.copy(error = CANT_REACH, problem = null, retry = MarketRetry.PUT) }
+    }
 
-    // A failure reached the scene's part from outside (a draft that couldn't be read)
-    fun showError(e: Throwable, sending: Boolean = _state.value.sending) {
-        val server = (e as? FirebaseFunctionsException)?.message
-        _state.update { it.copy(sending = sending, error = submitProblemText(marketError(e), server)) }
+    // A failure that reached the scene's part from outside (a draft that couldn't be read)
+    fun showError(e: Throwable) {
+        val attempt = attempts.next()
+        viewModelScope.launch { showFailure(e, attempt, sending = null) }
+    }
+
+    // The line for a failed submit. The server's words only say which refusal it was; the line is always the app's
+    // own. A limit's line says the market's own number, so it waits on config/market first; by then a newer attempt
+    // may have started, and the line is dropped. sending: what sending becomes (null leaves it), set either way, as
+    // nothing else can start a send while this one is on.
+    private suspend fun showFailure(e: Throwable, attempt: Long, sending: Boolean?) {
+        val functions = e as? FirebaseFunctionsException
+        val problem = submitProblem(marketError(e), functions?.code?.name, functions?.message)
+        val retry = if (problem == SubmitProblem.OFFLINE || problem == SubmitProblem.OTHER) MarketRetry.PUT else null
+        val config = if (problem == SubmitProblem.WAITING || problem == SubmitProblem.TODAY) readConfig() else null
+        val line = context.text(
+            submitProblemText(
+                problem,
+                maxWaiting = config?.maxWaiting ?: DEFAULT_MAX_WAITING,
+                maxPerDay = config?.maxPerDay ?: DEFAULT_MAX_PER_DAY,
+            ),
+        )
+        _state.update {
+            val now = if (sending == null) it else it.copy(sending = sending)
+            if (attempts.isLatest(attempt)) now.copy(error = line, problem = problem, retry = retry) else now
+        }
+    }
+
+    private suspend fun readConfig(): MarketConfig? = try {
+        withTimeoutOrNull(CONFIG_WAIT_MS) { market.config() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 }
+
+private const val CONFIG_WAIT_MS = 3_000L

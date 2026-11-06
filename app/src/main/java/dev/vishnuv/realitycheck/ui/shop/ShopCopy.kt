@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.ui.shop
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.cloud.ShopNote
 import dev.vishnuv.realitycheck.util.Txt
 import dev.vishnuv.realitycheck.util.plural
 import dev.vishnuv.realitycheck.util.txt
@@ -38,3 +39,25 @@ fun routeText(route: FreeRoute): Pair<Txt, Txt> = when (route) {
 // The sheet closes by itself once the balance covers the price (a purchase arrived). It stays open while the
 // balance is unknown and when there is no price.
 fun shouldClose(need: Int?, have: Int?): Boolean = need != null && have != null && have >= need
+
+// What the shop says after a tap or a purchase, in the sheet or in the pill
+fun shopNoteText(note: ShopNote): Txt = when (note) {
+    is ShopNote.Added -> txt(R.string.shop_added_credits, note.credits)
+    ShopNote.SignIn -> txt(R.string.shop_sign_in_to_buy)
+    ShopNote.SignInFailed -> txt(R.string.account_couldnt_sign_in)
+    ShopNote.Redeem -> txt(R.string.shop_paid_credits_later)
+    ShopNote.Pending -> txt(R.string.shop_payment_pending)
+    ShopNote.Failed -> txt(R.string.shop_payment_failed)
+}
+
+/** A good outcome reads as plain words; the rest get the problem mark. */
+fun isProblem(note: ShopNote): Boolean = note !is ShopNote.Added
+
+/** The button the sheet offers with a note, if any. */
+enum class ShopNoteAction { SIGN_IN, BUY_AGAIN }
+
+fun shopNoteAction(note: ShopNote): ShopNoteAction? = when (note) {
+    ShopNote.SignIn, ShopNote.SignInFailed -> ShopNoteAction.SIGN_IN
+    ShopNote.Failed -> ShopNoteAction.BUY_AGAIN
+    else -> null
+}

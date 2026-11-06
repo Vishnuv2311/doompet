@@ -59,6 +59,7 @@ import dev.vishnuv.realitycheck.ui.components.tileLine
 import dev.vishnuv.realitycheck.ui.home.spotDrop
 import dev.vishnuv.realitycheck.ui.home.spotRadius
 import dev.vishnuv.realitycheck.ui.home.spotlight
+import dev.vishnuv.realitycheck.ui.components.ProblemMark
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
@@ -80,7 +81,7 @@ enum class MakeItMineWay {
 }
 
 // Our AI makes a listing again from its idea; one with none says so (ruling R32)
-internal val NO_IDEA: String get() = str(R.string.make_it_mine_this_scene_has_no_idea)
+internal val NO_IDEA: String get() = str(R.string.make_it_mine_no_idea)
 
 private val BOX_H = 140.dp
 private val THEIRS_VICTIM = 112.dp
@@ -243,12 +244,15 @@ private fun WayRow(title: String, line: String, end: String?, onClick: () -> Uni
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = if (enabled) c.textPrimary else c.textTertiary)
-            Text(
-                line,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (enabled) c.textSecondary else c.danger,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+            if (enabled) {
+                Text(line, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+            } else {
+                // Why it is off, with the soft mark; the Your AI row below is the way on
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+                    ProblemMark(size = 18.dp)
+                    Text(line, style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
+                }
+            }
         }
         if (end != null) {
             Text(end, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = c.textPrimary)

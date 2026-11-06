@@ -32,7 +32,7 @@ class PushService : FirebaseMessagingService() {
         val jobId = message.data["jobId"] ?: return
         when (message.data["status"]) {
             "done" -> ResultsWorker.enqueueScene(this, jobId)
-            "failed" -> Notifications.failed(this, null)
+            "failed" -> Notifications.failed(this)
         }
     }
 }

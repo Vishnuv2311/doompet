@@ -9,7 +9,8 @@
     <string name="block_editor_your_changes_to_the_block">Your changes to the %1$s block screen won\'t be kept.</string>
     <string name="block_editor_keep_editing">Keep editing</string>
     <string name="block_editor_discard">Discard</string>
-    <string name="block_editor_couldn_t_open_this_design">Couldn\'t open this design.</string>
+    <string name="block_editor_design_damaged">This design is damaged</string>
+    <string name="block_editor_start_a_new_one">Start a new one.</string>
     <string name="block_editor_close">Close</string>
     <string name="block_editor_close_2">Close %1$s</string>
     <string name="block_editor_open_in_s">Open in %1$ss</string>
@@ -28,7 +29,8 @@
     <string name="text_tool_aa">Aa</string>
     <string name="block_editor_use_for_all_limited_apps">Use for all limited apps</string>
     <string name="block_editor_couldn_t_save_the_design">Couldn\'t save the design. Try again.</string>
-    <string name="block_editor_that_picture_couldn_t_be">That picture couldn\'t be opened.</string>
+    <string name="block_editor_photo_won_t_open">That photo won\'t open. Pick another.</string>
+    <string name="block_editor_pick_photo">Pick photo</string>
     <string name="block_editor_your_changes_to_the_instagram">Your changes to the Instagram block screen won\'t be kept.</string>
     <string name="colour_slider_text_colour">Text colour</string>
     <string name="design_canvas_put_it_down">Put it down.</string>

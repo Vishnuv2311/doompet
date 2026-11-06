@@ -15,9 +15,18 @@ fun makeButtonText(s: MakeState): String = when {
     // Make it mine: the idea is the words, the photo the victim
     s.fromListing != null && !canMakeWithOurAi(s.fromListing) -> str(R.string.make_copy_our_ai_can_t_make)
     s.fromListing != null && s.photo == null -> str(R.string.make_copy_add_a_photo_first)
-    s.priceFailed -> str(R.string.make_copy_couldn_t_get_the_price)
+    // The line under the frames says the price didn't load
+    s.priceFailed -> str(R.string.make_copy_make)
     s.price == null -> str(R.string.make_copy_getting_the_price)
     else -> str(R.string.make_copy_make_scene, credits(s.price))
+}
+
+// Make it again starts on the tap only when the composer holds the brief and its price is on the button
+fun MakeState.againStarts(): Boolean = !composerEmpty && canMake() && price != null
+
+fun againLabel(s: MakeState): String {
+    val price = s.price
+    return if (s.againStarts() && price != null) str(R.string.builder_problem_make_again_price, credits(price)) else str(R.string.builder_problem_make_again)
 }
 
 // Null while the balance is unknown

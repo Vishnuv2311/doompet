@@ -23,7 +23,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vishnuv.realitycheck.market.JoinStart
 import dev.vishnuv.realitycheck.market.canSend
+import dev.vishnuv.realitycheck.market.OFFLINE_COPY
+import dev.vishnuv.realitycheck.market.SubmitProblem
 import dev.vishnuv.realitycheck.market.refusalNoteText
+import dev.vishnuv.realitycheck.market.refusalSaysResend
 import dev.vishnuv.realitycheck.market.showTakeOut
 import dev.vishnuv.realitycheck.market.submitStatusText
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
@@ -60,6 +63,24 @@ fun SceneMarketSection(
     if (state.canSubmit != true) return
 
     val current = status?.status
+    // Put in the market: the join first when it has something to ask (sign-in, handle, rules), then the sheet
+    val put: () -> Unit = {
+        scope.launch {
+            try {
+                draft = model.draft()
+                when (join.begin(changing = false)) {
+                    JoinStart.ASK -> sheet = MarketSheet.JOIN
+                    JoinStart.READY -> sheet = MarketSheet.SUBMIT
+                    // The sheet stays shut and the card says why
+                    JoinStart.FAILED -> model.showOffline()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                model.showError(e)
+            }
+        }
+    }
     Spacer(Modifier.height(12.dp))
     SceneMarketContent(
         line = submitStatusText(status),
@@ -72,24 +93,16 @@ fun SceneMarketSection(
         busy = state.sending || state.withdrawing,
         // The sheet shows its own failure; the card shows the others
         error = if (sheet == null) state.error else null,
-        onPut = {
-            scope.launch {
-                try {
-                    draft = model.draft()
-                    when (join.begin(changing = false)) {
-                        JoinStart.ASK -> sheet = MarketSheet.JOIN
-                        JoinStart.READY -> sheet = MarketSheet.SUBMIT
-                        // The sheet stays shut and the card says why
-                        JoinStart.FAILED -> model.showOffline()
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    model.showError(e)
-                }
-            }
-        },
+        onPut = put,
         onTakeOut = { sheet = MarketSheet.TAKE_OUT },
+        sendAgain = refusalSaysResend(status),
+        // Try again does what failed; a submit's other lines (a limit, a scene too big) have none
+        onRetry = when (state.retry) {
+            MarketRetry.PUT -> put
+            MarketRetry.TAKE_OUT -> model::withdraw
+            null -> if (state.problem == SubmitProblem.TERMS) put else null
+        },
+        retryLabel = if (state.retry == null && state.problem == SubmitProblem.TERMS) stringResource(R.string.submit_read_rules) else null,
     )
     when (sheet) {
         MarketSheet.JOIN -> JoinSheet(join, onJoined = { sheet = MarketSheet.SUBMIT }, onDismiss = { sheet = null })
@@ -100,6 +113,17 @@ fun SceneMarketSection(
                 error = state.error,
                 onSend = { name, idea, style -> model.submit(name, idea, style) { sheet = null } },
                 onDismiss = { sheet = null },
+                problem = state.problem,
+                // The rules changed since the join: the join sheet shows them, then this sheet comes back
+                onReadRules = {
+                    sheet = null
+                    put()
+                },
+                // A limit or a scene too big, read: the line goes with the sheet
+                onOk = {
+                    sheet = null
+                    model.clearError()
+                },
             )
         }
         MarketSheet.TAKE_OUT -> RcConfirmDialog(
@@ -132,6 +156,9 @@ internal fun SceneMarketContent(
     onTakeOut: () -> Unit,
     modifier: Modifier = Modifier,
     note: String? = null,
+    sendAgain: Boolean = false,
+    onRetry: (() -> Unit)? = null,
+    retryLabel: String? = null,
 ) {
     val c = RcTheme.colors
     RcCard(modifier.fillMaxWidth()) {
@@ -154,13 +181,14 @@ internal fun SceneMarketContent(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        ErrorLine(error)
+        MarketProblem(error, onRetry = onRetry?.takeIf { !busy }, action = retryLabel)
         if (canSend) {
             Spacer(Modifier.height(12.dp))
-            if (live) {
-                RcSecondaryButton(stringResource(R.string.scene_market_section_send_a_new_version), onPut, Modifier.fillMaxWidth(), enabled = !busy)
-            } else {
-                RcAccentButton(stringResource(R.string.scene_market_section_put_in_the_market), onPut, Modifier.fillMaxWidth(), enabled = !busy)
+            when {
+                // The note says the scene didn't arrive or wasn't checked: sending it again is the fix
+                sendAgain -> RcAccentButton(stringResource(R.string.submit_send_again), onPut, Modifier.fillMaxWidth(), enabled = !busy)
+                live -> RcSecondaryButton(stringResource(R.string.scene_market_section_send_a_new_version), onPut, Modifier.fillMaxWidth(), enabled = !busy)
+                else -> RcAccentButton(stringResource(R.string.scene_market_section_put_in_the_market), onPut, Modifier.fillMaxWidth(), enabled = !busy)
             }
         }
         if (live) {
@@ -184,7 +212,7 @@ private fun MarketNotSentLight() = PreviewMarket(dark = false, line = null)
 
 @Preview(name = "Market, not sent, dark", widthDp = 360)
 @Composable
-private fun MarketNotSentDark() = PreviewMarket(dark = true, line = null, error = "Can't reach the market.")
+private fun MarketNotSentDark() = PreviewMarket(dark = true, line = null, error = OFFLINE_COPY)
 
 @Preview(name = "Market, checking, light", widthDp = 360)
 @Composable
@@ -196,8 +224,8 @@ private fun MarketLiveDark() = PreviewMarket(dark = true, line = "In the market"
 
 @Preview(name = "Market, refused, light", widthDp = 360)
 @Composable
-private fun MarketRefusedLight() = PreviewMarket(dark = false, line = "Not accepted: copied from someone else", refused = true)
+private fun MarketRefusedLight() = PreviewMarket(dark = false, line = "Not accepted: it copies someone else's scene.", refused = true)
 
 @Preview(name = "Market, refused with a note, dark", widthDp = 360)
 @Composable
-private fun MarketRefusedNoteDark() = PreviewMarket(dark = true, line = "Not accepted: something else", refused = true, note = "The cat's face is cut off in the last stage.")
+private fun MarketRefusedNoteDark() = PreviewMarket(dark = true, line = "Not accepted: something else.", refused = true, note = "The cat's face is cut off in the last stage.")

@@ -48,7 +48,10 @@ data class RedoUiState(
     val credits: Int? = null,
     val job: SceneJob? = null,
     val starting: Boolean = false,
-    val error: String? = null,
+    // Why the fix didn't start, or can't be had here at all
+    val error: ProblemCopy? = null,
+    // This phone didn't make the scene, so nothing here can fix it: OK leaves
+    val notHere: Boolean = false,
     // The new revision is on this phone
     val fixed: Boolean = false,
     val fetchFailed: Boolean = false,
@@ -107,7 +110,7 @@ class RedoViewModel @Inject constructor(
         }
         val jobId = ourAi.jobFor(localId)
         if (jobId == null) {
-            _state.update { it.copy(error = str(R.string.redo_view_model_this_scene_can_t_be)) }
+            _state.update { it.copy(error = ProblemCopy(null, str(R.string.redo_here), ProblemAction.OK), notHere = true) }
             return
         }
         watching = viewModelScope.launch {
@@ -166,6 +169,16 @@ class RedoViewModel @Inject constructor(
 
     fun setNote(note: String) = _state.update { it.copy(note = note.take(MAX_NOTE)) }
 
+    fun dismissError() = _state.update { it.copy(error = null) }
+
+    // The fix failed: the same frames are picked again, priced, and wait for a tap on Remake
+    fun retryRedo() {
+        val frames = _state.value.job?.redo?.frames.orEmpty().toSet()
+        if (frames.isEmpty()) return
+        _state.update { it.copy(selected = frames, fixed = false, error = null) }
+        refreshPrice()
+    }
+
     // The last question wins: an older answer for another selection is dropped with its coroutine
     fun refreshPrice() {
         pricing?.cancel()
@@ -198,9 +211,9 @@ class RedoViewModel @Inject constructor(
                 }
                 .onFailure { e ->
                     val functions = e as? FirebaseFunctionsException
-                    val failure = startFailure(functions?.code?.name, functions?.details)
+                    val failure = startFailure(functions?.code?.name, functions?.details, functions?.message, offline = isOffline(e))
                     _state.update {
-                        it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = failure.text())
+                        it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = redoStartProblem(failure))
                     }
                 }
             _state.update { it.copy(starting = false) }

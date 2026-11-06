@@ -64,6 +64,10 @@ import dev.vishnuv.realitycheck.cloud.RedoState
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.ui.components.FrameTile
 import dev.vishnuv.realitycheck.ui.components.NightFooter
+import dev.vishnuv.realitycheck.ui.components.ProblemIcon
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
+import dev.vishnuv.realitycheck.ui.settings.openStoreListing
+import androidx.compose.ui.platform.LocalContext
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
@@ -88,6 +92,7 @@ fun RedoScreen(
     model: RedoViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
+    val context = LocalContext.current
     var previewing by rememberSaveable { mutableStateOf(false) }
     var showShop by rememberSaveable { mutableStateOf(false) }
     var playingRow by rememberSaveable { mutableStateOf<String?>(null) }
@@ -102,6 +107,18 @@ fun RedoScreen(
         onNote = model::setNote,
         onRetryPrice = model::refreshPrice,
         onRetryFetch = model::retryFetch,
+        onRetryRedo = model::retryRedo,
+        onProblem = { a ->
+            when (a) {
+                ProblemAction.TRY_AGAIN -> model.remake()
+                ProblemAction.REMAKE -> model.remake()
+                ProblemAction.MAKE_AGAIN -> onRemakeWhole()
+                ProblemAction.GET_CREDITS -> showShop = true
+                ProblemAction.WRITE_TO_US -> openStoreListing(context)
+                ProblemAction.OK -> if (state.notHere) onDone() else model.dismissError()
+                else -> model.dismissError()
+            }
+        },
         onPreview = { previewing = true },
         onRemakeWhole = onRemakeWhole,
         onAction = {
@@ -132,6 +149,8 @@ internal fun RedoContent(
     onPreview: () -> Unit,
     onRemakeWhole: () -> Unit,
     onAction: () -> Unit,
+    onRetryRedo: () -> Unit = {},
+    onProblem: (ProblemAction) -> Unit = {},
 ) {
     val c = RcTheme.colors
     val action = state.action
@@ -164,7 +183,7 @@ internal fun RedoContent(
                     onToggle = onToggle,
                 )
             }
-            RedoProgress(state, onRetryFetch = onRetryFetch, onPreview = onPreview)
+            RedoProgress(state, onRetryFetch = onRetryFetch, onRetryRedo = onRetryRedo, onPreview = onPreview, onProblem = onProblem)
             RcTextAction(
                 wholeText(state.wholePrice),
                 onRemakeWhole,
@@ -175,7 +194,8 @@ internal fun RedoContent(
         NightFooter {
             Column(Modifier.rcContentWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 NoteField(state.note, onNote)
-                if (state.priceFailed) RcTextAction(stringResource(R.string.our_ai_tab_try_again), onRetryPrice, Modifier.fillMaxWidth())
+                val priced = if (state.priceFailed) priceProblem() else null
+                ProblemLine(priced?.text, action = priced?.action?.label(), onAction = onRetryPrice)
                 freeFixNote(state.job, state.freeFixFrames)?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
                 }
@@ -231,12 +251,21 @@ private fun NoteField(value: String, onValueChange: (String) -> Unit) {
 private val NOTE_LABEL: String get() = str(R.string.redo_what_s_wrong_with_them)
 
 @Composable
-private fun RedoProgress(state: RedoUiState, onRetryFetch: () -> Unit, onPreview: () -> Unit) {
+private fun RedoProgress(state: RedoUiState, onRetryFetch: () -> Unit, onRetryRedo: () -> Unit, onPreview: () -> Unit, onProblem: (ProblemAction) -> Unit) {
     val c = RcTheme.colors
     val redo = state.job?.redo
     val body = MaterialTheme.typography.bodyMedium
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.error?.let { Text(it, style = body, color = c.danger) }
+        val error = state.error
+        ProblemLine(
+            error?.text,
+            head = error?.head,
+            action = error?.action?.label(),
+            onAction = error?.action?.let { a -> { onProblem(a) } },
+            icon = if (error?.offline == true) ProblemIcon.OFFLINE else ProblemIcon.ALERT,
+        )
+        // A failed fix shows until the same frames are picked again
+        val failed = if (redo?.status == "failed" && state.selected.isEmpty() && !state.fixed && !state.fetchFailed) redoFailure(redo.error, redo.refunded) else null
         when {
             state.starting -> Text(stringResource(R.string.redo_starting), style = body, color = c.textSecondary)
             redo?.running == true -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -247,18 +276,20 @@ private fun RedoProgress(state: RedoUiState, onRetryFetch: () -> Unit, onPreview
                     color = c.textSecondary,
                 )
             }
-            state.fetchFailed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.redo_couldn_t_bring_your_new), Modifier.weight(1f), style = body, color = c.danger)
-                RcTextAction(stringResource(R.string.our_ai_tab_try_again), onRetryFetch)
-            }
+            state.fetchFailed -> ProblemLine(
+                stringResource(R.string.redo_fetch),
+                action = stringResource(R.string.problem_try_again),
+                onAction = onRetryFetch,
+            )
             state.fixed -> {
                 Text(stringResource(R.string.redo_your_new_frames_are_in), style = body, color = c.textPrimary)
                 RcSecondaryButton(stringResource(R.string.redo_preview), onPreview, Modifier.fillMaxWidth())
             }
-            redo?.status == "failed" -> Text(
-                (redo.error ?: stringResource(R.string.redo_couldn_t_remake_those_frames)).trimEnd('.') + "." + if (redo.refunded) stringResource(R.string.redo_your_credits_are_back) else "",
-                style = body,
-                color = c.danger,
+            failed != null -> ProblemLine(
+                failed.text,
+                head = failed.head,
+                action = failed.action?.label(),
+                onAction = onRetryRedo,
             )
         }
     }

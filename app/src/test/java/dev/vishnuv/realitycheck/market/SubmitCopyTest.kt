@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import dev.vishnuv.realitycheck.util.english
 import org.junit.Test
 import kotlinx.coroutines.test.runTest
 
@@ -30,7 +31,7 @@ class SubmitCopyTest {
 
     @Test
     fun `a copy is refused with its reason`() {
-        assertEquals("Not accepted: copied from someone else", submitStatusText(state("refused", "copied")))
+        assertEquals("Not accepted: it copies someone else's scene.", submitStatusText(state("refused", "copied")))
     }
 
     @Test
@@ -156,30 +157,114 @@ class SubmitCopyTest {
         assertEquals(HANDLE_RULE, handleHint("a".repeat(21)))
     }
 
+    // The server's words, as functions/src/market.ts throws them, with their codes
+    private fun refused(code: String, message: String) = submitProblem(MarketError.Refused, code, message)
+
     @Test
-    fun `a failed submit says why in plain words`() {
-        assertEquals("Can't reach the market.", submitProblemText(MarketError.Offline, null))
-        assertEquals("Too many scenes today", submitProblemText(MarketError.Refused, "Too many scenes today"))
-        assertEquals("Couldn't send it. Try again.", submitProblemText(MarketError.Refused, " "))
-        assertEquals("Couldn't send it. Try again.", submitProblemText(MarketError.Refused, null))
-        assertEquals("This scene can't be shared.", submitProblemText(MarketError.Broken, null))
-        assertEquals("Sign in to share a scene.", submitProblemText(MarketError.SignedOut, null))
+    fun `each refusal of submitScene the app knows is read by its code and words`() {
+        assertEquals(SubmitProblem.WAITING, refused("RESOURCE_EXHAUSTED", "Too many scenes are waiting"))
+        assertEquals(SubmitProblem.TODAY, refused("RESOURCE_EXHAUSTED", "Too many scenes today"))
+        assertEquals(SubmitProblem.NAME, refused("INVALID_ARGUMENT", "Name it in up to 40 characters"))
+        assertEquals(SubmitProblem.IDEA, refused("INVALID_ARGUMENT", "The idea is up to 500 characters"))
+        assertEquals(SubmitProblem.NO_HANDLE, refused("FAILED_PRECONDITION", "Pick a handle first"))
+        assertEquals(SubmitProblem.TERMS, refused("FAILED_PRECONDITION", "Accept the terms first"))
+    }
+
+    @Test
+    fun `any other refusal is a plain could not send, whatever the server said`() {
+        listOf(
+            "INVALID_ARGUMENT" to "Bad submission id",
+            "INVALID_ARGUMENT" to "Bad style",
+            "FAILED_PRECONDITION" to "Upload the scene first",
+            "FAILED_PRECONDITION" to "The upload isn't ready",
+            "FAILED_PRECONDITION" to "That scene can't be replaced",
+            "PERMISSION_DENIED" to "Not your scene",
+            // The right words under another code are not that refusal
+            "INVALID_ARGUMENT" to "Too many scenes today",
+            "RESOURCE_EXHAUSTED" to "Something new",
+        ).forEach { (code, message) -> assertEquals(message, SubmitProblem.OTHER, refused(code, message)) }
+        assertEquals(SubmitProblem.OTHER, submitProblem(MarketError.Refused, null, null))
+        assertEquals(SubmitProblem.OTHER, submitProblem(MarketError.Gone, "NOT_FOUND", "That scene isn't in the market"))
+    }
+
+    @Test
+    fun `no network, signed out and too big are read from the error alone`() {
+        assertEquals(SubmitProblem.OFFLINE, submitProblem(MarketError.Offline, null, "timeout"))
+        assertEquals(SubmitProblem.SIGNED_OUT, submitProblem(MarketError.SignedOut, "UNAUTHENTICATED", "Sign in first"))
+        assertEquals(SubmitProblem.TOO_BIG, submitProblem(MarketError.Broken, null, "pack too large"))
+    }
+
+    @Test
+    fun `a failed submit says why in the app's own words`() {
+        assertEquals("Connect, then try again.", english(submitProblemText(SubmitProblem.OFFLINE)))
+        assertEquals("Sign in to share a scene.", english(submitProblemText(SubmitProblem.SIGNED_OUT)))
+        assertEquals("Pick a handle first.", english(submitProblemText(SubmitProblem.NO_HANDLE)))
+        assertEquals("Agree to the market rules first.", english(submitProblemText(SubmitProblem.TERMS)))
+        assertEquals("Keep the name under 40 letters.", english(submitProblemText(SubmitProblem.NAME)))
+        assertEquals("Keep the idea under 500 letters.", english(submitProblemText(SubmitProblem.IDEA)))
+        assertEquals("This scene is too big to share.", english(submitProblemText(SubmitProblem.TOO_BIG)))
+        assertEquals("Couldn't send it. Try again.", english(submitProblemText(SubmitProblem.OTHER)))
+    }
+
+    @Test
+    fun `a limit's line says the market's own number`() {
+        assertEquals(
+            "3 of your scenes are waiting for review. Share more once one is done.",
+            english(submitProblemText(SubmitProblem.WAITING)),
+        )
+        assertEquals("That's 10 scenes today. Share more tomorrow.", english(submitProblemText(SubmitProblem.TODAY)))
+        assertEquals(
+            "5 of your scenes are waiting for review. Share more once one is done.",
+            english(submitProblemText(SubmitProblem.WAITING, maxWaiting = 5)),
+        )
+        assertEquals("That's 1 scene today. Share more tomorrow.", english(submitProblemText(SubmitProblem.TODAY, maxPerDay = 1)))
     }
 
     @Test
     fun `a refusal's note shows the server's own words as fixed copy and a reviewer's as written`() {
         fun refused(note: String?) = SubmissionState("refused", "other", null, note)
-        assertEquals("The upload changed", refusalNoteText(refused("The upload changed")))
-        assertEquals("The check didn't finish", refusalNoteText(refused("The check didn't finish")))
+        assertEquals("Your scene didn't arrive. Send it again.", refusalNoteText(refused("The upload changed")))
+        assertEquals("Your scene didn't arrive. Send it again.", refusalNoteText(refused("The upload is missing")))
+        assertEquals("We couldn't finish checking it. Send it again.", refusalNoteText(refused("The check didn't finish")))
         assertEquals("A newer version of this scene was published.", refusalNoteText(refused("A newer version of this scene was published.")))
         assertEquals("The scene it replaces isn't in the market any more.", refusalNoteText(refused("The scene it replaces isn't in the market any more.")))
-        assertEquals("A file in the scene couldn't be read.", refusalNoteText(refused("A file in the scene couldn't be read.")))
+        assertEquals("Part of the scene is damaged.", refusalNoteText(refused("A file in the scene couldn't be read.")))
+        assertEquals("One picture is damaged.", refusalNoteText(refused("A picture can't be decoded")))
+        assertEquals("Most of the pictures are already in the market.", refusalNoteText(refused("Most of the pictures are already in the market")))
         assertEquals("The cat's face is cut off.", refusalNoteText(refused("  The cat's face is cut off.  ")))
         assertNull(refusalNoteText(refused(null)))
         assertNull(refusalNoteText(refused("   ")))
         // Only a refusal has a note to show
         assertNull(refusalNoteText(SubmissionState("live", null, "l1", "Nice one")))
         assertNull(refusalNoteText(null))
+    }
+
+    @Test
+    fun `a failure's line counts only while its attempt is the latest`() {
+        val attempts = Attempts()
+        val send = attempts.next()
+        assertTrue(attempts.isLatest(send))
+        // A send, then (while its limit's line waits on config) the line is cleared and a new send starts
+        val cleared = attempts.next()
+        val again = attempts.next()
+        assertFalse(attempts.isLatest(send))
+        assertFalse(attempts.isLatest(cleared))
+        assertTrue(attempts.isLatest(again))
+        // Each attempt is new, never one used before
+        assertTrue(again > cleared && cleared > send)
+    }
+
+    @Test
+    fun `only a note that sending again fixes asks for Send again`() {
+        fun refused(note: String?) = SubmissionState("refused", "broken", null, note)
+        assertTrue(refusalSaysResend(refused("The upload is missing")))
+        assertTrue(refusalSaysResend(refused("The upload changed")))
+        assertTrue(refusalSaysResend(refused("The check didn't finish")))
+        assertFalse(refusalSaysResend(refused("A picture can't be decoded")))
+        assertFalse(refusalSaysResend(refused("Send it again, please")))
+        assertFalse(refusalSaysResend(refused(null)))
+        assertFalse(refusalSaysResend(SubmissionState("live", null, "l1", "The upload is missing")))
+        assertFalse(refusalSaysResend(null))
     }
 
     @Test
@@ -196,7 +281,7 @@ class SubmitCopyTest {
     fun `a delete goes on only once the listing is out of the market or gone`() {
         assertNull(deleteBlockedBy(null))
         assertNull(deleteBlockedBy(MarketError.Gone))
-        assertEquals("Can't reach the market.", deleteBlockedBy(MarketError.Offline))
+        assertEquals("Connect, then try again.", deleteBlockedBy(MarketError.Offline))
         assertEquals(WITHDRAW_FAILED_COPY, deleteBlockedBy(MarketError.Refused))
         assertEquals(WITHDRAW_FAILED_COPY, deleteBlockedBy(MarketError.SignedOut))
     }
@@ -219,7 +304,7 @@ class SubmitCopyTest {
         assertEquals(listOf("delete"), calls)
         // Couldn't be taken out: the scene stays and the market's line says why
         calls.clear()
-        assertEquals("Can't reach the market.", deleteTakingOut("l1", gone, { MarketError.Offline }) { calls += "delete" })
+        assertEquals("Connect, then try again.", deleteTakingOut("l1", gone, { MarketError.Offline }) { calls += "delete" })
         assertEquals(WITHDRAW_FAILED_COPY, deleteTakingOut("l1", gone, { MarketError.Refused }) { calls += "delete" })
         assertTrue(calls.isEmpty())
     }

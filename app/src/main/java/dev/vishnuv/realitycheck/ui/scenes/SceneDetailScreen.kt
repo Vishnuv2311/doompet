@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -68,6 +67,7 @@ import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcCard
 import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
@@ -415,15 +415,13 @@ internal fun SceneDetailContent(
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         RcTextAction(stringResource(R.string.scene_detail_delete_scene), onDeleteClick, color = c.danger, icon = Icons.Rounded.Delete)
                     }
-                    if (deleteProblem != null) {
-                        Text(
-                            deleteProblem,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.danger,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        )
-                    }
+                    // Under the delete it failed on; Try again asks again, as the first delete did
+                    ProblemLine(
+                        deleteProblem,
+                        Modifier.padding(horizontal = 4.dp),
+                        action = stringResource(R.string.problem_try_again),
+                        onAction = onDeleteClick,
+                    )
                 }
                 Spacer(Modifier.height(24.dp))
             }

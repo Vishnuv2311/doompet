@@ -30,14 +30,15 @@ data class YourAiState(
     val plan: String? = null,
     val cutting: Boolean = false,
     // Why what was added can't be made into a scene
-    val problem: String? = null,
+    val problem: AddProblem? = null,
     val frames: List<DraftFrame> = emptyList(),
     // The frames follow the zip's plan, not DoomPet's own
     val custom: Boolean = false,
     // The frame tapped first, waiting for a second tap to swap with
     val selected: Int? = null,
     val saving: Boolean = false,
-    val error: String? = null,
+    // Nothing added would open (Add page), or the scene won't play or save (Check page)
+    val error: ProblemCopy? = null,
     // The market listing this copy started from, credited on its scene page
     val source: RemixSource? = null,
     // The idea as the listing gave it, to tell whether the user changed it
@@ -80,7 +81,8 @@ fun YourAiState.leftListing(): YourAiState {
 
 // One page back; the first page stays
 fun YourAiState.back(): YourAiState = when (page) {
-    YourAiPage.CHECK -> copy(page = YourAiPage.ADD, selected = null)
+    // A Check page problem (won't play, won't save) isn't the Add page's
+    YourAiPage.CHECK -> copy(page = YourAiPage.ADD, selected = null, error = null)
     YourAiPage.ADD -> copy(page = YourAiPage.DESCRIBE)
     YourAiPage.DESCRIBE -> this
 }
@@ -122,12 +124,54 @@ fun Added.size(): SceneSize = when (this) {
     else -> SceneSize.NORMAL
 }
 
-fun wrongCountText(w: Added.Wrong): String =
-    if (w.planFrames != null) str(R.string.your_ai_plan_count, w.planFrames, w.pictures)
-    else str(R.string.your_ai_wrong_count, w.pictures)
+/**
+ * Why what was added can't be cut into frames. [picture] (from 1) is the one to remove, when one is to blame.
+ * [wrongCount] shakes the row of pictures.
+ */
+data class AddProblem(
+    val head: String?,
+    val text: String,
+    val action: ProblemAction,
+    val picture: Int? = null,
+    val wrongCount: Boolean = false,
+)
 
-fun cutProblemText(p: CutProblem): String = when (p) {
-    is CutProblem.NotPlain -> str(R.string.your_ai_not_plain, p.picture)
-    is CutProblem.NotSquare -> str(R.string.your_ai_not_square, p.picture)
-    is CutProblem.Empty -> if (p.cell != null) str(R.string.your_ai_empty_cell, p.cell, p.picture) else str(R.string.your_ai_empty_picture, p.picture)
+// planBroken: a zip brought a plan DoomPet can't read, so its count can't be trusted either
+fun addedProblem(added: Added, planBroken: Boolean): AddProblem? = when {
+    added !is Added.Wrong -> null
+    planBroken -> AddProblem(null, str(R.string.your_ai_plan_broken), ProblemAction.REMOVE_ALL)
+    added.planFrames != null -> AddProblem(null, str(R.string.your_ai_plan_count, added.planFrames, added.pictures), ProblemAction.REMOVE_ALL)
+    else -> AddProblem(
+        str(R.string.your_ai_wrong_count_head),
+        str(R.string.your_ai_wrong_count, SceneSize.NORMAL.sets, SET_PICTURES, SceneSize.MORE.sets, SceneSize.MORE.frames),
+        ProblemAction.REMOVE_ALL,
+        wrongCount = true,
+    )
+}
+
+fun cutProblem(p: CutProblem): AddProblem = when (p) {
+    is CutProblem.NotPlain -> AddProblem(null, str(R.string.your_ai_not_plain, p.picture), ProblemAction.REMOVE, p.picture)
+    is CutProblem.NotSquare -> AddProblem(null, str(R.string.your_ai_not_square, p.picture), ProblemAction.REMOVE, p.picture)
+    is CutProblem.Empty -> AddProblem(
+        null,
+        if (p.cell != null) str(R.string.your_ai_empty_cell, p.cell, p.picture) else str(R.string.your_ai_empty_picture, p.picture),
+        ProblemAction.REMOVE,
+        p.picture,
+    )
+}
+
+// picture: from 1
+fun wontOpenProblem(picture: Int): AddProblem = AddProblem(null, str(R.string.your_ai_wont_open, picture), ProblemAction.REMOVE, picture)
+
+// Nothing of what came in would open as a picture
+fun notPicturesProblem(): ProblemCopy = ProblemCopy(null, str(R.string.your_ai_not_images), ProblemAction.ADD_AGAIN)
+
+/**
+ * The frames won't make a scene that plays. [needed]: the frames the scene's plan has, when it could be read. A count
+ * that's off says both numbers; anything else asks for the scene again. Never the reader's own words.
+ */
+fun draftProblem(needed: Int?, added: Int): ProblemCopy = when {
+    needed != null && needed != added ->
+        ProblemCopy(null, str(R.string.your_ai_needs_pictures, needed, added), if (added < needed) ProblemAction.ADD_MORE else ProblemAction.REMOVE_ALL)
+    else -> ProblemCopy(null, str(R.string.your_ai_wont_play), ProblemAction.START_OVER)
 }

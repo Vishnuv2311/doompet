@@ -109,8 +109,47 @@ class SceneJobTest {
         assertEquals(StartFailure.NoCredits, startFailure("RESOURCE_EXHAUSTED", null))
         assertEquals(StartFailure.Paused, startFailure("PERMISSION_DENIED", null))
         assertEquals(StartFailure.SignedOut, startFailure("UNAUTHENTICATED", null))
-        assertEquals(StartFailure.Other, startFailure("UNAVAILABLE", null))
+        // The function didn't answer, though the phone reached Google
+        assertEquals(StartFailure.Unavailable, startFailure("UNAVAILABLE", null))
         assertEquals(StartFailure.Other, startFailure(null, null))
+    }
+
+    // The server's words (functions/src/sceneJobs.ts) pick the failure only where it sends no code or detail of its own
+    @Test fun `the server's precondition words pick the failure`() {
+        assertEquals(StartFailure.Unavailable, startFailure("FAILED_PRECONDITION", null, "Our AI isn't available right now"))
+        assertEquals(StartFailure.TooOld, startFailure("FAILED_PRECONDITION", null, "This scene is too old to redo"))
+        assertEquals(StartFailure.RedoRunning, startFailure("FAILED_PRECONDITION", null, "A redo is already running"))
+        assertEquals(StartFailure.Other, startFailure("FAILED_PRECONDITION", null, "The scene isn't finished"))
+        assertEquals(StartFailure.Other, startFailure("FAILED_PRECONDITION", null, "Upload the photo first"))
+        // A price or a reason outranks the words
+        assertEquals(StartFailure.PriceChanged(4), startFailure("FAILED_PRECONDITION", mapOf("credits" to 4), "The price changed"))
+        assertEquals(StartFailure.NoIdea, startFailure("FAILED_PRECONDITION", mapOf("reason" to "no_idea"), "This scene can't be remade"))
+    }
+
+    @Test fun `a photo the server won't take and a scene it no longer has`() {
+        assertEquals(StartFailure.PhotoRefused, startFailure("INVALID_ARGUMENT", null, "That photo can't be used"))
+        assertEquals(StartFailure.Other, startFailure("INVALID_ARGUMENT", null, "Bad frame count"))
+        assertEquals(StartFailure.SceneDeleted, startFailure("NOT_FOUND", null, "No such scene"))
+        // A listing gone from the market is the builder's to say
+        assertEquals(StartFailure.Other, startFailure("NOT_FOUND", null, "This scene isn't in the market any more"))
+    }
+
+    @Test fun `a call that never reached the server is offline, whatever its code`() {
+        assertEquals(StartFailure.Offline, startFailure("INTERNAL", null, "INTERNAL", offline = true))
+        assertEquals(StartFailure.Offline, startFailure("DEADLINE_EXCEEDED", null, offline = true))
+        assertEquals(StartFailure.Offline, startFailure(null, null, offline = true))
+    }
+
+    @Test fun `a Make it mine job names its listing`() {
+        assertEquals("L1", parseSceneJob("j", mapOf("status" to "failed", "fromListing" to "L1"))!!.fromListing)
+        assertNull(parseSceneJob("j", mapOf("status" to "failed"))!!.fromListing)
+    }
+
+    @Test fun `moderation refusals are told from technical failures`() {
+        assertTrue(refusedByModeration("This scene can't be made: the photo or words aren't allowed"))
+        assertFalse(refusedByModeration("Something went wrong making the scene"))
+        assertFalse(refusedByModeration("Something went wrong remaking the frames"))
+        assertFalse(refusedByModeration(null))
     }
 
     @Test fun `only a certain refusal ends a remake's link`() {

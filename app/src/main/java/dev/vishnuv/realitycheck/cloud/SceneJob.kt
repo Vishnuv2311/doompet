@@ -40,6 +40,8 @@ data class SceneJob(
     val price: Int? = null,
     // The first fix of a sheet scene has been used, so the next one pays for every frame
     val freeFixUsed: Boolean = false,
+    // The market listing whose idea this job made again (Make it mine), if any
+    val fromListing: String? = null,
 ) {
     val running: Boolean get() = status == "queued" || status == "running"
 }
@@ -111,6 +113,7 @@ fun parseSceneJob(id: String, data: Map<String, Any?>): SceneJob? {
         ultra = data["ultra"] != false,
         price = (data["price"] as? Number)?.toInt(),
         freeFixUsed = data["freeFixUsed"] == true,
+        fromListing = data["fromListing"] as? String,
     )
 }
 
@@ -191,6 +194,15 @@ sealed interface StartFailure {
     data object Paused : StartFailure
     data object SignedOut : StartFailure
     data object SceneDeleted : StartFailure
+    // The phone couldn't reach the server
+    data object Offline : StartFailure
+    // The server is there but Our AI isn't on sale right now (no rate set, or the service is down)
+    data object Unavailable : StartFailure
+    // The uploaded photo isn't one the server takes
+    data object PhotoRefused : StartFailure
+    // Redo only: past the server's 30 days, or a redo of this scene is already on its way
+    data object TooOld : StartFailure
+    data object RedoRunning : StartFailure
     data object Other : StartFailure
 }
 
@@ -203,15 +215,36 @@ fun startRefused(code: String?): Boolean = code != null && code !in MAYBE_STARTE
 
 private val MAYBE_STARTED = setOf("UNAVAILABLE", "DEADLINE_EXCEEDED", "INTERNAL", "UNKNOWN", "CANCELLED")
 
-// code: the name of a FirebaseFunctionsException.Code. details: what the server sent with it.
-fun startFailure(code: String?, details: Any?): StartFailure = when (code) {
-    "FAILED_PRECONDITION" -> {
+// code: the name of a FirebaseFunctionsException.Code. details: what the server sent with it. message: the server's
+// own words, matched only where the server sends no code or detail of its own (functions/src/sceneJobs.ts), and never
+// shown. offline: the call never reached the server.
+fun startFailure(code: String?, details: Any?, message: String? = null, offline: Boolean = false): StartFailure = when {
+    offline -> StartFailure.Offline
+    code == "FAILED_PRECONDITION" -> {
         val map = details as? Map<*, *>
         ((map?.get("credits") as? Number)?.let { StartFailure.PriceChanged(it.toInt()) })
-            ?: if (map?.get("reason") == "no_idea") StartFailure.NoIdea else StartFailure.Other
+            ?: when {
+                map?.get("reason") == "no_idea" -> StartFailure.NoIdea
+                message == null -> StartFailure.Other
+                message.contains("isn't available", ignoreCase = true) -> StartFailure.Unavailable
+                message.contains("too old", ignoreCase = true) -> StartFailure.TooOld
+                message.contains("already running", ignoreCase = true) -> StartFailure.RedoRunning
+                else -> StartFailure.Other
+            }
     }
-    "RESOURCE_EXHAUSTED" -> StartFailure.NoCredits
-    "PERMISSION_DENIED" -> StartFailure.Paused
-    "UNAUTHENTICATED" -> StartFailure.SignedOut
+    code == "INVALID_ARGUMENT" && message?.contains("photo", ignoreCase = true) == true -> StartFailure.PhotoRefused
+    // A redo of a job the server no longer has
+    code == "NOT_FOUND" && message?.contains("No such scene", ignoreCase = true) == true -> StartFailure.SceneDeleted
+    code == "RESOURCE_EXHAUSTED" -> StartFailure.NoCredits
+    code == "PERMISSION_DENIED" -> StartFailure.Paused
+    code == "UNAUTHENTICATED" -> StartFailure.SignedOut
+    // The phone reached Google but the function didn't answer (overloaded, being deployed)
+    code == "UNAVAILABLE" -> StartFailure.Unavailable
     else -> StartFailure.Other
 }
+
+// A failed job or redo whose words or photo moderation refused. The server sends only English text for this
+// ("This scene can't be made: the photo or words aren't allowed", Refusal in sceneJobs.ts); every other failure is
+// a technical one.
+fun refusedByModeration(error: String?): Boolean =
+    error != null && (error.contains("aren't allowed", ignoreCase = true) || error.contains("can't be made:", ignoreCase = true))

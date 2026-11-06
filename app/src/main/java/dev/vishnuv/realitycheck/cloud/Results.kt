@@ -69,8 +69,9 @@ object Notifications {
         post(context, 1, str(R.string.ready_your_scene_is_ready), str(R.string.results_tap_to_see_it_play))
     }
 
-    fun failed(context: Context, reason: String?) =
-        post(context, 2, str(R.string.results_couldn_t_make_your_scene), reason ?: str(R.string.results_something_went_wrong_if_nothing))
+    // Why it failed is the builder's to say, in its own words: the notification only brings the person there
+    fun failed(context: Context) =
+        post(context, 2, str(R.string.results_failed_title), str(R.string.results_failed_text))
 
     private fun post(context: Context, id: Int, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 &&

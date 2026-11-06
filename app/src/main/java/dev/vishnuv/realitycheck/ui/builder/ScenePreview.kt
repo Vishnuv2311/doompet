@@ -45,6 +45,7 @@ import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.SceneOverlay
 import dev.vishnuv.realitycheck.overlay.ScenePlayer
 import dev.vishnuv.realitycheck.scene.Motion
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcChoiceChip
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
@@ -98,7 +99,13 @@ fun ScenePreviewDialog(prepare: suspend (sizePx: Int) -> PreparedScene?, onDismi
             ) {
                 when (val s = scene) {
                     PreviewLoad.Loading -> CircularProgressIndicator(color = c.textPrimary)
-                    PreviewLoad.Failed -> Text(stringResource(R.string.scene_preview_couldn_t_read_one_of), color = Color.White)
+                    PreviewLoad.Failed -> ProblemLine(
+                        stringResource(R.string.scene_preview_won_t_play),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        action = stringResource(R.string.builder_problem_close),
+                        onAction = onDismiss,
+                        boxed = true,
+                    )
                     is PreviewLoad.Ready -> AndroidView(
                         factory = { context -> player.attach(context, s.scene) },
                         modifier = Modifier.fillMaxWidth().height(PREVIEW_HEIGHT_DP.dp),

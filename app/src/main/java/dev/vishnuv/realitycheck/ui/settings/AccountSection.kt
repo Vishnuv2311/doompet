@@ -36,7 +36,8 @@ import dev.vishnuv.realitycheck.cloud.DeleteState
 import dev.vishnuv.realitycheck.ui.OurAiViewModel
 import dev.vishnuv.realitycheck.ui.components.RcChevron
 import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
-import dev.vishnuv.realitycheck.ui.components.RcDialog
+import dev.vishnuv.realitycheck.ui.components.LocalProblemPill
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.ui.shop.ShopSheet
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
@@ -52,15 +53,21 @@ fun AccountSection(
 ) {
     val user by model.user.collectAsStateWithLifecycle()
     val credits by model.credits.collectAsStateWithLifecycle()
-    val error by model.error.collectAsStateWithLifecycle()
     val deleteState by deleting.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val pill = LocalProblemPill.current
     var buyOpen by rememberSaveable { mutableStateOf(false) }
     var signOutOpen by rememberSaveable { mutableStateOf(false) }
     var deleteOpen by rememberSaveable { mutableStateOf(false) }
 
     val signedIn = user
     LaunchedEffect(signedIn?.uid) { if (signedIn != null) model.refresh() }
+    // A failed sign-in says so at the bottom, with Try again; closing the account picker says nothing
+    LaunchedEffect(model) {
+        model.signInFailed.collect {
+            pill.show(str(R.string.account_couldnt_sign_in), str(R.string.problem_try_again)) { model.signIn(context) }
+        }
+    }
     // The deletion signs the account out before it reports Done, so the dialog is closed by the state, not by the
     // account: it stays through Working and is dropped once it is finished
     LaunchedEffect(deleteState) {
@@ -106,17 +113,7 @@ fun AccountSection(
             },
         )
     }
-    // The shop's messages are shown by the activity, on any screen
-    error?.let { text ->
-        RcDialog(
-            title = stringResource(R.string.builder_our_ai),
-            onDismissRequest = model::dismiss,
-            confirmText = "OK",
-            onConfirm = model::dismiss,
-        ) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = RcTheme.colors.textSecondary)
-        }
-    }
+    // The shop's messages are shown by the activity's pill, on any screen
 }
 
 /** The group for one [AccountState]. Stateless: the caller decides what each tap does. */

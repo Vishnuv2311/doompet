@@ -91,6 +91,6 @@ class JoinTest {
         assertTrue(rulesOutdated(RULES_VERSION + 1))
         assertFalse(canAgree(rules = "The rules", agreed = true, busy = false, outdated = true))
         assertTrue(canAgree(rules = "The rules", agreed = true, busy = false, outdated = false))
-        assertEquals("Update DoomPet to read the new market rules.", OLD_RULES_COPY)
+        assertEquals("Update DoomPet to read the new rules.", OLD_RULES_COPY)
     }
 }

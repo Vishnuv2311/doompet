@@ -11,6 +11,19 @@
     <string name="import_dialogs_frame_of">Frame %1$s of %2$s</string>
     <string name="import_dialogs_cancel">Cancel</string>
     <string name="import_dialogs_add_2">Add</string>
+    <!-- A scene file that won't open (ImportDialogs: importCopy). Never the reader's own reason. -->
+    <string name="import_problem_wont_open">This scene won\'t open</string>
+    <string name="import_problem_damaged">It may be damaged. Ask whoever sent it for a new copy.</string>
+    <string name="import_problem_picture">One of its pictures is damaged. Ask whoever sent it for a new copy.</string>
+    <string name="import_problem_too_big">This scene is too big</string>
+    <!-- %1$d: most pictures a scene has (300); %2$d: most megabytes (32) -->
+    <string name="import_problem_too_big_line">DoomPet plays scenes up to %1$d pictures and %2$d MB.</string>
+    <string name="import_problem_picture_too_big">Its pictures are too large to play. Ask whoever sent it for a smaller copy.</string>
+    <string name="import_problem_newer">Update to open this scene</string>
+    <string name="import_problem_newer_line">It was made with a newer DoomPet.</string>
+    <string name="import_problem_older">This scene is too old</string>
+    <string name="import_problem_older_line">It was made for an early DoomPet and can\'t play any more.</string>
+    <string name="import_add_failed">Couldn\'t add this scene.</string>
     <string name="report_we_ll_look_at_this">We\'ll look at this scene. You can also delete it from your phone.</string>
     <string name="report_delete_this_scene">Delete this scene</string>
     <string name="scene_carousel_try_and_change">Try and change</string>

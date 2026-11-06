@@ -55,11 +55,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,6 +70,10 @@ import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.pack.Cell
 import dev.vishnuv.realitycheck.pack.SceneSize
 import dev.vishnuv.realitycheck.ui.components.FrameTile
+import dev.vishnuv.realitycheck.ui.components.LocalProblemPill
+import dev.vishnuv.realitycheck.ui.components.ProblemIcon
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
+import dev.vishnuv.realitycheck.ui.components.problemShake
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcChoiceChip
 import dev.vishnuv.realitycheck.ui.components.RcDimens
@@ -88,6 +90,7 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 fun YourAiTab(onDone: (String?) -> Unit, onImport: () -> Unit, onSceneKit: () -> Unit, model: YourAiViewModel = hiltViewModel()) {
     val state by model.state.collectAsState()
     val context = LocalContext.current
+    val pill = LocalProblemPill.current
     var previewing by remember { mutableStateOf(false) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         if (uris.isNotEmpty()) model.addImages(uris)
@@ -96,6 +99,7 @@ fun YourAiTab(onDone: (String?) -> Unit, onImport: () -> Unit, onSceneKit: () ->
         if (uris.isNotEmpty()) model.addImages(uris)
     }
     BackHandler(enabled = state.page != YourAiPage.DESCRIBE) { model.back() }
+    val nothingToPaste = stringResource(R.string.toast_no_clipboard_image)
     val send = {
         sendToAi(context, model.message())
         model.sent()
@@ -113,12 +117,14 @@ fun YourAiTab(onDone: (String?) -> Unit, onImport: () -> Unit, onSceneKit: () ->
                 files = { files.launch(ADD_TYPES) },
                 paste = {
                     val uri = clipboardImage(context)
-                    if (uri == null) Toast.makeText(context, R.string.toast_no_clipboard_image, Toast.LENGTH_SHORT).show()
+                    if (uri == null) pill.show(nothingToPaste)
                     else model.addImages(listOf(uri))
                 },
                 removeAll = model::removeAll,
                 toCheck = model::toCheck,
                 sendAgain = send,
+                removePicture = model::removePicture,
+                dismissError = model::dismissError,
             ),
         )
         YourAiPage.CHECK -> CheckPage(
@@ -128,6 +134,15 @@ fun YourAiTab(onDone: (String?) -> Unit, onImport: () -> Unit, onSceneKit: () ->
                 play = { previewing = true },
                 save = { model.save { onDone(it) } },
                 startAgain = { model.removeAll(); model.toAdd() },
+                onProblem = { a ->
+                    when (a) {
+                        ProblemAction.ADD_MORE -> model.back()
+                        ProblemAction.REMOVE_ALL -> { model.removeAll(); model.toAdd() }
+                        ProblemAction.START_OVER -> model.startOver()
+                        ProblemAction.TRY_AGAIN -> model.save { onDone(it) }
+                        else -> model.dismissError()
+                    }
+                },
             ),
         )
     }
@@ -163,9 +178,17 @@ private class AddActions(
     val removeAll: () -> Unit,
     val toCheck: () -> Unit,
     val sendAgain: () -> Unit,
+    val removePicture: (Int) -> Unit = {},
+    val dismissError: () -> Unit = {},
 )
 
-private class CheckActions(val tap: (Int) -> Unit, val play: () -> Unit, val save: () -> Unit, val startAgain: () -> Unit)
+private class CheckActions(
+    val tap: (Int) -> Unit,
+    val play: () -> Unit,
+    val save: () -> Unit,
+    val startAgain: () -> Unit,
+    val onProblem: (ProblemAction) -> Unit = {},
+)
 
 @Composable
 private fun DescribePage(state: YourAiState, actions: DescribeActions) {
@@ -231,7 +254,9 @@ private fun AddPage(state: YourAiState, actions: AddActions) {
                 )
                 RcTextAction(stringResource(R.string.your_ai_remove_all), actions.removeAll)
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // A wrong count shakes the pictures, once each time it changes
+            val shake = if (state.problem?.wrongCount == true) state.images.size else null
+            Row(Modifier.problemShake(shake).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 state.images.forEachIndexed { i, file ->
                     FrameTile(state.thumbs[file], stringResource(R.string.your_ai_frame, i + 1, ""), Modifier.size(64.dp), number = i + 1)
                 }
@@ -243,9 +268,30 @@ private fun AddPage(state: YourAiState, actions: AddActions) {
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.your_ai_cutting), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
             }
-            state.problem != null -> ErrorLine(state.problem)
+            else -> {
+                val problem = state.problem
+                ProblemLine(
+                    problem?.text,
+                    head = problem?.head,
+                    action = problem?.action?.label(),
+                    onAction = problem?.let { p ->
+                        {
+                            val picture = p.picture
+                            if (p.action == ProblemAction.REMOVE && picture != null) actions.removePicture(picture) else actions.removeAll()
+                        }
+                    },
+                    icon = if (problem?.picture != null) ProblemIcon.PICTURE else ProblemIcon.ALERT,
+                )
+            }
         }
-        state.error?.let { ErrorLine(it) }
+        // Nothing that came would open: Add again opens the gallery
+        val error = state.error
+        ProblemLine(
+            error?.text,
+            action = error?.action?.label(),
+            onAction = error?.action?.let { a -> if (a == ProblemAction.ADD_AGAIN) actions.gallery else actions.dismissError },
+            icon = ProblemIcon.PICTURE,
+        )
         Spacer(Modifier.size(4.dp))
         if (state.frames.isNotEmpty() && !state.cutting) {
             RcAccentButton(stringResource(R.string.your_ai_see_frames), actions.toCheck, Modifier.fillMaxWidth())
@@ -303,7 +349,8 @@ private fun CheckPage(state: YourAiState, actions: CheckActions) {
         RcSecondaryButton(stringResource(R.string.your_ai_play), actions.play, Modifier.fillMaxWidth(), enabled = state.canSave)
         if (state.saving) SavingButton()
         else RcAccentButton(stringResource(R.string.your_ai_tab_save_to_my_scenes), actions.save, Modifier.fillMaxWidth(), enabled = state.canSave)
-        state.error?.let { ErrorLine(it) }
+        val error = state.error
+        ProblemLine(error?.text, action = error?.action?.label(), onAction = error?.action?.let { a -> { actions.onProblem(a) } })
         RcTextAction(stringResource(R.string.your_ai_remove_all), actions.startAgain)
     }
 }
@@ -432,16 +479,6 @@ private fun SavingButton() {
 }
 
 @Composable
-private fun ErrorLine(message: String, modifier: Modifier = Modifier) {
-    Text(
-        message,
-        style = MaterialTheme.typography.bodyMedium,
-        color = RcTheme.colors.danger,
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
-
-@Composable
 internal fun FieldLabel(text: String) {
     Text(
         text,
@@ -509,5 +546,8 @@ private fun DescribePreview() = PreviewBoth {
 @Preview(name = "Your AI, add", widthDp = 360, heightDp = 1100)
 @Composable
 private fun AddPreview() = PreviewBoth {
-    AddPage(YourAiState(page = YourAiPage.ADD, problem = "Picture 1 doesn't have one plain background colour."), AddActions({}, {}, {}, {}, {}, {}))
+    AddPage(
+        YourAiState(page = YourAiPage.ADD, problem = AddProblem(null, "Picture 1 needs a plain background. Ask your AI to redraw it.", ProblemAction.REMOVE, 1)),
+        AddActions({}, {}, {}, {}, {}, {}),
+    )
 }

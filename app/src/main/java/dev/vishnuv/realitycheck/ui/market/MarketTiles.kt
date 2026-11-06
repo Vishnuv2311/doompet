@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.market.OFFLINE_COPY
 import dev.vishnuv.realitycheck.market.stageAt
 import dev.vishnuv.realitycheck.ui.components.RcCheckBadge
 import dev.vishnuv.realitycheck.ui.components.RcDimens
@@ -66,6 +67,8 @@ import dev.vishnuv.realitycheck.ui.components.tileLine
 import dev.vishnuv.realitycheck.ui.home.spotDrop
 import dev.vishnuv.realitycheck.ui.home.spotRadius
 import dev.vishnuv.realitycheck.ui.home.spotlight
+import dev.vishnuv.realitycheck.ui.components.ProblemIcon
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
 // The tray's parts: tiles, chips, the notices. Every tile is a still from Market.still (never a playing scene).
@@ -284,23 +287,24 @@ private fun Notice(title: String, body: String, modifier: Modifier, action: @Com
     }
 }
 
-// What went wrong, with Try again when asking again could help. The loaded list stays under it.
+// A problem in the market, where it happened (ProblemLine). The market's offline line comes with its head ("You're
+// offline") and mark; onRetry adds Try again (or action). Null text hides it.
 @Composable
-internal fun ErrorLine(text: String, onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val c = RcTheme.colors
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = c.textSecondary,
-            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-        )
-        if (onRetry != null) {
-            Spacer(Modifier.size(8.dp))
-            RcTextAction(stringResource(R.string.our_ai_tab_try_again), onRetry)
-        }
-    }
+internal fun MarketProblem(
+    text: String?,
+    modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null,
+    action: String? = null,
+    boxed: Boolean = false,
+) {
+    val offline = text != null && text == OFFLINE_COPY
+    ProblemLine(
+        text = text,
+        modifier = modifier,
+        head = if (offline) stringResource(R.string.market_offline_head) else null,
+        action = if (onRetry != null) action ?: stringResource(R.string.problem_try_again) else null,
+        onAction = onRetry,
+        icon = if (offline) ProblemIcon.OFFLINE else ProblemIcon.ALERT,
+        boxed = boxed,
+    )
 }

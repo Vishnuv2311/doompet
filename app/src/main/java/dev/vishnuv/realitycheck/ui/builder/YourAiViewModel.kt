@@ -36,6 +36,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,7 +97,7 @@ class YourAiViewModel @Inject constructor(
     fun addImages(uris: List<android.net.Uri>) {
         viewModelScope.launch {
             val added = inbox.add(uris)
-            if (added == 0) _state.update { it.copy(error = str(R.string.your_ai_view_model_some_of_those_couldn_t)) }
+            if (added == 0) _state.update { it.copy(error = notPicturesProblem()) }
             else _state.update { it.copy(error = null) }
         }
     }
@@ -107,6 +108,20 @@ class YourAiViewModel @Inject constructor(
         frameBytes = emptyMap()
         _state.update { it.copy(frames = emptyList(), problem = null, selected = null, cutting = false, error = null) }
     }
+
+    // Takes out the one picture a problem names (from 1); the rest are cut again
+    fun removePicture(picture: Int) {
+        val file = _state.value.images.getOrNull(picture - 1) ?: return
+        inbox.discard(file)
+    }
+
+    // The scene won't play: everything goes, back to sending the words to the AI
+    fun startOver() {
+        removeAll()
+        _state.update { it.copy(page = YourAiPage.DESCRIBE) }
+    }
+
+    fun dismissError() = _state.update { it.copy(error = null) }
 
     private suspend fun thumbsFor(files: List<File>) {
         files.filter { it !in _state.value.thumbs }.forEach { file ->
@@ -126,7 +141,10 @@ class YourAiViewModel @Inject constructor(
         frameBytes = emptyMap()
         when (added) {
             Added.Nothing -> { _state.update { it.copy(frames = emptyList(), problem = null, cutting = false) }; return }
-            is Added.Wrong -> { _state.update { it.copy(frames = emptyList(), problem = wrongCountText(added), cutting = false) }; return }
+            is Added.Wrong -> {
+                _state.update { it.copy(frames = emptyList(), problem = addedProblem(added, planBroken = s.plan != null && planScene == null), cutting = false) }
+                return
+            }
             else -> Unit
         }
         _state.update { it.copy(frames = emptyList(), problem = null, cutting = true, selected = null) }
@@ -134,14 +152,14 @@ class YourAiViewModel @Inject constructor(
         cutting = viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
                 val maxPx = if (added is Added.Sets) SHEET_PX else PICTURE_PX
-                val pictures = files.mapIndexed { i, f -> readArgb(f, maxPx) ?: return@withContext Result.failure<Cut.Ok>(Problem(str(R.string.your_ai_wont_open, i + 1))) }
+                val pictures = files.mapIndexed { i, f -> readArgb(f, maxPx) ?: return@withContext Result.failure<Cut.Ok>(Problem(wontOpenProblem(i + 1))) }
                 when (val cut = when (added) {
                     is Added.Sets -> SheetCutter.fromSheets(pictures)
                     is Added.Singles -> SheetCutter.fromPictures(pictures)
                     else -> SheetCutter.backgroundsOnly(pictures)
                 }) {
                     is Cut.Ok -> Result.success(cut)
-                    is Cut.Bad -> Result.failure(Problem(cutProblemText(cut.problem)))
+                    is Cut.Bad -> Result.failure(Problem(cutProblem(cut.problem)))
                 }
             }
             result.onSuccess { cut ->
@@ -155,25 +173,29 @@ class YourAiViewModel @Inject constructor(
                         page = if (it.page == YourAiPage.ADD) YourAiPage.CHECK else it.page,
                     )
                 }
-            }.onFailure { e -> _state.update { it.copy(problem = e.message, cutting = false) } }
+            }.onFailure { e -> _state.update { it.copy(problem = (e as? Problem)?.problem, cutting = false) } }
         }
     }
 
-    // The pack these frames make, or a reason in words
+    // The pack these frames make, or why not in words a person can act on (never the reader's own)
     private fun draft(): Result<PackRead.Ok> {
         val s = _state.value
-        val bytes = s.frames.map { frameBytes[it.id] ?: return Result.failure(Problem(str(R.string.your_ai_wont_open, 1))) }
-        val json = if (s.custom) {
-            (s.plan?.let { readSceneText(it) } as? SceneText.Ok)?.json ?: return Result.failure(Problem(str(R.string.your_ai_plan_count, 0, bytes.size)))
+        val bytes = s.frames.map { frameBytes[it.id] ?: return Result.failure(DraftFailed(draftProblem(null, s.frames.size))) }
+        val scene = if (s.custom) {
+            (s.plan?.let { readSceneText(it) } as? SceneText.Ok) ?: return Result.failure(DraftFailed(draftProblem(null, bytes.size)))
         } else {
             val size = if (bytes.size == SceneSize.MORE.frames) SceneSize.MORE else SceneSize.NORMAL
-            sceneJson.encodeToString(SceneFile.serializer(), plainScene(sceneNameFrom(s.description, str(R.string.your_ai_my_scene)), size))
+            val plain = plainScene(sceneNameFrom(s.description, str(R.string.your_ai_my_scene)), size)
+            SceneText.Ok(sceneJson.encodeToString(SceneFile.serializer(), plain), plain)
         }
-        return when (val read = buildDraftPack(json, bytes, UUID.randomUUID().toString())) {
+        return when (val read = buildDraftPack(scene.json, bytes, UUID.randomUUID().toString())) {
             is PackRead.Ok -> Result.success(read)
-            is PackRead.Rejected -> Result.failure(Problem(str(R.string.your_ai_view_model_that_can_t_be_played, read.reason)))
+            is PackRead.Rejected -> Result.failure(DraftFailed(draftProblem(scene.scene.frames.size, bytes.size)))
         }
     }
+
+    // What a failed save or preview tells the person
+    private fun draftError(e: Throwable): ProblemCopy = (e as? DraftFailed)?.problem ?: ProblemCopy(null, str(R.string.scene_not_saved), ProblemAction.TRY_AGAIN)
 
     fun save(onSaved: (String) -> Unit) {
         if (!_state.value.canSave) return
@@ -181,7 +203,8 @@ class YourAiViewModel @Inject constructor(
         val source = _state.value.source
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                draft().map { read ->
+                // An install that throws (a full disk) is a failed save, not a crash
+                draft().mapCatching { read ->
                     store.install(read.pack).localId.also { localId ->
                         // Your AI leaves no job behind, so the phone keeps that it was made here, and from which idea
                         links.recordMadeHere(localId)
@@ -196,22 +219,28 @@ class YourAiViewModel @Inject constructor(
                     _state.value = YourAiState()
                     onSaved(localId)
                 }
-                .onFailure { e -> _state.update { it.copy(saving = false, error = e.message) } }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    _state.update { it.copy(saving = false, error = draftError(e)) }
+                }
         }
     }
 
     // The scene as it would play, from a throwaway install. Nothing here reaches the scene list.
     suspend fun preview(sizePx: Int): PreparedScene? = withContext(Dispatchers.IO) {
-        draft().map { read ->
+        draft().mapCatching { read ->
             val drafts = PackStore(File(context.cacheDir, PREVIEW_DIR).apply { deleteRecursively(); mkdirs() })
             Scenes.prepare(context, SceneRef.Installed(drafts.install(read.pack).localId), sizePx, drafts)
         }.getOrElse { e ->
-            _state.update { it.copy(error = e.message) }
+            if (e is CancellationException) throw e
+            // A preview that can't be built says why under Save; the preview itself says only that it won't play
+            if (e is DraftFailed) _state.update { it.copy(error = e.problem) }
             null
         }
     }
 
-    private class Problem(message: String) : Exception(message)
+    private class Problem(val problem: AddProblem) : Exception()
+    private class DraftFailed(val problem: ProblemCopy) : Exception()
 
     private companion object {
         const val MAX_DESCRIPTION = 500

@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.vishnuv.realitycheck.cloud.Pack
 import dev.vishnuv.realitycheck.cloud.PackPrice
+import dev.vishnuv.realitycheck.cloud.ShopNote
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.cloud.bestValueIndex
 import dev.vishnuv.realitycheck.cloud.rateText
 import dev.vishnuv.realitycheck.ui.components.findActivity
@@ -104,7 +106,7 @@ fun ShopSheet(
         have = have,
         lines = lines,
         loaded = loaded,
-        message = message,
+        note = message,
         routes = routes,
         onBuy = { line ->
             val pack: Pack? = packs.firstOrNull { it.productId == line.productId }
@@ -113,6 +115,14 @@ fun ShopSheet(
         },
         onRoute = onRoute,
         onDismiss = onDismiss,
+        onRetry = model::open,
+        onNoteAction = { action ->
+            when (action) {
+                ShopNoteAction.SIGN_IN -> model.signIn(context)
+                ShopNoteAction.BUY_AGAIN -> context.findActivity()?.let(model::buyAgain)
+            }
+        },
+        canSignIn = model.signInReady,
     )
 }
 
@@ -123,16 +133,19 @@ internal fun ShopSheetContent(
     have: Int?,
     lines: List<PackLine>,
     loaded: Boolean,
-    message: String?,
+    note: ShopNote?,
     routes: List<FreeRoute>,
     onBuy: (PackLine) -> Unit,
     onRoute: (FreeRoute) -> Unit,
     onDismiss: () -> Unit,
+    onRetry: () -> Unit,
+    onNoteAction: (ShopNoteAction) -> Unit,
+    canSignIn: Boolean,
 ) {
     val c = RcTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = c.sheet) {
-        ShopBody(need, have, lines, loaded, message, routes, onBuy, onRoute)
+        ShopBody(need, have, lines, loaded, note, routes, onBuy, onRoute, onRetry, onNoteAction, canSignIn)
     }
 }
 
@@ -143,10 +156,13 @@ private fun ShopBody(
     have: Int?,
     lines: List<PackLine>,
     loaded: Boolean,
-    message: String?,
+    note: ShopNote?,
     routes: List<FreeRoute>,
     onBuy: (PackLine) -> Unit,
     onRoute: (FreeRoute) -> Unit,
+    onRetry: () -> Unit,
+    onNoteAction: (ShopNoteAction) -> Unit,
+    canSignIn: Boolean,
 ) {
     val c = RcTheme.colors
     Column(
@@ -168,25 +184,38 @@ private fun ShopBody(
                     strokeWidth = 2.5.dp,
                 )
             }
-            lines.isEmpty() -> Text(
-                stringResource(R.string.shop_packs_aren_t_on_sale),
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.textSecondary,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            lines.isEmpty() -> ProblemLine(
+                stringResource(R.string.shop_didnt_load),
+                Modifier.padding(bottom = 4.dp),
+                action = stringResource(R.string.problem_try_again),
+                onAction = onRetry,
             )
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 lines.forEach { PackRow(it, onBuy) }
             }
         }
-        // Why a tap did nothing, or what a purchase did ("Sign in first", "Added 5 credits")
-        if (message != null) {
+        // What a purchase did ("Added 5 credits"), in plain words
+        if (note != null && !isProblem(note)) {
             Text(
-                message,
+                text(shopNoteText(note)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textPrimary,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
+        // Why a tap did nothing, under the packs, with what to do next
+        val problem = note?.takeIf(::isProblem)
+        val action = problem?.let(::shopNoteAction)?.takeIf { it != ShopNoteAction.SIGN_IN || canSignIn }
+        ProblemLine(
+            problem?.let { text(shopNoteText(it)) },
+            Modifier.padding(top = 4.dp),
+            action = when (action) {
+                ShopNoteAction.SIGN_IN -> stringResource(R.string.shop_sign_in)
+                ShopNoteAction.BUY_AGAIN -> stringResource(R.string.problem_try_again)
+                null -> null
+            },
+            onAction = action?.let { { onNoteAction(it) } },
+        )
         if (routes.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
             Text(stringResource(R.string.shop_or_without_buying), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
@@ -286,10 +315,10 @@ private val PREVIEW_LINES = listOf(
 private val PREVIEW_ROUTES = listOf(FreeRoute.FewerFrames(10, 1), FreeRoute.YourAi)
 
 @Composable
-private fun PreviewSheet(dark: Boolean, need: Int?, have: Int?, lines: List<PackLine>, loaded: Boolean = true, message: String? = null, routes: List<FreeRoute>) =
+private fun PreviewSheet(dark: Boolean, need: Int?, have: Int?, lines: List<PackLine>, loaded: Boolean = true, message: ShopNote? = null, routes: List<FreeRoute>) =
     DoomPetTheme(darkTheme = dark) {
         Box(Modifier.background(RcTheme.colors.sheet).fillMaxWidth().padding(top = 16.dp)) {
-            ShopBody(need, have, lines, loaded, message, routes, onBuy = {}, onRoute = {})
+            ShopBody(need, have, lines, loaded, message, routes, onBuy = {}, onRoute = {}, onRetry = {}, onNoteAction = {}, canSignIn = true)
         }
     }
 
@@ -323,4 +352,4 @@ private fun LoadingDark() = PreviewSheet(true, 2, 1, emptyList(), loaded = false
 
 @Preview(name = "Message, light", widthDp = 390)
 @Composable
-private fun MessageLight() = PreviewSheet(false, 2, 1, PREVIEW_LINES, message = "Sign in first", routes = PREVIEW_ROUTES)
+private fun MessageLight() = PreviewSheet(false, 2, 1, PREVIEW_LINES, message = ShopNote.SignIn, routes = PREVIEW_ROUTES)

@@ -57,7 +57,9 @@ import dev.vishnuv.realitycheck.market.handleHeading
 import dev.vishnuv.realitycheck.market.handleHint
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcDimens
-import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
+import dev.vishnuv.realitycheck.ui.components.problemShake
+import dev.vishnuv.realitycheck.ui.update.Updates
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
@@ -127,7 +129,7 @@ internal fun JoinContent(
 @Composable
 private fun SignInStep(state: JoinUi, onSignIn: () -> Unit) {
     Heading(stringResource(R.string.join_steps_sign_in_to_share), stringResource(R.string.join_steps_sharing_a_scene_needs_a))
-    ErrorLine(state.error)
+    MarketProblem(state.error)
     RcAccentButton(
         if (state.busy) stringResource(R.string.join_steps_signing_in) else stringResource(R.string.join_steps_sign_in_with_google),
         onSignIn,
@@ -144,6 +146,7 @@ private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -
         stringResource(R.string.join_steps_your_handle_shows_on_every),
     )
     MarketField(
+        modifier = Modifier.problemShake(state.error),
         label = "Handle",
         value = state.text,
         onChange = onText,
@@ -157,7 +160,7 @@ private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -
     handleHint(state.text)?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
     }
-    ErrorLine(state.error)
+    MarketProblem(state.error)
     RcAccentButton(
         stringResource(R.string.join_steps_continue),
         onContinue,
@@ -172,14 +175,18 @@ private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> U
     Heading(stringResource(R.string.join_steps_market_rules), null)
     // The market asks for newer rules than this app has: only an update can show them, so there is nothing to agree to
     if (state.rulesOutdated) {
-        Text(OLD_RULES_COPY, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+        val context = LocalContext.current
+        ProblemLine(OLD_RULES_COPY, action = stringResource(R.string.problem_update), onAction = { Updates.openStore(context) })
         return
     }
     // Without the text there is nothing to agree to: a retry line stands in, and the button stays off
     if (state.rules.isBlank()) {
-        Text(stringResource(R.string.join_steps_couldn_t_load_the_rules), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-        ErrorLine(state.error)
-        RcSecondaryButton(stringResource(R.string.our_ai_tab_try_again), onRetryRules, Modifier.fillMaxWidth().padding(top = 12.dp))
+        ProblemLine(
+            stringResource(R.string.join_steps_couldn_t_load_the_rules),
+            action = stringResource(R.string.problem_try_again),
+            onAction = onRetryRules,
+        )
+        MarketProblem(state.error)
         return
     }
     val paragraphs = state.rules.split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() }
@@ -197,7 +204,7 @@ private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> U
     }
     Spacer(Modifier.size(12.dp))
     AgreeRow(state.agreed, onAgree)
-    ErrorLine(state.error)
+    MarketProblem(state.error)
     RcAccentButton(
         if (state.busy) stringResource(R.string.join_steps_joining) else stringResource(R.string.join_steps_agree_and_join),
         onJoin,
@@ -269,18 +276,6 @@ internal fun MarketField(
             )
         }
     }
-}
-
-// A line of an error, in the danger colour; nothing when there is none
-@Composable
-internal fun ErrorLine(text: String?) {
-    if (text == null) return
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = RcTheme.colors.danger,
-        modifier = Modifier.padding(top = 12.dp),
-    )
 }
 
 @Composable

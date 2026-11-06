@@ -78,13 +78,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.components.NightFooter
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcCard
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcProgressBar
-import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
 import dev.vishnuv.realitycheck.ui.home.Stage
@@ -235,20 +235,21 @@ private fun Status(arriving: MakePhase.Arriving?, waitLine: String, onRetryFetch
         Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val text = when {
-            arriving == null -> waitLine
-            arriving.failed -> stringResource(R.string.waiting_couldn_t_bring_your_scene)
-            else -> stringResource(R.string.waiting_almost_there)
-        }
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (arriving?.failed == true) c.textPrimary else c.textSecondary,
-            textAlign = TextAlign.Center,
-        )
         if (arriving?.failed == true) {
-            Spacer(Modifier.height(12.dp))
-            RcSecondaryButton(stringResource(R.string.our_ai_tab_try_again), onRetryFetch, Modifier.fillMaxWidth())
+            // Made, paid for and waiting on the server: only the trip to the phone failed
+            ProblemLine(
+                stringResource(R.string.waiting_scene_didn_t_reach),
+                action = stringResource(R.string.problem_try_again),
+                onAction = onRetryFetch,
+                boxed = true,
+            )
+        } else {
+            Text(
+                if (arriving == null) waitLine else stringResource(R.string.waiting_almost_there),
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.textSecondary,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

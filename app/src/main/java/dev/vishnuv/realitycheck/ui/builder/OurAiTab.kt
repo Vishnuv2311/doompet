@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +72,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import dev.vishnuv.realitycheck.market.asSource
 import dev.vishnuv.realitycheck.market.credit
 import dev.vishnuv.realitycheck.ui.components.NightFooter
+import dev.vishnuv.realitycheck.ui.components.ProblemIcon
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
+import dev.vishnuv.realitycheck.ui.components.ProblemMark
+import dev.vishnuv.realitycheck.ui.components.ProblemSheet
+import dev.vishnuv.realitycheck.ui.settings.openStoreListing
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.remember
 import dev.vishnuv.realitycheck.ui.market.NO_IDEA
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcChoiceChip
@@ -118,6 +127,44 @@ fun OurAiTab(
         }
     }
     val action = state.action
+    val pickPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    // What a problem's button does here
+    val onProblem: (ProblemAction) -> Unit = { a ->
+        when (a) {
+            // Signing in failed, or Make did
+            ProblemAction.TRY_AGAIN -> if (action == MakeAction.SIGN_IN) model.signIn(context) else model.make()
+            ProblemAction.MAKE -> model.make()
+            ProblemAction.GET_CREDITS -> shopOpen = true
+            ProblemAction.SIGN_IN -> model.signIn(context)
+            // The store listing carries the developer's contact
+            ProblemAction.WRITE_TO_US -> openStoreListing(context)
+            ProblemAction.PICK_PHOTO -> pickPhoto()
+            ProblemAction.MAKE_AGAIN -> model.makeAgain()
+            ProblemAction.CHANGE_WORDS -> model.changeWords()
+            else -> model.dismissError()
+        }
+    }
+    val wordsFocus = remember { FocusRequester() }
+    // One shot: reset once used, so a rotation or a return to the tab doesn't open the keyboard again
+    LaunchedEffect(state.focusWords) {
+        if (state.focusWords > 0) {
+            runCatching { wordsFocus.requestFocus() }
+            model.wordsFocused()
+        }
+    }
+    // The failed job's buttons, on its card and its sheet
+    val failureButtons = state.failure?.let { failureButtons(it.refused, state.failureFromListing, yourAi = remaking == null) }
+    val labelOf: (ProblemAction) -> String = { a -> if (a == ProblemAction.MAKE_AGAIN) againLabel(state) else a.label() }
+    val onFailure: (ProblemAction) -> Unit = { a ->
+        when (a) {
+            ProblemAction.MAKE_AGAIN -> model.makeAgain()
+            ProblemAction.CHANGE_WORDS -> model.changeWords()
+            // A new photo: the refused one stays out of the next Make
+            ProblemAction.PICK_PHOTO -> { model.dismissFailure(); model.setPhoto(null); pickPhoto() }
+            ProblemAction.YOUR_AI -> { model.dismissFailure(); onYourAi() }
+            else -> model.dismissFailure()
+        }
+    }
     // The "fewer frames" route needs the price of the smaller counts; ask when the sheet opens, also after a restore
     LaunchedEffect(shopOpen) { if (shopOpen) model.quoteStops() }
     val pad = Modifier.padding(horizontal = RcDimens.ScreenPadding)
@@ -126,7 +173,8 @@ fun OurAiTab(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             state.failure?.let {
                 Spacer(Modifier.height(8.dp))
-                FailureCard(it, pad)
+                // A listing's copy has no words of the person's own to change
+                if (failureButtons != null) FailureCard(it, failureButtons, labelOf, onFailure, pad)
             }
             Spacer(Modifier.height(16.dp))
             // Make it mine: the listing's idea stands in for the words, and can't be changed
@@ -138,17 +186,18 @@ fun OurAiTab(
                 IdeaCard(stringResource(R.string.our_ai_tab_getting_the_scene), "", pad)
                 Spacer(Modifier.height(12.dp))
             } else {
-                WordsField(state.description, model::setDescription, pad)
+                WordsField(state.description, model::setDescription, pad.focusRequester(wordsFocus))
                 if (state.photo == null && wordsTooShort(state.description)) MoreWordsLine(pad.padding(top = 8.dp))
                 Suggestions(state.ideas, onPick = model::setDescription, onMore = model::moreIdeas)
                 Spacer(Modifier.height(4.dp))
             }
             PhotoRow(
                 state,
-                onAdd = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onAdd = pickPhoto,
                 onRemove = { model.setPhoto(null) },
                 modifier = pad,
             )
+            Problem(state.photoProblem, onProblem, pad, icon = ProblemIcon.PICTURE)
             Label(stringResource(R.string.our_ai_tab_style))
             if (listing != null) FixedStyle(listing.style, pad) else StyleTiles(state.style, model::setStyle, pad)
             Label(stringResource(R.string.our_ai_tab_frames), end = stringResource(R.string.our_ai_tab_more_frames_smoother_moves))
@@ -183,15 +232,8 @@ fun OurAiTab(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = action in setOf(MakeAction.SIGN_IN, MakeAction.MAKE, MakeAction.SHOP),
             )
-            state.error?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = RcTheme.colors.danger,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
+            // Right under the button that was tapped
+            Problem(state.error, onProblem, Modifier.padding(top = 2.dp), icon = if (state.error?.offline == true) ProblemIcon.OFFLINE else ProblemIcon.ALERT)
         }
     }
 
@@ -212,6 +254,21 @@ fun OurAiTab(
                 }
             },
             onDismiss = { shopOpen = false },
+        )
+    }
+    // A paid scene that failed stops the person once, when the failure comes; the card stays after
+    val failure = state.failure
+    if (failure != null && failureButtons != null && state.failureSheet) {
+        val second = failureButtons.secondary
+        ProblemSheet(
+            head = failure.head,
+            text = failure.text,
+            primary = labelOf(failureButtons.primary),
+            onPrimary = { onFailure(failureButtons.primary) },
+            onDismiss = model::dismissFailureSheet,
+            secondary = second?.let(labelOf),
+            onSecondary = second?.let { a -> { onFailure(a) } },
+            accent = true,
         )
     }
     if (ultraInfo) {
@@ -241,21 +298,53 @@ private fun boldNumber(text: String): AnnotatedString = buildAnnotatedString {
     append(text.substring(last))
 }
 
+// A builder problem as a line, with its button
 @Composable
-private fun FailureCard(text: String, modifier: Modifier = Modifier) {
+private fun Problem(problem: ProblemCopy?, onAction: (ProblemAction) -> Unit, modifier: Modifier = Modifier, icon: ProblemIcon = ProblemIcon.ALERT) {
+    val action = problem?.action
+    ProblemLine(
+        text = problem?.text,
+        modifier = modifier,
+        head = problem?.head,
+        action = action?.label(),
+        onAction = action?.let { { onAction(it) } },
+        icon = icon,
+    )
+}
+
+// The failed job at the top of the composer: the mark, what happened, and the way on (failureButtons: a refusal is
+// never made again as it was)
+@Composable
+private fun FailureCard(
+    failure: JobFailure,
+    buttons: FailureButtons,
+    labelOf: (ProblemAction) -> String,
+    onAction: (ProblemAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val c = RcTheme.colors
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = c.danger,
-        modifier = modifier
+    Column(
+        modifier
             .fillMaxWidth()
             .clip(FIELD_RADIUS)
-            .background(c.tile)
-            .border(BorderStroke(1.dp, c.tileLine), FIELD_RADIUS)
-            .padding(16.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    )
+            .background(c.card)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProblemMark(size = 44.dp)
+            Column(Modifier.weight(1f)) {
+                Text(failure.head, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                Text(failure.text, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        RcAccentButton(labelOf(buttons.primary), { onAction(buttons.primary) }, Modifier.fillMaxWidth())
+        buttons.secondary?.let { a -> RcTextAction(labelOf(a), { onAction(a) }, Modifier.fillMaxWidth()) }
+    }
 }
 
 @Composable
@@ -323,9 +412,7 @@ private fun IdeaCard(credit: String, idea: String, modifier: Modifier = Modifier
         if (idea.isNotBlank()) {
             Text(idea, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.padding(top = 4.dp))
         }
-        if (problem != null) {
-            Text(problem, style = MaterialTheme.typography.bodyMedium, color = c.danger, modifier = Modifier.padding(top = 4.dp))
-        }
+        ProblemLine(problem)
     }
 }
 
@@ -466,7 +553,7 @@ private fun FramesSection(state: MakeState, onPick: (Int) -> Unit, onRetry: () -
             }
         }
         // The frame counts and the price come from the server; either can fail
-        if (state.priceFailed) RcTextAction(stringResource(R.string.our_ai_tab_try_again), onRetry)
+        Problem(if (state.priceFailed) priceProblem() else null, { onRetry() })
     }
 }
 

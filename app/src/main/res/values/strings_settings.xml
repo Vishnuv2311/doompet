@@ -49,4 +49,7 @@
     <string name="permissions_on">%1$s, on. %2$s</string>
     <string name="permissions_off_turn_on">%1$s, off. %2$s. Turn on</string>
     <string name="permissions_counts_reels_for">Counts reels for %1$s</string>
+    <!-- Sign-in from Settings or the shop failed (closing the account picker shows nothing) -->
+    <string name="account_couldnt_sign_in">Couldn\'t sign in.</string>
+    <string name="link_no_app">No app here opens that link.</string>
 </resources>

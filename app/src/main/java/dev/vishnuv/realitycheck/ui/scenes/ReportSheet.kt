@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.BottomSheetDefaults
@@ -56,6 +55,7 @@ import dev.vishnuv.realitycheck.cloud.REPORT_FAILED
 import dev.vishnuv.realitycheck.cloud.ReportReason
 import dev.vishnuv.realitycheck.cloud.ReportState
 import dev.vishnuv.realitycheck.cloud.sendReport
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcPrimaryButton
 import dev.vishnuv.realitycheck.ui.components.RcTextAction
@@ -77,10 +77,18 @@ class ReportViewModel @Inject constructor(private val ourAi: OurAi) : ViewModel(
         if (_state.value !is ReportState.Sending) _state.value = ReportState.Choosing()
     }
 
+    // The reason last sent, for Try again after a failure
+    private var lastReason: ReportReason? = null
+
     fun send(localId: String, reason: ReportReason) {
         if (_state.value is ReportState.Sending) return
+        lastReason = reason
         _state.value = ReportState.Sending(reason)
         viewModelScope.launch { _state.value = sendReport(reason) { ourAi.reportScene(localId, it) } }
+    }
+
+    fun retry(localId: String) {
+        lastReason?.let { send(localId, it) }
     }
 }
 
@@ -103,12 +111,12 @@ fun ReportSheet(localId: String, onDelete: () -> Unit, onDismiss: () -> Unit, mo
         containerColor = c.sheet,
         dragHandle = { BottomSheetDefaults.DragHandle(color = c.textTertiary) },
     ) {
-        ReportContent(report, onReason = { model.send(localId, it) }, onDone = onDismiss, onDelete = onDelete)
+        ReportContent(report, onReason = { model.send(localId, it) }, onRetry = { model.retry(localId) }, onDone = onDismiss, onDelete = onDelete)
     }
 }
 
 @Composable
-private fun ReportContent(report: ReportState, onReason: (ReportReason) -> Unit, onDone: () -> Unit, onDelete: () -> Unit) {
+private fun ReportContent(report: ReportState, onReason: (ReportReason) -> Unit, onRetry: () -> Unit, onDone: () -> Unit, onDelete: () -> Unit) {
     Column(
         Modifier
             .verticalScroll(rememberScrollState())
@@ -116,12 +124,12 @@ private fun ReportContent(report: ReportState, onReason: (ReportReason) -> Unit,
             .padding(horizontal = RcDimens.ScreenPadding)
             .padding(bottom = 16.dp),
     ) {
-        if (report == ReportState.Sent) Thanks(onDone, onDelete) else Reasons(report, onReason)
+        if (report == ReportState.Sent) Thanks(onDone, onDelete) else Reasons(report, onReason, onRetry)
     }
 }
 
 @Composable
-private fun Reasons(report: ReportState, onReason: (ReportReason) -> Unit) {
+private fun Reasons(report: ReportState, onReason: (ReportReason) -> Unit, onRetry: () -> Unit) {
     val c = RcTheme.colors
     val sending = (report as? ReportState.Sending)?.reason
     Text(stringResource(R.string.market_report_report_this_scene), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
@@ -131,18 +139,12 @@ private fun Reasons(report: ReportState, onReason: (ReportReason) -> Unit) {
         color = c.textSecondary,
         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
     )
-    if (report is ReportState.Choosing && report.failed) {
-        Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-            Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = c.danger, modifier = Modifier.padding(top = 1.dp).size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                REPORT_FAILED,
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.textPrimary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
-    }
+    ProblemLine(
+        REPORT_FAILED.takeIf { report is ReportState.Choosing && report.failed },
+        Modifier.padding(bottom = 8.dp),
+        action = stringResource(R.string.problem_try_again),
+        onAction = onRetry,
+    )
     ReportReason.entries.forEachIndexed { i, reason ->
         if (i > 0) HorizontalDivider(color = c.border)
         Row(
@@ -198,7 +200,7 @@ private fun Thanks(onDone: () -> Unit, onDelete: () -> Unit) {
 @Composable
 private fun ReportPreview(report: ReportState, dark: Boolean) {
     DoomPetTheme(darkTheme = dark) {
-        Box(Modifier.background(RcTheme.colors.sheet).padding(top = 16.dp)) { ReportContent(report, {}, {}, {}) }
+        Box(Modifier.background(RcTheme.colors.sheet).padding(top = 16.dp)) { ReportContent(report, {}, {}, {}, {}) }
     }
 }
 

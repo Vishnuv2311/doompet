@@ -4,7 +4,6 @@ import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -119,6 +118,8 @@ import dev.vishnuv.realitycheck.blockscreen.Pill
 import dev.vishnuv.realitycheck.blockscreen.TextLayer
 import dev.vishnuv.realitycheck.blockscreen.fitCanvas
 import dev.vishnuv.realitycheck.limits.OPEN_WAIT_S
+import dev.vishnuv.realitycheck.ui.components.LocalProblemPill
+import dev.vishnuv.realitycheck.ui.components.ProblemMark
 import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.findActivity
@@ -175,11 +176,13 @@ fun BlockEditorScreen(
     model: BlockEditorViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val pill = LocalProblemPill.current
     var sheet by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) model.setPhoto(uri) }
+    val pickPhoto = { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
     val finished by rememberUpdatedState(onFinish)
+    val save = { model.save { savedLimit -> finished(savedLimit) } }
 
     fun leave() {
         finished(false)
@@ -200,7 +203,7 @@ fun BlockEditorScreen(
             EditorActions(
                 close = ::close,
                 undo = model::undo,
-                photo = { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                photo = pickPhoto,
                 background = {
                     model.select(null)
                     sheet = true
@@ -213,7 +216,7 @@ fun BlockEditorScreen(
                 delete = model::delete,
                 commit = model::commitText,
                 shared = model::setShared,
-                save = { model.save { savedLimit -> finished(savedLimit) } },
+                save = save,
             )
         }
         BlockEditorContent(state, actions)
@@ -236,7 +239,11 @@ fun BlockEditorScreen(
             background = design.background,
             photo = state.photo,
             onColour = model::setColour,
-            onPhoto = { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+            // The sheet closes first: it is its own window, and a photo that won't open says so in the pill below it
+            onPhoto = {
+                sheet = false
+                pickPhoto()
+            },
             onDismiss = { sheet = false },
         )
     }
@@ -253,13 +260,19 @@ fun BlockEditorScreen(
             },
         )
     }
+    // A save or a photo that failed says so in the pill, with the way on. The pill can outlive this screen (and the
+    // model is the activity's, so it may hold another app's draft by then): its buttons do nothing once it's gone.
+    val onScreen = remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { onScreen.value = false } }
     LaunchedEffect(state.failure) {
-        val failure = state.failure ?: return@LaunchedEffect
-        val text = when (failure) {
-            EditorFailure.SAVE -> str(R.string.block_editor_couldn_t_save_the_design)
-            EditorFailure.PHOTO -> str(R.string.block_editor_that_picture_couldn_t_be)
+        when (state.failure ?: return@LaunchedEffect) {
+            EditorFailure.SAVE -> pill.show(str(R.string.block_editor_couldn_t_save_the_design), str(R.string.problem_try_again)) {
+                if (onScreen.value) save()
+            }
+            EditorFailure.PHOTO -> pill.show(str(R.string.block_editor_photo_won_t_open), str(R.string.block_editor_pick_photo)) {
+                if (onScreen.value) pickPhoto()
+            }
         }
-        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         model.failureShown()
     }
 }
@@ -450,13 +463,28 @@ private class LayerA11y(
 @Composable
 private fun BoxScope.LoadFailed(onClose: () -> Unit) {
     SystemBarIcons(light = false)
-    Text(
-        stringResource(R.string.block_editor_couldn_t_open_this_design),
-        style = chromeText(17, FontWeight.SemiBold),
-        color = Color.White,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
-    )
+    Column(
+        Modifier.align(Alignment.Center).padding(horizontal = 32.dp).semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ProblemMark(size = 64.dp)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            stringResource(R.string.block_editor_design_damaged),
+            style = chromeText(20, FontWeight.SemiBold),
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.block_editor_start_a_new_one),
+            style = chromeText(15, FontWeight.Medium),
+            color = Color.White.copy(alpha = 0.72f),
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(22.dp))
+        EditorPillButton(stringResource(R.string.block_editor_close), onClose)
+    }
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
         EditorButton(stringResource(R.string.block_editor_close), onClose) { ChromeIcon(Icons.Rounded.Close) }
     }

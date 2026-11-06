@@ -1,13 +1,12 @@
 package dev.vishnuv.realitycheck.ui.builder
 
-import dev.vishnuv.realitycheck.R
-import dev.vishnuv.realitycheck.util.str
 import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.firebase.functions.FirebaseFunctionsException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -38,7 +37,6 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.market.CANT_REACH
 import dev.vishnuv.realitycheck.ui.market.GONE
-import dev.vishnuv.realitycheck.ui.market.NO_IDEA
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -52,24 +50,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-// What to tell the user when the server refused to start a job or a redo
-internal fun StartFailure.text(): String = when (this) {
-    is StartFailure.PriceChanged -> str(R.string.make_view_model_the_price_changed_to_credits, credits)
-    StartFailure.NoIdea -> NO_IDEA
-    StartFailure.NoCredits -> str(R.string.make_view_model_no_credits_left_buy_a)
-    StartFailure.Paused -> str(R.string.make_view_model_our_ai_is_paused_for)
-    StartFailure.SignedOut -> str(R.string.make_view_model_sign_in_first)
-    StartFailure.SceneDeleted -> str(R.string.make_view_model_that_scene_was_deleted)
-    StartFailure.Other -> str(R.string.make_view_model_couldn_t_start_check_your)
-}
-
-// A listing taken out of the market after the composer opened is refused by the server as not found; one it can't
-// make again (no usable idea) says so with reason "no_idea" in the precondition's details
-internal fun startErrorText(failure: StartFailure, code: String?, fromListing: Boolean): String = when {
-    fromListing && code == "NOT_FOUND" -> GONE
-    else -> failure.text()
-}
 
 // Our AI makes a listing again from its idea, so a listing with none can only be made with Your AI
 fun canMakeWithOurAi(listing: Listing): Boolean = enoughWords(listing.idea)
@@ -102,7 +82,14 @@ data class MakeState(
     val job: SceneJob? = null,
     // The photo is uploading and the job starting
     val starting: Boolean = false,
-    val error: String? = null,
+    // Why Make, or signing in, didn't go: under the button
+    val error: ProblemCopy? = null,
+    // The photo won't open, or the server won't take it: under the photo
+    val photoProblem: ProblemCopy? = null,
+    // The failed job's sheet is up; dismissing it leaves the card
+    val failureSheet: Boolean = false,
+    // Counts up each time the words field should take the focus (Change words)
+    val focusWords: Int = 0,
     // The finished scene, on this phone
     val madeLocalId: String? = null,
     val fetchFailed: Boolean = false,
@@ -171,11 +158,18 @@ val MakeState.phase: MakePhase get() {
     }
 }
 
-// Why the last job failed, or null if it didn't
-val MakeState.failure: String? get() {
+// A job picked up again after the app was closed has nothing in the composer; it gets the job's brief
+internal val MakeState.composerEmpty: Boolean
+    get() = fromListing == null && listingId == null && description.isBlank() && photo == null
+
+// The failed job was Make it mine, in this visit or (picked up again) by the job's own record
+val MakeState.failureFromListing: Boolean get() = fromListing != null || listingId != null || job?.fromListing != null
+
+// Why the last job failed, or null if it didn't. The server's words only choose which of ours to show.
+val MakeState.failure: JobFailure? get() {
     val job = job ?: return null
     if (job.running || job.status == "done") return null
-    return (job.error ?: str(R.string.results_couldn_t_make_your_scene)).trimEnd('.') + "." + if (job.refunded) " Your credits are back." else ""
+    return jobFailure(job.error, job.refunded)
 }
 
 @HiltViewModel
@@ -201,6 +195,8 @@ class MakeViewModel @Inject constructor(
     private var optionsFresh = false
     private var ideaDeck = IdeaDeck(builtInIdeas())
     private var loadingIdeas: Job? = null
+    // The failed job whose sheet has shown: a failure stops the person once, not on every update
+    private var sheetShownFor: String? = null
 
     init {
         viewModelScope.launch { account.credits.collect { credits -> _state.update { it.copy(credits = credits) } } }
@@ -290,11 +286,58 @@ class MakeViewModel @Inject constructor(
 
     private suspend fun prefill(localId: String) {
         val job = ourAi.jobFor(localId)?.let { ourAi.sceneJobNow(it) } ?: return
+        fillFrom(job)
+    }
+
+    // The composer as the job had it: its words, style, frames and kept photo
+    private fun fillFrom(job: SceneJob) {
         val style = KitStyle.entries.firstOrNull { it.name == job.style } ?: KitStyle.CARTOON
-        _state.update { it.copy(description = job.description, style = style, frames = job.frames, ultra = job.ultra) }
+        _state.update { it.copy(description = job.description, style = style, frames = job.frames.takeIf { f -> f > 0 } ?: it.frames, ultra = job.ultra) }
         ourAi.keptPhoto(job.id)?.let { setPhoto(Uri.fromFile(it)) }
         refreshPrice()
     }
+
+    // The failure is seen: its card goes, and the composer stays as it was
+    private fun dropFailure(): SceneJob? {
+        val job = _state.value.job?.takeIf { !it.running && it.status != "done" } ?: return null
+        ourAi.markSeen(job.id)
+        watching?.cancel()
+        _state.update { it.copy(job = null, failureSheet = false) }
+        return job
+    }
+
+    // Make it again. It pays only at the price its button showed (againLabel); otherwise, as after a restart with an
+    // empty composer, it fills the composer from the job and the person taps Make.
+    fun makeAgain() {
+        val s = _state.value
+        val starts = s.againStarts()
+        val job = dropFailure() ?: return
+        when {
+            starts -> make()
+            s.composerEmpty -> fillFrom(job)
+        }
+    }
+
+    // The failure's card goes without anything else (OK, or on the way to a new photo or Your AI)
+    fun dismissFailure() {
+        dropFailure()
+    }
+
+    // Change words: the failure goes and the words field takes the focus, holding the job's words if it was empty
+    fun changeWords() {
+        val empty = _state.value.composerEmpty
+        val job = dropFailure() ?: return
+        if (empty) fillFrom(job)
+        _state.update { it.copy(focusWords = it.focusWords + 1) }
+    }
+
+    // The words field took the focus: a rotation or a return to the tab doesn't take it again
+    fun wordsFocused() = _state.update { it.copy(focusWords = 0) }
+
+    fun dismissFailureSheet() = _state.update { it.copy(failureSheet = false) }
+
+    // The problem under Make was read (OK)
+    fun dismissError() = _state.update { it.copy(error = null) }
 
     // A listing's idea and style are its own
     fun moreIdeas() = _state.update { it.copy(ideas = ideaDeck.next(IDEAS_SHOWN)) }
@@ -330,11 +373,11 @@ class MakeViewModel @Inject constructor(
     }
 
     fun setPhoto(photo: Uri?) {
-        _state.update { it.copy(photo = photo, photoThumb = null, error = null) }
+        _state.update { it.copy(photo = photo, photoThumb = null, photoProblem = null, error = it.error?.takeUnless { e -> e.action == ProblemAction.PICK_PHOTO }) }
         if (photo == null) return
         viewModelScope.launch {
             val thumb = withContext(Dispatchers.IO) { runCatching { decodeThumb(context.contentResolver, photo, THUMB_PX).asImageBitmap() }.getOrNull() }
-            if (thumb == null) _state.update { it.copy(photo = null, error = str(R.string.make_view_model_couldn_t_read_that_photo)) }
+            if (thumb == null) _state.update { it.copy(photo = null, photoProblem = photoProblem()) }
             else _state.update { if (it.photo == photo) it.copy(photoThumb = thumb) else it }
         }
     }
@@ -393,9 +436,17 @@ class MakeViewModel @Inject constructor(
     }
 
     // activityContext: the sign-in sheet shows over the activity
+    // Closing the picker is the person's choice and says nothing; any other failure gets one plain line.
     fun signIn(activityContext: Context) = viewModelScope.launch {
-        runCatching { account.signIn(activityContext) }
-            .onFailure { e -> _state.update { it.copy(error = str(R.string.make_view_model_couldn_t_sign_in, e.message.orEmpty()).trim()) } }
+        _state.update { it.copy(error = null) }
+        try {
+            account.signIn(activityContext)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: GetCredentialCancellationException) {
+        } catch (_: Exception) {
+            _state.update { it.copy(error = signInProblem()) }
+        }
     }
 
     fun make() {
@@ -407,7 +458,7 @@ class MakeViewModel @Inject constructor(
         val listing = s.fromListing
         // A failed call may have reached the server: the same request keeps its id, so it can't pay twice
         val jobId = ids.idFor(listOf(description, s.style, frames, s.ultra, price, s.photo, s.remaking, listing?.id))
-        _state.update { it.copy(starting = true, error = null, job = null, madeLocalId = null, madeName = null, briefPhoto = null, fetchFailed = false) }
+        _state.update { it.copy(starting = true, error = null, photoProblem = null, job = null, failureSheet = false, madeLocalId = null, madeName = null, briefPhoto = null, fetchFailed = false) }
         viewModelScope.launch {
             // Kept before the start, so a job whose reply was lost still credits the idea when its scene comes
             if (listing != null) withContext(Dispatchers.IO) { links.recordJobSource(jobId, listing.asSource()) }
@@ -428,12 +479,23 @@ class MakeViewModel @Inject constructor(
 
     private fun failed(e: Throwable) {
         val functions = e as? FirebaseFunctionsException
-        val failure = if (e is SceneDeletedException) StartFailure.SceneDeleted else startFailure(functions?.code?.name, functions?.details)
+        val failure = when {
+            e is SceneDeletedException -> StartFailure.SceneDeleted
+            // The photo itself won't read before anything is sent
+            photoUnreadable(e) -> StartFailure.PhotoRefused
+            else -> startFailure(functions?.code?.name, functions?.details, functions?.message, offline = isOffline(e))
+        }
         val fromListing = _state.value.fromListing != null
-        val text = startErrorText(failure, functions?.code?.name, fromListing)
+        val problem = startProblem(failure, functions?.code?.name, fromListing)
         // Taken out of the market: the list drops it
         if (fromListing && functions?.code == FirebaseFunctionsException.Code.NOT_FOUND) viewModelScope.launch { market.refresh() }
-        _state.update { it.copy(price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price, error = text) }
+        _state.update {
+            it.copy(
+                price = (failure as? StartFailure.PriceChanged)?.credits ?: it.price,
+                error = if (failure == StartFailure.PhotoRefused) null else problem,
+                photoProblem = if (failure == StartFailure.PhotoRefused) problem else null,
+            )
+        }
     }
 
     // The last job, if how it went hasn't been shown yet: the app may have been closed, and its notification opens here
@@ -449,7 +511,7 @@ class MakeViewModel @Inject constructor(
         if (job.running) return
         ourAi.markSeen(job.id)
         watching?.cancel()
-        _state.update { it.copy(job = null, madeLocalId = null, madeName = null, briefPhoto = null, fetchFailed = false) }
+        _state.update { it.copy(job = null, failureSheet = false, madeLocalId = null, madeName = null, briefPhoto = null, fetchFailed = false) }
     }
 
     // quiet: a job already seen isn't news, so it shows only if it's still running
@@ -459,7 +521,9 @@ class MakeViewModel @Inject constructor(
             var shown = !quiet
             ourAi.sceneJob(jobId).collect { job ->
                 shown = shown || job?.running == true
-                if (shown) _state.update { it.copy(job = job) }
+                val failedNow = shown && job != null && !job.running && job.status != "done" && job.id != sheetShownFor
+                if (failedNow) sheetShownFor = job.id
+                if (shown) _state.update { it.copy(job = job, failureSheet = it.failureSheet || failedNow) }
                 if (shown && job != null) loadBriefPhoto(job)
                 if (shown && job?.status == "done") fetch(jobId)
             }

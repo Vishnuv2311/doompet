@@ -34,10 +34,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.vishnuv.realitycheck.market.MAX_IDEA_LENGTH
 import dev.vishnuv.realitycheck.market.MAX_NAME_LENGTH
+import dev.vishnuv.realitycheck.market.SubmitProblem
 import dev.vishnuv.realitycheck.market.submitFieldsOk
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import dev.vishnuv.realitycheck.ui.builder.StyleTiles
+import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
+import dev.vishnuv.realitycheck.ui.components.problemShake
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
@@ -55,6 +58,9 @@ fun SubmitSheet(
     error: String?,
     onSend: (name: String, idea: String, style: KitStyle) -> Unit,
     onDismiss: () -> Unit,
+    problem: SubmitProblem? = null,
+    onReadRules: () -> Unit = {},
+    onOk: () -> Unit = onDismiss,
 ) {
     val c = RcTheme.colors
     ModalBottomSheet(
@@ -63,7 +69,7 @@ fun SubmitSheet(
         containerColor = c.sheet,
         dragHandle = { BottomSheetDefaults.DragHandle(color = c.textTertiary) },
     ) {
-        SubmitContent(draft, sending, error, onSend)
+        SubmitContent(draft, sending, error, onSend, problem = problem, onReadRules = onReadRules, onOk = onOk)
     }
 }
 
@@ -75,7 +81,14 @@ internal fun SubmitContent(
     error: String?,
     onSend: (name: String, idea: String, style: KitStyle) -> Unit,
     modifier: Modifier = Modifier,
+    problem: SubmitProblem? = null,
+    onReadRules: () -> Unit = {},
+    onOk: () -> Unit = {},
 ) {
+    // A line about the name or the idea sits under that field; any other under the fields, by Send
+    val nameLine = error.takeIf { problem == SubmitProblem.NAME }
+    val ideaLine = error.takeIf { problem == SubmitProblem.IDEA }
+    val sendLine = error.takeIf { problem != SubmitProblem.NAME && problem != SubmitProblem.IDEA }
     var name by remember(draft) { mutableStateOf(draft.name.take(MAX_NAME_LENGTH)) }
     var idea by remember(draft) { mutableStateOf(draft.idea.take(MAX_IDEA_LENGTH)) }
     var style by remember(draft) { mutableStateOf(draft.style) }
@@ -95,13 +108,16 @@ internal fun SubmitContent(
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
         MarketField(
+            modifier = Modifier.problemShake(nameLine),
             label = "Name",
             value = name,
             onChange = { name = it.take(MAX_NAME_LENGTH) },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
+        ProblemLine(nameLine)
         Spacer(Modifier.height(12.dp))
         MarketField(
+            modifier = Modifier.problemShake(ideaLine),
             label = "What's the idea?",
             value = idea,
             onChange = { idea = it.take(MAX_IDEA_LENGTH) },
@@ -110,6 +126,7 @@ internal fun SubmitContent(
             maxLines = Int.MAX_VALUE,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
+        ProblemLine(ideaLine)
         Spacer(Modifier.height(16.dp))
         Text(
             stringResource(R.string.our_ai_tab_style),
@@ -117,7 +134,16 @@ internal fun SubmitContent(
             color = RcTheme.colors.textSecondary,
         )
         StyleTiles(selected = style, onSelect = { style = it }, modifier = Modifier.padding(top = 8.dp))
-        ErrorLine(error)
+        // Read rules opens them; a limit or a scene too big can only be read (OK closes the sheet); anything else can
+        // be sent again
+        val lineAction: Pair<String?, (() -> Unit)?> = when (problem) {
+            SubmitProblem.TERMS -> stringResource(R.string.submit_read_rules) to onReadRules
+            SubmitProblem.WAITING, SubmitProblem.TODAY, SubmitProblem.TOO_BIG -> stringResource(R.string.problem_ok) to onOk
+            SubmitProblem.OFFLINE, SubmitProblem.OTHER -> stringResource(R.string.problem_try_again) to { onSend(name, idea, style) }
+            else -> null to null
+        }
+        val (action, onAction) = lineAction
+        MarketProblem(sendLine, onRetry = onAction?.takeIf { !sending }, action = action)
         RcAccentButton(
             if (sending) stringResource(R.string.submit_sending) else stringResource(R.string.submit_send),
             { onSend(name, idea, style) },
@@ -132,10 +158,10 @@ internal fun SubmitContent(
 private val PREVIEW_DRAFT = SubmitDraft(str(R.string.make_it_mine_moth_vs_lamp), str(R.string.submit_a_moth_keeps_flying_at), KitStyle.CLAY)
 
 @Composable
-private fun PreviewSubmit(dark: Boolean, sending: Boolean = false, error: String? = null) {
+private fun PreviewSubmit(dark: Boolean, sending: Boolean = false, error: String? = null, problem: SubmitProblem? = null) {
     DoomPetTheme(darkTheme = dark) {
         Box(Modifier.background(RcTheme.colors.sheet)) {
-            SubmitContent(PREVIEW_DRAFT, sending, error, onSend = { _, _, _ -> })
+            SubmitContent(PREVIEW_DRAFT, sending, error, onSend = { _, _, _ -> }, problem = problem)
         }
     }
 }
@@ -154,4 +180,8 @@ private fun SubmitSendingLight() = PreviewSubmit(dark = false, sending = true)
 
 @Preview(name = "Submit, refused, dark", widthDp = 360, heightDp = 780)
 @Composable
-private fun SubmitRefusedDark() = PreviewSubmit(dark = true, error = "Too many scenes today")
+private fun SubmitRefusedDark() = PreviewSubmit(dark = true, error = "That's 10 scenes today. Share more tomorrow.", problem = SubmitProblem.TODAY)
+
+@Preview(name = "Submit, name too long, light", widthDp = 360, heightDp = 780)
+@Composable
+private fun SubmitNameLight() = PreviewSubmit(dark = false, error = "Keep the name under 40 letters.", problem = SubmitProblem.NAME)

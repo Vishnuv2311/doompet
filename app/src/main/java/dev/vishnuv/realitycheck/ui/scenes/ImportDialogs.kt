@@ -26,34 +26,104 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.vishnuv.realitycheck.pack.PackLimits
+import dev.vishnuv.realitycheck.pack.PackProblem
+import dev.vishnuv.realitycheck.scene.frames.MAX_FRAMES
 import dev.vishnuv.realitycheck.ui.PendingPack
 import dev.vishnuv.realitycheck.ui.components.FrameTile
+import dev.vishnuv.realitycheck.ui.components.ProblemIcon
+import dev.vishnuv.realitycheck.ui.components.ProblemSheet
 import dev.vishnuv.realitycheck.ui.components.RcPrimaryButton
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import dev.vishnuv.realitycheck.util.Txt
+import dev.vishnuv.realitycheck.util.text
+import dev.vishnuv.realitycheck.util.txt
 
-// The dialogs an import leads to: the pack to confirm, and why a file was refused. The pack shows every image it
-// holds before it is installed.
+/** What a button on the "won't open" sheet does. */
+internal enum class ImportStep { PICK_ANOTHER, UPDATE, CLOSE }
+
+/** The sheet for a refused import: words for its [PackProblem], never the reader's reason. */
+internal data class ImportCopy(
+    val head: Txt,
+    val text: Txt,
+    val primary: Txt,
+    val primaryStep: ImportStep,
+    val secondary: Txt? = null,
+    val secondaryStep: ImportStep? = null,
+    val picture: Boolean = false,
+)
+
+internal fun importCopy(problem: PackProblem): ImportCopy {
+    val pickAnother = txt(R.string.problem_pick_another)
+    val ok = txt(R.string.problem_ok)
+    return when (problem) {
+        PackProblem.DAMAGED -> ImportCopy(
+            txt(R.string.import_problem_wont_open), txt(R.string.import_problem_damaged),
+            pickAnother, ImportStep.PICK_ANOTHER, ok, ImportStep.CLOSE,
+        )
+        PackProblem.PICTURE -> ImportCopy(
+            txt(R.string.import_problem_wont_open), txt(R.string.import_problem_picture),
+            pickAnother, ImportStep.PICK_ANOTHER, ok, ImportStep.CLOSE, picture = true,
+        )
+        PackProblem.TOO_BIG -> ImportCopy(
+            txt(R.string.import_problem_too_big),
+            txt(R.string.import_problem_too_big_line, MAX_FRAMES, PackLimits().maxSceneBytes / MIB),
+            pickAnother, ImportStep.PICK_ANOTHER, ok, ImportStep.CLOSE,
+        )
+        PackProblem.PICTURE_TOO_BIG -> ImportCopy(
+            txt(R.string.import_problem_too_big), txt(R.string.import_problem_picture_too_big),
+            pickAnother, ImportStep.PICK_ANOTHER, ok, ImportStep.CLOSE, picture = true,
+        )
+        PackProblem.NEWER -> ImportCopy(
+            txt(R.string.import_problem_newer), txt(R.string.import_problem_newer_line),
+            txt(R.string.problem_update), ImportStep.UPDATE, txt(R.string.problem_not_now), ImportStep.CLOSE,
+        )
+        PackProblem.OLDER -> ImportCopy(
+            txt(R.string.import_problem_older), txt(R.string.import_problem_older_line),
+            ok, ImportStep.CLOSE,
+        )
+    }
+}
+
+private const val MIB = 1024 * 1024
+
+// What an import leads to: the pack to confirm, or the sheet saying why a file won't open. The pack shows every
+// image it holds before it is installed.
 @Composable
 internal fun ImportDialogs(
     pending: PendingPack?,
-    message: String?,
+    problem: PackProblem?,
     onConfirmImport: (Boolean) -> Unit,
-    onDismissMessage: () -> Unit,
+    onDismissProblem: () -> Unit,
+    onPickAnother: () -> Unit,
+    onUpdate: () -> Unit,
 ) {
     if (pending != null) {
         Dialog(onDismissRequest = { onConfirmImport(false) }) {
             AddSceneCard(pending, onCancel = { onConfirmImport(false) }, onAdd = { onConfirmImport(true) })
         }
     }
-    if (message != null) {
-        Dialog(onDismissRequest = onDismissMessage) {
-            DialogCard {
-                Text(message, style = MaterialTheme.typography.bodyMedium, color = RcTheme.colors.textPrimary)
-                Spacer(Modifier.height(24.dp))
-                RcPrimaryButton("OK", onDismissMessage, Modifier.fillMaxWidth())
+    if (problem != null) {
+        val copy = importCopy(problem)
+        val run: (ImportStep) -> Unit = { step ->
+            onDismissProblem()
+            when (step) {
+                ImportStep.PICK_ANOTHER -> onPickAnother()
+                ImportStep.UPDATE -> onUpdate()
+                ImportStep.CLOSE -> Unit
             }
         }
+        ProblemSheet(
+            head = text(copy.head),
+            text = text(copy.text),
+            primary = text(copy.primary),
+            onPrimary = { run(copy.primaryStep) },
+            onDismiss = onDismissProblem,
+            secondary = copy.secondary?.let { text(it) },
+            onSecondary = copy.secondaryStep?.let { step -> { run(step) } },
+            icon = if (copy.picture) ProblemIcon.PICTURE else ProblemIcon.ALERT,
+        )
     }
 }
 

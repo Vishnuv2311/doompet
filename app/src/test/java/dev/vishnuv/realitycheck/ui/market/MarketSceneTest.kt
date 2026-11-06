@@ -26,9 +26,9 @@ class MarketSceneTest {
     }
 
     @Test fun `the page says why a scene can't be used or reached, in the spec's words`() {
-        assertEquals("This scene can't be used.", pageNotice(MarketError.Broken, broken = false))
-        assertEquals("This scene can't be used.", pageNotice(null, broken = true))
-        assertEquals("Can't reach the market.", pageNotice(MarketError.Offline, broken = false))
+        assertEquals("This scene won't play. Pick another.", pageNotice(MarketError.Broken, broken = false))
+        assertEquals("This scene won't play. Pick another.", pageNotice(null, broken = true))
+        assertEquals("Connect, then try again.", pageNotice(MarketError.Offline, broken = false))
         assertNull(pageNotice(null, broken = false))
     }
 
@@ -71,10 +71,10 @@ class MarketSceneTest {
     }
 
     @Test fun `a report that fails says why by error`() {
-        assertEquals("Can't reach the market.", reportErrorLine(MarketError.Offline))
-        assertEquals("This scene isn't in the market any more.", reportErrorLine(MarketError.Gone))
+        assertEquals("Connect, then try again.", reportErrorLine(MarketError.Offline))
+        assertEquals("This scene left the market.", reportErrorLine(MarketError.Gone))
         listOf(MarketError.Broken, MarketError.SignedOut, MarketError.Refused).forEach {
-            assertTrue(reportErrorLine(it).startsWith("Couldn't send that"))
+            assertEquals("Couldn't send. Try again.", reportErrorLine(it))
         }
     }
 

@@ -5,7 +5,8 @@
     <string name="keep_title">Keep DoomPet running</string>
     <string name="keep_intro">Some phones stop apps in the background, and then DoomPet can\'t see your reels. Do these once and it stays on.</string>
     <string name="keep_open">Open</string>
-    <string name="keep_couldnt_open">Couldn\'t open that page. Find it in Settings.</string>
+    <string name="keep_couldnt_open">That page didn\'t open. Find it in Settings.</string>
+    <string name="keep_open_settings">Open Settings</string>
     <string name="keep_step_number">Step %1$d</string>
     <string name="keep_row_title">Keep running</string>
     <string name="keep_row_subtitle">So your phone doesn\'t stop DoomPet</string>

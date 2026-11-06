@@ -107,7 +107,17 @@ fun Listing.stageAt(count: Int, limit: Int): Int {
 
 data class MarketCollection(val id: String, val label: String, val order: Int)
 
-data class MarketConfig(val collections: List<MarketCollection>, val termsVersion: Int)
+// maxWaiting and maxPerDay: the submit limits the server applies, for the line that says one was reached
+data class MarketConfig(
+    val collections: List<MarketCollection>,
+    val termsVersion: Int,
+    val maxWaiting: Int = DEFAULT_MAX_WAITING,
+    val maxPerDay: Int = DEFAULT_MAX_PER_DAY,
+)
+
+// The server's defaults (functions/src/market.ts) when config/market has no good value
+const val DEFAULT_MAX_WAITING = 3
+const val DEFAULT_MAX_PER_DAY = 10
 
 // config/market. Its collections are the tray's sections, top to bottom by order (Trending, Animals, ...); the
 // admin portal makes them and puts listings in them through `sets`. A collection that isn't complete, repeats an id
@@ -123,7 +133,12 @@ fun parseMarketConfig(data: Map<String, Any?>?): MarketConfig {
         val order = wholeInt(item["order"]) ?: return@mapNotNull null
         if (id.isBlank() || label.isBlank() || id == ALL || id == REST || !seen.add(id)) null else MarketCollection(id, label, order)
     }.sortedBy { it.order }
-    return MarketConfig(collections, wholeInt(data["termsVersion"]) ?: 0)
+    return MarketConfig(
+        collections,
+        wholeInt(data["termsVersion"]) ?: 0,
+        maxWaiting = wholeInt(data["maxWaiting"])?.takeIf { it > 0 } ?: DEFAULT_MAX_WAITING,
+        maxPerDay = wholeInt(data["maxPerDay"])?.takeIf { it > 0 } ?: DEFAULT_MAX_PER_DAY,
+    )
 }
 
 const val ALL = "all"

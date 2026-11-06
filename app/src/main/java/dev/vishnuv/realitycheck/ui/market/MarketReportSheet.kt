@@ -55,7 +55,8 @@ sealed interface ReportPhase {
     data class Sending(val reason: ReportReason) : ReportPhase
 
     // It didn't go; the reasons are there to tap again
-    data class Failed(val error: MarketError) : ReportPhase
+    // reason: the one that didn't go, which Try again sends again
+    data class Failed(val error: MarketError, val reason: ReportReason? = null) : ReportPhase
 
     // Sent
     data object Thanks : ReportPhase
@@ -133,14 +134,13 @@ fun MarketReportContent(
                 color = c.textSecondary,
                 modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
             )
-            if (phase is ReportPhase.Failed) {
-                Text(
-                    reportErrorLine(phase.error),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = c.danger,
-                    modifier = Modifier.padding(bottom = 10.dp),
-                )
-            }
+            // Try again sends the same reason; the reasons below can be tapped too
+            val failed = phase as? ReportPhase.Failed
+            MarketProblem(
+                failed?.let { reportErrorLine(it.error) },
+                Modifier.padding(bottom = 10.dp),
+                onRetry = failed?.reason?.let { reason -> { onReason(reason) } },
+            )
             val sending = phase as? ReportPhase.Sending
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 ReportReason.entries.forEach { reason ->
