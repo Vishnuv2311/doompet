@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
+import dev.vishnuv.realitycheck.util.str
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,7 +36,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +48,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -66,7 +70,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
@@ -82,9 +85,11 @@ import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcLargeTitle
 import dev.vishnuv.realitycheck.ui.components.RcProgressBar
+import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
@@ -96,13 +101,16 @@ import dev.vishnuv.realitycheck.ui.home.spotRadius
 import dev.vishnuv.realitycheck.ui.home.spotlight
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-// The Scenes screen: every scene as a card in a row that snaps, the one in use alive and the rest as stills, the
-// door to making a scene, and the scene being made.
+// The Scenes screen: every scene as a card in a row that snaps, the centred one alive and the rest as stills, the
+// door to making a scene, and the scene being made. A tap never changes the scene in use: a card at the side comes
+// to the centre, the centred one opens its page, and only Use this scene picks it. Every scene shows healthy, as it
+// starts, whatever today's count: this screen is for choosing, and Home is where the day shows.
 @Composable
 fun SceneCarouselScreen(
     scene: SceneRef,
-    count: Int,
     limit: Int,
     packs: List<InstalledPack>,
     // The frames each installed frame pack can show, by local id
@@ -110,6 +118,8 @@ fun SceneCarouselScreen(
     // Test scenes, only in debug and profile builds
     labScenes: List<LabScene>,
     preview: suspend (SceneRef, Int) -> PreparedScene,
+    // The scene whose page was just open: the row comes back to it, used or not
+    focus: SceneRef?,
     onPickScene: (SceneRef) -> Unit,
     onOpenScene: (SceneRef) -> Unit,
     onMake: () -> Unit,
@@ -124,7 +134,7 @@ fun SceneCarouselScreen(
     val facts by model.facts.collectAsStateWithLifecycle()
     val making by model.making.collectAsStateWithLifecycle()
     val cards = remember(scene, packs, packFrames, labScenes, facts) { sceneCards(scene, packs, packFrames, labScenes, facts) }
-    val pager = rememberPagerState(initialPage = startPage(cards)) { cards.size }
+    val pager = rememberPagerState(initialPage = startPage(cards, focus)) { cards.size }
     // A pack's revision changes when a remake or fix replaces it under the same local id; it keys what is drawn
     val revisions = remember(packs) { packs.associate { SceneRef.Installed(it.localId).encode() to it.manifest.revision } }
     // Goes up each time the screen comes back, so a still is asked for again after the detail screen changed it
@@ -148,7 +158,6 @@ fun SceneCarouselScreen(
     CarouselContent(
         cards = cards,
         pager = pager,
-        count = count,
         limit = limit,
         making = making,
         resumes = resumes,
@@ -157,7 +166,8 @@ fun SceneCarouselScreen(
             // One prepare per scene and revision: a new lambda on every recomposition would build the scene again
             remember<suspend (Int) -> PreparedScene?>(ref, revision) { { px -> latestPreview(ref, px) } }
         },
-        stillOf = { ref, px -> model.still(ref, count, limit, px) },
+        stillOf = { ref, px -> model.still(ref, HEALTHY, limit, px) },
+        peekStill = model::peekStill,
         onPickScene = onPickScene,
         onOpenScene = onOpenScene,
         onMake = onMake,
@@ -174,13 +184,13 @@ fun SceneCarouselScreen(
 private fun CarouselContent(
     cards: List<SceneCard>,
     pager: PagerState,
-    count: Int,
     limit: Int,
     making: JobCard?,
     resumes: Int,
     revisionOf: (SceneRef) -> Int,
     live: @Composable (SceneRef, Int) -> suspend (Int) -> PreparedScene?,
     stillOf: suspend (SceneRef, Int) -> ImageBitmap?,
+    peekStill: (SceneRef, Int) -> ImageBitmap?,
     onPickScene: (SceneRef) -> Unit,
     onOpenScene: (SceneRef) -> Unit,
     onMake: () -> Unit,
@@ -190,15 +200,25 @@ private fun CarouselContent(
     marketCount: Int?,
     onBack: () -> Unit,
 ) {
-    val dead = count >= limit.coerceAtLeast(1)
+    val scope = rememberCoroutineScope()
+    // A scene put in use from elsewhere (an import) or by Undo: the row goes to it
+    val inUseRef = cards.firstOrNull { it.inUse }?.ref
+    var followed by remember { mutableStateOf(inUseRef) }
+    LaunchedEffect(inUseRef) {
+        if (inUseRef != followed) {
+            followed = inUseRef
+            val page = cards.indexOfFirst { it.ref == inUseRef }
+            if (page >= 0 && page != pager.currentPage) pager.animateScrollToPage(page)
+        }
+    }
     Column(Modifier.safeDrawingPadding()) {
         RcTopBar(
             title = "",
-            navigation = { RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, Modifier.minimumInteractiveComponentSize()) },
-            action = { RcIconButton(Icons.Rounded.Download, "Import a scene", onImport, Modifier.minimumInteractiveComponentSize()) },
+            navigation = { RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack, Modifier.minimumInteractiveComponentSize()) },
+            action = { RcIconButton(Icons.Rounded.Download, stringResource(R.string.scene_kit_import_a_scene), onImport, Modifier.minimumInteractiveComponentSize()) },
         )
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            RcLargeTitle("Scenes", Modifier.rcContentWidth())
+            RcLargeTitle(stringResource(R.string.home_scenes), Modifier.rcContentWidth())
             Spacer(Modifier.height(16.dp))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val side = ((maxWidth - CARD_W) / 2).coerceAtLeast(0.dp)
@@ -210,44 +230,88 @@ private fun CarouselContent(
                     // The page count updates before this BoxWithConstraints content does, so right after a scene
                     // is added this can be asked for a page past the list it still holds
                     key = { cards.getOrNull(it)?.ref?.encode() ?: it },
+                    // The cards either side stay composed, so a short swipe brings back cards already drawn
+                    beyondViewportPageCount = 1,
                 ) { page ->
                     val card = cards[page]
                     val revision = revisionOf(card.ref)
+                    val tap = cardTap(page, pager.currentPage)
                     SceneCardView(
                         card = card,
-                        count = count,
-                        limit = limit,
-                        dead = dead,
+                        tapLabel = if (tap == CardTap.OPEN) stringResource(R.string.scene_carousel_try, card.name) else stringResource(R.string.scene_carousel_show, card.name),
                         art = {
-                            if (card.inUse) {
+                            // One scene moves at a time, once the row has stopped on it; a swipe past starts no
+                            // decoding. The card's still is always there, over the live scene, and steps aside only
+                            // once the live scene has drawn, so a card never flashes empty while the row moves.
+                            val settled = page == pager.settledPage
+                            var ready by remember(settled) { mutableStateOf(false) }
+                            var liveDrawn by remember(settled) { mutableStateOf(false) }
+                            LaunchedEffect(ready) {
+                                if (ready) {
+                                    // The scene is set on the frame after prepare returns, and drawn on the next
+                                    withFrameNanos { }
+                                    withFrameNanos { }
+                                    liveDrawn = true
+                                }
+                            }
+                            if (settled) {
+                                val prepareLive = live(card.ref, revision)
+                                val prepare = remember<suspend (Int) -> PreparedScene?>(prepareLive) {
+                                    { px ->
+                                        delay(SETTLE_MS)
+                                        prepareLive(px).also { ready = true }
+                                    }
+                                }
                                 Stage(
-                                    prepare = live(card.ref, revision),
-                                    count = count,
+                                    prepare = prepare,
+                                    count = HEALTHY,
                                     limit = limit,
-                                    dead = dead,
+                                    dead = false,
                                     description = card.name,
                                     petY = PET_Y,
                                     petSize = PET_SIZE,
                                     modifier = Modifier.fillMaxSize(),
                                     edge = RcTheme.colors.tile,
                                 )
-                            } else {
-                                StillArt(card.ref, count, limit, dead, revision, resumes, stillOf)
+                            }
+                            StillArt(card.ref, revision, resumes, stillOf, peekStill, hidden = settled && liveDrawn)
+                        },
+                        onTap = {
+                            when (cardTap(page, pager.currentPage)) {
+                                CardTap.OPEN -> onOpenScene(card.ref)
+                                CardTap.SLIDE -> scope.launch { pager.animateScrollToPage(page) }
                             }
                         },
-                        onPick = { onPickScene(card.ref) },
-                        onOpen = { onOpenScene(card.ref) },
                     )
                 }
             }
             Dots(cards, pager.currentPage)
-            Text(
-                "Tap a scene to use it. It takes over at the next reel.",
-                style = MaterialTheme.typography.bodySmall,
-                color = RcTheme.colors.textSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.rcContentWidth().padding(top = 10.dp, start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding),
-            )
+            cards.getOrNull(pager.currentPage)?.let { card ->
+                BoxWithConstraints(Modifier.rcContentWidth().padding(top = 12.dp)) {
+                    val use: @Composable (Modifier) -> Unit = { modifier ->
+                        if (card.inUse) {
+                            RcSecondaryButton(stringResource(R.string.market_in_use), {}, modifier, enabled = false, icon = Icons.Rounded.Check)
+                        } else {
+                            RcAccentButton(stringResource(R.string.ready_use_this_scene), { onPickScene(card.ref) }, modifier)
+                        }
+                    }
+                    val tryIt: @Composable (Modifier) -> Unit = { modifier ->
+                        RcSecondaryButton(stringResource(R.string.scene_carousel_try_and_change), { onOpenScene(card.ref) }, modifier)
+                    }
+                    val sides = Modifier.padding(horizontal = RcDimens.ScreenPadding)
+                    if (stackSceneButtons(maxWidth.value, LocalDensity.current.fontScale)) {
+                        Column(sides, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            use(Modifier.fillMaxWidth())
+                            tryIt(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(sides, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            use(Modifier.weight(1f))
+                            tryIt(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(20.dp))
             Row(
                 Modifier.rcContentWidth().padding(horizontal = RcDimens.ScreenPadding).height(IntrinsicSize.Max),
@@ -265,16 +329,14 @@ private fun CarouselContent(
 @Composable
 private fun SceneCardView(
     card: SceneCard,
-    count: Int,
-    limit: Int,
-    dead: Boolean,
+    // What a tap does here, for TalkBack
+    tapLabel: String,
     art: @Composable () -> Unit,
-    onPick: () -> Unit,
-    onOpen: () -> Unit,
+    onTap: () -> Unit,
 ) {
     val c = RcTheme.colors
     val shape = RoundedCornerShape(30.dp)
-    val label = "${card.name}, ${card.kind}" + if (card.inUse) ", in use" else ""
+    val label = "${card.name}, ${card.kind}" + if (card.inUse) stringResource(R.string.market_tiles_in_use) else ""
     Box(
         Modifier
             .width(CARD_W)
@@ -284,13 +346,11 @@ private fun SceneCardView(
             .background(c.tile)
             .border(if (card.inUse) 2.5.dp else 1.dp, if (card.inUse) c.textPrimary else c.tileLine, shape),
     ) {
-        // The whole card picks the scene. The options button and the chip sit beside this, not inside it, so
-        // TalkBack finds one button for the card and one for its options.
+        // The whole card is one button. The chip sits beside this, not inside it.
         Column(
             Modifier
                 .fillMaxSize()
-                // The scene in use has nothing to pick; it says so instead of offering an action that does nothing
-                .then(if (card.inUse) Modifier else Modifier.clickable(onClickLabel = "Use ${card.name}", role = Role.Button, onClick = onPick))
+                .clickable(onClickLabel = tapLabel, role = Role.Button, onClick = onTap)
                 .clearAndSetSemantics {
                     contentDescription = label
                     if (card.inUse) selected = true
@@ -328,51 +388,43 @@ private fun SceneCardView(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onInk, modifier = Modifier.size(14.dp))
-                Text("In use", style = MaterialTheme.typography.labelMedium, color = c.onInk)
+                Text(stringResource(R.string.market_in_use), style = MaterialTheme.typography.labelMedium, color = c.onInk)
             }
-        }
-        if (card.hasOptions) {
-            RcIconButton(
-                Icons.Rounded.MoreHoriz,
-                "${card.name}: options",
-                onOpen,
-                Modifier.align(Alignment.TopEnd).padding(2.dp),
-                container = c.tile,
-            )
         }
     }
 }
 
-// A scene that isn't in use: its picture at today's count, in the same light as the live one (cold when dead).
+// A scene that isn't centred: its picture as it starts, in the same light as the live one.
 // The light fades to the card, not the page.
 @Composable
 private fun StillArt(
     ref: SceneRef,
-    count: Int,
-    limit: Int,
-    dead: Boolean,
     revision: Int,
     resumes: Int,
     stillOf: suspend (SceneRef, Int) -> ImageBitmap?,
+    // The still last drawn for this scene and size, if it is still kept: shown at once, before stillOf answers
+    peekStill: (SceneRef, Int) -> ImageBitmap?,
+    // The live scene is drawn over it: kept composed, only not drawn
+    hidden: Boolean,
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
     val px = with(density) { PET_SIZE.roundToPx() }.coerceAtLeast(1)
     val petPx = with(density) { PET_SIZE.toPx() }
     val petYPx = with(density) { PET_Y.toPx() }
-    val stops = spotlight(if (dead) c.stageCold else c.stagePool, c.tile, c.isDark)
-    // Asked for once per scene, count, size, revision and return to the screen; nothing asks again by itself. The
-    // picture is kept with the count and limit it was drawn for and shown only while they are today's, so a pet
-    // never stands happy in the cold light while the new one decodes. A scene that fails shows no picture.
-    val drawn by produceState<DrawnStill?>(null, ref, count, limit, px, revision, resumes) {
-        value = stillOf(ref, px)?.let { DrawnStill(count, limit, px, it) }
+    val stops = spotlight(c.stagePool, c.tile, c.isDark)
+    // Asked for once per scene, size, revision and return to the screen; nothing asks again by itself. A scene that
+    // fails shows no picture.
+    val drawn by produceState(peekStill(ref, px)?.let { DrawnStill(px, it) }, ref, px, revision, resumes) {
+        value = stillOf(ref, px)?.let { DrawnStill(px, it) }
     }
-    val still = drawn?.takeIf { it.count == count && it.limit == limit && it.px == px }?.image
+    val still = drawn?.takeIf { it.px == px }?.image
     Box(
         Modifier
             .fillMaxSize()
+            .graphicsLayer { alpha = if (hidden) 0f else 1f }
             .drawBehind {
-                val centre = Offset(size.width / 2, petYPx + spotDrop(petPx, dead))
+                val centre = Offset(size.width / 2, petYPx + spotDrop(petPx, false))
                 drawRect(Brush.radialGradient(colorStops = stops, center = centre, radius = spotRadius(petPx, size.width, c.isDark)))
             },
     ) {
@@ -397,20 +449,20 @@ private fun Dots(cards: List<SceneCard>, current: Int) {
         Modifier
             .fillMaxWidth()
             .padding(top = 14.dp)
-            .clearAndSetSemantics { contentDescription = "Scene ${current + 1} of ${cards.size}" },
+            .clearAndSetSemantics { contentDescription = str(R.string.scene_carousel_scene_of, current + 1, cards.size) },
         horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (yours > 0) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                DotLabel("Yours")
+                DotLabel(stringResource(R.string.scene_carousel_yours))
                 repeat(yours) { Dot(it == current) }
             }
         }
         if (builtIn > 0) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(builtIn) { Dot(yours + it == current) }
-                DotLabel("Built in")
+                DotLabel(stringResource(R.string.scene_carousel_built_in))
             }
         }
     }
@@ -447,9 +499,9 @@ private fun MakeCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
             Icon(Icons.Rounded.Add, contentDescription = null, tint = c.onInk, modifier = Modifier.size(24.dp))
         }
         Column {
-            Text("Make your own", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text(stringResource(R.string.app_limit_make_your_own), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
             Text(
-                "With our AI, or free with yours",
+                stringResource(R.string.scene_carousel_with_our_ai_or_free),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary,
                 modifier = Modifier.padding(top = 2.dp),
@@ -466,10 +518,10 @@ private fun MarketCard(count: Int?, compact: Boolean, onClick: () -> Unit, modif
     val c = RcTheme.colors
     val pile = listOf(R.drawable.style_cartoon, R.drawable.style_clay, R.drawable.style_pixel).map { ImageBitmap.imageResource(it) }
     val line = when {
-        count == null || count <= 0 -> if (compact) "Checked scenes" else "Scenes, each checked by a person"
-        compact -> if (count == 1) "1 scene" else "$count scenes"
-        count == 1 -> "1 scene, checked by a person"
-        else -> "$count scenes, each checked by a person"
+        count == null || count <= 0 -> if (compact) stringResource(R.string.scene_carousel_checked_scenes) else stringResource(R.string.scene_carousel_scenes_each_checked_by_a)
+        compact -> if (count == 1) stringResource(R.string.scene_carousel_1_scene) else stringResource(R.string.scene_carousel_scenes, count)
+        count == 1 -> stringResource(R.string.scene_carousel_1_scene_checked_by_a)
+        else -> stringResource(R.string.scene_carousel_scenes_each_checked_by_a_2, count)
     }
     Column(
         modifier
@@ -482,7 +534,7 @@ private fun MarketCard(count: Int?, compact: Boolean, onClick: () -> Unit, modif
     ) {
         MarketPile(pile)
         Column {
-            Text("Market", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.market_stage_market), style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 line,
                 style = MaterialTheme.typography.bodySmall,
@@ -558,9 +610,9 @@ private fun JobCardView(job: JobCard, onClick: () -> Unit, modifier: Modifier = 
             )
         }
         Column {
-            Text("Being made", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text(stringResource(R.string.waiting_being_made), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
             Text(
-                if (job.framesTotal > 0) "Frame ${job.framesDone} of ${job.framesTotal}" else "Getting started",
+                if (job.framesTotal > 0) stringResource(R.string.import_dialogs_frame_of, job.framesDone, job.framesTotal) else stringResource(R.string.scene_carousel_getting_started),
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary,
                 modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
@@ -570,7 +622,13 @@ private fun JobCardView(job: JobCard, onClick: () -> Unit, modifier: Modifier = 
     }
 }
 
-private class DrawnStill(val count: Int, val limit: Int, val px: Int, val image: ImageBitmap)
+// Every scene here is shown at this count
+private const val HEALTHY = 0
+
+// How long the row must rest on a card before its scene starts to decode
+private const val SETTLE_MS = 200L
+
+private class DrawnStill(val px: Int, val image: ImageBitmap)
 
 private val CARD_W: Dp = 236.dp
 private val CARD_H: Dp = 392.dp
@@ -583,16 +641,16 @@ private val SOFT_SHADOW = Color(0x0F141418)
 // ---- Previews ----
 
 @Composable
-private fun PreviewScreen(dark: Boolean, count: Int, limit: Int, yours: Boolean, job: Boolean) {
+private fun PreviewScreen(dark: Boolean, limit: Int, yours: Boolean, job: Boolean) {
     val sample = ImageBitmap.imageResource(R.drawable.style_cartoon)
     DoomPetTheme(darkTheme = dark) {
-        val built = listOf("Cat", "Dog", "Bunny", "Panda", "Car").mapIndexed { i, name ->
-            SceneCard(SceneRef.BuiltIn(name.uppercase()), name, "Built in", SceneGroup.BUILT_IN, inUse = !yours && i == 0, hasOptions = false)
+        val built = listOf(stringResource(R.string.scene_carousel_cat), stringResource(R.string.scene_carousel_dog), stringResource(R.string.scene_carousel_bunny), stringResource(R.string.scene_carousel_panda), stringResource(R.string.scene_carousel_car)).mapIndexed { i, name ->
+            SceneCard(SceneRef.BuiltIn(name.uppercase()), name, stringResource(R.string.scene_carousel_built_in), SceneGroup.BUILT_IN, inUse = !yours && i == 0)
         }
         val mine = if (yours) {
             listOf(
-                SceneCard(SceneRef.Installed("a"), "Tin robot", "Pixel art · 30 frames", SceneGroup.YOURS, inUse = true, hasOptions = true),
-                SceneCard(SceneRef.Installed("b"), "A very long name that does not fit on one line", "Clay · 12 frames", SceneGroup.YOURS, inUse = false, hasOptions = true),
+                SceneCard(SceneRef.Installed("a"), stringResource(R.string.scene_carousel_tin_robot), stringResource(R.string.scene_carousel_pixel_art_30_frames), SceneGroup.YOURS, inUse = true),
+                SceneCard(SceneRef.Installed("b"), stringResource(R.string.scene_carousel_a_very_long_name_that), stringResource(R.string.scene_carousel_clay_12_frames), SceneGroup.YOURS, inUse = false),
             )
         } else {
             emptyList()
@@ -602,13 +660,13 @@ private fun PreviewScreen(dark: Boolean, count: Int, limit: Int, yours: Boolean,
             CarouselContent(
                 cards = cards,
                 pager = rememberPagerState(initialPage = startPage(cards)) { cards.size },
-                count = count,
                 limit = limit,
-                making = if (job) JobCard("j", 12, 20, null, "a balloon") else null,
+                making = if (job) JobCard("j", 12, 20, null, stringResource(R.string.scene_carousel_a_balloon)) else null,
                 resumes = 0,
                 revisionOf = { 1 },
                 live = { _, _ -> { null } },
                 stillOf = { _, _ -> sample },
+                peekStill = { _, _ -> sample },
                 onPickScene = {},
                 onOpenScene = {},
                 onMake = {},
@@ -624,32 +682,24 @@ private fun PreviewScreen(dark: Boolean, count: Int, limit: Int, yours: Boolean,
 
 @Preview(name = "Market door, three cards, 360 dp", widthDp = 360, heightDp = 800)
 @Composable
-private fun MarketDoorNarrowPreview() = PreviewScreen(dark = false, count = 12, limit = 30, yours = true, job = true)
+private fun MarketDoorNarrowPreview() = PreviewScreen(dark = false, limit = 30, yours = true, job = true)
 
 @Preview(name = "Market door, three cards, 411 dp, dark", widthDp = 411, heightDp = 891)
 @Composable
-private fun MarketDoorWideDarkPreview() = PreviewScreen(dark = true, count = 12, limit = 30, yours = false, job = true)
+private fun MarketDoorWideDarkPreview() = PreviewScreen(dark = true, limit = 30, yours = false, job = true)
 
 @Preview(name = "Alive, light, with a job", widthDp = 360, heightDp = 800)
 @Composable
-private fun AliveLightPreview() = PreviewScreen(dark = false, count = 12, limit = 30, yours = true, job = true)
+private fun AliveLightPreview() = PreviewScreen(dark = false, limit = 30, yours = true, job = true)
 
 @Preview(name = "Alive, dark, with a job", widthDp = 360, heightDp = 800)
 @Composable
-private fun AliveDarkPreview() = PreviewScreen(dark = true, count = 12, limit = 30, yours = true, job = true)
-
-@Preview(name = "Dead, light", widthDp = 360, heightDp = 800)
-@Composable
-private fun DeadLightPreview() = PreviewScreen(dark = false, count = 30, limit = 30, yours = true, job = false)
-
-@Preview(name = "Dead, dark", widthDp = 360, heightDp = 800)
-@Composable
-private fun DeadDarkPreview() = PreviewScreen(dark = true, count = 30, limit = 30, yours = true, job = false)
+private fun AliveDarkPreview() = PreviewScreen(dark = true, limit = 30, yours = true, job = true)
 
 @Preview(name = "No packs, light", widthDp = 360, heightDp = 800)
 @Composable
-private fun NoPacksLightPreview() = PreviewScreen(dark = false, count = 12, limit = 30, yours = false, job = false)
+private fun NoPacksLightPreview() = PreviewScreen(dark = false, limit = 30, yours = false, job = false)
 
 @Preview(name = "No packs, dark, with a job", widthDp = 360, heightDp = 800)
 @Composable
-private fun NoPacksDarkPreview() = PreviewScreen(dark = true, count = 12, limit = 30, yours = false, job = true)
+private fun NoPacksDarkPreview() = PreviewScreen(dark = true, limit = 30, yours = false, job = true)

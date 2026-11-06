@@ -53,10 +53,11 @@ fun selectionAfter(previous: String?, visible: List<Listing>): String? =
 fun doorCount(feed: MarketFeed, hidden: Set<String>): Int? =
     (feed as? MarketFeed.Ready)?.let { filterListings(it.listings, ALL, hidden).size }
 
-// "Throw one": the stage's count goes up by 3 and stops at the limit. Today's real count never changes.
+// "Throw one": the stage's count goes up by 3 and stops at the limit; one more throw there starts over at 0, healthy
+// (owner's decision, 2026-11-06). Today's real count never changes.
 fun stageCountAfterThrow(stageCount: Int, limit: Int): Int {
     val l = limit.coerceAtLeast(1)
-    return if (stageCount >= l) stageCount else minOf(stageCount + THROW_STEP, l)
+    return if (stageCount >= l) 0 else minOf(stageCount + THROW_STEP, l)
 }
 
 // What the market screen shows. Nothing here holds a handle or text from a listing beyond the listings themselves.

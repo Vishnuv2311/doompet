@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import android.content.Context
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -15,10 +17,14 @@ import dev.vishnuv.realitycheck.market.MarketLinks
 import dev.vishnuv.realitycheck.market.credit
 import dev.vishnuv.realitycheck.market.deleteTakingOut
 import dev.vishnuv.realitycheck.market.marketError
+import dev.vishnuv.realitycheck.overlay.CAR_STAGES
+import dev.vishnuv.realitycheck.overlay.FrameRange
 import dev.vishnuv.realitycheck.overlay.FrameScenes
+import dev.vishnuv.realitycheck.overlay.PET_MARKERS
 import dev.vishnuv.realitycheck.overlay.SceneArt
 import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.overlay.SceneStill
+import dev.vishnuv.realitycheck.overlay.frameRange
 import dev.vishnuv.realitycheck.overlay.StillKind
 import dev.vishnuv.realitycheck.overlay.stillIndex
 import dev.vishnuv.realitycheck.overlay.stillKindFor
@@ -154,6 +160,10 @@ class ScenesViewModel @Inject constructor(
     private val stills = object : LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>) = size > STILLS_KEPT
     }
+    // The last still each scene was shown with, by "scene|size", for peekStill
+    private val lastShown = object : LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>) = size > STILLS_KEPT
+    }
     // A frame scene's file is read once, for its stage count; null is a scene that won't read
     private val sceneFiles = HashMap<String, SceneFile?>()
     // Which files the scenes have; part of every key, so a still from before a replacement can't be found
@@ -174,12 +184,15 @@ class ScenesViewModel @Inject constructor(
                     cached(ref, count, limit, sizePx) ?: draw(ref, count, limit, sizePx, shown, began)
                 }
             }
-        }
+        }?.also { bitmap -> synchronized(known) { lastShown["${ref.encode()}|$sizePx"] = bitmap } }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         null
     }
+
+    // The still last drawn for a scene at a size, without waiting: what a card shows while still() answers
+    fun peekStill(ref: SceneRef, sizePx: Int): ImageBitmap? = synchronized(known) { lastShown["${ref.encode()}|$sizePx"] }
 
     private fun cached(ref: SceneRef, count: Int, limit: Int, sizePx: Int): ImageBitmap? {
         val encoded = ref.encode()
@@ -207,7 +220,7 @@ class ScenesViewModel @Inject constructor(
     }
 
     private fun keyOf(encoded: String, kind: StillKind, scene: SceneFile?, count: Int, limit: Int, sizePx: Int) =
-        "$encoded|${stillIndex(kind, scene.takeIf { kind == StillKind.FRAMES }, count, limit)}|$sizePx|$edition"
+        str(R.string.scenes_view_model_text, encoded, stillIndex(kind, scene.takeIf { kind == StillKind.FRAMES }, count, limit), sizePx, edition)
 
     private fun sceneFile(ref: SceneRef, encoded: String): SceneFile? {
         if (ref is SceneRef.BuiltIn && SceneChoice.from(ref).frames == null) return null
@@ -231,12 +244,28 @@ class ScenesViewModel @Inject constructor(
     // The scene's saved "Frames shown" (null: all of them)
     suspend fun framesShown(ref: SceneRef): Int? = settings.framesShown(ref)
 
-    fun setFramesShown(ref: SceneRef, frames: Int?) {
+    // done: runs once it is saved, so a stage built then plays the new value
+    fun setFramesShown(ref: SceneRef, frames: Int?, done: () -> Unit = {}) {
         viewModelScope.launch {
             forget(ref)
             settings.setFramesShown(ref, frames)
             // A card may have drawn with the old value while it was being saved
             forget(ref)
+            done()
+        }
+    }
+
+    // The frames a built-in frame scene (the baby) can show; null for the others
+    suspend fun builtInRange(ref: SceneRef.BuiltIn): FrameRange? =
+        withContext(Dispatchers.IO) { sceneFile(ref, ref.encode())?.frameRange() }
+
+    // Where a scene's stages start, as fractions of the daily limit: the ticks on its day
+    suspend fun stageStarts(ref: SceneRef): List<Float> = withContext(Dispatchers.IO) {
+        val scene = sceneFile(ref, ref.encode())
+        when (kindOf(ref, scene)) {
+            StillKind.PET -> evenStages(PET_MARKERS.size)
+            StillKind.CAR -> evenStages(CAR_STAGES)
+            StillKind.FRAMES -> scene?.stages?.map { it.from } ?: emptyList()
         }
     }
 
@@ -245,6 +274,7 @@ class ScenesViewModel @Inject constructor(
         val encoded = ref.encode()
         synchronized(known) {
             stills.keys.removeAll { it.startsWith("$encoded|") }
+            lastShown.keys.removeAll { it.startsWith("$encoded|") }
             sceneFiles.remove(encoded)
             generation++
         }
@@ -253,6 +283,7 @@ class ScenesViewModel @Inject constructor(
     // Callers hold known
     private fun clearKnown() {
         stills.clear()
+        lastShown.clear()
         sceneFiles.clear()
         generation++
     }
@@ -275,7 +306,8 @@ class ScenesViewModel @Inject constructor(
     }
 
     private companion object {
-        const val STILLS_KEPT = 6
+        // Enough for the built-in scenes and a few of the user's, so swiping back and forth decodes nothing again
+        const val STILLS_KEPT = 12
         const val PHOTO_PX = 96
     }
 }

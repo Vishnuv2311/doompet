@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -372,7 +373,7 @@ private fun ReadyPage(
                 )
                 Text(stringResource(R.string.market_scene_by, listing.handle), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
             }
-            ItsDay(listing, count, limit, animate, onCount, Modifier.padding(top = 14.dp))
+            ItsDay(listing.stages, { listing.stageAt(it, limit) }, count, limit, animate, onCount, Modifier.padding(top = 14.dp))
             FlowRow(
                 Modifier.padding(horizontal = RcDimens.ScreenPadding).padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -423,6 +424,8 @@ private fun Fact(text: String) {
 // ---- The stage ----
 
 internal const val STAGE_PAGE_DP = 344
+// The middle of the victim on that stage
+internal const val STAGE_VICTIM_Y_DP = STAGE_PAGE_DP - VICTIM_BOTTOM_DP - VICTIM_DP / 2
 private const val FADE_MS = 200
 // On a reel the victim is the widget's real size, 80 dp, with its box's top-left 14 dp in and 52 dp down
 private const val REEL_VICTIM_DP = 80
@@ -431,8 +434,7 @@ private const val REEL_VICTIM_TOP_DP = 52
 private const val REEL_PAGES = 5
 private val ReelEasing = CubicBezierEasing(0.3f, 0f, 0f, 1f)
 
-// The 344 dp stage. The victim is one scene box of fixed size, scaled and moved to the pretend reel (the same way
-// the market's stage shrinks it), so the scene is never made again when the switch moves.
+// The listing's victim on the shared stage: its live scene over its picture
 @Composable
 private fun PageStage(
     listing: Listing,
@@ -450,12 +452,85 @@ private fun PageStage(
     onScroll: () -> Unit,
 ) {
     val c = RcTheme.colors
-    val reelAmount by animateFloatAsState(if (reel) 1f else 0f, if (animate) tween(320, easing = ReelEasing) else snap(), label = "reel")
-    val reelNow = remember(reelAmount) { { reelAmount } }
-    var reelPage by rememberSaveable { mutableIntStateOf(0) }
     val localId = state.stageLocalId
     val dead = count >= limit.coerceAtLeast(1)
     var liveReady by remember(localId, paused) { mutableStateOf(false) }
+    ReelStage(
+        reel = reel,
+        animate = animate,
+        onReel = onReel,
+        onThrow = onThrow,
+        onScroll = onScroll,
+        extra = {
+            if (state.downloading) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 20.dp, bottom = 18.dp)
+                        .size(20.dp)
+                        .clearAndSetSemantics { contentDescription = str(R.string.market_scene_getting_the_scene) },
+                    color = c.textPrimary,
+                    trackColor = c.textTertiary,
+                    strokeWidth = 2.dp,
+                )
+            }
+        },
+    ) {
+        if (!paused) {
+            // A new pack builds a new player; a scene is never swapped inside one
+            key(localId) {
+                val prepareScene: suspend (Int) -> PreparedScene? = if (localId == null) {
+                    NO_SCENE
+                } else {
+                    remember(localId) { { _: Int -> prepare(localId)?.also { liveReady = true } } }
+                }
+                Stage(
+                    prepare = prepareScene,
+                    count = count,
+                    limit = limit,
+                    dead = dead,
+                    description = listing.name,
+                    petY = STAGE_VICTIM_Y_DP.dp,
+                    petSize = VICTIM_DP.dp,
+                    modifier = Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp),
+                    edge = c.background,
+                    // The spotlight steps aside for the reel
+                    light = !reel,
+                    everyRiseHits = true,
+                )
+            }
+        }
+        WalkOnVictim(
+            listing = listing,
+            stage = listing.stageAt(count, limit),
+            shownLive = liveReady && !paused,
+            animate = false,
+            load = load,
+            peek = peek,
+            modifier = Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp),
+            floor = !reel,
+        )
+    }
+}
+
+// The 344 dp stage a scene is tried on, in the market and on a scene's own page: Big or On a reel, Throw one, and
+// the pretend reel. The victim is one scene box of fixed size (VICTIM_DP, its middle at STAGE_VICTIM_Y_DP), scaled
+// and moved to the reel the same way the market's stage shrinks it, so the scene is never made again when the
+// switch moves.
+@Composable
+internal fun ReelStage(
+    reel: Boolean,
+    animate: Boolean,
+    onReel: (Boolean) -> Unit,
+    onThrow: () -> Unit,
+    onScroll: () -> Unit,
+    extra: @Composable BoxScope.() -> Unit = {},
+    victim: @Composable BoxScope.() -> Unit,
+) {
+    val c = RcTheme.colors
+    val reelAmount by animateFloatAsState(if (reel) 1f else 0f, if (animate) tween(320, easing = ReelEasing) else snap(), label = "reel")
+    val reelNow = remember(reelAmount) { { reelAmount } }
+    var reelPage by rememberSaveable { mutableIntStateOf(0) }
     val victimBottom = STAGE_PAGE_DP - VICTIM_BOTTOM_DP
 
     Box(Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp).clipToBounds()) {
@@ -474,54 +549,9 @@ private fun PageStage(
                     translationX = p * ((REEL_VICTIM_LEFT_DP + REEL_VICTIM_DP / 2).dp.toPx() - size.width / 2)
                     translationY = p * ((REEL_VICTIM_TOP_DP + REEL_VICTIM_DP - victimBottom).dp.toPx())
                 },
-        ) {
-            if (!paused) {
-                // A new pack builds a new player; a scene is never swapped inside one
-                key(localId) {
-                    val prepareScene: suspend (Int) -> PreparedScene? = if (localId == null) {
-                        NO_SCENE
-                    } else {
-                        remember(localId) { { _: Int -> prepare(localId)?.also { liveReady = true } } }
-                    }
-                    Stage(
-                        prepare = prepareScene,
-                        count = count,
-                        limit = limit,
-                        dead = dead,
-                        description = listing.name,
-                        petY = (victimBottom - VICTIM_DP / 2).dp,
-                        petSize = VICTIM_DP.dp,
-                        modifier = Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp),
-                        edge = c.background,
-                        // The spotlight steps aside for the reel
-                        light = !reel,
-                        everyRiseHits = true,
-                    )
-                }
-            }
-            WalkOnVictim(
-                listing = listing,
-                stage = listing.stageAt(count, limit),
-                shownLive = liveReady && !paused,
-                animate = false,
-                load = load,
-                peek = peek,
-                modifier = Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp),
-                floor = !reel,
-            )
-        }
-        if (state.downloading) {
-            CircularProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 20.dp, bottom = 18.dp)
-                    .size(20.dp)
-                    .clearAndSetSemantics { contentDescription = "Getting the scene" },
-                color = c.textPrimary,
-                trackColor = c.textTertiary,
-                strokeWidth = 2.dp,
-            )
-        }
+            content = victim,
+        )
+        extra()
         if (reel) {
             Text(
                 stringResource(R.string.market_scene_real_size),
@@ -647,11 +677,11 @@ private fun Bar(widthDp: Int) {
 // and ticks (a haptic) each time it crosses into another stage.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ItsDay(listing: Listing, count: Int, limit: Int, animate: Boolean, onCount: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun ItsDay(stages: List<Float>, stageAt: (Int) -> Int, count: Int, limit: Int, animate: Boolean, onCount: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
     val haptics = LocalHapticFeedback.current
     val max = limit.coerceAtLeast(1)
-    val stage = listing.stageAt(count, limit)
+    val stage = stageAt(count)
     val pop = remember { Animatable(1f) }
     var seen by remember { mutableIntStateOf(stage) }
     LaunchedEffect(stage) {
@@ -677,7 +707,7 @@ private fun ItsDay(listing: Listing, count: Int, limit: Int, animate: Boolean, o
             onValueChange = { v ->
                 val next = v.roundToInt().coerceIn(0, max)
                 if (next != count) {
-                    if (listing.stageAt(next, limit) != stage) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    if (stageAt(next) != stage) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     onCount(next)
                 }
             },
@@ -698,7 +728,7 @@ private fun ItsDay(listing: Listing, count: Int, limit: Int, animate: Boolean, o
             },
             track = { slider ->
                 val fraction = { (slider.value / max).coerceIn(0f, 1f) }
-                DayTrack(fraction, listing.stages, c.ink, c.switchTrackOff, c.textSecondary)
+                DayTrack(fraction, stages, c.ink, c.switchTrackOff, c.textSecondary)
             },
             modifier = Modifier.semantics { stateDescription = str(R.string.market_scene_of_reels, count, limit) },
         )

@@ -8,9 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarketSceneTest {
-    @Test fun `a swipe on the pretend reel counts one and stops at the limit`() {
+    @Test fun `a swipe on the pretend reel counts one, stops at the limit, then starts over`() {
         assertEquals(5, countAfterScroll(4, 30))
-        assertEquals(30, countAfterScroll(30, 30))
+        assertEquals(30, countAfterScroll(29, 30))
+        // At the limit it starts over, healthy
+        assertEquals(0, countAfterScroll(30, 30))
         assertEquals(1, countAfterScroll(0, 0))
     }
 

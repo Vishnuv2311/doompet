@@ -39,8 +39,12 @@ import dev.vishnuv.realitycheck.stats.Stats
 // The reels one swipe on the page's pretend reel counts for
 private const val SCROLL_STEP = 1
 
-// "Scroll a reel": one more on the page's count, stopping at the limit. A limit below 1 counts as 1.
-fun countAfterScroll(count: Int, limit: Int): Int = minOf(count + SCROLL_STEP, limit.coerceAtLeast(1))
+// "Scroll a reel": one more on the page's count, stopping at the limit; one more there starts over at 0, healthy
+// (owner's decision, 2026-11-06). A limit below 1 counts as 1.
+fun countAfterScroll(count: Int, limit: Int): Int {
+    val l = limit.coerceAtLeast(1)
+    return if (count >= l) 0 else minOf(count + SCROLL_STEP, l)
+}
 
 // How the Use it button reads on the page
 internal fun pageUseLook(using: Boolean, inUse: Boolean, broken: Boolean): UseLook = when {

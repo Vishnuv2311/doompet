@@ -119,8 +119,12 @@ import dev.vishnuv.realitycheck.ui.onboarding.startStack
 import dev.vishnuv.realitycheck.ui.onboarding.withRequested
 import dev.vishnuv.realitycheck.ui.record.RecordScreen
 import dev.vishnuv.realitycheck.ui.scenes.ImportDialogs
+import dev.vishnuv.realitycheck.ui.scenes.PickUndo
+import dev.vishnuv.realitycheck.ui.scenes.PickUndoBar
+import dev.vishnuv.realitycheck.ui.scenes.pickUndo
 import dev.vishnuv.realitycheck.ui.scenes.SceneCarouselScreen
 import dev.vishnuv.realitycheck.ui.scenes.SceneDetailScreen
+import dev.vishnuv.realitycheck.ui.scenes.pickedPackMissing
 import dev.vishnuv.realitycheck.ui.settings.accessibilityRow
 import dev.vishnuv.realitycheck.limits.Access
 import dev.vishnuv.realitycheck.ui.limits.AccessSheet
@@ -253,6 +257,13 @@ class MainViewModel @Inject constructor(
 
     init {
         refreshPacks()
+        // A scene picked from the market is installed by the market's own models: list it as soon as it is picked, so
+        // Scenes has its card and opens on it. The first listing above covers the scene picked at start.
+        viewModelScope.launch {
+            settings.scene.distinctUntilChanged().collect { ref ->
+                if (_packsLoaded.value && pickedPackMissing(ref, _packs.value)) refreshPacks()
+            }
+        }
         // The first hit of the day can bring the notification card while Home is open
         viewModelScope.launch { today.filterNotNull().map { it >= 1 }.distinctUntilChanged().collect { refreshCard() } }
         // Something paid for but not granted (the app closed mid-way) is redeemed at start, not only when
@@ -380,6 +391,26 @@ class MainViewModel @Inject constructor(
 
     fun setLivingAlwaysOn(on: Boolean) {
         viewModelScope.launch { settings.setLivingAlwaysOn(on) }
+    }
+
+    // What "Use this scene" can take back, for a few seconds
+    private val _pickUndo = MutableStateFlow<PickUndo?>(null)
+    val undoablePick = _pickUndo.asStateFlow()
+
+    // The Scenes screen's and a scene's page's Use this scene
+    fun useScene(ref: SceneRef) {
+        _pickUndo.value = pickUndo(picked.value?.ref, ref)
+        pickScene(ref)
+    }
+
+    fun undoPick() {
+        val undo = _pickUndo.value ?: return
+        _pickUndo.value = null
+        pickScene(undo.previous)
+    }
+
+    fun dismissPickUndo() {
+        _pickUndo.value = null
     }
 
     fun pickScene(ref: SceneRef, from: SceneSource = SceneSource.LIST) {
@@ -587,10 +618,13 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(done) {
                         if (done) setStack(guardStack(stack.toList(), true))
                     }
+                    // The scene whose page was opened from Scenes, so the row comes back to it
+                    var scenesFocus by rememberSaveable { mutableStateOf<String?>(null) }
                     // Back pops; from Home it falls through and leaves the app
                     fun pop() {
                         if (stack.size > 1) {
                             val left = stack.removeAt(stack.lastIndex)
+                            if (left == Route.Scenes) scenesFocus = null
                             // A scene may have been made, fixed or deleted there
                             if (left is Route.Make || left is Route.Redo || left is Route.SceneDetail) model.refreshPacks()
                         }
@@ -772,7 +806,6 @@ class MainActivity : ComponentActivity() {
                             val packFrames by model.packFrames.collectAsStateWithLifecycle()
                             val labScenes by model.labScenes.collectAsStateWithLifecycle()
                             val labLoaded by model.labLoaded.collectAsStateWithLifecycle()
-                            val count by model.today.collectAsStateWithLifecycle()
                             val limit by model.limit.collectAsStateWithLifecycle()
                             val marketCount by hiltViewModel<MarketDoorViewModel>().count.collectAsStateWithLifecycle()
                             // The carousel opens on the scene in use, so it waits until that and the lists it sits in are known
@@ -781,18 +814,30 @@ class MainActivity : ComponentActivity() {
                                 Box(Modifier.fillMaxSize().background(RcTheme.colors.background))
                             } else SceneCarouselScreen(
                                 scene = pickedNow.ref,
-                                count = count ?: 0,
                                 limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
                                 packs = packs,
                                 packFrames = packFrames,
                                 labScenes = labScenes,
                                 preview = model::preview,
-                                onPickScene = { model.pickScene(it) },
-                                onOpenScene = { stack.add(Route.SceneDetail(it)) },
-                                onMake = { stack.add(Route.Make()) },
-                                onOpenJob = { stack.add(Route.Make()) },
+                                focus = scenesFocus?.let(SceneRef::decode),
+                                onPickScene = model::useScene,
+                                onOpenScene = {
+                                    scenesFocus = it.encode()
+                                    stack.add(Route.SceneDetail(it))
+                                },
+                                onMake = {
+                                    scenesFocus = null
+                                    stack.add(Route.Make())
+                                },
+                                onOpenJob = {
+                                    scenesFocus = null
+                                    stack.add(Route.Make())
+                                },
                                 onImport = { pickPack(leavesBuilder = false) },
-                                onMarket = { stack.add(Route.Market) },
+                                onMarket = {
+                                    scenesFocus = null
+                                    stack.add(Route.Market)
+                                },
                                 marketCount = marketCount,
                                 onBack = ::pop,
                             )
@@ -806,7 +851,6 @@ class MainActivity : ComponentActivity() {
                             val labScenes by model.labScenes.collectAsStateWithLifecycle()
                             val labLoaded by model.labLoaded.collectAsStateWithLifecycle()
                             val alwaysOn by model.livingAlwaysOn.collectAsStateWithLifecycle()
-                            val count by model.today.collectAsStateWithLifecycle()
                             val limit by model.limit.collectAsStateWithLifecycle()
                             // One lambda per scene edition: a remake that replaces the files builds the stage again,
                             // and a recomposition doesn't
@@ -816,7 +860,6 @@ class MainActivity : ComponentActivity() {
                             }
                             SceneDetailScreen(
                                 ref = current.ref,
-                                count = count ?: 0,
                                 limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
                                 inUse = scene == current.ref,
                                 packs = packs,
@@ -827,7 +870,7 @@ class MainActivity : ComponentActivity() {
                                 livingAlwaysOn = alwaysOn,
                                 onLivingAlwaysOn = model::setLivingAlwaysOn,
                                 preview = preview,
-                                onUse = { model.pickScene(current.ref) },
+                                onUse = { model.useScene(current.ref) },
                                 onShare = ::share,
                                 onFix = { stack.add(Route.Redo(it)) },
                                 onDelete = model::deletePack,
@@ -941,6 +984,19 @@ class MainActivity : ComponentActivity() {
                                 // The first run goes back to Pick, or leaves the app if nothing is under it
                                 onBack = { if (current.firstRun && stack.size <= 1) finish() else pop() },
                             )
+                        }
+                    }
+                    // Only over the screens it was offered on: it isn't about the screen that comes next
+                    val undo by model.undoablePick.collectAsStateWithLifecycle()
+                    val undoNow = undo
+                    if (undoNow != null) {
+                        if (top == Route.Scenes || top is Route.SceneDetail) {
+                            val packs by model.packs.collectAsStateWithLifecycle()
+                            val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
+                            val labScenes by model.labScenes.collectAsStateWithLifecycle()
+                            PickUndoBar(undoNow, sceneName(undoNow.picked, packs, packsLoaded, labScenes), model::undoPick, model::dismissPickUndo)
+                        } else {
+                            LaunchedEffect(undoNow) { model.dismissPickUndo() }
                         }
                     }
                     // A pack opened from another app or picked in the builder is confirmed here, whatever screen is showing

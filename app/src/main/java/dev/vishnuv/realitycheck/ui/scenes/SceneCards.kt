@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.cloud.canRedo
 import dev.vishnuv.realitycheck.market.LISTED_DELETE_COPY
@@ -41,8 +43,6 @@ data class SceneCard(
     val kind: String,
     val group: SceneGroup,
     val inUse: Boolean,
-    // Has a detail screen (Frames shown, share, delete); the built-in scenes have none
-    val hasOptions: Boolean,
 )
 
 private val BUILT_IN_ORDER = listOf(SceneChoice.BABY, SceneChoice.CAT, SceneChoice.DOG, SceneChoice.BUNNY, SceneChoice.PANDA, SceneChoice.CAR)
@@ -62,27 +62,60 @@ fun sceneCards(
         val range = packFrames[pack.localId]
         val style = facts[pack.localId]?.style
         val kind = when {
-            range == null -> "Your scene"
+            range == null -> str(R.string.builder_your_scene)
             style != null -> "${style.label} · ${frames(range.frames)}"
             else -> frames(range.frames)
         }
-        SceneCard(ref, pack.manifest.name, kind, SceneGroup.YOURS, ref == current, hasOptions = true)
+        SceneCard(ref, pack.manifest.name, kind, SceneGroup.YOURS, ref == current)
     } + labScenes.map { lab ->
         val ref = SceneRef.Lab(lab.id)
-        SceneCard(ref, lab.name, "Test scene · ${frames(lab.range.frames)}", SceneGroup.YOURS, ref == current, hasOptions = true)
+        SceneCard(ref, lab.name, str(R.string.scene_cards_test_scene, frames(lab.range.frames)), SceneGroup.YOURS, ref == current)
     }
     val builtIn = BUILT_IN_ORDER.map { choice ->
-        SceneCard(choice.ref, choice.label, "Built in", SceneGroup.BUILT_IN, choice.ref == current, hasOptions = false)
+        SceneCard(choice.ref, choice.label, str(R.string.scene_carousel_built_in), SceneGroup.BUILT_IN, choice.ref == current)
     }
     return yours + builtIn
 }
 
-// The carousel opens on the scene in use
-fun startPage(cards: List<SceneCard>): Int = cards.indexOfFirst { it.inUse }.coerceAtLeast(0)
+// The picked scene is a pack the screens' list doesn't hold yet: it was installed somewhere that doesn't list packs
+// (the market's Use it)
+fun pickedPackMissing(picked: SceneRef, packs: List<InstalledPack>): Boolean =
+    picked is SceneRef.Installed && packs.none { it.localId == picked.localId }
+
+// The carousel opens on the scene just looked at on its page, else on the scene in use
+fun startPage(cards: List<SceneCard>, focus: SceneRef? = null): Int =
+    cards.indexOfFirst { it.ref == focus }.takeIf { it >= 0 } ?: cards.indexOfFirst { it.inUse }.coerceAtLeast(0)
+
+enum class CardTap { OPEN, SLIDE }
+
+// A tap never changes the scene in use: the centred card opens its page, any other comes to the centre
+fun cardTap(page: Int, centred: Int): CardTap = if (page == centred) CardTap.OPEN else CardTap.SLIDE
+
+// Whether Use this scene and Try and change go one above the other: side by side, each label needs about 380 dp of
+// screen at normal font size, and a button's label doesn't wrap
+fun stackSceneButtons(widthDp: Float, fontScale: Float): Boolean = widthDp / fontScale < 380f
+
+// Where each of n evenly spaced stages starts, as a fraction of the daily limit (SceneLogic's stageFor)
+fun evenStages(n: Int): List<Float> = if (n <= 1) listOf(0f) else List(n) { it / (n - 1).toFloat() }
+
+// Which stage a count is in, given where the stages start
+fun stageIndex(starts: List<Float>, count: Int, limit: Int): Int {
+    val l = limit.coerceAtLeast(1)
+    if (starts.isEmpty()) return 0
+    if (count >= l) return starts.lastIndex
+    val f = count.toFloat() / l
+    return starts.indexOfLast { it <= f }.coerceAtLeast(0)
+}
+
+// What "Use this scene" can take back
+data class PickUndo(val previous: SceneRef, val picked: SceneRef)
+
+fun pickUndo(before: SceneRef?, picked: SceneRef): PickUndo? =
+    before?.takeIf { it != picked }?.let { PickUndo(it, picked) }
 
 // The scene's detail screen says more: where it came from
 fun detailKind(card: SceneCard, facts: SceneFacts?): String =
-    if (facts?.ourAi == true) "${card.kind} · made with Our AI" else card.kind
+    if (facts?.ourAi == true) str(R.string.scene_cards_made_with_our_ai, card.kind) else card.kind
 
 data class DeleteCopy(val title: String, val text: String)
 
@@ -96,5 +129,5 @@ fun deleteCopy(name: String, facts: SceneFacts?, listed: Boolean = false): Delet
     }
     val remake = if (facts?.remakeRunning == true) " The remake still being made for it won't arrive, and its credits don't come back either." else ""
     val market = if (listed) " $LISTED_DELETE_COPY" else ""
-    return DeleteCopy("Delete $name?", "This can't be undone$lost.$remake$market")
+    return DeleteCopy(str(R.string.scene_cards_delete, name), str(R.string.scene_cards_this_can_t_be_undone, lost, remake, market))
 }

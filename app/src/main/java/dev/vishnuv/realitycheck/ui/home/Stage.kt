@@ -58,7 +58,8 @@ fun Stage(
     // False draws no light at all: the scene stands over whatever is behind the stage (the market page's pretend reel)
     light: Boolean = true,
     // Every rise in count is a hit, the first one after the scene appears too, and a death plays where it happens.
-    // The market sets it: its count starts known and only Throw one moves it, so nothing has to catch up.
+    // The market and a scene's page set it: their count starts known and only Throw one moves it, so nothing has to
+    // catch up. Their throws aren't spaced out as over reels, so every tap throws (as the builder's Throw does).
     everyRiseHits: Boolean = false,
 ) {
     val c = RcTheme.colors
@@ -236,7 +237,7 @@ private class StagePlayer(private val still: Boolean, private val everyRiseHits:
         if (!visible || (count == shownCount && limit == shownLimit)) return
         // Died off screen (or before today's count arrived): a fresh view starts dead, with no death replayed
         if (rebase && !everyRiseHits && diesOffScreen()) return startSoon()
-        if (!still && count > shownCount && (!rebase || everyRiseHits)) o.hit(count, limit, Motion.FULL, spaced = true) else o.show(count, limit)
+        if (!still && count > shownCount && (!rebase || everyRiseHits)) o.hit(count, limit, Motion.FULL, spaced = !everyRiseHits) else o.show(count, limit)
         rebase = false
         shownCount = count
         shownLimit = limit

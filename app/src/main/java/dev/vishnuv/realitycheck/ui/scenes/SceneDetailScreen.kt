@@ -1,8 +1,7 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
-import androidx.compose.foundation.BorderStroke
+import dev.vishnuv.realitycheck.util.str
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.ui.res.stringResource
+import dev.vishnuv.realitycheck.R
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,10 +63,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.vishnuv.realitycheck.overlay.FrameRange
 import dev.vishnuv.realitycheck.overlay.LabScene
 import dev.vishnuv.realitycheck.overlay.PreparedScene
+import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.pack.InstalledPack
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
-import dev.vishnuv.realitycheck.ui.builder.ScenePreviewDialog
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcCard
 import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
@@ -73,25 +74,33 @@ import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.RcSwitch
+import dev.vishnuv.realitycheck.ui.components.NightFooter
 import dev.vishnuv.realitycheck.ui.components.RcTextAction
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
-import dev.vishnuv.realitycheck.ui.components.tile
-import dev.vishnuv.realitycheck.ui.components.tileLine
 import dev.vishnuv.realitycheck.ui.home.Stage
+import dev.vishnuv.realitycheck.ui.market.ItsDay
+import dev.vishnuv.realitycheck.ui.market.ReelStage
+import dev.vishnuv.realitycheck.ui.market.STAGE_PAGE_DP
+import dev.vishnuv.realitycheck.ui.market.STAGE_VICTIM_Y_DP
 import dev.vishnuv.realitycheck.ui.market.SceneMarketSection
+import dev.vishnuv.realitycheck.ui.market.VICTIM_DP
+import dev.vishnuv.realitycheck.ui.market.countAfterScroll
+import dev.vishnuv.realitycheck.ui.market.rememberAnimationsOn
+import dev.vishnuv.realitycheck.ui.market.stageCountAfterThrow
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-// One of the user's scenes: the live pet at today's count, then what can be done with it. Built-in scenes have
-// no detail, and a scene that is gone (deleted from elsewhere, or restored after the process died) pops back.
+// A scene's page, for every scene: try it on the shared stage (Throw one, its day, on a reel), change what can be
+// changed, then Use this scene. It starts healthy, whatever today's count, and only the page's own controls move it;
+// today's real count is neither shown nor changed. A scene that is gone (deleted from
+// elsewhere, or restored after the process died) pops back.
 @Composable
 fun SceneDetailScreen(
     ref: SceneRef,
-    count: Int,
     limit: Int,
     inUse: Boolean,
     packs: List<InstalledPack>,
@@ -123,7 +132,7 @@ fun SceneDetailScreen(
     }
     val localId = (ref as? SceneRef.Installed)?.localId
     val gone = when (ref) {
-        is SceneRef.BuiltIn -> true
+        is SceneRef.BuiltIn -> SceneChoice.entries.none { it.ref == ref }
         is SceneRef.Installed -> packsLoaded && packs.none { it.localId == ref.localId }
         is SceneRef.Lab -> labLoaded && labScenes.none { it.id == ref.id }
     }
@@ -132,7 +141,7 @@ fun SceneDetailScreen(
     val facts by model.facts.collectAsState()
     val fact = localId?.let { facts[it] }
     val card = remember(ref, packs, packFrames, labScenes, facts) {
-        sceneCards(ref, packs, packFrames, labScenes, facts).firstOrNull { it.ref == ref && it.hasOptions }
+        sceneCards(ref, packs, packFrames, labScenes, facts).firstOrNull { it.ref == ref }
     }
     // The job behind it may have moved on (a remake finished or failed) while another screen was in front
     // This screen's model may have read nothing yet: load reads only the scenes it doesn't know, then the refresh
@@ -147,10 +156,12 @@ fun SceneDetailScreen(
         return
     }
 
+    val builtInRange by produceState<FrameRange?>(null, ref) { value = (ref as? SceneRef.BuiltIn)?.let { model.builtInRange(it) } }
+    val stages by produceState(emptyList<Float>(), ref) { value = model.stageStarts(ref) }
     val range = when (ref) {
         is SceneRef.Lab -> labScenes.firstOrNull { it.id == ref.id }?.range
         is SceneRef.Installed -> packFrames[ref.localId]
-        is SceneRef.BuiltIn -> null
+        is SceneRef.BuiltIn -> builtInRange
     }
     // Read once; the slider then holds the value it is moved to
     var framesShown by remember(ref) { mutableStateOf<Int?>(null) }
@@ -160,7 +171,11 @@ fun SceneDetailScreen(
         framesLoaded = true
     }
 
-    var previewing by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    // The page's own count, 0 to the limit
+    var tried by rememberSaveable(ref.encode()) { mutableIntStateOf(0) }
+    var reel by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    // Goes up when Frames shown has been saved, so the stage is built again with it
+    var framesSaved by remember(ref) { mutableIntStateOf(0) }
     // Whether the confirm is open, and whether it names a remake (the copy itself is made from the facts as they are)
     var confirming by rememberSaveable(ref.encode()) { mutableStateOf(false) }
     var namesRemake by rememberSaveable(ref.encode()) { mutableStateOf(false) }
@@ -170,7 +185,7 @@ fun SceneDetailScreen(
     var checking by remember(ref) { mutableStateOf(false) }
     var reporting by rememberSaveable(ref.encode()) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val stage = remember<suspend (Int) -> PreparedScene?>(ref, preview) { { px -> preview(ref, px) } }
+    val stage = remember<suspend (Int) -> PreparedScene?>(ref, preview, framesSaved) { { px -> preview(ref, px) } }
     val askToDelete = {
         if (localId != null && !checking) {
             checking = true
@@ -195,8 +210,10 @@ fun SceneDetailScreen(
     SceneDetailContent(
         name = card.name,
         kind = detailKind(card, fact),
-        count = count,
+        count = tried,
         limit = limit,
+        reel = reel,
+        stages = stages,
         inUse = inUse,
         installed = localId != null,
         canFix = fact?.canFix == true,
@@ -208,12 +225,15 @@ fun SceneDetailScreen(
         confirm = if (confirming) deleteCopy(card.name, fact?.copy(remakeRunning = namesRemake), listed) else null,
         prepare = stage,
         onUse = onUse,
-        onPreview = { previewing = true },
+        onCount = { tried = it },
+        onReel = { reel = it },
+        onThrow = { tried = stageCountAfterThrow(tried, limit) },
+        onScroll = { tried = countAfterScroll(tried, limit) },
         onShare = { localId?.let(onShare) },
         onFix = { localId?.let(onFix) },
         onFramesShown = { frames ->
             framesShown = frames
-            model.setFramesShown(ref, frames)
+            model.setFramesShown(ref, frames) { framesSaved++ }
         },
         onLivingAlwaysOn = onLivingAlwaysOn,
         onReport = { reporting = true },
@@ -243,7 +263,6 @@ fun SceneDetailScreen(
         market = { if (localId != null) SceneMarketSection(localId) },
         deleteProblem = deleteProblem,
     )
-    if (previewing) ScenePreviewDialog(prepare = { px -> preview(ref, px) }, onDismiss = { previewing = false })
     if (reporting && localId != null) {
         ReportSheet(
             localId = localId,
@@ -263,6 +282,9 @@ internal fun SceneDetailContent(
     kind: String,
     count: Int,
     limit: Int,
+    reel: Boolean,
+    // Where its stages start, as fractions of the limit
+    stages: List<Float>,
     inUse: Boolean,
     installed: Boolean,
     canFix: Boolean,
@@ -275,7 +297,10 @@ internal fun SceneDetailContent(
     confirm: DeleteCopy?,
     prepare: suspend (Int) -> PreparedScene?,
     onUse: () -> Unit,
-    onPreview: () -> Unit,
+    onCount: (Int) -> Unit,
+    onReel: (Boolean) -> Unit,
+    onThrow: () -> Unit,
+    onScroll: () -> Unit,
     onShare: () -> Unit,
     onFix: () -> Unit,
     onFramesShown: (Int?) -> Unit,
@@ -298,107 +323,108 @@ internal fun SceneDetailContent(
             Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, Modifier.minimumInteractiveComponentSize())
-            if (canReport) RcIconButton(Icons.Outlined.Flag, "Report scene", onReport, Modifier.minimumInteractiveComponentSize())
+            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack, Modifier.minimumInteractiveComponentSize())
+            if (canReport) RcIconButton(Icons.Outlined.Flag, stringResource(R.string.ready_report_scene), onReport, Modifier.minimumInteractiveComponentSize())
         }
+        val animate = rememberAnimationsOn()
+        val dead = count >= limit.coerceAtLeast(1)
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .rcContentWidth()
-                .padding(horizontal = RcDimens.ScreenPadding),
+                .rcContentWidth(),
         ) {
-            val dead = count >= limit.coerceAtLeast(1)
-            val shape = RoundedCornerShape(30.dp)
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(STAGE_DP.dp)
-                    .clip(shape)
-                    .background(c.tile)
-                    .border(BorderStroke(1.dp, c.tileLine), shape),
-            ) {
+            ReelStage(reel = reel, animate = animate, onReel = onReel, onThrow = onThrow, onScroll = onScroll) {
                 Stage(
                     prepare = prepare,
                     count = count,
                     limit = limit,
                     dead = dead,
-                    description = if (dead) "$name, dead" else "$name, $count of $limit reels",
-                    // The pet stands 4 dp above the floor of the stage
-                    petY = (STAGE_DP - PET_FLOOR_DP - PET_DP / 2f).dp,
-                    petSize = PET_DP.dp,
-                    modifier = Modifier.matchParentSize(),
-                    edge = c.tile,
+                    description = if (dead) stringResource(R.string.scene_detail_dead, name) else stringResource(R.string.scene_detail_of_reels, name, count, limit),
+                    petY = STAGE_VICTIM_Y_DP.dp,
+                    petSize = VICTIM_DP.dp,
+                    modifier = Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp),
+                    edge = c.background,
+                    // The spotlight steps aside for the reel
+                    light = !reel,
+                    everyRiseHits = true,
                 )
             }
-            Spacer(Modifier.height(18.dp))
-            Text(
-                name,
-                style = MaterialTheme.typography.headlineSmall,
-                color = c.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (credit != null) Text(credit, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
-            Text(kind, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
-            Spacer(Modifier.height(16.dp))
-            if (inUse) {
-                RcSecondaryButton("In use", {}, Modifier.fillMaxWidth(), enabled = false, icon = Icons.Rounded.Check)
-            } else {
-                RcAccentButton("Use this scene", onUse, Modifier.fillMaxWidth())
+            Column(Modifier.padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, top = 12.dp)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = c.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (credit != null) Text(credit, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+                Text(kind, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
             }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ActionTile("Preview", Icons.Rounded.Visibility, onPreview, Modifier.weight(1f))
-                if (installed) ActionTile("Share", Icons.Rounded.Share, onShare, Modifier.weight(1f))
-                if (canFix) ActionTile("Fix frames", Icons.Rounded.Build, onFix, Modifier.weight(1f))
-            }
-            market()
-            if (range != null && range.fewest < range.frames && framesLoaded) {
-                Spacer(Modifier.height(12.dp))
-                FramesShownCard(range, framesShown, onFramesShown)
-            }
-            Spacer(Modifier.height(12.dp))
-            RcCard(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(value = livingAlwaysOn, role = Role.Switch, onValueChange = onLivingAlwaysOn),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Keep scenes moving", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+            ItsDay(stages, { stageIndex(stages, it, limit) }, count, limit, animate, onCount, Modifier.padding(top = 14.dp))
+            Column(Modifier.padding(horizontal = RcDimens.ScreenPadding)) {
+                if (range != null && range.fewest < range.frames && framesLoaded) {
+                    Spacer(Modifier.height(4.dp))
+                    FramesShownCard(range, framesShown, onFramesShown)
+                    Spacer(Modifier.height(8.dp))
+                }
+                Spacer(Modifier.height(4.dp))
+                RcCard(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = livingAlwaysOn, role = Role.Switch, onValueChange = onLivingAlwaysOn),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.scene_detail_keep_scenes_moving), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                            Text(
+                                stringResource(R.string.scene_detail_not_only_after_a_reel),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = c.textSecondary,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        RcSwitch(livingAlwaysOn, null)
+                    }
+                }
+                if (installed) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionTile(stringResource(R.string.scene_detail_share), Icons.Rounded.Share, onShare, Modifier.weight(1f))
+                        if (canFix) ActionTile(stringResource(R.string.redo_fix_frames), Icons.Rounded.Build, onFix, Modifier.weight(1f))
+                    }
+                }
+                market()
+                if (installed) {
+                    Spacer(Modifier.height(16.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        RcTextAction(stringResource(R.string.scene_detail_delete_scene), onDeleteClick, color = c.danger, icon = Icons.Rounded.Delete)
+                    }
+                    if (deleteProblem != null) {
                         Text(
-                            "Not only after a reel",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = c.textSecondary,
-                            modifier = Modifier.padding(top = 2.dp),
+                            deleteProblem,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.danger,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         )
                     }
-                    RcSwitch(livingAlwaysOn, null)
                 }
+                Spacer(Modifier.height(24.dp))
             }
-            if (installed) {
-                Spacer(Modifier.height(16.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    RcTextAction("Delete scene", onDeleteClick, color = c.danger, icon = Icons.Rounded.Delete)
-                }
-                if (deleteProblem != null) {
-                    Text(
-                        deleteProblem,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.danger,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    )
-                }
+        }
+        NightFooter {
+            if (inUse) {
+                RcSecondaryButton(stringResource(R.string.market_in_use), {}, Modifier.fillMaxWidth(), enabled = false, icon = Icons.Rounded.Check)
+            } else {
+                RcAccentButton(stringResource(R.string.ready_use_this_scene), onUse, Modifier.fillMaxWidth())
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
     if (confirm != null) {
-        RcConfirmDialog(confirm.title, confirm.text, keepText = "Keep it", goText = "Delete", onKeep = onKeep, onGo = onGo)
+        RcConfirmDialog(confirm.title, confirm.text, keepText = stringResource(R.string.builder_keep_it), goText = stringResource(R.string.builder_delete), onKeep = onKeep, onGo = onGo)
     }
 }
 
@@ -431,9 +457,9 @@ private fun FramesShownCard(range: FrameRange, framesShown: Int?, onFramesShown:
     val shown = value.roundToInt()
     RcCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Frames shown", style = MaterialTheme.typography.titleMedium, color = c.textPrimary, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.scene_detail_frames_shown), style = MaterialTheme.typography.titleMedium, color = c.textPrimary, modifier = Modifier.weight(1f))
             Text(
-                "$shown of ${range.frames}",
+                stringResource(R.string.scene_detail_of, shown, range.frames),
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 color = c.textPrimary,
             )
@@ -451,31 +477,29 @@ private fun FramesShownCard(range: FrameRange, framesShown: Int?, onFramesShown:
                 activeTickColor = Color.Transparent,
                 inactiveTickColor = Color.Transparent,
             ),
-            modifier = Modifier.semantics { stateDescription = "$shown of ${range.frames} frames" },
+            modifier = Modifier.semantics { stateDescription = str(R.string.scene_detail_of_frames, shown, range.frames) },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Fewest", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            Text("All ${range.frames}", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+            Text(stringResource(R.string.scene_detail_fewest), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Text(stringResource(R.string.scene_detail_all, range.frames), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
         }
     }
 }
 
-// The stage is 252 dp tall with a 236 dp pet standing 4 dp above its floor
-private const val STAGE_DP = 252
-private const val PET_DP = 236
-private const val PET_FLOOR_DP = 4
 // How long the delete confirm waits to learn whether a remake is still running
 private const val REMAKE_CHECK_MS = 3_000L
 
 @Composable
 private fun DetailPreview(dark: Boolean, inUse: Boolean, facts: SceneFacts?, confirmOpen: Boolean, dead: Boolean = false) {
     DoomPetTheme(darkTheme = dark) {
-        val card = SceneCard(SceneRef.Installed("a"), "Pebble the cat with a very long name that wraps", "Cartoon · 30 frames", SceneGroup.YOURS, inUse, true)
+        val card = SceneCard(SceneRef.Installed("a"), stringResource(R.string.scene_detail_pebble_the_cat_with_a), stringResource(R.string.scene_detail_cartoon_30_frames), SceneGroup.YOURS, inUse)
         SceneDetailContent(
             name = card.name,
             kind = detailKind(card, facts),
             count = if (dead) 30 else 12,
             limit = 30,
+            reel = false,
+            stages = listOf(0f, 0.5f, 1f),
             inUse = inUse,
             installed = true,
             canFix = facts?.canFix == true,
@@ -486,7 +510,7 @@ private fun DetailPreview(dark: Boolean, inUse: Boolean, facts: SceneFacts?, con
             livingAlwaysOn = false,
             confirm = if (confirmOpen) deleteCopy(card.name, facts) else null,
             prepare = { null },
-            onUse = {}, onPreview = {}, onShare = {}, onFix = {}, onFramesShown = {}, onLivingAlwaysOn = {},
+            onUse = {}, onCount = {}, onReel = {}, onThrow = {}, onScroll = {}, onShare = {}, onFix = {}, onFramesShown = {}, onLivingAlwaysOn = {},
             onReport = {}, onDeleteClick = {}, onKeep = {}, onGo = {}, onBack = {},
         )
     }

@@ -32,10 +32,11 @@ class MarketViewModelTest {
         assertNull(selectionAfter("a", emptyList()))
     }
 
-    @Test fun `throw one moves the stage three on and stops at the limit`() {
+    @Test fun `throw one moves the stage three on, stops at the limit, then starts over`() {
         assertEquals(13, stageCountAfterThrow(10, 30))
         assertEquals(30, stageCountAfterThrow(28, 30))
-        assertEquals(30, stageCountAfterThrow(30, 30))
+        // At the limit it starts over, healthy
+        assertEquals(0, stageCountAfterThrow(30, 30))
         // A limit below 1 counts as 1
         assertEquals(1, stageCountAfterThrow(0, 0))
     }

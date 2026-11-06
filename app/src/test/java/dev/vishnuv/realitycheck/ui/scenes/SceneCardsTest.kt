@@ -28,6 +28,61 @@ class SceneCardsTest {
     private fun facts(ourAi: Boolean = true, style: KitStyle? = KitStyle.PIXEL, paid: Int? = 3, remake: Boolean = false) =
         SceneFacts("aaaaaaaa", ourAi, style, paid, canFix = ourAi, remakeRunning = remake)
 
+    // The market's Use it installs a pack and picks it without the screens' list hearing of it
+    @Test fun aPickedPackTheListDoesNotHoldIsMissing() {
+        assertTrue(pickedPackMissing(SceneRef.Installed("cccccccc"), listOf(a, b)))
+        assertTrue(pickedPackMissing(SceneRef.Installed("aaaaaaaa"), emptyList()))
+    }
+
+    @Test fun aListedPackOrAnyOtherSceneIsNotMissing() {
+        assertFalse(pickedPackMissing(SceneRef.Installed("bbbbbbbb"), listOf(a, b)))
+        assertFalse(pickedPackMissing(SceneRef.BuiltIn("CAT"), emptyList()))
+        assertFalse(pickedPackMissing(SceneRef.Lab("pixel"), emptyList()))
+    }
+
+    // Only the centred card opens; a card to the side comes to the centre, and neither changes the scene in use
+    @Test fun aTapOpensTheCentredCardAndSlidesAnyOther() {
+        assertEquals(CardTap.OPEN, cardTap(page = 2, centred = 2))
+        assertEquals(CardTap.SLIDE, cardTap(page = 3, centred = 2))
+        assertEquals(CardTap.SLIDE, cardTap(page = 1, centred = 2))
+    }
+
+    // Back from a scene's page the row stays on the scene just looked at, used or not
+    @Test fun theRowReturnsToTheSceneLookedAt() {
+        val cards = sceneCards(SceneRef.BuiltIn("PANDA"), listOf(a, b), ranges, emptyList(), emptyMap())
+        assertEquals(1, startPage(cards, focus = SceneRef.Installed("bbbbbbbb")))
+        assertEquals(6, startPage(cards, focus = null))
+        // A scene deleted on its page has no card: the row opens on the scene in use
+        assertEquals(6, startPage(cards, focus = SceneRef.Installed("gone0000")))
+    }
+
+    @Test fun everySceneHasAPageItsStagesMarked() {
+        assertEquals(listOf(0f, 0.25f, 0.5f, 0.75f, 1f), evenStages(5))
+        assertEquals(listOf(0f), evenStages(1))
+        assertEquals(0, stageIndex(listOf(0f, 0.5f, 1f), count = 14, limit = 30))
+        assertEquals(1, stageIndex(listOf(0f, 0.5f, 1f), count = 15, limit = 30))
+        assertEquals(2, stageIndex(listOf(0f, 0.5f, 1f), count = 30, limit = 30))
+        // No stages known yet, and a limit below 1
+        assertEquals(0, stageIndex(emptyList(), count = 3, limit = 30))
+        assertEquals(1, stageIndex(listOf(0f, 1f), count = 1, limit = 0))
+    }
+
+    // Their labels don't wrap, so on a narrow phone or at a large font the two buttons go one above the other
+    @Test fun theButtonsStackWhenTheirLabelsWouldNotFitSideBySide() {
+        assertFalse(stackSceneButtons(widthDp = 412f, fontScale = 1f))
+        assertTrue(stackSceneButtons(widthDp = 360f, fontScale = 1f))
+        assertTrue(stackSceneButtons(widthDp = 412f, fontScale = 1.3f))
+    }
+
+    // Undo is offered only for a real change, and takes back to the scene before it
+    @Test fun undoIsOfferedOnlyForARealChange() {
+        val cat = SceneRef.BuiltIn("CAT")
+        val dog = SceneRef.BuiltIn("DOG")
+        assertEquals(PickUndo(previous = cat, picked = dog), pickUndo(before = cat, picked = dog))
+        assertNull(pickUndo(before = dog, picked = dog))
+        assertNull(pickUndo(before = null, picked = dog))
+    }
+
     @Test fun cardsInOrder() {
         val cards = sceneCards(SceneRef.Installed("bbbbbbbb"), listOf(a, b), ranges, listOf(lab), emptyMap())
         assertEquals(
@@ -37,7 +92,6 @@ class SceneCardsTest {
         assertEquals(listOf("Spanners in the Works", "Second", "Pixel lab", "Baby", "Cat", "Dog", "Bunny", "Panda", "Car"), cards.map { it.name })
         assertEquals(List(3) { SceneGroup.YOURS } + List(6) { SceneGroup.BUILT_IN }, cards.map { it.group })
         assertEquals(listOf(SceneRef.Installed("bbbbbbbb")), cards.filter { it.inUse }.map { it.ref })
-        assertEquals(List(3) { true } + List(6) { false }, cards.map { it.hasOptions })
     }
 
     @Test fun kinds() {

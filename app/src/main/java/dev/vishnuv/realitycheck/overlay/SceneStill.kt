@@ -188,5 +188,5 @@ object SceneStill {
 }
 
 // The built-in pets' stages are these Lottie markers (see petPose)
-private val PET_MARKERS = listOf("idle_0", "idle_1", "idle_2", "idle_3", "idle_4", "dead")
-private const val CAR_STAGES = 2
+internal val PET_MARKERS = listOf("idle_0", "idle_1", "idle_2", "idle_3", "idle_4", "dead")
+internal const val CAR_STAGES = 2
