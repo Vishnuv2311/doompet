@@ -165,6 +165,8 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.runInterruptible
 import dev.vishnuv.realitycheck.stats.SceneSource
 import dev.vishnuv.realitycheck.stats.Shareable
 import dev.vishnuv.realitycheck.stats.StatEvent
@@ -388,9 +390,13 @@ class MainViewModel @Inject constructor(
     // A shared pack is untrusted: PackReader checks it fully before anything is installed
     fun importPack(uri: Uri) {
         viewModelScope.launch {
+            // Another app's provider may never answer: the read gives up after IMPORT_TIMEOUT_MS
             val result = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)?.use { PackReader.read(it) } }.getOrNull()
-                    ?: PackRead.Rejected("couldn't open the file")
+                withTimeoutOrNull(IMPORT_TIMEOUT_MS) {
+                    runInterruptible {
+                        runCatching { context.contentResolver.openInputStream(uri)?.use { PackReader.read(it) } }.getOrNull()
+                    }
+                } ?: PackRead.Rejected("couldn't open the file")
             }
             when (result) {
                 is PackRead.Ok -> {
@@ -1060,5 +1066,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val MIDNIGHT_TICK_MS = 60_000L
+// How long a shared pack's provider gets to hand over the file
+private const val IMPORT_TIMEOUT_MS = 60_000L
 // A happy moment's screen change and animation finish before Play's review sheet comes up
 private const val REVIEW_SETTLE_MS = 1_200L

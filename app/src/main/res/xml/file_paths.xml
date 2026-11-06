@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only what DoomPet hands out on purpose: exported packs, and the photo sent to ChatGPT with the prompt kit -->
+<!-- Only what DoomPet hands out on purpose: exported packs and the obituary card -->
 <paths>
     <cache-path name="shared" path="shared/" />
-    <cache-path name="kit" path="kit/" />
 </paths>

@@ -116,7 +116,8 @@ fun parseMarketConfig(data: Map<String, Any?>?): MarketConfig {
     val collections = (data["collections"] as? List<*>).orEmpty().mapNotNull { raw ->
         val item = raw as? Map<*, *> ?: return@mapNotNull null
         val id = item["id"] as? String ?: return@mapNotNull null
-        val label = item["label"] as? String ?: return@mapNotNull null
+        // A section heading is one short line; a longer label from the portal is cut, not shown whole
+        val label = (item["label"] as? String)?.trim()?.take(MAX_COLLECTION_LABEL) ?: return@mapNotNull null
         val order = wholeInt(item["order"]) ?: return@mapNotNull null
         if (id.isBlank() || label.isBlank() || id == ALL || id == REST || !seen.add(id)) null else MarketCollection(id, label, order)
     }.sortedBy { it.order }
@@ -124,6 +125,7 @@ fun parseMarketConfig(data: Map<String, Any?>?): MarketConfig {
 }
 
 const val ALL = "all"
+const val MAX_COLLECTION_LABEL = 40
 // The section of listings in no collection
 const val REST = "rest"
 

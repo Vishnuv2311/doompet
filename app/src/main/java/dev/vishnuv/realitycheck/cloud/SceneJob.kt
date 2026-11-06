@@ -80,6 +80,15 @@ private fun parseWaitMinutes(raw: Any?): Map<Int, IntRange> =
         if (min == null || max == null || min < 1 || min > max) null else frames to min..max
     }.toMap()
 
+// A job's packPath is the server's results/{uid}/{jobId}/r{revision}.doompet (sceneJobs.ts). Only the server writes
+// it, but nothing else is ever downloaded for a job: another account's folder or any other path is refused.
+fun packPathOk(path: String, uid: String?, jobId: String): Boolean {
+    if (uid.isNullOrEmpty() || '/' in uid || '/' in jobId || jobId.isEmpty()) return false
+    val revision = path.removePrefix("results/$uid/$jobId/r").takeIf { it.length < path.length }?.removeSuffix(".doompet")
+        ?: return false
+    return path.endsWith(".doompet") && revision.length in 1..6 && revision.all { it in '0'..'9' }
+}
+
 // The caller turns createdAt into milliseconds, which keeps Firestore out of this file. A job with no status isn't one.
 fun parseSceneJob(id: String, data: Map<String, Any?>): SceneJob? {
     val status = data["status"] as? String ?: return null

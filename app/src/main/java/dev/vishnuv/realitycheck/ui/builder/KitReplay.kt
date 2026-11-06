@@ -64,6 +64,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -309,7 +310,12 @@ private fun ReplayCard(replay: KitReplayState, scene: KitScene?, modifier: Modif
         // The phone's top left inside the card, and where the widget sits on it
         val phoneX = width / 2 - PhoneWidth / 2
         val phoneY = CardHeight + 8.dp - PhoneHeight
-        MiniPhone(replay, scene, Modifier.offset(x = phoneX, y = phoneY + PhoneHeight * 1.1f * (1f - replay.phoneIn.value)))
+        // The lambda form reads the animation in layout, so the slide in doesn't recompose the card every frame
+        MiniPhone(
+            replay,
+            scene,
+            Modifier.offset { IntOffset(phoneX.roundToPx(), (phoneY + PhoneHeight * 1.1f * (1f - replay.phoneIn.value)).roundToPx()) },
+        )
 
         if (replay.fileShown) {
             // Along a curve from the terminal into the phone, shrinking as it lands

@@ -124,4 +124,17 @@ class SceneJobTest {
         assertFalse(startRefused("CANCELLED"))
         assertFalse(startRefused(null))
     }
+
+    @Test fun `only this account's pack for this job is downloaded`() {
+        val job = "0b7c6f1e-3a2d-4c5b-9e8f-112233445566"
+        assertTrue(packPathOk("results/u1/$job/r1.doompet", "u1", job))
+        assertTrue(packPathOk("results/u1/$job/r12.doompet", "u1", job))
+        assertFalse(packPathOk("results/u2/$job/r1.doompet", "u1", job))
+        assertFalse(packPathOk("results/u1/other/r1.doompet", "u1", job))
+        assertFalse(packPathOk("results/u1/$job/r1.zip", "u1", job))
+        assertFalse(packPathOk("results/u1/$job/r.doompet", "u1", job))
+        assertFalse(packPathOk("results/u1/$job/r1/../x.doompet", "u1", job))
+        assertFalse(packPathOk("market/abc/r1.doompet", "u1", job))
+        assertFalse(packPathOk("results/u1/$job/r1.doompet", null, job))
+    }
 }

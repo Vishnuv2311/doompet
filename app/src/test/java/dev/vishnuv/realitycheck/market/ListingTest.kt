@@ -261,4 +261,12 @@ class ListingTest {
         )
         assertEquals(listOf(MarketCollection("bugs", "Bugs", 2)), config.collections)
     }
+
+    @Test
+    fun `a long collection label is cut to one short line`() {
+        val config = parseMarketConfig(
+            mapOf("collections" to listOf(mapOf("id" to "long", "label" to "  " + "x".repeat(100), "order" to 0L))),
+        )
+        assertEquals("x".repeat(MAX_COLLECTION_LABEL), config.collections.single().label)
+    }
 }

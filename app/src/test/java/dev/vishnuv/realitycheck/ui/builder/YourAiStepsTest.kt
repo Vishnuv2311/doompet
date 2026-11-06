@@ -10,6 +10,7 @@ import dev.vishnuv.realitycheck.scene.frames.testScene
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -44,7 +45,7 @@ class YourAiStepsTest {
         assertEquals("Copied. Paste it into ChatGPT, Gemini or any AI that draws.", steps[1].summary)
         assertEquals(StepMark.NOW, steps[2].mark)
 
-        val read = copied.copy(pasted = pasted)
+        val read = copied.pastedAs(pasted)
         assertTrue(read.text is SceneText.Ok)
         steps = yourAiSteps(read)
         assertEquals(StepMark.DONE, steps[2].mark)
@@ -56,14 +57,14 @@ class YourAiStepsTest {
     }
 
     @Test fun fewerOrMorePicturesLeaveStepFourOpen() {
-        val read = fresh.describe(description = "x").copy(copied = true, pasted = pasted)
+        val read = fresh.describe(description = "x").copy(copied = true).pastedAs(pasted)
         assertEquals(StepMark.NOW, yourAiSteps(read.copy(images = files.drop(1)))[3].mark)
         assertEquals(StepMark.NOW, yourAiSteps(read.copy(images = files + File("extra.png")))[3].mark)
     }
 
     // Emptying the words reopens step 1, but what the user already did further down stays done
     @Test fun doneStaysDoneWhileAnEarlierStepIsOpen() {
-        val s = fresh.copy(copied = true, pasted = pasted, images = files)
+        val s = fresh.copy(copied = true, images = files).pastedAs(pasted)
         val steps = yourAiSteps(s)
         assertEquals(listOf(StepMark.NOW, StepMark.DONE, StepMark.DONE, StepMark.DONE, StepMark.LATER), steps.map { it.mark })
         assertEquals(null, steps[0].summary)
@@ -72,7 +73,7 @@ class YourAiStepsTest {
     }
 
     @Test fun badTextIsNotRead() {
-        val s = fresh.describe(description = "x").copy(copied = true, pasted = "not json")
+        val s = fresh.describe(description = "x").copy(copied = true).pastedAs("not json")
         assertEquals(StepMark.NOW, yourAiSteps(s)[2].mark)
     }
 
@@ -85,8 +86,14 @@ class YourAiStepsTest {
         assertTrue(s.describe(description = s.description, style = s.style, frames = s.frames).copied)
     }
 
+    @Test fun aPasteNotYetReadIsNoText() {
+        assertNull(fresh.copy(pasted = pasted).text)
+        assertTrue(fresh.pastedAs(pasted).text is SceneText.Ok)
+        assertNull(fresh.pastedAs("  ").text)
+    }
+
     @Test fun prefill() {
-        val s = fresh.copy(pasted = pasted, images = files)
+        val s = fresh.copy(images = files).pastedAs(pasted)
         val odd = s.prefilled("A jelly", KitStyle.PIXEL, 25)
         assertEquals(YOUR_AI_DEFAULT_FRAMES, odd.frames)
         assertEquals("A jelly", odd.description)

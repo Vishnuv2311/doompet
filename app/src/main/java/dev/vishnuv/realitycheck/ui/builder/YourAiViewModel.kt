@@ -25,6 +25,7 @@ import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -38,6 +39,9 @@ data class YourAiState(
     val style: KitStyle = KitStyle.CARTOON,
     val frames: Int = YOUR_AI_DEFAULT_FRAMES,
     val pasted: String = "",
+    // What the pasted text reads as, worked out off the main thread (setPasted): only for the text it was read from
+    val parsedFor: String? = null,
+    val parsed: SceneText? = null,
     val images: List<File> = emptyList(),
     val thumbs: Map<File, ImageBitmap> = emptyMap(),
     // The image tapped first, waiting for a second tap to swap with
@@ -51,11 +55,20 @@ data class YourAiState(
     // The idea as the listing gave it, to tell whether the user changed it
     val listingIdea: String? = null,
 ) {
-    // Parsed once per state: the steps, the buttons and the grid all ask for it on every recomposition
-    val text: SceneText? by lazy { pasted.takeIf { it.isNotBlank() }?.let(::readSceneText) }
+    // Null while a new paste is still being read, so composition never parses it
+    val text: SceneText? get() = if (parsedFor == pasted) parsed else null
     val wanted: Int? get() = (text as? SceneText.Ok)?.scene?.frames?.size
     val canSave: Boolean get() = !saving && wanted != null && wanted == images.size
 }
+
+// A chat reply is a few KiB; the cap keeps an accidental paste of something huge off the parser
+const val MAX_PASTED_CHARS = 256 * 1024
+
+internal fun readPasted(text: String): SceneText? = text.takeIf { it.isNotBlank() }?.let(::readSceneText)
+
+// The state with this text pasted and already read, as setPasted leaves it
+internal fun YourAiState.pastedAs(text: String): YourAiState =
+    copy(pasted = text, error = null, parsedFor = text, parsed = readPasted(text))
 
 @HiltViewModel
 class YourAiViewModel @Inject constructor(
@@ -90,7 +103,17 @@ class YourAiViewModel @Inject constructor(
         _state.update { it.prefilled(description.take(MAX_DESCRIPTION), style, frames) }
     fun fromListing(listing: Listing) = _state.update { it.filledFrom(listing) }
     fun leaveListing() = _state.update { it.leftListing() }
-    fun setPasted(text: String) = _state.update { it.copy(pasted = text, error = null) }
+    // The field shows the text at once. Each change is read off the main thread, and a newer change cancels the older read.
+    fun setPasted(text: String) {
+        val capped = text.take(MAX_PASTED_CHARS)
+        _state.update { it.copy(pasted = capped, error = null) }
+        parsing?.cancel()
+        parsing = viewModelScope.launch {
+            val read = withContext(Dispatchers.Default) { readPasted(capped) }
+            _state.update { if (it.pasted == capped) it.copy(parsedFor = capped, parsed = read) else it }
+        }
+    }
+    private var parsing: Job? = null
 
     suspend fun prompt(): String {
         val s = _state.value
@@ -100,7 +123,7 @@ class YourAiViewModel @Inject constructor(
 
     fun addImages(uris: List<Uri>) {
         viewModelScope.launch {
-            val added = withContext(Dispatchers.IO) { inbox.add(uris) }
+            val added = inbox.add(uris)
             if (added < uris.size) _state.update { it.copy(error = "Some of those couldn't be used as images") }
         }
     }

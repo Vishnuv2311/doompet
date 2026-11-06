@@ -25,6 +25,17 @@ class SceneKitLineTest {
         for (bad in listOf("\"", "`", "$", "\\", "!", "\n")) assertFalse(bad, ask.contains(bad))
     }
 
+    @Test fun onlyLettersDigitsAndPlainPunctuationReachTheLine() {
+        val ask = kitAsk("a cat \u201Chi\u201D \u2018x\u2019 %PATH% ; | & < > ^ (y) {z} #1, it's ok-ish.", KitStyle.CARTOON, 14)
+        assertEquals("make a DoomPet scene: a cat hi x PATH y z 1, it's ok-ish. Cartoon look, 14 frames", ask)
+        assertEquals("make a DoomPet scene: मेरी बिल्ली. Cartoon look, 14 frames", kitAsk("मेरी बिल्ली", KitStyle.CARTOON, 14))
+    }
+
+    @Test fun longWordsAreCapped() {
+        val ask = kitAsk("a".repeat(1000), KitStyle.CARTOON, 14)
+        assertEquals("make a DoomPet scene: ${"a".repeat(MAX_KIT_WORDS)}. Cartoon look, 14 frames", ask)
+    }
+
     @Test fun fullLineInstallsThenAsks() {
         val ask = kitAsk("a cat", KitStyle.CARTOON, 14)
         assertEquals(

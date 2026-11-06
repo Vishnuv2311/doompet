@@ -10,9 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.ui.builder.ImageInbox
 import javax.inject.Inject
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // Images shared to DoomPet (from ChatGPT, the gallery) land here. It copies them into the inbox while the
 // sender's read grant lasts, then brings the app's own task forward with the builder open, so the
@@ -25,7 +23,7 @@ class ShareInActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val uris = sharedImages(intent)
         lifecycleScope.launch {
-            val added = withContext(Dispatchers.IO) { inbox.add(uris) }
+            val added = inbox.add(uris)
             if (added == 0) {
                 Toast.makeText(this@ShareInActivity, "DoomPet couldn't use that image", Toast.LENGTH_SHORT).show()
             } else {

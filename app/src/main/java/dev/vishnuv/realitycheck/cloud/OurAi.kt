@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
+import com.google.firebase.functions.HttpsCallableOptions
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
@@ -145,7 +146,7 @@ class OurAi @Inject constructor(
     // localId: a scene this phone made; only those offer the flag
     suspend fun reportScene(localId: String, reason: ReportReason) {
         val jobId = jobFor(localId) ?: error("This scene has no job")
-        functions.getHttpsCallable("reportScene").call(mapOf("jobId" to jobId, "reason" to reason.wire)).await()
+        functions.getHttpsCallable("reportScene", ONE_USE_TOKEN).call(mapOf("jobId" to jobId, "reason" to reason.wire)).await()
     }
 
     // The most recent scene this phone started, to show its progress again after the app was closed
@@ -167,7 +168,10 @@ class OurAi @Inject constructor(
     suspend fun fetchScene(jobId: String): String? = installer.fetch(
         jobId,
         read = { id -> sceneJobOf(db.collection(SCENE_JOBS).document(id).get().await()) },
-        download = { path -> FirebaseStorage.getInstance().reference.child(path).getBytes(MAX_PACK_BYTES).await() },
+        download = { path ->
+            if (!packPathOk(path, account.uid, jobId)) error("Not this job's pack")
+            FirebaseStorage.getInstance().reference.child(path).getBytes(MAX_PACK_BYTES).await()
+        },
     )?.also { prefs.edit().putString(LAST_SCENE, jobId).apply(); Stats.log(StatEvent.SceneReady) }
         // A Make it mine job's credit moves to its scene once the scene is on the phone
         .also { links.localIdFor(jobId)?.let { localId -> marketLinks.moveJobSource(jobId, localId) } }
@@ -241,3 +245,7 @@ class OurAi @Inject constructor(
         const val PHOTO_PX = 1536
     }
 }
+
+// Reports work signed out, so the server spends each App Check token on one report (consumeAppCheckToken in
+// functions/src/index.ts): a token copied from a real phone can't send more. Only reportScene and reportListing.
+internal val ONE_USE_TOKEN: HttpsCallableOptions = HttpsCallableOptions.Builder().setLimitedUseAppCheckTokens(true).build()

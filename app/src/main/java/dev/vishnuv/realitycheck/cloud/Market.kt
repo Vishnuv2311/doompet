@@ -404,7 +404,7 @@ class Market @Inject constructor(
     }
 
     suspend fun report(listingId: String, reason: ReportReason) {
-        functions.getHttpsCallable("reportListing").call(mapOf("listingId" to listingId, "reason" to reason.wire)).await()
+        functions.getHttpsCallable("reportListing", ONE_USE_TOKEN).call(mapOf("listingId" to listingId, "reason" to reason.wire)).await()
     }
 
     private class PrefsValues(private val prefs: android.content.SharedPreferences) : KeyValues {

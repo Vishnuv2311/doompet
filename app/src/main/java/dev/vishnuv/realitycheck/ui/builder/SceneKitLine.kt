@@ -7,6 +7,9 @@ package dev.vishnuv.realitycheck.ui.builder
 // Where the kit is published. Not public yet: this screen can't ship until it is.
 const val SCENE_KIT_REPO = "Vishnuv2311/doompet-scene-kit"
 
+// The most of the user's words the line carries
+const val MAX_KIT_WORDS = 300
+
 enum class KitTool(val label: String, val command: String) {
     CLAUDE("Claude Code", "claude"),
     CODEX("Codex", "codex"),
@@ -20,12 +23,16 @@ private fun kitLook(style: KitStyle): String = when (style) {
     KitStyle.PHOTO -> "Realistic"
 }
 
-// The request, as the user's words in a double-quoted shell argument: anything a shell would act on there goes
-// (quotes, backticks, $, backslashes, and ! for history in bash and zsh), and line breaks become spaces
+// The request, as the user's words in a double-quoted shell argument. Only letters (any script), digits, spaces and
+// , . ' - are kept: every shell's quoting differs (PowerShell also ends a string at curly quotes, cmd expands %), so
+// nothing else may reach the line. The words can come from someone else's listing; they show on the screen, and
+// are capped, before the user sends the line anywhere.
 fun kitAsk(words: String, style: KitStyle, frames: Int): String {
     val clean = words
-        .replace(Regex("[\"`$\\\\!]"), "")
+        .replace(Regex("[^\\p{L}\\p{M}\\p{N}\\s,.'-]"), "")
         .replace(Regex("\\s+"), " ")
+        .trim()
+        .take(MAX_KIT_WORDS)
         .trim()
         .trimEnd('.', ' ')
     val idea = if (clean.isEmpty()) "make a DoomPet scene" else "make a DoomPet scene: $clean"
