@@ -225,8 +225,8 @@ class MakeStateTest {
     }
 
     @Test fun brief() {
-        assertEquals("Like the photo \u00b7 20 frames \u00b7 2 credits", briefLine(KitStyle.PHOTO, 20, 2))
-        assertEquals("Like the photo \u00b7 20 frames", briefLine(KitStyle.PHOTO, 20, null))
+        assertEquals("Realistic \u00b7 20 frames \u00b7 2 credits", briefLine(KitStyle.PHOTO, 20, 2))
+        assertEquals("Realistic \u00b7 20 frames", briefLine(KitStyle.PHOTO, 20, null))
     }
 
     @Test fun fewer() {

@@ -37,7 +37,7 @@ Written by the creator's call or the server. The website reads them.
 |---|---|
 | `uid` | The creator. Never copied to a listing |
 | `handle` | The creator's handle when the check ran, to show beside the submission. Written by the check (on `waiting` and on the server's own refusals). The listing shows the handle the creator holds when it is published, which may be newer. `joinMarket` screens handles and refuses any containing `doompet`, `official`, `admin`, `support`, `moderator`, `staff` or `team` (dots and underscores ignored) |
-| `name`, `idea`, `style`, `madeWith` | What the creator typed. `madeWith` is `our_ai`, `your_ai` or `other`. `style` is one of the app's style names |
+| `name`, `idea`, `style`, `madeWith` | What the creator typed. `madeWith` is `our_ai`, `your_ai` or `other`. `style` is one of the 28 style names in `STYLES` (`functions/src/prompts.ts`: `CARTOON`, `CLAY`, `PIXEL`, `ANIME` … `PHOTO`, shown as Realistic) |
 | `jobId`, `replaces` | The Our AI job; the live listing id this one would replace as a new revision |
 | `status` | `checking`, `waiting`, `approved`, `live`, `refused`, `removed`, `withdrawn` |
 | `at` | When it was submitted |
@@ -155,7 +155,7 @@ Public, read by the app and the server. A bad value takes its default.
 
 The market has two ways to narrow it:
 
-- **Across the top, style chips:** All, then each style that some live listing has (Cartoon, 3D clay, Pixel art, Like the photo). They come from each listing's `style`, so the website does nothing for them.
+- **Across the top, style chips:** All, then each style that some live listing has (any of the 28 styles, such as Cartoon, Watercolour or Realistic). They come from each listing's `style`, so the website does nothing for them.
 - **Down the tray, collections:** the website makes them in `config/market.collections` and puts a scene in one or more with `sets` (on the submission when approving it, or on `listings/{id}` once live). Removing a collection from the list hides its section; listings that named it fall to "More scenes" until their `sets` change, and approving a submission whose `sets` names a missing collection fails with `publishProblem: sets`.
 
 ## Clean-up

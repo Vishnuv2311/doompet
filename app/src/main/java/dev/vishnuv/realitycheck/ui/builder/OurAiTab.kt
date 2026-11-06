@@ -198,8 +198,19 @@ fun OurAiTab(
                 modifier = pad,
             )
             Problem(state.photoProblem, onProblem, pad, icon = ProblemIcon.PICTURE)
-            Label(stringResource(R.string.our_ai_tab_style))
-            if (listing != null) FixedStyle(listing.style, pad) else StyleTiles(state.style, model::setStyle, pad)
+            if (listing != null) {
+                Label(stringResource(R.string.our_ai_tab_style))
+                FixedStyle(listing.style, pad)
+            } else {
+                StylePicker(
+                    chosen = state.style.look(),
+                    onPick = { look -> look.style?.let(model::setStyle) },
+                    withNone = false,
+                    heading = { Text(stringResource(R.string.our_ai_tab_style), style = MaterialTheme.typography.labelMedium, color = RcTheme.colors.textSecondary) },
+                    modifier = Modifier.padding(top = 24.dp),
+                    edge = PaddingValues(horizontal = RcDimens.ScreenPadding),
+                )
+            }
             Label(stringResource(R.string.our_ai_tab_frames), end = stringResource(R.string.our_ai_tab_more_frames_smoother_moves))
             FramesSection(state, onPick = model::setFrames, onRetry = model::refreshPrice, modifier = pad)
             // A listing's copy is made the normal way, several frames to a sheet

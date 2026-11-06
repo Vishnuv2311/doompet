@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YourAiMessageTest {
-    private fun msg(words: String = "a little yellow auto-rickshaw, stones", look: YourAiLook = YourAiLook.CARTOON, size: SceneSize = SceneSize.NORMAL, delivery: Delivery = Delivery.SHEET) =
+    private fun msg(words: String = "a little yellow auto-rickshaw, stones", look: YourAiLook = KitStyle.CARTOON.look(), size: SceneSize = SceneSize.NORMAL, delivery: Delivery = Delivery.SHEET) =
         YourAiMessage.build(words, look, size, delivery)
 
     @Test fun `it carries the words and the style`() {

@@ -98,7 +98,7 @@ class ListingTest {
         assertNull(parseListing(id, doc("frames" to 301L)))
         assertNotNull(parseListing(id, doc("frames" to 300L)))
         assertNotNull(parseListing(id, doc("frames" to 1L)))
-        assertNull(parseListing(id, doc("style" to "WATERCOLOUR")))
+        assertNull(parseListing(id, doc("style" to "FINGER_PAINT")))
         assertNull(parseListing(id, doc("style" to "clay")))
         assertNull(parseListing(id, doc("name" to "x".repeat(41))))
         assertNotNull(parseListing(id, doc("name" to "x".repeat(40))))

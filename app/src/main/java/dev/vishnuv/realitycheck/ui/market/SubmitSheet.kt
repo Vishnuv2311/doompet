@@ -37,7 +37,8 @@ import dev.vishnuv.realitycheck.market.MAX_NAME_LENGTH
 import dev.vishnuv.realitycheck.market.SubmitProblem
 import dev.vishnuv.realitycheck.market.submitFieldsOk
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
-import dev.vishnuv.realitycheck.ui.builder.StyleTiles
+import dev.vishnuv.realitycheck.ui.builder.StylePicker
+import dev.vishnuv.realitycheck.ui.builder.look
 import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.problemShake
@@ -128,12 +129,18 @@ internal fun SubmitContent(
         )
         ProblemLine(ideaLine)
         Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.our_ai_tab_style),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = RcTheme.colors.textSecondary,
+        StylePicker(
+            chosen = style.look(),
+            onPick = { look -> look.style?.let { style = it } },
+            withNone = false,
+            heading = {
+                Text(
+                    stringResource(R.string.our_ai_tab_style),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = RcTheme.colors.textSecondary,
+                )
+            },
         )
-        StyleTiles(selected = style, onSelect = { style = it }, modifier = Modifier.padding(top = 8.dp))
         // Read rules opens them; a limit or a scene too big can only be read (OK closes the sheet); anything else can
         // be sent again
         val lineAction: Pair<String?, (() -> Unit)?> = when (problem) {

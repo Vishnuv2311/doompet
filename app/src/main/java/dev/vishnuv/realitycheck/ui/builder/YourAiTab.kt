@@ -8,39 +8,24 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,11 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -79,8 +61,6 @@ import dev.vishnuv.realitycheck.ui.components.RcChoiceChip
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.RcTextAction
-import dev.vishnuv.realitycheck.ui.components.tile
-import dev.vishnuv.realitycheck.ui.components.tileLine
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
@@ -193,7 +173,6 @@ private class CheckActions(
 @Composable
 private fun DescribePage(state: YourAiState, actions: DescribeActions) {
     val c = RcTheme.colors
-    var allLooks by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // The other way: the whole scene made on a computer. On top, so it's seen first.
         KitCard(actions.sceneKit)
@@ -206,13 +185,7 @@ private fun DescribePage(state: YourAiState, actions: DescribeActions) {
             minLines = 2,
         )
         if (wordsTooShort(state.description)) MoreWordsLine()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { FieldLabel(stringResource(R.string.your_ai_style)) }
-            RcTextAction(stringResource(R.string.your_ai_see_all, YourAiLook.entries.size), { allLooks = true })
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            lookRow(state.look).forEach { look -> LookTile(look, look == state.look, { actions.setLook(look) }, Modifier.width(76.dp)) }
-        }
+        StylePicker(state.look, actions.setLook, withNone = true, heading = { FieldLabel(stringResource(R.string.your_ai_style)) })
         FieldLabel(stringResource(R.string.your_ai_movement))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RcChoiceChip(stringResource(R.string.your_ai_normal), state.size == SceneSize.NORMAL, { actions.setSize(SceneSize.NORMAL) }, Modifier.weight(1f))
@@ -235,7 +208,6 @@ private fun DescribePage(state: YourAiState, actions: DescribeActions) {
         )
         RcTextAction(stringResource(R.string.your_ai_tab_or_import_a_doompet_file), actions.import)
     }
-    if (allLooks) AllLooksSheet(state.look, onPick = { actions.setLook(it); allLooks = false }, onDismiss = { allLooks = false })
 }
 
 @Composable
@@ -392,76 +364,6 @@ private fun Note(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = RcTheme.colors.textSecondary)
 }
 
-// A look's sample in a square with its name under it; None shows a crossed circle
-@Composable
-private fun LookTile(look: YourAiLook, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val c = RcTheme.colors
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        modifier.clip(shape).selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(shape)
-                .background(c.tile)
-                .border(BorderStroke(if (selected) 2.5.dp else 1.dp, if (selected) c.textPrimary else c.tileLine), shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            val sample = look.sample
-            if (sample == null) Icon(Icons.Rounded.Block, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(28.dp))
-            else Image(painterResource(sample), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
-        Text(
-            if (look == YourAiLook.NONE) stringResource(R.string.your_ai_style_none_hint) else look.label,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp),
-            color = if (selected) c.textPrimary else c.textSecondary,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AllLooksSheet(chosen: YourAiLook, onPick: (YourAiLook) -> Unit, onDismiss: () -> Unit) {
-    val c = RcTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.sheet,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = c.textTertiary) },
-    ) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = RcDimens.ScreenPadding).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(stringResource(R.string.your_ai_style), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = c.textPrimary)
-            LookGroup.entries.forEach { group ->
-                FieldLabel(stringResource(groupName(group)))
-                YourAiLook.entries.filter { it.group == group }.chunked(SHEET_COLUMNS).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { look -> LookTile(look, look == chosen, { onPick(look) }, Modifier.weight(1f)) }
-                        repeat(SHEET_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun groupName(group: LookGroup) = when (group) {
-    LookGroup.MOST -> R.string.your_ai_style_group_most
-    LookGroup.DRAWN -> R.string.your_ai_style_group_drawn
-    LookGroup.PAINTED -> R.string.your_ai_style_group_painted
-    LookGroup.CRAFT -> R.string.your_ai_style_group_craft
-    LookGroup.MOOD -> R.string.your_ai_style_group_mood
-}
-
 @Composable
 private fun SavingButton() {
     val c = RcTheme.colors
@@ -524,7 +426,6 @@ private val ADD_TYPES = arrayOf("image/*", "application/zip", "application/x-zip
 // PickMultipleVisualMedia refuses more than the system's limit, which is 100 on some phones
 private const val MAX_PICK = 50
 private const val CHECK_COLUMNS = 3
-private const val SHEET_COLUMNS = 4
 
 @Composable
 private fun PreviewBoth(content: @Composable () -> Unit) {

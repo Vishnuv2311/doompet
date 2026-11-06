@@ -97,16 +97,16 @@ class YourAiFlowTest {
 
     @Test fun `the style starts at None, and the row brings in a chosen look from further down`() {
         assertEquals(YourAiLook.NONE, fresh.look)
-        assertEquals(LOOK_ROW, lookRow(YourAiLook.CARTOON).size)
-        val row = lookRow(YourAiLook.ORIGAMI)
-        assertEquals(listOf(YourAiLook.NONE, YourAiLook.ORIGAMI), row.take(2))
+        assertEquals(LOOK_ROW, lookRow(KitStyle.CARTOON.look()).size)
+        val row = lookRow(KitStyle.ORIGAMI.look())
+        assertEquals(listOf(YourAiLook.NONE, KitStyle.ORIGAMI.look()), row.take(2))
         assertEquals(LOOK_ROW + 1, row.size)
     }
 
     @Test fun `words from Our AI arrive with their style as a look, and pictures stay`() {
         val s = fresh.copy(images = files).prefilled("A jelly", KitStyle.PHOTO)
         assertEquals("A jelly", s.description)
-        assertEquals(YourAiLook.REALISTIC, s.look)
+        assertEquals(KitStyle.PHOTO.look(), s.look)
         assertEquals(files, s.images)
     }
 
@@ -118,7 +118,7 @@ class YourAiFlowTest {
     @Test fun `a listing fills in its idea and style, and who to credit`() {
         val s = fresh.filledFrom(listing())
         assertEquals("A moth. Lamps fall on it.", s.description)
-        assertEquals(YourAiLook.PIXEL, s.look)
+        assertEquals(KitStyle.PIXEL.look(), s.look)
         assertEquals(RemixSource("l1", "Moth vs Lamp", "moth.ball"), s.source)
     }
 

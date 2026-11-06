@@ -161,7 +161,7 @@ class SceneCardsTest {
         assertFalse(imported.canFix)
         assertNull(imported.paid)
 
-        assertNull(sceneFacts("aaaaaaaa", job(style = "WATERCOLOUR"), linked = true, remakeRunning = false, nowMillis = now).style)
+        assertNull(sceneFacts("aaaaaaaa", job(style = "FINGER_PAINT"), linked = true, remakeRunning = false, nowMillis = now).style)
         assertTrue(sceneFacts("aaaaaaaa", null, linked = true, remakeRunning = true, nowMillis = now).run { ourAi && remakeRunning && !canFix })
     }
 }
