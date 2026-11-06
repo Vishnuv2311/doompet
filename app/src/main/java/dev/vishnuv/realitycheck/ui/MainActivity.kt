@@ -172,6 +172,9 @@ import dev.vishnuv.realitycheck.stats.SceneSource
 import dev.vishnuv.realitycheck.stats.Shareable
 import dev.vishnuv.realitycheck.stats.StatEvent
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.ui.onboarding.guide.KeepRunningScreen
+import dev.vishnuv.realitycheck.ui.onboarding.guide.brandOf
+import dev.vishnuv.realitycheck.ui.onboarding.guide.stopsServices
 import dev.vishnuv.realitycheck.stats.Stats
 import dev.vishnuv.realitycheck.stats.screenName
 
@@ -319,13 +322,20 @@ class MainViewModel @Inject constructor(
             yesterdayCount = reelDays.totalNow(yesterday),
             yesterdayLimit = limitOn(yesterday, limitDays.all().first(), limit, todayIso),
             watching = PermissionUtils.isReelServiceEnabled(context),
+            keepNeeded = stopsServices(brandOf(Build.MANUFACTURER)),
+            keepAsked = cardPrefs.getBoolean(KEEP_ASKED, false),
         )
     }
 
     // Either answer is final: the card never comes back. A yes to the widget asks the launcher to place it.
     fun answerCard(card: HomeCard, yes: Boolean) {
         _card.value = null
-        cardPrefs.edit().putBoolean(if (card == HomeCard.NOTES) NOTES_ASKED else WIDGET_OFFERED, true).apply()
+        val key = when (card) {
+            HomeCard.KEEP -> KEEP_ASKED
+            HomeCard.NOTES -> NOTES_ASKED
+            HomeCard.WIDGET -> WIDGET_OFFERED
+        }
+        cardPrefs.edit().putBoolean(key, true).apply()
         Stats.log(StatEvent.HomeCardAnswered(card.stat, yes))
         if (card == HomeCard.WIDGET && yes) PetWidgets.requestPin(context)
     }
@@ -456,6 +466,7 @@ class MainViewModel @Inject constructor(
         const val CARD_PREFS = "home_cards"
         const val NOTES_ASKED = "notes_asked"
         const val WIDGET_OFFERED = "widget_offered"
+        const val KEEP_ASKED = "keep_asked"
     }
 }
 
@@ -513,6 +524,7 @@ class MainActivity : ComponentActivity() {
             handleOpenedFile(intent)
             openBuilderIfAsked(intent)
             openLimitsIfAsked(intent)
+            openKeepRunningIfAsked(intent)
             openSceneIfAsked(intent)
         }
         // Play's review, after a happy moment: once the screen has settled, and only if the app is still in front.
@@ -679,6 +691,13 @@ class MainActivity : ComponentActivity() {
                                     // Android's page for the app's notifications, where each kind (channel) can be turned off
                                     PermissionRow("Notifications", str(R.string.main_activity_morning_report_heads_up_tracking), notesOn) { startActivity(PetNotes.settingsIntent(this)) },
                                 ) + listOfNotNull(
+                                    // On once Android lets DoomPet use the battery without restrictions; the maker's own
+                                    // switches (autostart, Recents lock) can't be read, so the row opens the steps either way
+                                    PermissionRow(
+                                        getString(R.string.keep_row_title),
+                                        getString(R.string.keep_row_subtitle),
+                                        remember(back) { batteryUnrestricted(this) },
+                                    ) { stack.add(Route.KeepRunning) },
                                     // Only where the launcher can place it; with one there, the row just says so
                                     PermissionRow(str(R.string.main_activity_home_screen_widget), str(R.string.main_activity_on_your_home_screen, name), widgetOn) {
                                         if (!widgetOn) PetWidgets.requestPin(this)
@@ -700,6 +719,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Route.Record -> RecordScreen(onBack = ::pop)
+                        Route.KeepRunning -> KeepRunningScreen(onBack = ::pop)
                         Route.Market -> {
                             val scene by model.scene.collectAsStateWithLifecycle()
                             val count by model.today.collectAsStateWithLifecycle()
@@ -876,6 +896,7 @@ class MainActivity : ComponentActivity() {
                                                 onYes = {
                                                     model.answerCard(c, yes = true)
                                                     if (c == HomeCard.NOTES && Build.VERSION.SDK_INT >= 33) notesPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                    if (c == HomeCard.KEEP) stack.add(Route.KeepRunning)
                                                 },
                                                 onNo = { model.answerCard(c, yes = false) },
                                             )
@@ -957,12 +978,18 @@ class MainActivity : ComponentActivity() {
         handleOpenedFile(intent)
         openBuilderIfAsked(intent)
         openLimitsIfAsked(intent)
+        openKeepRunningIfAsked(intent)
         openSceneIfAsked(intent)
     }
 
     // Images shared in (ShareInActivity) wait on the builder's Your AI tab; a finished scene's notification opens Our AI
     private fun openBuilderIfAsked(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_OPEN_BUILDER, false) == true) requestedRoute.value = Route.Make(yourAi = intent.getBooleanExtra(EXTRA_YOUR_AI, false))
+    }
+
+    // The tracking notice's "Keep it running"
+    private fun openKeepRunningIfAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_KEEP_RUNNING, false) == true) requestedRoute.value = Route.KeepRunning
     }
 
     // The block screen's "Change the limit" opens that app's limit
@@ -1079,6 +1106,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_YOUR_AI = "dev.vishnuv.realitycheck.YOUR_AI"
         const val EXTRA_OPEN_SCENE = "dev.vishnuv.realitycheck.OPEN_SCENE"
         const val EXTRA_OPEN_SCENES = "dev.vishnuv.realitycheck.OPEN_SCENES"
+        const val EXTRA_OPEN_KEEP_RUNNING = "dev.vishnuv.realitycheck.OPEN_KEEP_RUNNING"
         private const val PACK_MIME = "application/octet-stream"
         private const val IMPORT_LEAVES_BUILDER = "import_leaves_builder"
     }
@@ -1089,3 +1117,7 @@ private const val MIDNIGHT_TICK_MS = 60_000L
 private const val IMPORT_TIMEOUT_MS = 60_000L
 // A happy moment's screen change and animation finish before Play's review sheet comes up
 private const val REVIEW_SETTLE_MS = 1_200L
+
+// Android lets DoomPet use the battery without restrictions ("Unrestricted", "Don't optimize")
+private fun batteryUnrestricted(context: android.content.Context): Boolean =
+    context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true

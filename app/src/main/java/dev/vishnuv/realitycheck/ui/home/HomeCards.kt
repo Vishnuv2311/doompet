@@ -30,9 +30,11 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
  *   app has to ask; never while notifications are already allowed.
  * - WIDGET: the home screen widget, the first visit after a day the pet survived (the same moment as the review
  *   ask). Only where the launcher can place it, and never with one already there.
- * NOTES goes first: it's the earlier moment. Neither shows on a dead day or during setup.
+ * - KEEP: on phones whose maker stops apps to save battery (KeepRunning), the steps that keep DoomPet on, as soon
+ *   as tracking is on: without them it can go blind on the first night.
+ * KEEP goes first, then NOTES: the earlier moments. None shows on a dead day or during setup.
  */
-enum class HomeCard(val stat: String) { NOTES("notes"), WIDGET("widget") }
+enum class HomeCard(val stat: String) { KEEP("keep_running"), NOTES("notes"), WIDGET("widget") }
 
 data class CardFacts(
     val onboarded: Boolean,
@@ -46,10 +48,13 @@ data class CardFacts(
     val yesterdayCount: Int,
     val yesterdayLimit: Int,
     val watching: Boolean,
+    val keepNeeded: Boolean = false,
+    val keepAsked: Boolean = false,
 )
 
 fun homeCard(f: CardFacts): HomeCard? {
     if (!f.onboarded || f.deadNow) return null
+    if (f.keepNeeded && !f.keepAsked && f.watching) return HomeCard.KEEP
     if (f.notesNeedAsking && !f.notesAsked && f.hitToday) return HomeCard.NOTES
     val survivedYesterday = f.yesterdayCount in 1 until f.yesterdayLimit
     if (f.canPinWidget && !f.hasWidget && !f.widgetOffered && survivedYesterday && f.watching) return HomeCard.WIDGET
@@ -62,6 +67,7 @@ fun HomeCardView(card: HomeCard, onYes: () -> Unit, onNo: () -> Unit, modifier: 
     val (line, no, yes) = when (card) {
         HomeCard.NOTES -> Triple(stringResource(R.string.home_cards_want_a_note_when_you), stringResource(R.string.home_cards_no_thanks), stringResource(R.string.home_cards_yes_tell_me))
         HomeCard.WIDGET -> Triple(stringResource(R.string.home_cards_yesterday_went_well_i_can), stringResource(R.string.keep_card_no), stringResource(R.string.home_cards_add_widget))
+        HomeCard.KEEP -> Triple(stringResource(R.string.keep_card_line), stringResource(R.string.keep_card_no), stringResource(R.string.keep_card_yes))
     }
     Column(
         modifier

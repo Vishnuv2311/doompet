@@ -2,6 +2,8 @@ package dev.vishnuv.realitycheck.health
 
 import android.Manifest
 import android.app.PendingIntent
+import dev.vishnuv.realitycheck.ui.onboarding.guide.brandOf
+import dev.vishnuv.realitycheck.ui.onboarding.guide.stopsServices
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -139,6 +141,16 @@ object TrackingNotice {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .apply {
+                // Phones that stop apps to save battery: the steps that keep DoomPet on, as a second button
+                if (stopsServices(brandOf(Build.MANUFACTURER))) {
+                    val keep = Intent(context, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        .putExtra(MainActivity.EXTRA_OPEN_KEEP_RUNNING, true)
+                    val keepOpen = PendingIntent.getActivity(context, ID + 1, keep, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    addAction(0, context.getString(R.string.keep_notice_action), keepOpen)
+                }
+            }
             .build()
         return try {
             @Suppress("MissingPermission")

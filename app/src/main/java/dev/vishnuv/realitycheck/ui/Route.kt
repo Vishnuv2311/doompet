@@ -25,6 +25,9 @@ sealed interface Route {
     data object Settings : Route
     data object Record : Route
 
+    // The steps that stop this phone's maker from stopping DoomPet (Settings, setup and the tracking notice)
+    data object KeepRunning : Route
+
     // open: the app whose limit opens once the list is there (the block screen's "Change the limit");
     // askAccess: the editor just saved a limit for it, so ask for what it still needs, as the sheet's Save does
     data class Limits(val open: String? = null, val askAccess: Boolean = false) : Route
@@ -72,6 +75,7 @@ fun Route.encode(): String = when (this) {
     Route.Scenes -> "scenes"
     Route.Settings -> "settings"
     Route.Record -> "record"
+    Route.KeepRunning -> "keeprunning"
     Route.Market -> "market"
     is Route.MarketScene -> "mscene$SEP${escape(listingId)}"
     is Route.Limits -> listOf("limits", if (open == null) "" else "=" + escape(open), if (askAccess) "1" else "0")
@@ -102,6 +106,7 @@ fun Route.Companion.decode(s: String): Route {
             "scenes" -> if (parts.size == 1) Route.Scenes else Route.Home
             "settings" -> if (parts.size == 1) Route.Settings else Route.Home
             "record" -> if (parts.size == 1) Route.Record else Route.Home
+            "keeprunning" -> if (parts.size == 1) Route.KeepRunning else Route.Home
             // Two parts: a stack saved before askAccess
             "limits" -> {
                 if (parts.size !in 2..3 || (parts.size == 3 && parts[2] !in listOf("0", "1"))) return Route.Home

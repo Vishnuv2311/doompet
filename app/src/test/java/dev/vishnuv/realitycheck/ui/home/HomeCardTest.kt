@@ -37,6 +37,14 @@ class HomeCardTest {
         assertNull(homeCard(noNotes.copy(hasWidget = true)))
     }
 
+    @Test fun `phones that stop apps see the keep-running steps first, once, while watching`() {
+        val stopper = base.copy(keepNeeded = true)
+        assertEquals(HomeCard.KEEP, homeCard(stopper))
+        assertEquals(HomeCard.NOTES, homeCard(stopper.copy(keepAsked = true)))
+        assertEquals(HomeCard.NOTES, homeCard(stopper.copy(watching = false)))
+        assertNull(homeCard(stopper.copy(onboarded = false)))
+    }
+
     @Test fun `nothing during setup or on a dead day`() {
         assertNull(homeCard(base.copy(onboarded = false)))
         assertNull(homeCard(base.copy(deadNow = true)))

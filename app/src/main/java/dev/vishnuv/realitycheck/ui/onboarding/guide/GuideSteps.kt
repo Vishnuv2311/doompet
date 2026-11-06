@@ -5,11 +5,14 @@ import dev.vishnuv.realitycheck.R
 
 enum class GuideKind { USAGE, ACCESSIBILITY }
 
-enum class Brand { GENERIC, SAMSUNG, XIAOMI }
+// COLOROS: Oppo, Realme and OnePlus, which share ColorOS's settings; VIVO: vivo and iQOO (Funtouch OS, OriginOS)
+enum class Brand { GENERIC, SAMSUNG, XIAOMI, COLOROS, VIVO }
 
-fun brandOf(manufacturer: String): Brand = when (manufacturer.lowercase()) {
+fun brandOf(manufacturer: String): Brand = when (manufacturer.lowercase().trim()) {
     "samsung" -> Brand.SAMSUNG
     "xiaomi", "redmi", "poco" -> Brand.XIAOMI
+    "oppo", "realme", "oneplus" -> Brand.COLOROS
+    "vivo", "iqoo" -> Brand.VIVO
     else -> Brand.GENERIC
 }
 
@@ -44,7 +47,8 @@ fun guideSteps(kind: GuideKind, brand: Brand): List<GuideStep> = when (kind) {
             toggle(R.string.guide_xiaomi_accessibility_3),
             confirm(R.string.guide_xiaomi_accessibility_4, R.string.guide_button_ok),
         )
-        Brand.GENERIC -> listOf(
+        // Their Accessibility pages use the stock labels as far as we know (not yet checked on a device)
+        Brand.GENERIC, Brand.COLOROS, Brand.VIVO -> listOf(
             tap(R.string.guide_generic_accessibility_1),
             toggle(R.string.guide_generic_accessibility_2),
             confirm(R.string.guide_generic_accessibility_3, R.string.guide_button_allow),
