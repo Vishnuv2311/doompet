@@ -68,6 +68,8 @@ fun BuilderScreen(
     fromListing: String? = null,
     // Open the photo picker on arrival, once ("Add your photo" in the Make it mine sheet)
     pickPhoto: Boolean = false,
+    // Make it on a computer with the Scene Kit, from the Your AI tab
+    onSceneKit: () -> Unit = {},
     model: MakeViewModel = hiltViewModel(),
     yourAi: YourAiViewModel = hiltViewModel(),
 ) {
@@ -139,7 +141,7 @@ fun BuilderScreen(
                         .verticalScroll(rememberScrollState())
                         .padding(RcDimens.ScreenPadding),
                 ) {
-                    YourAiTab(onDone, onImport, yourAi)
+                    YourAiTab(onDone, onImport, onSceneKit, yourAi)
                 }
             } else {
                 OurAiTab(

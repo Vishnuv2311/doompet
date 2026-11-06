@@ -1,0 +1,200 @@
+{
+ "format": 1,
+ "name": "Snowman and snowballs",
+ "clips": {
+  "calm0": {
+   "frames": [
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    2,
+    2,
+    0
+   ],
+   "fps": 3
+  },
+  "hit0": {
+   "frames": [
+    3,
+    3,
+    3,
+    0
+   ],
+   "fps": 10
+  },
+  "dent": {
+   "frames": [
+    3,
+    5,
+    5,
+    4
+   ],
+   "fps": 8
+  },
+  "calm1": {
+   "frames": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "fps": 2
+  },
+  "hit1": {
+   "frames": [
+    5,
+    5,
+    5,
+    4
+   ],
+   "fps": 10
+  },
+  "batter": {
+   "frames": [
+    5,
+    8,
+    8,
+    6
+   ],
+   "fps": 8
+  },
+  "calm2": {
+   "frames": [
+    6,
+    6,
+    6,
+    7,
+    6
+   ],
+   "fps": 3
+  },
+  "hit2": {
+   "frames": [
+    8,
+    8,
+    8,
+    6
+   ],
+   "fps": 10
+  },
+  "death": {
+   "frames": [
+    8,
+    9,
+    9,
+    10
+   ],
+   "fps": 5
+  },
+  "dead": {
+   "frames": [
+    10,
+    10,
+    10,
+    11,
+    11,
+    10
+   ],
+   "fps": 3
+  },
+  "snowball": {
+   "frames": [
+    12
+   ],
+   "fps": 1
+  },
+  "splat": {
+   "frames": [
+    13
+   ],
+   "fps": 1
+  }
+ },
+ "stages": [
+  {
+   "from": 0,
+   "idle": "calm0",
+   "hit": "hit0"
+  },
+  {
+   "from": 0.35,
+   "idle": "calm1",
+   "hit": "hit1",
+   "enter": "dent"
+  },
+  {
+   "from": 0.7,
+   "idle": "calm2",
+   "hit": "hit2",
+   "enter": "batter"
+  },
+  {
+   "from": 1,
+   "idle": "dead",
+   "enter": "death"
+  }
+ ],
+ "throw": {
+  "edges": [
+   "LEFT",
+   "RIGHT",
+   "TOP"
+  ],
+  "thrown": {
+   "clip": "snowball",
+   "size": 0.14,
+   "to": {
+    "x": 0.52,
+    "y": 0.5
+   },
+   "lift": 0.35,
+   "ms": 650
+  },
+  "after": {
+   "clip": "splat",
+   "dx": 0.05,
+   "dy": 0.3,
+   "lift": 0.15,
+   "ms": 350
+  }
+ },
+ "about": {
+  "description": "A snowman pelted with snowballs until it collapses into a heap",
+  "madeBy": "draw_snowman.py"
+ },
+ "frames": [
+  "f000.webp",
+  "f001.webp",
+  "f002.webp",
+  "f003.webp",
+  "f004.webp",
+  "f005.webp",
+  "f006.webp",
+  "f007.webp",
+  "f008.webp",
+  "f009.webp",
+  "f010.webp",
+  "f011.webp",
+  "f012.webp",
+  "f013.webp"
+ ],
+ "weights": [
+  100,
+  30,
+  40,
+  100,
+  100,
+  100,
+  100,
+  30,
+  100,
+  70,
+  100,
+  40,
+  100,
+  60
+ ]
+}

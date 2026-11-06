@@ -19,6 +19,9 @@ sealed interface Route {
         val pickPhoto: Boolean = false,
     ) : Route
     data class Redo(val localId: String) : Route
+
+    // Making a scene on a computer with the Scene Kit, from the Your AI tab
+    data object SceneKit : Route
     data object Settings : Route
     data object Record : Route
 
@@ -77,6 +80,7 @@ fun Route.encode(): String = when (this) {
         if (fromListing == null) "" else "=" + escape(fromListing),
     ).joinToString(SEP.toString())
     is Route.Redo -> "redo$SEP${escape(localId)}"
+    Route.SceneKit -> "scenekit"
     is Route.BlockEditor -> listOf("blockeditor", escape(packageName), limitToSave?.toString() ?: "", if (shared) "1" else "0")
         .joinToString(SEP.toString())
     Route.Welcome -> "welcome"
@@ -120,6 +124,7 @@ fun Route.Companion.decode(s: String): Route {
                 }
                 Route.Make(remaking, parts[2] == "1", fromListing)
             }
+            "scenekit" -> if (parts.size == 1) Route.SceneKit else Route.Home
             "redo" -> if (parts.size == 2) Route.Redo(unescape(parts[1])) else Route.Home
             "blockeditor" -> {
                 if (parts.size != 4 || parts[1].isEmpty() || parts[3] !in listOf("0", "1")) return Route.Home

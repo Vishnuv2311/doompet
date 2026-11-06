@@ -15,6 +15,7 @@ class RouteTest {
         Route.Make(remaking = "a1b2", yourAi = true),
         Route.Make(remaking = ""),
         Route.Redo("c3d4"),
+        Route.SceneKit,
         Route.Welcome,
         Route.Pick,
         Route.Accessibility(true),
@@ -55,6 +56,7 @@ class RouteTest {
         assertEquals(Route.MarketScene("a|b%c"), Route.decode(Route.MarketScene("a|b%c").encode()))
         assertEquals(Route.Home, Route.decode("mscene"))
         assertEquals(Route.Home, Route.decode("market|x"))
+        assertEquals(Route.Home, Route.decode("scenekit|x"))
     }
 
     @Test fun makeFromListing() {

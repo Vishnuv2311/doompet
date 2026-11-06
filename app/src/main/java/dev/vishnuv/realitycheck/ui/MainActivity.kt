@@ -90,6 +90,7 @@ import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.blockscreen.BlockEditorScreen
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
 import dev.vishnuv.realitycheck.ui.builder.RedoScreen
+import dev.vishnuv.realitycheck.ui.builder.SceneKitScreen
 import dev.vishnuv.realitycheck.ui.components.RcDialog
 import dev.vishnuv.realitycheck.ui.home.NightHome
 import dev.vishnuv.realitycheck.ui.home.Today
@@ -99,10 +100,10 @@ import dev.vishnuv.realitycheck.ui.home.millisToMidnight
 import dev.vishnuv.realitycheck.ui.home.sceneName
 import dev.vishnuv.realitycheck.ui.onboarding.AccessibilityScreen
 import dev.vishnuv.realitycheck.ui.onboarding.FirstScreen
-import dev.vishnuv.realitycheck.ui.onboarding.LaunchFacts
 import dev.vishnuv.realitycheck.ui.onboarding.HappyMoment
 import dev.vishnuv.realitycheck.ui.onboarding.HappyMoments
 import dev.vishnuv.realitycheck.ui.onboarding.ReviewHistory
+import dev.vishnuv.realitycheck.ui.onboarding.LaunchFacts
 import dev.vishnuv.realitycheck.ui.onboarding.PickScreen
 import dev.vishnuv.realitycheck.ui.onboarding.WelcomeScreen
 import dev.vishnuv.realitycheck.ui.onboarding.decideStart
@@ -460,8 +461,8 @@ class MainActivity : ComponentActivity() {
     // A route asked for from outside composition (an intent); the back stack takes it on the next frame
     private val requestedRoute = mutableStateOf<Route?>(null)
     @Inject lateinit var obituaryExporter: ObituaryExporter
-    @Inject lateinit var remote: RemoteConfigs
     @Inject lateinit var happyMoments: HappyMoments
+    @Inject lateinit var remote: RemoteConfigs
     private val updates = Updates(this)
     // One card is written at a time
     private val obituaryBusy = mutableStateOf(false)
@@ -492,7 +493,6 @@ class MainActivity : ComponentActivity() {
             openLimitsIfAsked(intent)
             openSceneIfAsked(intent)
         }
-        setContent {
         // Play's review, after a happy moment: once the screen has settled, and only if the app is still in front.
         // One at a time, so two moments at once ask once.
         lifecycleScope.launch {
@@ -504,6 +504,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        setContent {
             // Nothing is composed until the stored theme has arrived, or a forced Light or Dark would flash the phone's,
             // and until the first screen is decided, so a cold start never shows Home and then Welcome, or the reverse
             val storedMode by model.themeMode.collectAsStateWithLifecycle()
@@ -616,6 +617,21 @@ class MainActivity : ComponentActivity() {
                             startOnYourAi = current.yourAi,
                             fromListing = current.fromListing,
                             pickPhoto = current.pickPhoto,
+                            // Make leaves composition under the guide, so the tab it comes back to is kept in its route.
+                            // The photo picker was asked for on the way in, not on the way back.
+                            onSceneKit = {
+                                replaceTop(current.copy(yourAi = true, pickPhoto = false))
+                                stack.add(Route.SceneKit)
+                            },
+                        )
+                        // Its Import leaves as Make's does: both screens go, then the file picker
+                        Route.SceneKit -> SceneKitScreen(
+                            onBack = ::pop,
+                            onImport = {
+                                pop()
+                                if (stack.last() is Route.Make) pop()
+                                importLauncher.launch(arrayOf("*/*"))
+                            },
                         )
                         is Route.Redo -> RedoScreen(
                             localId = current.localId,

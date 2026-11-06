@@ -77,7 +77,7 @@ import kotlinx.coroutines.launch
 // A scene made with the user's own AI, as five numbered steps: the first one not done is open, and a tap opens
 // any other. Every picture is on screen, in the order it will play, before anything is saved.
 @Composable
-fun YourAiTab(onDone: (String?) -> Unit, onImport: () -> Unit, model: YourAiViewModel = hiltViewModel()) {
+fun YourAiTab(onDone: (String?) -> Unit, onImport: () -> Unit, onSceneKit: () -> Unit, model: YourAiViewModel = hiltViewModel()) {
     val state by model.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -119,6 +119,7 @@ fun YourAiTab(onDone: (String?) -> Unit, onImport: () -> Unit, model: YourAiView
             preview = { previewing = true },
             save = { model.save { onDone(it) } },
             import = onImport,
+            sceneKit = onSceneKit,
         ),
     )
     if (previewing) ScenePreviewDialog(prepare = model::preview, onDismiss = { previewing = false })
@@ -138,6 +139,7 @@ private class StepActions(
     val preview: () -> Unit,
     val save: () -> Unit,
     val import: () -> Unit,
+    val sceneKit: () -> Unit,
 )
 
 @Composable
@@ -148,6 +150,9 @@ private fun YourAiSteps(state: YourAiState, steps: List<YourAiStep>, wanted: Int
     val saveOpen = steps[4].mark == StepMark.NOW || tappedOpen and (1 shl 4) != 0
 
     Column {
+        // The other way: the whole scene made on a computer. On top, so it's seen before the steps.
+        KitCard(actions.sceneKit)
+        Spacer(Modifier.size(16.dp))
         Text(
             "Free. Your AI draws the pictures, DoomPet turns them into a scene.",
             style = MaterialTheme.typography.bodyMedium,
@@ -386,7 +391,7 @@ private fun ErrorLine(message: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FieldLabel(text: String) {
+internal fun FieldLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
@@ -396,7 +401,7 @@ private fun FieldLabel(text: String) {
 
 // A field in the Night stage's shape: a small label over the text, on a card
 @Composable
-private fun StepField(
+internal fun StepField(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -447,7 +452,7 @@ private fun PreviewBoth(content: @Composable () -> Unit) {
     }
 }
 
-private val noActions = StepActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+private val noActions = StepActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
 @Preview(name = "Your AI, step 1", widthDp = 360, heightDp = 1500)
 @Composable
