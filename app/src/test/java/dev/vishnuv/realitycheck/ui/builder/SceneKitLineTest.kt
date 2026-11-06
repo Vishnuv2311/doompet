@@ -32,8 +32,12 @@ class SceneKitLineTest {
     }
 
     @Test fun longWordsAreCapped() {
-        val ask = kitAsk("a".repeat(1000), KitStyle.CARTOON, 14)
-        assertEquals("make a DoomPet scene: ${"a".repeat(MAX_KIT_WORDS)}. Cartoon look, 14 frames", ask)
+        val ask = kitAsk("ab".repeat(1000), KitStyle.CARTOON, 14)
+        assertEquals("make a DoomPet scene: ${"ab".repeat(MAX_KIT_WORDS / 2)}. Cartoon look, 14 frames", ask)
+    }
+
+    @Test fun tooFewWordsAskForNoIdea() {
+        assertEquals("make a DoomPet scene. Cartoon look, 14 frames", kitAsk("a", KitStyle.CARTOON, 14))
     }
 
     @Test fun fullLineInstallsThenAsks() {

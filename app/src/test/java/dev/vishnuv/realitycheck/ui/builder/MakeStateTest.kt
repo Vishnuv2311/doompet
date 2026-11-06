@@ -59,6 +59,14 @@ class MakeStateTest {
         assertEquals("Sign in with Google", makeButtonText(remix.copy(photo = null, signedIn = false)))
     }
 
+    @Test fun `words too short to draw from can't be paid for`() {
+        assertFalse(ready.copy(description = "a").canMake())
+        assertEquals(MakeAction.WAIT, ready.copy(description = "a").action)
+        // A photo is a brief by itself
+        assertTrue(ready.copy(description = "a", photo = photo).canMake())
+        assertFalse(canMakeWithOurAi(listing.copy(idea = "a")))
+    }
+
     @Test fun `a listing with no idea can't be made with Our AI`() {
         val noIdea = remix.copy(fromListing = listing.copy(idea = "  "), description = "  ", photo = photo)
         assertFalse(noIdea.canMake())

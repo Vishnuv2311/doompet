@@ -66,7 +66,7 @@ internal fun startErrorText(failure: StartFailure, code: String?, fromListing: B
 }
 
 // Our AI makes a listing again from its idea, so a listing with none can only be made with Your AI
-fun canMakeWithOurAi(listing: Listing): Boolean = listing.idea.isNotBlank()
+fun canMakeWithOurAi(listing: Listing): Boolean = enoughWords(listing.idea)
 
 // The market's line for a listing that couldn't be had: null is a listing that isn't there
 internal fun listingProblem(error: MarketError?): String = if (error == null || error == MarketError.Gone) GONE else CANT_REACH
@@ -125,7 +125,7 @@ data class MakeState(
 private val MakeState.hasBrief: Boolean get() = when {
     listingLoading -> false
     fromListing != null -> photo != null && canMakeWithOurAi(fromListing)
-    else -> description.isNotBlank() || photo != null
+    else -> enoughWords(description) || photo != null
 }
 
 fun MakeState.canMake(): Boolean =

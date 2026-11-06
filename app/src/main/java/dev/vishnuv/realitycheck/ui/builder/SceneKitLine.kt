@@ -35,7 +35,7 @@ fun kitAsk(words: String, style: KitStyle, frames: Int): String {
         .take(MAX_KIT_WORDS)
         .trim()
         .trimEnd('.', ' ')
-    val idea = if (clean.isEmpty()) "make a DoomPet scene" else "make a DoomPet scene: $clean"
+    val idea = if (enoughWords(clean)) "make a DoomPet scene: $clean" else "make a DoomPet scene"
     return "$idea. ${kitLook(style)} look, $frames frames"
 }
 

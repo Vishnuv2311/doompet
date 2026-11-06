@@ -142,6 +142,7 @@ fun OurAiTab(
                 Spacer(Modifier.height(12.dp))
             } else {
                 WordsField(state.description, model::setDescription, pad)
+                if (state.photo == null && wordsTooShort(state.description)) MoreWordsLine(pad.padding(top = 8.dp))
                 Suggestions(model::setDescription)
                 Spacer(Modifier.height(4.dp))
             }

@@ -14,6 +14,7 @@ import { cutCells, fitted, readSheet, startingSheet, unfitted } from "./frameShe
 import { eachPage } from "./pages";
 import { creditsFor, freeFixLeft, MIN_FRAMES, parsePricing, Pricing, redoCredits } from "./pricing";
 import { Style, STYLE_WORDS } from "./prompts";
+import { enoughWords } from "./sceneWords";
 import { MAX_FRAMES } from "./sceneCheck";
 import { buildPack } from "./scenePack";
 import { frameName, framePrompt, plannerInput, plannerInstructions, planProblems, redoPrompt, redoSources, ScenePlan, sceneFromPlan } from "./scenePlan";
@@ -177,7 +178,7 @@ function parseStart(raw: unknown): StartScene {
   if (!JOB_ID.test(jobId)) throw bad("job id");
   if (typeof r.hasPhoto !== "boolean") throw bad("photo flag");
   const description = typeof r.description === "string" ? r.description.trim() : null;
-  if (description === null || description.length > MAX_DESCRIPTION || (!description && !r.hasPhoto)) throw bad("description");
+  if (description === null || description.length > MAX_DESCRIPTION || (!r.hasPhoto && !enoughWords(description))) throw bad("description");
   if (!Object.prototype.hasOwnProperty.call(STYLE_WORDS, r.style as string)) throw bad("style");
   if (!Number.isInteger(r.frames) || (r.frames as number) < MIN_FRAMES || (r.frames as number) > MAX_FRAMES) throw bad("frame count");
   if (!Number.isInteger(r.credits)) throw bad("price");
@@ -231,7 +232,7 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
       if (!listing.exists || listing.get("status") !== "live") throw new HttpsError("not-found", "This scene isn't in the market any more");
       const idea = listing.get("idea");
       const listed = listing.get("style");
-      if (typeof idea !== "string" || !idea.trim() || idea.length > MAX_DESCRIPTION || typeof listed !== "string" || !Object.prototype.hasOwnProperty.call(STYLE_WORDS, listed)) {
+      if (typeof idea !== "string" || !enoughWords(idea) || idea.length > MAX_DESCRIPTION || typeof listed !== "string" || !Object.prototype.hasOwnProperty.call(STYLE_WORDS, listed)) {
         throw new HttpsError("failed-precondition", "This scene can't be remade", { reason: "no_idea" });
       }
       description = idea.trim();
