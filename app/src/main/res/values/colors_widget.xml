@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen widget follows the phone's light or dark mode (the launcher's), in Night stage colours -->
+<resources>
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_text">#FF1C1C1E</color>
+    <color name="widget_text2">#FF6E6E73</color>
+    <color name="widget_pool">#FFFFE4CC</color>
+    <color name="widget_cold">#FFE4E9F1</color>
+    <color name="widget_track">#FFEBEBED</color>
+    <color name="widget_fill">#FF2A2A2C</color>
+</resources>

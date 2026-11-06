@@ -93,6 +93,8 @@ fun NightHome(
     maxPetDp: Int = PET_MAX_DP,
     onShareObituary: () -> Unit = {},
     sharing: Boolean = false,
+    // One card under the count (HomeCards): the notification ask or the widget offer
+    card: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors
@@ -138,6 +140,10 @@ fun NightHome(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (today.dead) Obituary(today, perApp, untilMidnight, openLimit, onShareObituary, sharing) else Count(today, openLimit)
+                        if (card != null) {
+                            Spacer(Modifier.height(14.dp))
+                            card()
+                        }
                     }
                 },
                 doors = {

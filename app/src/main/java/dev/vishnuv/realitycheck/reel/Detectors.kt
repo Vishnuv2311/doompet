@@ -1,28 +1,54 @@
 package dev.vishnuv.realitycheck.reel
 
+// The reel apps and their detectors. The view ids and labels the detectors look for are built in, and
+// config/detectors (DetectorConfig) can replace them when an app renames a view or a translation is missing,
+// without an app release. Only those strings change remotely; what the detectors do with them is code.
 object Detectors {
-    private val byPackage = mapOf(
-        "com.instagram.android" to InstagramDetector,
-        "com.google.android.youtube" to YouTubeShortsDetector,
-        "com.snapchat.android" to SnapchatSpotlightDetector,
-    )
+    const val INSTAGRAM = "com.instagram.android"
+    const val YOUTUBE = "com.google.android.youtube"
+    const val SNAPCHAT = "com.snapchat.android"
+
+    @Volatile private var byPackage: Map<String, ReelDetector> = build(DetectorConfig())
 
     fun forPackage(packageName: String): ReelDetector? = byPackage[packageName]
 
+    // From the service's reader thread and the config refresh; a read in flight finishes with the old detector
+    fun use(config: DetectorConfig) {
+        byPackage = build(config)
+    }
+
+    private fun build(c: DetectorConfig): Map<String, ReelDetector> = mapOf(
+        INSTAGRAM to InstagramReels(c.instagram),
+        YOUTUBE to YouTubeShorts(c.youtube),
+        SNAPCHAT to SnapchatSpotlight(c.snapchat),
+    )
+
     // Apps whose reel pager sends no scroll events: moving to the next snap shows only as content changes
-    val contentDriven = setOf("com.snapchat.android")
+    val contentDriven = setOf(SNAPCHAT)
+
+    // Short fixed names for statistics, never the package
+    fun shortName(packageName: String): String? = when (packageName) {
+        INSTAGRAM -> "instagram"
+        YOUTUBE -> "youtube"
+        SNAPCHAT -> "snapchat"
+        else -> null
+    }
 }
+
+val InstagramDetector: ReelDetector = InstagramReels(InstagramIds())
+val YouTubeShortsDetector: ReelDetector = YouTubeShorts(YouTubeIds())
+val SnapchatSpotlightDetector: ReelDetector = SnapchatSpotlight(SnapchatIds())
 
 // Reels viewer: a pager of clips_video_container pages, each described "Reel by <author>. ...".
 // The caption sits under clips_caption_component and stays put when the comments sheet opens.
-object InstagramDetector : ReelDetector {
-    private const val ID = "com.instagram.android:id/"
+data class InstagramReels(val ids: InstagramIds) : ReelDetector {
+    private val prefix = "com.instagram.android:id/"
 
     override fun read(root: ReelNode, screen: Box): ReelScreen? {
-        root.findByViewId(ID + "clips_viewer_view_pager").mostVisible(screen) ?: return null
-        val video = root.findByViewId(ID + "clips_video_container").mostVisible(screen) ?: return ReelScreen(null)
-        val author = video.description?.substringBefore(". ")?.takeIf { it.startsWith("Reel by ") } ?: return ReelScreen(null)
-        val caption = root.findByViewId(ID + "clips_caption_component").mostVisible(screen)
+        ids.pager.find(root, prefix).mostVisible(screen) ?: return null
+        val video = ids.video.find(root, prefix).mostVisible(screen) ?: return ReelScreen(null)
+        val author = video.description?.substringBefore(". ")?.takeIf { d -> ids.reelBy.any { d.startsWith(it) } } ?: return ReelScreen(null)
+        val caption = ids.caption.find(root, prefix).mostVisible(screen)
             ?.firstLabel { it.description ?: it.text }
         return ReelScreen(listOfNotNull(author, caption).joinToString("|"))
     }
@@ -31,16 +57,18 @@ object InstagramDetector : ReelDetector {
 // Shorts player: the channel button ("Go to channel @x") lives in reel_player_overlay_root and the
 // time bar reads "<position> of <duration>"; the duration tells two shorts of one channel apart.
 // The comments panel covers the channel button, so a short is only identified while it is unobstructed.
-object YouTubeShortsDetector : ReelDetector {
-    private const val ID = "com.google.android.youtube:id/"
+data class YouTubeShorts(val ids: YouTubeIds) : ReelDetector {
+    private val prefix = "com.google.android.youtube:id/"
 
     override fun read(root: ReelNode, screen: Box): ReelScreen? {
-        root.findByViewId(ID + "reel_recycler").mostVisible(screen) ?: return null
-        val overlay = root.findByViewId(ID + "reel_player_overlay_root").mostVisible(screen) ?: return ReelScreen(null)
-        val channel = overlay.firstLabel { it.description?.takeIf { d -> d.startsWith("Go to channel ") } } ?: return ReelScreen(null)
-        val duration = root.findByViewId(ID + "reel_time_bar").firstOrNull()
-            ?.firstLabel { it.description?.substringAfter(" of ", "")?.ifEmpty { null } }
-        return ReelScreen(listOfNotNull(channel.removePrefix("Go to channel "), duration).joinToString("|"))
+        ids.recycler.find(root, prefix).mostVisible(screen) ?: return null
+        val overlay = ids.overlay.find(root, prefix).mostVisible(screen) ?: return ReelScreen(null)
+        val channel = overlay.firstLabel { node ->
+            node.description?.let { d -> ids.channel.firstOrNull { d.startsWith(it) }?.let { d.removePrefix(it) } }
+        } ?: return ReelScreen(null)
+        val duration = ids.timeBar.find(root, prefix).firstOrNull()
+            ?.firstLabel { node -> node.description?.let { d -> ids.of.firstNotNullOfOrNull { d.substringAfter(it, "").ifEmpty { null } } } }
+        return ReelScreen(listOfNotNull(channel, duration).joinToString("|"))
     }
 }
 
@@ -48,22 +76,24 @@ object YouTubeShortsDetector : ReelDetector {
 // most view IDs, so the page's strings (creator, caption, song) are the fingerprint. Like and view
 // counters change while a snap plays, and a "Is this video relevant to you?" survey appears partway
 // through some snaps; both are left out.
-object SnapchatSpotlightDetector : ReelDetector {
-    private const val ID = "com.snapchat.android:id/"
-    private const val PAGE = "opera_content_index"
-    private const val COUNTER_CHARS = "0123456789kKmM.,+ "
+data class SnapchatSpotlight(val ids: SnapchatIds) : ReelDetector {
+    private val prefix = "com.snapchat.android:id/"
 
     override fun read(root: ReelNode, screen: Box): ReelScreen? {
-        root.findByViewId(ID + "spotlight_container").mostVisible(screen) ?: return null
-        val viewer = root.findByViewId(ID + "opera_viewer").mostVisible(screen) ?: return ReelScreen(null)
-        val page = viewer.walk(100).filter { it.description?.startsWith(PAGE) == true }.toList().mostVisible(screen)
+        ids.container.find(root, prefix).mostVisible(screen) ?: return null
+        val viewer = ids.viewer.find(root, prefix).mostVisible(screen) ?: return ReelScreen(null)
+        val page = viewer.walk(100).filter { it.description?.let { d -> ids.page.any { p -> d.startsWith(p) } } == true }.toList().mostVisible(screen)
             ?: return ReelScreen(null)
-        val survey = page.findByViewId(ID + "spotlight_cta_survey").flatMap { it.walk().mapNotNull(ReelNode::text) }.toSet()
+        val survey = ids.survey.find(page, prefix).flatMap { it.walk().mapNotNull(ReelNode::text) }.toSet()
         val texts = page.walk(300)
             .mapNotNull { it.text?.trim()?.ifEmpty { null } }
             .filterNot { text -> text in survey || text.all { it in COUNTER_CHARS } }
             .toList()
         return ReelScreen(texts.ifEmpty { null }?.joinToString("|"))
+    }
+
+    private companion object {
+        const val COUNTER_CHARS = "0123456789kKmM.,+ "
     }
 }
 

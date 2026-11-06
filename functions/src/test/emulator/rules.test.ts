@@ -65,6 +65,16 @@ test("anyone reads config/market, nobody config/pricing", async () => {
   await assertFails(getDoc(doc(anon().firestore() as Any, "config/pricing")));
 });
 
+test("anyone reads config/app and config/detectors, nobody writes them", async () => {
+  await seed({ "config/app": { minVersion: 6 }, "config/detectors": { instagram: { pager: "x" } } });
+  for (const path of ["config/app", "config/detectors"]) {
+    await assertSucceeds(getDoc(doc(anon().firestore() as Any, path)));
+    await assertSucceeds(getDoc(doc(asUser("u1").firestore() as Any, path)));
+    await assertFails(setDoc(doc(asUser("u1").firestore() as Any, path), { minVersion: 0 }));
+    await assertFails(setDoc(doc(anon().firestore() as Any, path), { minVersion: 0 }));
+  }
+});
+
 test("no client writes listings, submissions, handles or config/market", async () => {
   await seed({
     "listings/W1": { status: "live" },

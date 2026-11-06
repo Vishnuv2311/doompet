@@ -1,5 +1,20 @@
 package dev.vishnuv.realitycheck.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import dev.vishnuv.realitycheck.BuildConfig
+import dev.vishnuv.realitycheck.notes.PetNotes
+import dev.vishnuv.realitycheck.widget.PetWidgets
+import dev.vishnuv.realitycheck.remote.RemoteConfigs
+import dev.vishnuv.realitycheck.ui.update.UpdateRequiredScreen
+import dev.vishnuv.realitycheck.ui.update.Updates
+import dev.vishnuv.realitycheck.ui.home.CardFacts
+import dev.vishnuv.realitycheck.ui.home.HomeCard
+import dev.vishnuv.realitycheck.ui.home.HomeCardView
+import dev.vishnuv.realitycheck.ui.home.homeCard
+import dev.vishnuv.realitycheck.ui.home.survivesLimit
+import dev.vishnuv.realitycheck.ui.settings.PermissionRow
 import android.content.ContentResolver
 import android.content.Context
 import android.content.ComponentName
@@ -227,6 +242,8 @@ class MainViewModel @Inject constructor(
 
     init {
         refreshPacks()
+        // The first hit of the day can bring the notification card while Home is open
+        viewModelScope.launch { today.filterNotNull().map { it >= 1 }.distinctUntilChanged().collect { refreshCard() } }
         // Something paid for but not granted (the app closed mid-way) is redeemed at start, not only when
         // Settings shows the Our AI card
         viewModelScope.launch { account.user.map { it?.uid }.distinctUntilChanged().filterNotNull().collect { shop.refresh() } }
@@ -255,6 +272,54 @@ class MainViewModel @Inject constructor(
 
     fun resumed() {
         resumes.value++
+        refreshCard()
+    }
+
+    // Home's one card (HomeCards): asked once each, answers kept in their own prefs
+    private val cardPrefs by lazy { context.getSharedPreferences(CARD_PREFS, Context.MODE_PRIVATE) }
+    private val _card = MutableStateFlow<HomeCard?>(null)
+    val card = _card.asStateFlow()
+
+    fun refreshCard() {
+        viewModelScope.launch {
+            _card.value = try {
+                withContext(Dispatchers.IO) { homeCard(cardFacts()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    private suspend fun cardFacts(): CardFacts {
+        val now = LocalDate.now()
+        val todayIso = now.toString()
+        val yesterday = now.minusDays(1).toString()
+        val limit = settings.dailyLimit.first()
+        val count = reelDays.totalNow(todayIso)
+        return CardFacts(
+            onboarded = settings.firstLaunch.first().done,
+            deadNow = Today(count, limit, "", true).dead,
+            hitToday = count >= 1,
+            notesNeedAsking = Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED,
+            notesAsked = cardPrefs.getBoolean(NOTES_ASKED, false),
+            canPinWidget = PetWidgets.canPin(context),
+            hasWidget = PetWidgets.hasWidgets(context),
+            widgetOffered = cardPrefs.getBoolean(WIDGET_OFFERED, false),
+            yesterdayCount = reelDays.totalNow(yesterday),
+            yesterdayLimit = limitOn(yesterday, limitDays.all().first(), limit, todayIso),
+            watching = PermissionUtils.isReelServiceEnabled(context),
+        )
+    }
+
+    // Either answer is final: the card never comes back. A yes to the widget asks the launcher to place it.
+    fun answerCard(card: HomeCard, yes: Boolean) {
+        _card.value = null
+        cardPrefs.edit().putBoolean(if (card == HomeCard.NOTES) NOTES_ASKED else WIDGET_OFFERED, true).apply()
+        Stats.log(StatEvent.HomeCardAnswered(card.stat, yes))
+        if (card == HomeCard.WIDGET && yes) PetWidgets.requestPin(context)
     }
 
     suspend fun finishOnboarding() {
@@ -371,6 +436,9 @@ class MainViewModel @Inject constructor(
 
     private companion object {
         const val SHARED_DIR = "shared"
+        const val CARD_PREFS = "home_cards"
+        const val NOTES_ASKED = "notes_asked"
+        const val WIDGET_OFFERED = "widget_offered"
     }
 }
 
@@ -384,8 +452,16 @@ class MainActivity : ComponentActivity() {
     // A route asked for from outside composition (an intent); the back stack takes it on the next frame
     private val requestedRoute = mutableStateOf<Route?>(null)
     @Inject lateinit var obituaryExporter: ObituaryExporter
+    @Inject lateinit var remote: RemoteConfigs
+    private val updates = Updates(this)
     // One card is written at a time
     private val obituaryBusy = mutableStateOf(false)
+
+    // Home's notification card: Android's own ask follows the pet's
+    private val notesPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        Stats.log(StatEvent.NotesAllowed(allowed))
+        model.refreshCard()
+    }
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importPack(uri)
@@ -429,6 +505,14 @@ class MainActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
                 window.setBackgroundDrawable(ColorDrawable(windowBackground(dark)))
                 onDispose {}
+            }
+            // Below config/app's floor nothing else is shown (RemoteConfigs, Updates)
+            val appConfig by remote.app.collectAsStateWithLifecycle()
+            if (appConfig.mustUpdate(BuildConfig.VERSION_CODE)) {
+                DoomPetTheme(darkTheme = dark) {
+                    Surface(Modifier.fillMaxSize()) { UpdateRequiredScreen { lifecycleScope.launch { updates.startRequired() } } }
+                }
+                return@setContent
             }
             DoomPetTheme(darkTheme = dark) {
                 Surface(Modifier.fillMaxSize()) {
@@ -526,6 +610,10 @@ class MainActivity : ComponentActivity() {
                                 if (trackingOn.value) PermissionUtils.launchAccessibilitySettings(this) else stack.add(Route.Accessibility(false))
                             }
                             var usageSheet by rememberSaveable { mutableStateOf(false) }
+                            // Read again on every return, like the other rows (both change in Android's settings or the launcher)
+                            val back = resumes.intValue
+                            val notesOn = remember(back) { PetNotes.allowed(this) }
+                            val widgetOn = remember(back) { PetWidgets.hasWidgets(this) }
                             SettingsScreen(
                                 themeMode = mode,
                                 onThemeMode = model::setThemeMode,
@@ -535,6 +623,13 @@ class MainActivity : ComponentActivity() {
                                     usageAccessRow(usageOn.value) {
                                         if (usageOn.value) PermissionGuide.open(this, GuideKind.USAGE, showCard = false) else usageSheet = true
                                     },
+                                    // Android's page for the app's notifications, where each kind (channel) can be turned off
+                                    PermissionRow("Notifications", "Morning report, heads-up, tracking", notesOn) { startActivity(PetNotes.settingsIntent(this)) },
+                                ) + listOfNotNull(
+                                    // Only where the launcher can place it; with one there, the row just says so
+                                    PermissionRow("Home screen widget", "$name on your home screen", widgetOn) {
+                                        if (!widgetOn) PetWidgets.requestPin(this)
+                                    }.takeIf { PetWidgets.canPin(this) },
                                 ),
                                 onBack = ::pop,
                             )
@@ -674,6 +769,7 @@ class MainActivity : ComponentActivity() {
                             val count by model.today.collectAsStateWithLifecycle()
                             val limit by model.limit.collectAsStateWithLifecycle()
                             val perApp by model.perApp.collectAsStateWithLifecycle()
+                            val homeCard by model.card.collectAsStateWithLifecycle()
                             // Nothing is built until the stored pick, today's count and the limit are known: only
                             // the Surface's background shows for that moment
                             val pick = picked
@@ -681,7 +777,7 @@ class MainActivity : ComponentActivity() {
                             val dailyLimit = limit
                             val rows = perApp
                             if (pick != null && reels != null && dailyLimit != null && rows != null) {
-                                val today = Today(reels, dailyLimit, sceneName(pick.ref, packs, packsLoaded, labScenes), trackingOn.value)
+                                val today = Today(reels, dailyLimit, sceneName(pick.ref, packs, packsLoaded, labScenes), trackingOn.value, survivesLimit(pick.ref))
                                 // The countdown to midnight only shows while the pet is dead, and ticks only then
                                 val lifecycle = LocalLifecycleOwner.current.lifecycle
                                 val untilMidnight by produceState(millisToMidnight(ZonedDateTime.now()), today.dead) {
@@ -720,6 +816,18 @@ class MainActivity : ComponentActivity() {
                                     maxPetDp = stageMaxDp(pick.ref),
                                     onShareObituary = { shareObituary(pick.ref, today, rows) },
                                     sharing = obituaryBusy.value,
+                                    card = homeCard?.let { c ->
+                                        {
+                                            HomeCardView(
+                                                c,
+                                                onYes = {
+                                                    model.answerCard(c, yes = true)
+                                                    if (c == HomeCard.NOTES && Build.VERSION.SDK_INT >= 33) notesPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                },
+                                                onNo = { model.answerCard(c, yes = false) },
+                                            )
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -809,6 +917,12 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCENES, false) == true) requestedRoute.value = Route.Scenes
     }
 
+    // Leaving the app: a new scene or limit picked here shows on the home screen widget
+    override fun onStop() {
+        super.onStop()
+        PetWidgets.refresh(this)
+    }
+
     // Android can turn the service off (updates, force stops), so this is checked on every return
     override fun onResume() {
         super.onResume()
@@ -818,6 +932,12 @@ class MainActivity : ComponentActivity() {
         usageOn.value = PermissionUtils.hasUsageStatsPermission(this)
         model.resumed()
         resumes.intValue++
+        // The server's config (spaced to every few hours), then an update the server asked for
+        lifecycleScope.launch {
+            remote.refresh()
+            updates.resumeIfStarted()
+            updates.nudgeIfDue(remote.app.value)
+        }
     }
 
     // What the onboarding screens share: the picked scene, its name, the limit, and its stage. prepare is built from

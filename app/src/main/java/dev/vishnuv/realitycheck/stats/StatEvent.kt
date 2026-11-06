@@ -49,6 +49,35 @@ sealed class StatEvent(val name: String, val params: Map<String, Any> = emptyMap
     // An App Limit was saved; only its minutes, never the app
     class AppLimitSet(minutes: Int) : StatEvent("app_limit_set", mapOf("minutes" to minutes.toLong()))
 
+    // Once per reel app per finished day (health/DetectHealth): whether its detector worked, so a reel app update
+    // that breaks counting shows up as a jump for that app version. app: our short name (instagram, youtube,
+    // snapchat); app_version: the reel app's version name; result: counted, viewer_only or not_found. No counts.
+    class DetectCheck(app: String, appVersion: String, result: String) : StatEvent(
+        "detect_check",
+        mapOf("app" to app, "app_version" to appVersion.take(36), "result" to result),
+    )
+
+    // Setup's Accessibility step sent the user to Android's settings (the step most people leave at)
+    data object AccessSettingsOpened : StatEvent("access_settings_open")
+
+    // The pet reached today's limit; at most once a day, with no count
+    data object LimitReached : StatEvent("limit_reached")
+
+    // The daily check found tracking off (or never connected today) after it had been on; at most once a day
+    class TrackingLost(enabled: Boolean) : StatEvent("tracking_lost", mapOf("still_enabled" to yesNo(enabled)))
+
+    // The home screen widget was added (from the app's offer or the launcher's list)
+    data object WidgetAdded : StatEvent("widget_added")
+
+    // Home's cards: the widget offer after a good day, the notification ask after the first hits. answer: yes or no
+    class HomeCardAnswered(card: String, yes: Boolean) : StatEvent("home_card", mapOf("card" to card, "answer" to yesNo(yes)))
+
+    // Android's notification permission was answered after Home's ask
+    class NotesAllowed(allowed: Boolean) : StatEvent("notes_permission", mapOf("allowed" to yesNo(allowed)))
+
+    // The app asked to be updated: required (below config/app's floor) or nudge (Play has an update)
+    class UpdateAsked(required: Boolean) : StatEvent("update_asked", mapOf("kind" to if (required) "required" else "nudge"))
+
     companion object {
         private fun yesNo(b: Boolean) = if (b) "yes" else "no"
 

@@ -3,6 +3,8 @@ package dev.vishnuv.realitycheck.ui.onboarding.guide
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
 import dev.vishnuv.realitycheck.ui.MainActivity
 import dev.vishnuv.realitycheck.util.PermissionUtils
 
@@ -38,7 +40,11 @@ object PermissionGuide {
         val clear = Intent.FLAG_ACTIVITY_CLEAR_TASK
         when (kind) {
             GuideKind.USAGE -> PermissionUtils.launchUsageStatsSettings(activity, clear)
-            GuideKind.ACCESSIBILITY -> PermissionUtils.launchAccessibilitySettings(activity, clear)
+            GuideKind.ACCESSIBILITY -> {
+                // The step most people leave at: how many get as far as Android's page
+                Stats.log(StatEvent.AccessSettingsOpened)
+                PermissionUtils.launchAccessibilitySettings(activity, clear)
+            }
         }
     }
 

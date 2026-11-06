@@ -39,7 +39,7 @@ object MarketNotices {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_doompet)
             .setContentTitle(title)
             .setContentText("Tap to open it.")
             .setContentIntent(open)

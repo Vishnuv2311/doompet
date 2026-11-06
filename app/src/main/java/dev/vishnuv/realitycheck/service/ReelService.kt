@@ -26,6 +26,13 @@ import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.data.WatchDay
 import dev.vishnuv.realitycheck.data.WatchDayDao
 import dev.vishnuv.realitycheck.data.WatchGuard
+import dev.vishnuv.realitycheck.health.DetectHealth
+import dev.vishnuv.realitycheck.notes.PetLook
+import dev.vishnuv.realitycheck.notes.PetNotes
+import dev.vishnuv.realitycheck.notes.headsUpFor
+import dev.vishnuv.realitycheck.notes.headsUpNote
+import dev.vishnuv.realitycheck.widget.PetWidgets
+import dev.vishnuv.realitycheck.remote.RemoteConfigs
 import dev.vishnuv.realitycheck.limits.LimitGrace
 import dev.vishnuv.realitycheck.limits.UsageToday
 import dev.vishnuv.realitycheck.limits.exemptPackages
@@ -75,6 +82,7 @@ class ReelService : AccessibilityService() {
     @Inject lateinit var appLimits: AppLimitDao
     @Inject lateinit var usage: UsageToday
     @Inject lateinit var grace: LimitGrace
+    @Inject lateinit var remote: RemoteConfigs
 
     // App limits. A failed check is logged and dropped, never a crash of the service.
     private val limitScope = CoroutineScope(
@@ -89,6 +97,8 @@ class ReelService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pacer = ReadPacer()
     private val counter = ReelCounter() // reader thread only
+    private val health by lazy { DetectHealth(applicationContext) } // reader thread
+    @Volatile private var limitLoggedDay = ""
     private val watchGuard = WatchGuard() // shouldWrite on the main thread, forget on IO
     private val motion = MotionPolicy()
     private var overlay: VictimOverlay? = null // main thread only
@@ -108,6 +118,8 @@ class ReelService : AccessibilityService() {
         // Once per install, for our own statistics
         scope.launch(Dispatchers.IO) { Stats.trackingOn(this@ReelService) }
         screenSize = currentScreenSize()
+        // View ids and labels from config/detectors, when the server has changed them (RemoteConfigs)
+        scope.launch { remote.detectors.collect(Detectors::use) }
         // The overlay is rebuilt whenever another scene is picked, its files or frames shown change,
         // always-on motion is switched, or the victim changes size. A move doesn't rebuild it.
         scope.launch {
@@ -121,6 +133,8 @@ class ReelService : AccessibilityService() {
                 Stats.key("scene", StatEvent.sceneKey(ref))
                 val spot = settings.victimSpot.first()
                 withContext(Dispatchers.Main) { useScene(prepared, px, alwaysOn, spot) }
+                // The home screen widget shows the same scene
+                PetWidgets.refresh(this@ReelService)
             }
         }
         limitWatch = LimitWatch(
@@ -323,6 +337,8 @@ class ReelService : AccessibilityService() {
         val seen = detector.read(AndroidNode(root), screen())
         main.post { onReelScreen(pkg, seen != null) }
         val fingerprint = seen?.fingerprint
+        val day = LocalDate.now().toString()
+        health.onRead(day, pkg, viewer = seen != null, toldApart = fingerprint != null)
         if (fingerprint == null) {
             if (BuildConfig.DEBUG) Log.d(TAG, if (seen == null) "read: $pkg isn't on its reel viewer" else "read: no reel told apart in $pkg")
             return
@@ -333,14 +349,40 @@ class ReelService : AccessibilityService() {
         }
         // Never log the fingerprint: it holds the reel's caption
         if (BuildConfig.DEBUG) Log.d(TAG, "counted a reel in $pkg")
+        health.onCounted(day, pkg)
         scope.launch {
-            reelDays.increment(LocalDate.now().toString(), pkg)
+            reelDays.increment(day, pkg)
             val (count, limit) = today()
+            // The reel that reaches the limit; a restart past it logs nothing more
+            if (count == limit && limitLoggedDay != day) {
+                limitLoggedDay = day
+                Stats.log(StatEvent.LimitReached)
+            }
+            PetWidgets.onCount(this@ReelService, count, limit)
+            headsUp(day, count, limit)
             val power = powerState()
             withContext(Dispatchers.Main) {
                 overlay?.hit(count, limit, motion.motion(power, SystemClock.elapsedRealtime()))
             }
         }
+    }
+
+    // 10 reels left, and the last reel (notes/NoteCopy): each on one exact count, and once a day here too, so a
+    // service restart or a limit change can't send one twice. The picture is decoded only for these two notes.
+    private val headsUpSent = HashMap<String, String>() // kind -> day; the counting coroutine only
+
+    private suspend fun headsUp(day: String, count: Int, limit: Int) {
+        val kind = headsUpFor(count, limit) ?: return
+        synchronized(headsUpSent) {
+            if (headsUpSent[kind.name] == day) return
+            headsUpSent[kind.name] = day
+        }
+        if (!PetNotes.allowed(this)) return
+        val picked = settings.picked.first()
+        val name = withContext(Dispatchers.IO) { PetLook.name(picked.ref, packs) }
+        val size = (NOTE_PICTURE_DP * resources.displayMetrics.density).toInt()
+        val picture = withContext(Dispatchers.IO) { PetLook.still(this@ReelService, picked.ref, packs, picked.framesShown, count, limit, size) }
+        PetNotes.headsUp(this, headsUpNote(kind, name, count, limit), picture)
     }
 
     private suspend fun today(): Pair<Int, Int> =
@@ -394,6 +436,7 @@ class ReelService : AccessibilityService() {
     private companion object {
         const val TAG = "ReelService"
         const val FRONT_SETTLE_MS = 150L
+        const val NOTE_PICTURE_DP = 64
         // Windows that open over a reel app without the user leaving it. Our own overlays are never the
         // active window (not focusable), so DoomPet's screens count as leaving the reel app.
         val PASS_THROUGH = setOf("com.android.systemui")

@@ -23,6 +23,14 @@ class StatEventTest {
         StatEvent.Shared(Shareable.OBITUARY),
         StatEvent.SignedIn,
         StatEvent.AppLimitSet(30),
+        StatEvent.DetectCheck("instagram", "412.0.0.35.87 a very long version name that goes on and on", "not_found"),
+        StatEvent.AccessSettingsOpened,
+        StatEvent.LimitReached,
+        StatEvent.TrackingLost(enabled = true),
+        StatEvent.UpdateAsked(required = false),
+        StatEvent.WidgetAdded,
+        StatEvent.HomeCardAnswered("widget", yes = true),
+        StatEvent.NotesAllowed(false),
     ) + SceneSource.entries.map { StatEvent.ScenePicked(SceneRef.DEFAULT, it) }
 
     // GA's rules: https://support.google.com/analytics/answer/9267744

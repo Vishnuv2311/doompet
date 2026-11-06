@@ -1,0 +1,28 @@
+# DoomPet's own code, compiled ahead of time on install (libraries ship their own profiles; AGP merges them).
+# Hand-written with wildcards, so it never goes stale as classes are renamed. A profile generated on a device
+# (Macrobenchmark's BaselineProfileRule) would be tighter; this one covers what runs first and what runs most:
+# cold start to Home, and the reel service with its overlay, which runs for hours on top of reel apps.
+
+# Cold start to Home
+HSPLdev/vishnuv/realitycheck/DoomPetApp;->**(**)**
+HSPLdev/vishnuv/realitycheck/ui/MainActivity;->**(**)**
+HSPLdev/vishnuv/realitycheck/ui/MainViewModel;->**(**)**
+HSPLdev/vishnuv/realitycheck/ui/Route**;->**(**)**
+HSPLdev/vishnuv/realitycheck/ui/home/**;->**(**)**
+HSPLdev/vishnuv/realitycheck/ui/theme/**;->**(**)**
+HSPLdev/vishnuv/realitycheck/ui/components/**;->**(**)**
+HSPLdev/vishnuv/realitycheck/data/**;->**(**)**
+HSPLdev/vishnuv/realitycheck/stats/**;->**(**)**
+Ldev/vishnuv/realitycheck/ui/MainActivity;
+Ldev/vishnuv/realitycheck/ui/home/**;
+Ldev/vishnuv/realitycheck/ui/theme/**;
+
+# The reel service and the scene overlay: every reel read and every hit
+HSPLdev/vishnuv/realitycheck/service/**;->**(**)**
+HSPLdev/vishnuv/realitycheck/reel/**;->**(**)**
+HSPLdev/vishnuv/realitycheck/overlay/**;->**(**)**
+HSPLdev/vishnuv/realitycheck/scene/**;->**(**)**
+HSPLdev/vishnuv/realitycheck/health/DetectHealth;->**(**)**
+Ldev/vishnuv/realitycheck/service/**;
+Ldev/vishnuv/realitycheck/reel/**;
+Ldev/vishnuv/realitycheck/overlay/**;

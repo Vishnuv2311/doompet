@@ -38,5 +38,14 @@ service cloud.firestore {
     match /config/market {
       allow read: if true;
     }
+
+    // What installed apps follow without a release (docs/remote-config.md): the update floor and the reel
+    // detectors' view ids and labels. Public, read-only; written from the admin website or the console.
+    match /config/app {
+      allow read: if true;
+    }
+    match /config/detectors {
+      allow read: if true;
+    }
   }
 }

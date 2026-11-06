@@ -145,6 +145,8 @@ dependencies {
     implementation(libs.androidx.work)
     // Play's in-app review, asked once after a few days
     implementation(libs.play.review.ktx)
+    // Play's in-app update, when config/app says this version must or should be updated
+    implementation(libs.play.app.update.ktx)
     
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -37,6 +37,7 @@ Stack: Kotlin, custom Views for the overlay, Jetpack Compose (Material 3) for ap
 ./gradlew testDebugUnitTest --tests "dev.vishnuv.realitycheck.reel.DetectorsTest"   # single test class
 ./gradlew lint
 (cd functions && npm test)              # server: compile and run its tests (also runs before every deploy)
+ANDROID_SERIAL=<emulator> tools/smoke/release_smoke.sh   # after assembleProfile: starts the minified app, rotates, turns the reel service on, runs background work; fails on any crash (emulator only, it uninstalls the app)
 (cd functions && npm run test:emulator) # frame scene jobs on the Firestore and Storage emulators with a fake OpenAI (needs JDK 21+: Android Studio's, or JAVA_HOME_21)
 firebase deploy --only functions        # needs functions/.env; OPENAI_API_KEY is a Secret Manager secret
 xcodebuild -project ios/DoomPet.xcodeproj -scheme DoomPet -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -parallel-testing-enabled NO test   # iPhone app: build and run its tests (no parallel clones: they cost disk)
@@ -76,6 +77,17 @@ Release signing reads `keystore.properties` from the repo root (`storeFile`, `st
 - Test scenes live in `app/src/labScenes/assets/scenes/<id>/`: `python3 tools/frames/from_lab.py <id>...` makes few-frame scenes from the Motion Lab's pictures, and `node tools/frames/make.mjs <plan>` makes AI scenes from a plan in `tools/frames/plans/` (each frame has a prompt and a weight; a re-run uses the cached pictures in `tools/frames/out/`, so changing only weights or clips costs nothing). Only debug and profile builds include them; pick them under "Test scenes" (`SceneRef.Lab`, `lab:<id>`), and use the Preview button there.
 - `Scenes.prepare` turns a `SceneRef` (built-in `SceneChoice` or installed pack) into a `Scene`; the service rebuilds the overlay when the choice changes.
 - Every overlay view sets `IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS`. Animation must stay inside the overlay's own drawing (no window or layout changes per frame).
+
+**Remote config and health (`remote/`, `health/`, `ui/update/`).** The server can steer installed apps without a release through two public, read-only Firestore documents, `config/app` and `config/detectors`; `docs/remote-config.md` is their contract.
+- `RemoteConfigs` caches both in `filesDir/remote/`. It refreshes on app open (at most every 6 h) and from `DailyCheck`. A bad or missing field keeps its built-in value.
+- `config/app`: `minVersion` makes the app show only `UpdateRequiredScreen`; `nudgeVersion` offers Play's update once per version (`Updates`, Play in-app update, or the listing for non-Play copies).
+- `config/detectors`: the detectors' view ids and labels (`reel/DetectorConfig.kt`), applied by `ReelService` through `Detectors.use`. Labels are lists because the reel apps translate them ("Reel by ", "Go to channel ", " of "). A phone in another language isn't counted until its label is listed.
+- `DailyCheck` (WorkManager, every 12 h) refreshes the config, logs `detect_check` per reel app per finished day (`DetectHealth`: counted, viewer_only or not_found, with the reel app's version, no counts; prefs written only when a day's meaning changes), and posts "I can't see your reels" (channel `tracking`) when tracking is off or listed but not running for two days (`TrackingCheck`, JVM-tested; at most every 2 days, 3 in a row).
+- **Widget and notes (owner's picks, 2026-11-06; options site `.agent/retention/site`):**
+  - `widget/PetWidgets`: one widget, two sizes. 2×2 shows the pet and its line; stretched wide it adds the name and Home's health bar (RemoteViews; Android 12+ picks the layout by size). It's redrawn on a stage change, on a count change at most once a minute (`WidgetPace`), at midnight (one non-waking RTC alarm), on app stop, on a scene change and by DailyCheck. Never on a timer.
+  - `notes/`: channels in the "Your pet" group: `morning` (`MorningReport`, 24 h job from 9:00, only for a watched day), `heads_up` (posted by `ReelService` at `fewLeftAt` and the last reel) and `tracking`. Copy is in `NoteCopy`.
+  - Home shows one card (`ui/home/HomeCards`), each asked once: notifications once the pet has been hit (Android 13+), then the widget after a survived day (`requestPinAppWidget`). Settings has Notifications and Home screen widget rows.
+- CI is `.github/workflows/ci.yml`: unit tests, lint, the R8 build, the release smoke on an emulator, server tests and rules.
 
 **Built-in pets.** The owner wants these shipped. Never delete their assets: `res/raw/animal_*.json`, `arrow.json`, the `drawable-nodpi` sprites, `tools/animals`, `tools/weapons`.
 - **Art:** `tools/animals/generate_lottie.py` writes `res/raw/animal_*.json`. All pets share the markers `idle_0`..`idle_4`, `hit`, `death`, `dead` and `afraid`.

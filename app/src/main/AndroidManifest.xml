@@ -138,6 +138,28 @@
         <meta-data
             android:name="google_analytics_automatic_screen_reporting_enabled"
             android:value="false" />
+        <!-- Push messages Android shows by itself (the app closed) use DoomPet's status bar icon -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_doompet" />
+
+        <!-- The home screen widget (widget/PetWidgets). Exported: the launcher and the system call it. -->
+        <receiver
+            android:name=".widget.PetWidgetReceiver"
+            android:exported="true"
+            android:label="DoomPet">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pet_widget_info" />
+        </receiver>
+
+        <!-- The widget's own alarms and the "widget added" callback: only the app's PendingIntents reach it -->
+        <receiver
+            android:name=".widget.PetWidgetEvents"
+            android:exported="false" />
     </application>
 
 </manifest>

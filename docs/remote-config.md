@@ -1,0 +1,71 @@
+# Remote config: `config/app` and `config/detectors`
+
+Two Firestore documents that steer copies of the Android app already on phones, with no app release. Anyone can read them (`firebase/firestore.rules`); no client can write them. Edit them in the Firebase console or from the admin website.
+
+The app reads both when it opens (at most every 6 hours) and twice a day in the background (`health/DailyCheck`). It caches the last answer in `filesDir/remote/`, so a change reaches a phone within about 12 hours, or at once if the user opens the app after the 6-hour spacing. A missing document means "use the built-in values". A field that is missing, of the wrong type or out of range also keeps its built-in value. A typo can't stop counting or lock anyone out, except through a wrong `minVersion` number itself.
+
+## `config/app`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `minVersion` | integer | Apps with a `versionCode` below this show only "Time to update" and an Update button (Play's in-app update, or the Play listing). Use when a server change breaks old versions, or a version has a bad bug. `0` or absent: no floor. |
+| `nudgeVersion` | integer | Apps below this get Play's update screen once per new version Play offers. Backing out carries on as before. `0` or absent: never. |
+
+`versionCode` is in `app/build.gradle.kts` (6 is "2.0"). Raise `minVersion` only after the newer version is live on Play for everyone in the rollout, or those users will see an Update button with nothing to update to.
+
+Event: `update_asked` with `kind` `required` or `nudge`.
+
+## `config/detectors`
+
+What the reel detectors (`reel/Detectors.kt`) look for. When Instagram, YouTube or Snapchat renames a view in an update, or a language's label isn't covered, counting stops silently. Fix it here, then fix the built-in default in `reel/DetectorConfig.kt` in the next release.
+
+View ids are the part after `:id/` (letters, digits, `_`, up to 100).
+
+**Every field is a list, so old and new app versions work at once.** Play rolls an update out over weeks, and some people never update. When Instagram renames a view, list the new name first and keep the old one, for example `"pager": ["clips_pager_v2", "clips_viewer_view_pager"]`. Each phone finds the name its version uses and tries that one first from then on, so it costs one lookup per read. Only screens without the view (the home feed) try every name, so list at most 4. A single string is also accepted for one name. Drop the old name once `detect_check` shows that version is gone.
+
+Labels are lists of strings (up to 60 characters, up to 30 of them), and every label in a list counts. A list replaces the built-in one, so include the English label too.
+
+```json
+{
+  "instagram": {
+    "pager": ["clips_viewer_view_pager"],
+    "video": ["clips_video_container"],
+    "caption": ["clips_caption_component"],
+    "reelBy": ["Reel by "]
+  },
+  "youtube": {
+    "recycler": ["reel_recycler"],
+    "overlay": ["reel_player_overlay_root"],
+    "timeBar": ["reel_time_bar"],
+    "channel": ["Go to channel "],
+    "of": [" of "]
+  },
+  "snapchat": {
+    "container": ["spotlight_container"],
+    "viewer": ["opera_viewer"],
+    "page": ["opera_content_index"],
+    "survey": ["spotlight_cta_survey"]
+  }
+}
+```
+
+The values above are the built-in ones.
+
+- `instagram.reelBy`: how a reel's video describes itself ("Reel by name. ...").
+- `youtube.channel`: the channel button's description ("Go to channel @name").
+- `youtube.of`: the time bar's separator ("0:05 of 0:31").
+
+These three are translated by the apps. **A phone set to another language is not counted until its label is listed here.** To add one, take a `uiautomator dump` with the phone in that language, on the reel, and add the label.
+
+### Knowing when a detector broke
+
+Each day, every reel app that was used logs one `detect_check` event (`health/DetectHealth`) with these parameters:
+
+- `app`: `instagram`, `youtube` or `snapchat`.
+- `app_version`: that app's version name.
+- `result`:
+  - `counted`: at least one reel was counted.
+  - `viewer_only`: the reel viewer was found, but no reel could be told apart. An inner view or a label changed, or the language isn't covered.
+  - `not_found`: the app was used enough and the viewer was never found. This is also what home-feed-only use looks like, so watch for jumps, not the level.
+
+In Analytics, break `detect_check` down by `app_version` and `result`. A new version whose share of `counted` falls while the older ones hold is a broken detector.
