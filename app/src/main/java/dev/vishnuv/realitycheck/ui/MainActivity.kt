@@ -486,10 +486,29 @@ class MainViewModel @Inject constructor(
         val dir = File(context.cacheDir, SHARED_DIR).apply { mkdirs() }
         // An obituary card that a chat app hasn't read yet stays
         clearable(dir.list().orEmpty().toList(), "", ".doompet", keep = null).forEach { File(dir, it).delete() }
-        val safeName = pack.manifest.name.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "scene" }
-        val file = File(dir, "$safeName.doompet")
+        val file = File(dir, safePackName(pack.manifest.name) + ".doompet")
         file.outputStream().use { store.export(localId, it) }
         FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    }
+
+    // The file name a saved copy is offered under
+    suspend fun packFileName(localId: String): String = withContext(Dispatchers.IO) {
+        val pack = store.get(localId) ?: error("No pack")
+        safePackName(pack.manifest.name) + ".doompet"
+    }
+
+    // A copy of the scene written where the user chose (Downloads, Drive): it outlives an uninstall or a new phone
+    suspend fun savePack(localId: String, to: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val out = context.contentResolver.openOutputStream(to, "wt") ?: return@withContext false
+            out.use { store.export(localId, it) }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Stats.error("scene not saved to phone", e)
+            false
+        }
     }
 
     private companion object {
@@ -523,6 +542,38 @@ class MainActivity : ComponentActivity() {
         model.refreshCard()
     }
 
+    // "Save to phone": the scene waiting for the user to pick where its copy goes (kept through process death)
+    private var savingPack: String? = null
+    private val saveLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument(PACK_MIME)) { uri ->
+        val localId = savingPack ?: return@registerForActivityResult
+        savingPack = null
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val saved = model.savePack(localId, uri)
+            val line = if (saved) R.string.scene_saved else R.string.scene_not_saved
+            Toast.makeText(this@MainActivity, line, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun saveToPhone(localId: String) {
+        lifecycleScope.launch {
+            val name = runCatching { model.packFileName(localId) }.getOrNull() ?: return@launch
+            savingPack = localId
+            try {
+                saveLauncher.launch(name)
+            } catch (e: android.content.ActivityNotFoundException) {
+                savingPack = null
+                Toast.makeText(this@MainActivity, R.string.scene_not_saved, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        savingPack?.let { outState.putString(SAVING_PACK, it) }
+        outState.putBoolean(IMPORT_LEAVES_BUILDER, importLeavesBuilder)
+    }
+
     // The builder's Import: its screens stay under the file picker, and leave only once the picked scene is added
     // (kept through process death)
     private var importLeavesBuilder = false
@@ -535,11 +586,6 @@ class MainActivity : ComponentActivity() {
         importLauncher.launch(arrayOf("*/*"))
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(IMPORT_LEAVES_BUILDER, importLeavesBuilder)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         // The stored theme is read from its mirror (no blocking), so the bars and the window are right before Compose draws
         val startDark = ThemeMirror.read(this).darkFor(systemDark(resources.configuration))
@@ -548,6 +594,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { startDark },
         )
         super.onCreate(savedInstanceState)
+        savingPack = savedInstanceState?.getString(SAVING_PACK)
         importLeavesBuilder = savedInstanceState?.getBoolean(IMPORT_LEAVES_BUILDER) == true
         window.setBackgroundDrawable(ColorDrawable(windowBackground(startDark)))
         // After a rotation the intent is the one that started the activity; its route is already on the saved stack
@@ -872,6 +919,7 @@ class MainActivity : ComponentActivity() {
                                 preview = preview,
                                 onUse = { model.useScene(current.ref) },
                                 onShare = ::share,
+                                onSave = ::saveToPhone,
                                 onFix = { stack.add(Route.Redo(it)) },
                                 onDelete = model::deletePack,
                                 onBack = ::pop,
@@ -1164,6 +1212,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_SCENES = "dev.vishnuv.realitycheck.OPEN_SCENES"
         const val EXTRA_OPEN_KEEP_RUNNING = "dev.vishnuv.realitycheck.OPEN_KEEP_RUNNING"
         private const val PACK_MIME = "application/octet-stream"
+        private const val SAVING_PACK = "saving_pack"
         private const val IMPORT_LEAVES_BUILDER = "import_leaves_builder"
     }
 }
@@ -1173,6 +1222,9 @@ private const val MIDNIGHT_TICK_MS = 60_000L
 private const val IMPORT_TIMEOUT_MS = 60_000L
 // A happy moment's screen change and animation finish before Play's review sheet comes up
 private const val REVIEW_SETTLE_MS = 1_200L
+
+// A scene's name as a file name
+internal fun safePackName(name: String): String = name.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "scene" }
 
 // Android lets DoomPet use the battery without restrictions ("Unrestricted", "Don't optimize")
 private fun batteryUnrestricted(context: android.content.Context): Boolean =

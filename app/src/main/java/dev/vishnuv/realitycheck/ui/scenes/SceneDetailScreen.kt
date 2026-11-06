@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import dev.vishnuv.realitycheck.R
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -116,6 +117,7 @@ fun SceneDetailScreen(
     preview: suspend (SceneRef, Int) -> PreparedScene,
     onUse: () -> Unit,
     onShare: (String) -> Unit,
+    onSave: (String) -> Unit,
     onFix: (String) -> Unit,
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
@@ -230,6 +232,7 @@ fun SceneDetailScreen(
         onThrow = { tried = stageCountAfterThrow(tried, limit) },
         onScroll = { tried = countAfterScroll(tried, limit) },
         onShare = { localId?.let(onShare) },
+        onSave = { localId?.let(onSave) },
         onFix = { localId?.let(onFix) },
         onFramesShown = { frames ->
             framesShown = frames
@@ -302,6 +305,7 @@ internal fun SceneDetailContent(
     onThrow: () -> Unit,
     onScroll: () -> Unit,
     onShare: () -> Unit,
+    onSave: () -> Unit,
     onFix: () -> Unit,
     onFramesShown: (Int?) -> Unit,
     onLivingAlwaysOn: (Boolean) -> Unit,
@@ -395,6 +399,15 @@ internal fun SceneDetailContent(
                         ActionTile(stringResource(R.string.scene_detail_share), Icons.Rounded.Share, onShare, Modifier.weight(1f))
                         if (canFix) ActionTile(stringResource(R.string.redo_fix_frames), Icons.Rounded.Build, onFix, Modifier.weight(1f))
                     }
+                    // Scenes are kept only on this phone: say so, with the way to keep a copy
+                    Spacer(Modifier.height(10.dp))
+                    ActionTile(stringResource(R.string.scene_save_to_phone), Icons.Rounded.Download, onSave, Modifier.fillMaxWidth())
+                    Text(
+                        stringResource(R.string.scene_only_on_phone),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = c.textSecondary,
+                        modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                    )
                 }
                 market()
                 if (installed) {
@@ -510,7 +523,7 @@ private fun DetailPreview(dark: Boolean, inUse: Boolean, facts: SceneFacts?, con
             livingAlwaysOn = false,
             confirm = if (confirmOpen) deleteCopy(card.name, facts) else null,
             prepare = { null },
-            onUse = {}, onCount = {}, onReel = {}, onThrow = {}, onScroll = {}, onShare = {}, onFix = {}, onFramesShown = {}, onLivingAlwaysOn = {},
+            onUse = {}, onCount = {}, onReel = {}, onThrow = {}, onScroll = {}, onShare = {}, onSave = {}, onFix = {}, onFramesShown = {}, onLivingAlwaysOn = {},
             onReport = {}, onDeleteClick = {}, onKeep = {}, onGo = {}, onBack = {},
         )
     }
