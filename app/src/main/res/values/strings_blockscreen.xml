@@ -11,6 +11,7 @@
     <string name="block_editor_discard">Discard</string>
     <string name="block_editor_design_damaged">This design is damaged</string>
     <string name="block_editor_start_a_new_one">Start a new one.</string>
+    <string name="block_editor_new_design">New design</string>
     <string name="block_editor_close">Close</string>
     <string name="block_editor_close_2">Close %1$s</string>
     <string name="block_editor_open_in_s">Open in %1$ss</string>

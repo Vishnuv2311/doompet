@@ -89,7 +89,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -149,6 +148,7 @@ private val LAYER_GRACE = 10.dp
 /** What the editor's controls do. The defaults do nothing, for previews. */
 internal class EditorActions(
     val close: () -> Unit = {},
+    val startFresh: () -> Unit = {},
     val undo: () -> Unit = {},
     val photo: () -> Unit = {},
     val background: () -> Unit = {},
@@ -202,6 +202,7 @@ fun BlockEditorScreen(
         val actions = remember(model) {
             EditorActions(
                 close = ::close,
+                startFresh = model::startFresh,
                 undo = model::undo,
                 photo = pickPhoto,
                 background = {
@@ -288,7 +289,7 @@ private fun lightDesign(design: BlockDesign): Boolean = when (val bg = design.ba
 internal fun BlockEditorContent(state: EditorState, actions: EditorActions, onRecompose: (() -> Unit)? = null) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         if (state.loadFailed) {
-            LoadFailed(actions.close)
+            LoadFailed(actions.startFresh, actions.close)
             return@BoxWithConstraints
         }
         val design = state.design ?: return@BoxWithConstraints
@@ -459,9 +460,9 @@ private class LayerA11y(
     }
 }
 
-// The saved design couldn't be read: only Close works, and the check can't save over it
+// The saved design couldn't be read: start a new one (the old one goes only when that is saved), or close
 @Composable
-private fun BoxScope.LoadFailed(onClose: () -> Unit) {
+private fun BoxScope.LoadFailed(onNew: () -> Unit, onClose: () -> Unit) {
     SystemBarIcons(light = false)
     Column(
         Modifier.align(Alignment.Center).padding(horizontal = 32.dp).semantics(mergeDescendants = true) {},
@@ -483,13 +484,9 @@ private fun BoxScope.LoadFailed(onClose: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(22.dp))
+        EditorPillButton(stringResource(R.string.block_editor_new_design), onNew, filled = true)
+        Spacer(Modifier.height(4.dp))
         EditorPillButton(stringResource(R.string.block_editor_close), onClose)
-    }
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        EditorButton(stringResource(R.string.block_editor_close), onClose) { ChromeIcon(Icons.Rounded.Close) }
-    }
-    Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = BlockLayout.EditorCheckEnd, bottom = BlockLayout.EditorCheckBottom)) {
-        Check(enabled = false, onClick = {})
     }
 }
 
@@ -667,7 +664,7 @@ internal fun EditorButton(label: String, onClick: () -> Unit, content: @Composab
 
 /** The text tool's Done: a pill on the same black, 40 dp tall in a 48 dp touch target. */
 @Composable
-internal fun EditorPillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun EditorPillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = false) {
     Box(
         modifier
             .heightIn(min = 48.dp)
@@ -679,8 +676,11 @@ internal fun EditorPillButton(label: String, onClick: () -> Unit, modifier: Modi
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.heightIn(min = 40.dp).clip(CircleShape).background(ChromeFill).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-            Text(label, style = chromeText(15, FontWeight.Bold), color = Color.White, maxLines = 1)
+        Box(
+            Modifier.heightIn(min = 40.dp).clip(CircleShape).background(if (filled) Color.White else ChromeFill).padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, style = chromeText(15, FontWeight.Bold), color = if (filled) Ink else Color.White, maxLines = 1)
         }
     }
 }
@@ -723,20 +723,18 @@ private fun SwitchChip(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modif
 
 // The editor's one filled button
 @Composable
-private fun Check(onClick: () -> Unit, enabled: Boolean = true) {
+private fun Check(onClick: () -> Unit) {
     val c = RcTheme.colors
     Box(
         Modifier
             .size(BlockLayout.EditorCheckSize)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .shadow(8.dp, CircleShape)
             .clip(CircleShape)
             .background(c.accent)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = "Save"
                 role = Role.Button
-                if (!enabled) disabled()
             },
         contentAlignment = Alignment.Center,
     ) {

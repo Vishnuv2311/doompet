@@ -62,7 +62,7 @@ data class EditorState(
     val app: String = "",
     val editing: TextLayer? = null,
     val failure: EditorFailure? = null,
-    // The saved design couldn't be read: the editor says so and can only close, so nothing overwrites it
+    // The saved design couldn't be read: the editor says so and offers a new one or Close; nothing overwrites it unless saved
     val loadFailed: Boolean = false,
 )
 
@@ -143,6 +143,8 @@ class BlockEditorViewModel internal constructor(
     private var loadJob: Job? = null
     // Deleting a finished draft's files; the next load waits for it, so it can't delete the new draft's photo
     private var cleanup: Job? = null
+    // The shape a new design takes after a failed load
+    private var failedAspect = 0f
 
     init {
         // After a process death the draft is in saved state before the screen asks for it, so a photo
@@ -203,6 +205,7 @@ class BlockEditorViewModel internal constructor(
                 Triple(draft, io.appLabel(pkg), draft?.photo?.let(::decodeSafely))
             }
             if (draft == null) {
+                failedAspect = aspect
                 _state.update { it.copy(loadFailed = true, app = label) }
                 return@launch
             }
@@ -215,6 +218,21 @@ class BlockEditorViewModel internal constructor(
             persist()
         }
         return true
+    }
+
+    /**
+     * New design, after a design that couldn't be opened. Only a draft: the old files stay until the user
+     * saves, so leaving from here loses nothing.
+     */
+    fun startFresh() {
+        if (!_state.value.loadFailed || packageName == null) return
+        val design = newDesign(failedAspect, random)
+        photoFile = null
+        savedState[KEY_START] = design.toJson()
+        savedState[KEY_START_PHOTO] = null
+        savedState[KEY_START_SHARED] = _state.value.shared
+        _state.update { it.copy(design = design, loadFailed = false) }
+        persist()
     }
 
     /** Leaves the draft: the next [open] starts again from what is saved. */

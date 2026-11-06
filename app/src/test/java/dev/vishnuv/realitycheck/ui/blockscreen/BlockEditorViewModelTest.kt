@@ -375,6 +375,66 @@ class BlockEditorViewModelTest {
         assertEquals("mine", kept.photo!!.readText())
     }
 
+    // A design that can't be opened, as in failedLoadNeverOverwrites
+    private fun TestScope.failedLoad(handle: SavedStateHandle = SavedStateHandle(), limitToSave: Int? = null): BlockEditorViewModel {
+        val picture = File(root, "picture.jpg").apply { writeText("mine") }
+        store.save(Owner.App(pkg), design("Mine").copy(background = Background.Photo()), picture)
+        File(root, "cache").mkdirs()
+        File(root, "cache/block_draft").writeText("in the way")
+        return opened(handle, limitToSave).also { assertTrue(it.state.value.loadFailed) }
+    }
+
+    @Test fun startFreshShowsANewDesignWithoutTouchingTheOldOne() = runTest(dispatcher) {
+        val vm = failedLoad()
+        vm.startFresh()
+        val state = vm.state.value
+        assertFalse(state.loadFailed)
+        assertTrue(state.design!!.layers.isEmpty())
+        assertEquals(0.45f, state.design!!.aspect)
+        assertFalse(vm.dirty)
+        // Leaving without saving keeps the design the user never saw
+        vm.finish()
+        advanceUntilIdle()
+        val kept = store.load(Owner.App(pkg))!!
+        assertEquals("Mine", kept.design.layers.single().text)
+        assertEquals("mine", kept.photo!!.readText())
+    }
+
+    @Test fun savingAFreshStartReplacesTheOldDesign() = runTest(dispatcher) {
+        val vm = failedLoad(limitToSave = 30)
+        vm.startFresh()
+        vm.type("New")
+        var done = false
+        vm.save { done = true }
+        advanceUntilIdle()
+        assertTrue(done)
+        assertEquals(1, limits.saved.size)
+        val kept = store.load(Owner.App(pkg))!!
+        assertEquals("New", kept.design.layers.single().text)
+        assertNull(kept.photo)
+    }
+
+    @Test fun aFreshStartSurvivesProcessDeath() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm = failedLoad(handle)
+        vm.startFresh()
+        vm.type("New")
+        val back = model(handle)
+        back.open(pkg, null, false, aspect = 0.45f)
+        advanceUntilIdle()
+        assertFalse(back.state.value.loadFailed)
+        assertEquals("New", back.state.value.design!!.layers.single().text)
+        assertTrue(back.dirty)
+    }
+
+    @Test fun startFreshOnlyAfterAFailedLoad() = runTest(dispatcher) {
+        val vm = opened()
+        vm.type("Keep")
+        vm.startFresh()
+        assertEquals("Keep", vm.state.value.design!!.layers.single().text)
+        assertTrue(vm.state.value.canUndo)
+    }
+
     @Test fun finishForgetsTheDraft() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val vm = opened(handle)
