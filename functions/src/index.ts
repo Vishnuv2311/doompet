@@ -18,7 +18,6 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
-import { google } from "googleapis";
 import OpenAI from "openai";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
@@ -56,10 +55,19 @@ async function notify(uid: string, jobId: string, status: string, type = "job") 
     .catch((e) => logger.warn("Push failed", { jobId, error: String(e) }));
 }
 
+// Loaded only here: googleapis costs about 130 MiB, and every function loads this file on a 256 MiB instance by default
+async function playPublisher() {
+  const { google } = await import("googleapis");
+  return google.androidpublisher({
+    version: "v3",
+    auth: new google.auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] }),
+  });
+}
+
 // Grants a credit pack bought in the app. Google Play is asked whether the purchase is real and whether it
 // was made for this account (the app tags each purchase with accountTag(uid)); each purchase token is
 // granted once, then consumed so the pack can be bought again.
-export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-central1" }, async (req) => {
+export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-central1", memory: "512MiB" }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in first");
   const productId = String(req.data?.productId ?? "");
@@ -67,10 +75,7 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   const credits = packCredits(parsePricing((await db.collection("config").doc("pricing").get()).data()), productId);
   if (!credits || !token) throw new HttpsError("invalid-argument", "Unknown purchase");
 
-  const publisher = google.androidpublisher({
-    version: "v3",
-    auth: new google.auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] }),
-  });
+  const publisher = await playPublisher();
   const { data } = await publisher.purchases.products.get({ packageName: PACKAGE_NAME, productId, token });
   // 0 = purchased
   if (data.purchaseState !== 0) throw new HttpsError("failed-precondition", "The purchase isn't complete");
@@ -91,11 +96,8 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
 
 // Daily: takes the credits back for purchases Google Play voided (refunds, chargebacks). The balance
 // may go negative, which blocks new jobs until more credits are bought.
-export const revokeVoided = onSchedule({ schedule: "every day 04:00", region: "us-central1" }, async () => {
-  const publisher = google.androidpublisher({
-    version: "v3",
-    auth: new google.auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] }),
-  });
+export const revokeVoided = onSchedule({ schedule: "every day 04:00", region: "us-central1", memory: "512MiB" }, async () => {
+  const publisher = await playPublisher();
   // Play keeps voided purchases for 30 days; look back a little over two days to cover a missed run
   const startTime = String(Date.now() - 3 * 24 * 3600 * 1000);
   let pageToken: string | undefined;
