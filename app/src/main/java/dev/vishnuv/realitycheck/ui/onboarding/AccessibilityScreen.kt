@@ -67,7 +67,7 @@ data class ReadRow(val icon: ImageVector, val bold: String, val rest: String)
 // window events from every app and reads which one is in front, for app limits, so that would be untrue. The
 // third says an app limit can close an app. Settings' "What DoomPet reads" sheet shows this same list.
 val READS: List<ReadRow> = listOf(
-    ReadRow(Icons.Outlined.Visibility, "Reads what's on screen in Instagram and YouTube", ", only to spot reels and count them."),
+    ReadRow(Icons.Outlined.Visibility, "Reads what's on screen in Instagram, YouTube and Snapchat", ", only to spot reels and count them."),
     ReadRow(Icons.Outlined.Lock, "Never reads what you type.", " In other apps it only notices which app is open, for app limits."),
     ReadRow(Icons.Outlined.Shield, "Counts stay on this phone.", " Nothing gets blocked unless you set an app limit."),
 )

@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
 
 // The pill under the status: the count can be real while nothing is being watched, so the warning goes here
 fun watchingLabel(today: Today): String =
-    if (today.watching) "Watching Instagram and YouTube" else "Not watching. Turn on in Accessibility"
+    if (today.watching) "Watching Instagram, YouTube and Snapchat" else "Not watching. Turn on in Accessibility"
 
 // "5h 14m", or "9m" under an hour. Part of a minute counts as one, so it never reads 0m before midnight.
 fun durationText(millis: Long): String {
