@@ -106,6 +106,8 @@ class ReelService : AccessibilityService() {
     private val motion = MotionPolicy()
     private var overlay: VictimOverlay? = null // main thread only
     private var foreground: String? = null
+    // The overlay's count for this stay in the app in front: one that runs past midnight keeps counting up
+    @Volatile private var stay = StayCount(LocalDate.now().toString())
     // The reel app in front is showing its reel viewer (not its home feed, a long video or the camera):
     // the overlay shows only then. Main thread only; set by reads.
     private var reelScreen = false
@@ -241,7 +243,8 @@ class ReelService : AccessibilityService() {
     private fun showOverlay(pkg: String) {
         scope.launch {
             val (count, limit) = today()
-            withContext(Dispatchers.Main) { if (foreground == pkg && reelScreen) overlay?.show(count, limit) }
+            val shown = stayCount(count)
+            withContext(Dispatchers.Main) { if (foreground == pkg && reelScreen) overlay?.show(shown, limit) }
         }
     }
 
@@ -308,6 +311,7 @@ class ReelService : AccessibilityService() {
         markWatching()
         if (pkg == foreground) return
         foreground = pkg
+        stay = StayCount(LocalDate.now().toString())
         limitWatch.onFront(pkg)
         val reelApp = Detectors.forPackage(pkg) != null
         listenForReels(reelApp, content = pkg in Detectors.contentDriven)
@@ -368,9 +372,10 @@ class ReelService : AccessibilityService() {
             }
             PetWidgets.onCount(this@ReelService, count, limit)
             headsUp(day, count, limit)
+            val shown = stayCount(count, day)
             val power = powerState()
             withContext(Dispatchers.Main) {
-                overlay?.hit(count, limit, motion.motion(power, SystemClock.elapsedRealtime()))
+                overlay?.hit(shown, limit, motion.motion(power, SystemClock.elapsedRealtime()))
             }
         }
     }
@@ -392,6 +397,10 @@ class ReelService : AccessibilityService() {
         val picture = withContext(Dispatchers.IO) { PetLook.still(this@ReelService, picked.ref, packs, picked.framesShown, count, limit, size) }
         PetNotes.headsUp(this, headsUpNote(kind, name, count, limit), picture)
     }
+
+    // Today's count as this stay's overlay shows it; everything else (the widget, notes, Home) uses today's own
+    private suspend fun stayCount(todayCount: Int, day: String = LocalDate.now().toString()): Int =
+        stay.shown(day, todayCount) { earlier -> reelDays.totalNow(earlier) }
 
     private suspend fun today(): Pair<Int, Int> =
         reelDays.totalNow(LocalDate.now().toString()) to settings.dailyLimit.first()
