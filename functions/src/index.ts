@@ -22,10 +22,11 @@ import OpenAI from "openai";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
 import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
-import { openaiServices } from "./openaiDeps";
+import { openaiIdeas, openaiServices } from "./openaiDeps";
 import { eachPage } from "./pages";
 import { packCredits, parsePricing } from "./pricing";
 import { cleanUpReports, fileReport } from "./reports";
+import { refreshIdeas } from "./sceneIdeas";
 import { cleanUpScenes as removeOldScenes, Deps, options, quote, runRedo, runScene, startRedo as beginRedo, startScene, sweep } from "./sceneJobs";
 import { accountTag } from "./tags";
 
@@ -203,6 +204,25 @@ export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", timeZone:
   logger.info("Cleaned up scene reports", { removed: await cleanUpReports({ db, now: () => Date.now() }) });
   logger.info("Cleaned up the market", { removed: await removeOldMarket(marketDeps()) });
 });
+
+// The ideas the app offers under the words field, in config/sceneIdeas. See sceneIdeas.ts
+export const refreshSceneIdeas = onSchedule(
+  { schedule: "every day 04:30", timeZone: "Asia/Kolkata", timeoutSeconds: 540, region: "us-central1", secrets: [OPENAI_API_KEY] },
+  async () => {
+    const openai = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
+    const flagged = openaiServices(openai, { planModel: PLAN_MODEL.value(), imageModel: IMAGE_MODEL.value(), imageQuality: "medium" }).flagged;
+    const doc = db.collection("config").doc("sceneIdeas");
+    const written = await refreshIdeas({
+      read: async () => (await doc.get()).data(),
+      write: async (ideas) => { await doc.set(ideas); },
+      ask: openaiIdeas(openai, PLAN_MODEL.value()),
+      flagged: (text) => flagged({ text }),
+      now: () => Date.now(),
+    });
+    if (written) logger.info("Refreshed scene ideas", { written });
+    else logger.warn("Too few scene ideas came back; kept the old ones");
+  },
+);
 
 // Someone reports a scene Our AI made. Works signed out; see reports.ts
 // consumeAppCheckToken: anyone may call these signed out, so each App Check token works once (the app asks for

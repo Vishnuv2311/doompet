@@ -30,9 +30,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import dev.vishnuv.realitycheck.cloud.SceneIdea
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -86,14 +88,6 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 private val FIELD_RADIUS = RoundedCornerShape(20.dp)
 private const val FRAME_COLUMNS = 3
 
-// The words a suggestion chip shows, and what it puts in the field
-private val SUGGESTIONS = listOf(
-    "A snowman · snowballs" to "A snowman. Kids throw snowballs at it.",
-    "A birthday cake · forks" to "A birthday cake. Forks stab it.",
-    "A sandcastle · waves" to "A sandcastle. Waves crash into it.",
-    "A jelly · spoons" to "A jelly. Spoons dig into it.",
-)
-
 // The composer: words and/or a photo, a style, a frame count, then Make. The screen around it (BuilderScreen) opens
 // and leaves the model, because the waiting and ready screens replace this one while the job lives.
 // onDone and onFixFrames are the screen's; the composer itself only needs onYourAi.
@@ -146,7 +140,7 @@ fun OurAiTab(
             } else {
                 WordsField(state.description, model::setDescription, pad)
                 if (state.photo == null && wordsTooShort(state.description)) MoreWordsLine(pad.padding(top = 8.dp))
-                Suggestions(model::setDescription)
+                Suggestions(state.ideas, onPick = model::setDescription, onMore = model::moreIdeas)
                 Spacer(Modifier.height(4.dp))
             }
             PhotoRow(
@@ -369,7 +363,7 @@ private fun FixedStyle(style: KitStyle, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Suggestions(onPick: (String) -> Unit) {
+private fun Suggestions(ideas: List<SceneIdea>, onPick: (String) -> Unit, onMore: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -377,7 +371,27 @@ private fun Suggestions(onPick: (String) -> Unit) {
             .padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SUGGESTIONS.forEach { (label, fill) -> RcChoiceChip(label, selected = false, onClick = { onPick(fill) }) }
+        // First, so it's in sight however long the ideas are
+        MoreIdeasChip(onMore)
+        ideas.forEach { idea -> RcChoiceChip(idea.label, selected = false, onClick = { onPick(idea.words) }) }
+    }
+}
+
+@Composable
+private fun MoreIdeasChip(onClick: () -> Unit) {
+    val c = RcTheme.colors
+    Row(
+        Modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(c.ink)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = c.onInk, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.our_ai_tab_more_ideas), style = MaterialTheme.typography.labelLarge, color = c.onInk, maxLines = 1)
     }
 }
 

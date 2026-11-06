@@ -13,6 +13,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.ClientIds
+import dev.vishnuv.realitycheck.cloud.IdeaDeck
+import dev.vishnuv.realitycheck.cloud.SceneIdea
+import dev.vishnuv.realitycheck.cloud.SceneIdeas
+import dev.vishnuv.realitycheck.cloud.builtInIdeas
 import dev.vishnuv.realitycheck.cloud.Market
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.ResultsWorker
@@ -78,6 +82,8 @@ internal fun listingProblem(error: MarketError?): String = if (error == null || 
 fun nearestStop(stops: List<Int>, frames: Int): Int? =
     stops.sorted().minByOrNull { kotlin.math.abs(it - frames) }
 
+private const val IDEAS_SHOWN = 4
+
 data class MakeState(
     val description: String = "",
     val style: KitStyle = KitStyle.CARTOON,
@@ -117,6 +123,8 @@ data class MakeState(
     val fromListing: Listing? = null,
     val listingLoading: Boolean = false,
     val listingProblem: String? = null,
+    // The ideas on offer under the words field
+    val ideas: List<SceneIdea> = emptyList(),
 ) {
     // A remade scene keeps its frame count, even one that isn't offered for a new scene
     val stops: List<Int> get() = (serverStops + listOfNotNull(frames)).distinct().sorted()
@@ -178,6 +186,7 @@ class MakeViewModel @Inject constructor(
     private val store: PackStore,
     private val market: Market,
     private val links: MarketLinks,
+    private val sceneIdeas: SceneIdeas,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MakeState(available = account.signInReady))
     val state = _state.asStateFlow()
@@ -190,6 +199,8 @@ class MakeViewModel @Inject constructor(
     private var photoTriedFor: String? = null
     // Asked again each time the builder opens: the admin portal may have changed them
     private var optionsFresh = false
+    private var ideaDeck = IdeaDeck(builtInIdeas())
+    private var loadingIdeas: Job? = null
 
     init {
         viewModelScope.launch { account.credits.collect { credits -> _state.update { it.copy(credits = credits) } } }
@@ -210,6 +221,7 @@ class MakeViewModel @Inject constructor(
     // user's photo (fromListing). This model outlives the screen.
     fun open(remaking: String?, fromListing: String? = null) {
         optionsFresh = false
+        loadIdeas()
         if (fromListing != null) {
             // The same listing again (back from another screen, a rotation): what was chosen stays
             if (fromListing == _state.value.listingId && _state.value.remaking == null) {
@@ -285,6 +297,24 @@ class MakeViewModel @Inject constructor(
     }
 
     // A listing's idea and style are its own
+    fun moreIdeas() = _state.update { it.copy(ideas = ideaDeck.next(IDEAS_SHOWN)) }
+
+    // New ideas each visit: at once from what this phone last read, then the server's for the next tap. The built-in
+    // ones show only until the server's first answer.
+    private fun loadIdeas() {
+        loadingIdeas?.cancel()
+        loadingIdeas = viewModelScope.launch {
+            val cached = sceneIdeas.cached()
+            if (cached.isNotEmpty()) ideaDeck = IdeaDeck(cached)
+            moreIdeas()
+            val fresh = sceneIdeas.fresh()
+            if (fresh.isNotEmpty()) {
+                ideaDeck = IdeaDeck(fresh)
+                if (cached.isEmpty()) moreIdeas()
+            }
+        }
+    }
+
     fun setDescription(text: String) = _state.update { if (it.fromListing != null) it else it.copy(description = text.take(MAX_DESCRIPTION)) }
     fun setStyle(style: KitStyle) = _state.update { if (it.fromListing != null) it else it.copy(style = style) }
 

@@ -75,6 +75,14 @@ test("anyone reads config/app and config/detectors, nobody writes them", async (
   }
 });
 
+test("anyone reads config/sceneIdeas, nobody writes it", async () => {
+  await seed({ "config/sceneIdeas": { ideas: [] } });
+  await assertSucceeds(getDoc(doc(anon().firestore() as Any, "config/sceneIdeas")));
+  await assertSucceeds(getDoc(doc(asUser("u1").firestore() as Any, "config/sceneIdeas")));
+  await assertFails(setDoc(doc(asUser("u1").firestore() as Any, "config/sceneIdeas"), { ideas: [] }));
+  await assertFails(setDoc(doc(anon().firestore() as Any, "config/sceneIdeas"), { ideas: [] }));
+});
+
 test("no client writes listings, submissions, handles or config/market", async () => {
   await seed({
     "listings/W1": { status: "live" },

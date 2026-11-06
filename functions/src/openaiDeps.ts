@@ -5,6 +5,7 @@ import { logger } from "firebase-functions";
 import OpenAI, { toFile } from "openai";
 import type { Moderation } from "openai/resources/moderations";
 import { imageType } from "./mime";
+import { IDEAS_SCHEMA } from "./sceneIdeas";
 import { Deps } from "./sceneJobs";
 import { PLAN_SCHEMA } from "./scenePlan";
 
@@ -34,6 +35,19 @@ function judged(r: Moderation): boolean | "violence" {
   if (!scores.length || scores.some(([name]) => !VIOLENCE.includes(name))) return true;
   // Written so a missing score is refused: nothing says it's mild
   return scores.every(([, score]) => score < VIOLENCE_REFUSED_FROM) ? false : "violence";
+}
+
+// The day's pool of ideas (sceneIdeas.ts), asked of the text model that plans scenes
+export function openaiIdeas(openai: OpenAI, model: string) {
+  return async (instructions: string, input: string): Promise<unknown> => {
+    const res = await openai.responses.create({
+      model,
+      instructions,
+      input,
+      text: { format: { type: "json_schema", name: "scene_ideas", strict: true, schema: IDEAS_SCHEMA } },
+    }, { timeout: PLAN_TIMEOUT_MS });
+    return JSON.parse(res.output_text);
+  };
 }
 
 export function openaiServices(openai: OpenAI, settings: OpenAiSettings): Pick<Deps, "plan" | "image" | "flagged"> {

@@ -47,5 +47,10 @@ service cloud.firestore {
     match /config/detectors {
       allow read: if true;
     }
+
+    // Ideas offered under Our AI's words field. Public, read-only; written by refreshSceneIdeas.
+    match /config/sceneIdeas {
+      allow read: if true;
+    }
   }
 }
