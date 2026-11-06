@@ -1,0 +1,27 @@
+# Weekly update PRs, grouped so they come as a few PRs, not dozens. CI runs on each.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      androidx:
+        patterns: ["androidx.*"]
+      firebase-google:
+        patterns: ["com.google.*", "com.android.*"]
+      kotlin:
+        patterns: ["org.jetbrains.*", "com.google.devtools.ksp"]
+  - package-ecosystem: npm
+    directory: /functions
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      firebase:
+        patterns: ["firebase*", "@firebase/*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

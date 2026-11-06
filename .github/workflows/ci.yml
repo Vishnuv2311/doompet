@@ -1,5 +1,6 @@
-# Every push and pull request: the Android app's unit tests, lint and an R8 build, the server's tests, and the
-# Firestore and Storage rules on the emulators. The iPhone app needs a Mac runner with Xcode 26 and isn't here.
+# Every push and pull request: the Android app's unit tests, lint and an R8 build, its instrumented tests and the
+# release smoke on an emulator, the iPhone app's tests on a simulator, the server's tests, and the Firestore and
+# Storage rules on the emulators.
 name: CI
 
 on:
@@ -59,7 +60,22 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: ./gradlew assembleProfile && tools/smoke/release_smoke.sh
+          # The instrumented tests (Room migrations, the block editor, the keep-running steps) first, on the debug
+          # build; then the minified app, which the smoke script installs over it
+          script: ./gradlew connectedDebugAndroidTest && ./gradlew assembleProfile && tools/smoke/release_smoke.sh
+
+  # The iPhone app (ios/): Xcode 26, iOS 26 simulator. No parallel clones: they cost disk.
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - run: |
+          device="$(xcrun simctl list devices available | grep -oE 'iPhone 1[6-9][^(]*' | head -1 | sed 's/ *$//')"
+          xcodebuild -project ios/DoomPet.xcodeproj -scheme DoomPet \
+            -destination "platform=iOS Simulator,name=$device" \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
 
   server:
     runs-on: ubuntu-latest
