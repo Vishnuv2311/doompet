@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import android.content.Intent
+import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -181,6 +183,17 @@ fun SettingsContent(
                     leading = { RowIcon(Icons.Outlined.Description) },
                     trailing = { OpenIcon() },
                     onClick = { openLink(context, PRIVACY_POLICY_URL) },
+                )
+                // The libraries DoomPet is built from and their licences (the oss-licenses plugin's list)
+                val licences = stringResource(R.string.settings_licences)
+                GroupRow(
+                    title = licences,
+                    leading = { RowIcon(Icons.Outlined.Description) },
+                    trailing = { RcChevron() },
+                    onClick = {
+                        OssLicensesMenuActivity.setActivityTitle(licences)
+                        context.startActivity(Intent(context, OssLicensesMenuActivity::class.java))
+                    },
                 )
                 // Nothing behind this one, so no chevron and no action
                 GroupRow(

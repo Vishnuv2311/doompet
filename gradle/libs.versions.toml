@@ -4,19 +4,19 @@ lottie = "6.6.2"
 facebookCore = "19.0.1"
 agp = "9.4.1"
 kotlin = "2.3.21"
-coreKtx = "1.15.0"
+coreKtx = "1.19.1"
 junit = "4.13.2"
 jsonSchemaValidator = "1.5.6"
 junitVersion = "1.2.1"
 espressoCore = "3.7.0"
-lifecycleRuntimeKtx = "2.8.7"
-activityCompose = "1.9.3"
+lifecycleRuntimeKtx = "2.11.0"
+activityCompose = "1.13.0"
 composeBom = "2026.06.01"
 ksp = "2.3.12"
 hilt = "2.60.1"
 room = "2.8.5"
-datastore = "1.1.1"
-coroutines = "1.9.0"
+datastore = "1.3.0"
+coroutines = "1.11.0"
 hiltNavigationCompose = "1.2.0"
 googleServices = "4.4.4"
 firebaseCrashlyticsPlugin = "3.0.8"
@@ -27,6 +27,9 @@ billing = "9.1.0"
 work = "2.12.0"
 review = "2.0.2"
 appUpdate = "2.1.0"
+leakcanary = "2.14"
+ossLicenses = "17.5.3"
+ossLicensesPlugin = "0.13.0"
 
 [libraries]
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
@@ -78,6 +81,9 @@ androidx-work = { group = "androidx.work", name = "work-runtime-ktx", version.re
 play-review-ktx = { group = "com.google.android.play", name = "review-ktx", version.ref = "review" }
 play-app-update-ktx = { group = "com.google.android.play", name = "app-update-ktx", version.ref = "appUpdate" }
 
+leakcanary = { group = "com.squareup.leakcanary", name = "leakcanary-android", version.ref = "leakcanary" }
+oss-licenses = { group = "com.google.android.gms", name = "play-services-oss-licenses", version.ref = "ossLicenses" }
+
 [plugins]
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -86,3 +92,4 @@ google-devtools-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
 firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebaseCrashlyticsPlugin" }
+oss-licenses = { id = "com.google.android.gms.oss-licenses-plugin", version.ref = "ossLicensesPlugin" }

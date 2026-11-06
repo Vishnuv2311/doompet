@@ -9,6 +9,8 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
+    // Lists the open-source licences of every library in the build, for Settings' licences screen
+    alias(libs.plugins.oss.licenses)
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -19,14 +21,15 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "dev.vishnuv.realitycheck"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "dev.vishnuv.realitycheck"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.0"
+        // The release workflow (.github/workflows/release.yml) passes both; local builds keep these
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 6
+        versionName = (findProperty("versionName") as String?) ?: "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Firebase Analytics and Crashlytics collect (AndroidManifest.xml); off for debug below
@@ -150,6 +153,10 @@ dependencies {
     implementation(libs.play.review.ktx)
     // Play's in-app update, when config/app says this version must or should be updated
     implementation(libs.play.app.update.ktx)
+    // Settings' "Open-source licences" (the list the oss-licenses plugin makes)
+    implementation(libs.oss.licenses)
+    // Debug builds only: reports leaked views, bitmaps and services (the service runs for hours)
+    debugImplementation(libs.leakcanary)
     
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
