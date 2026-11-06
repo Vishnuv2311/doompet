@@ -1,6 +1,6 @@
 # DoomPet scene format
 
-A frame scene is an animation the phone plays over reel apps. A small victim sits on screen and takes a hit for every reel scrolled, and reaches its end at the daily limit. The phone is a player: nothing about any one scene is coded in the app, so the victim, the moves, the damage and the ending are all yours.
+A frame scene is an animation the phone plays over reel apps. A small pet (an animal, a car, anything) sits on screen and takes a hit for every reel scrolled, and reaches its end at the daily limit. The phone is a player: nothing about any one scene is coded in the app, so the pet, the moves, the damage and the ending are all yours.
 
 A scene is a `.doompet` file: a zip holding `manifest.json`, `scene.json` and the frames.
 
@@ -90,11 +90,11 @@ Extra fields are ignored.
 - **`stages`**: 2 to 64, in order. Each starts at a fraction of the daily limit: the first at 0, and the last at 1, which is the end. Fractions keep a scene working at any limit.
   - `idle`: plays while nothing is happening.
   - `hit` (optional): plays when a reel lands a hit in this stage.
-  - `enter` (optional): plays instead of `hit` when a hit moves the victim into this stage. On the end stage, this is the death.
-- **`box`** (optional): the square the victim's frames cover, in widget widths, so smoke or a falling flag can spill outside the 80 dp widget. `size` is its side (1 to 3.3), and `widgetX`, `widgetY` say where the widget's top-left sits inside it (0 to 0.5, and 0 to 0.7). It may reach at most 2 widths right of the widget's left edge and 1.6 below its top. The widget starts 8 dp from the screen's left edge, so art more than about 0.1 widths left of it is off screen. The user can drag it to the right side, where it sits far enough in to show the whole box.
+  - `enter` (optional): plays instead of `hit` when a hit moves the pet into this stage. On the end stage, this is the death.
+- **`box`** (optional): the square the pet's frames cover, in widget widths, so smoke or a falling flag can spill outside the 80 dp widget. `size` is its side (1 to 3.3), and `widgetX`, `widgetY` say where the widget's top-left sits inside it (0 to 0.5, and 0 to 0.7). It may reach at most 2 widths right of the widget's left edge and 1.6 below its top. The widget starts 8 dp from the screen's left edge, so art more than about 0.1 widths left of it is off screen. The user can drag it to the right side, where it sits far enough in to show the whole box.
 - **`throw`** (optional): things that come on their own, like bees, have no thrower.
   - `edges`: which screen edges it may come from, picked at random. Default: all four.
-  - `thrower` (optional): `clip`, `size` (0.1 to 1.5 widths), `faces` (which way the art looks, so it can be mirrored to face the victim: `LEFT`, `RIGHT` or `NONE`) and `release` (the position in the clip's frames where the thrown thing leaves).
+  - `thrower` (optional): `clip`, `size` (0.1 to 1.5 widths), `faces` (which way the art looks, so it can be mirrored to face the pet: `LEFT`, `RIGHT` or `NONE`) and `release` (the position in the clip's frames where the thrown thing leaves).
   - `thrown`: `clip`, `size` (0.05 to 1 widths), `to` (where it lands, as fractions of the stage square), `lift` (how far the path arcs up, 0 to 1 of its length), `ms` (travel time, 100 to 10000) and `turns` (the art, pointing right, turns to follow the path).
   - `after` (optional): after landing it travels `dx`, `dy` stage widths (-2 to 2) with `lift`, over `ms`, playing `clip` once (or its thrown clip if none), then it's gone. With no `after` it vanishes on landing.
 - **`about`** (optional): `description` and `madeBy`.

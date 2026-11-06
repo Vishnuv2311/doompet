@@ -183,7 +183,7 @@ private fun WaitingStage(done: Int, total: Int) {
         )
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                "The stage is ready. The victim is still being drawn.",
+                "The stage is ready. The pet is still being drawn.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
                 textAlign = TextAlign.Center,

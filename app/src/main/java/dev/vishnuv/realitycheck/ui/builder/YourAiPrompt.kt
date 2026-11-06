@@ -23,7 +23,7 @@ object YourAiPrompt {
         "Rules for every picture:",
         "- Square, with a transparent background (PNG). Nothing else in the picture: no ground, shadow, text or frame.",
         "- One picture in one image, never several.",
-        "- Frames of the victim use exactly the same camera, angle, size and position, so they line up when swapped.",
+        "- Frames of the pet use exactly the same camera, angle, size and position, so they line up when swapped.",
         "",
         "The reference for scene.json:",
         "",

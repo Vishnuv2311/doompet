@@ -384,7 +384,7 @@ private fun PhotoRow(state: MakeState, onAdd: () -> Unit, onRemove: () -> Unit, 
     // From a listing the photo is the victim, so it is needed
     val remix = state.fromListing != null
     val title = if (hasPhoto) "Photo added" else if (remix) "Add your photo" else "Add a photo"
-    val line = if (remix) "Needed. Your photo becomes the victim." else "Optional. The scene is drawn from it."
+    val line = if (remix) "Needed. Your photo becomes the pet." else "Optional. The scene is drawn from it."
     Row(
         modifier
             .fillMaxWidth()

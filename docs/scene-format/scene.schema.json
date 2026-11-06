@@ -64,11 +64,11 @@
         "from": { "description": "Starts at this fraction of the daily limit.", "type": "number", "minimum": 0, "maximum": 1 },
         "idle": { "description": "Clip played while nothing is happening.", "type": "string" },
         "hit": { "description": "Clip played when a reel lands a hit in this stage.", "type": "string" },
-        "enter": { "description": "Clip played instead of hit when a hit moves the victim into this stage.", "type": "string" }
+        "enter": { "description": "Clip played instead of hit when a hit moves the pet into this stage.", "type": "string" }
       }
     },
     "box": {
-      "description": "The square the victim's frames cover, in widget widths: its side, and where the widget's top-left sits in it.",
+      "description": "The square the pet's frames cover, in widget widths: its side, and where the widget's top-left sits in it.",
       "type": "object",
       "properties": {
         "size": { "type": "number", "minimum": 1, "maximum": 3.3 },
@@ -93,7 +93,7 @@
           "properties": {
             "clip": { "type": "string" },
             "size": { "description": "In widget widths.", "type": "number", "minimum": 0.1, "maximum": 1.5 },
-            "faces": { "description": "Which way the art looks; it is mirrored to face the victim.", "enum": ["LEFT", "RIGHT", "NONE"] },
+            "faces": { "description": "Which way the art looks; it is mirrored to face the pet.", "enum": ["LEFT", "RIGHT", "NONE"] },
             "release": { "description": "The position in the clip's frames where the thrown thing leaves.", "type": "integer", "minimum": 0 }
           }
         },

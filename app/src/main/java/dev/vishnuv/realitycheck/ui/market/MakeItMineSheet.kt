@@ -124,9 +124,9 @@ internal fun MakeItMineContent(
             .padding(horizontal = RcDimens.ScreenPadding)
             .padding(bottom = 16.dp),
     ) {
-        Text("Keep the idea. Change the victim.", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+        Text("Keep the idea. Change the pet.", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
         Text(
-            "Same throws and same stages as $name, with your photo as the victim.",
+            "Same throws and same stages as $name, with your photo as the pet.",
             style = MaterialTheme.typography.bodyMedium,
             color = c.textSecondary,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
