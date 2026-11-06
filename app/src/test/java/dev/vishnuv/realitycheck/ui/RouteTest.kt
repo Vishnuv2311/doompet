@@ -102,6 +102,16 @@ class RouteTest {
         assertEquals(listOf(Route.Home, Route.Limits(pkg)), leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg, askAccess = false))
     }
 
+    @Test fun anAddedSceneLeavesTheBuilderScreens() {
+        val make = Route.Make(yourAi = true)
+        assertEquals(listOf(Route.Home, Route.Scenes), leaveBuilder(listOf(Route.Home, Route.Scenes, make, Route.SceneKit)))
+        assertEquals(listOf(Route.Home, Route.Scenes), leaveBuilder(listOf(Route.Home, Route.Scenes, make)))
+        assertEquals(listOf(Route.Home), leaveBuilder(listOf(Route.Home, make, Route.SceneKit)))
+        // Whatever isn't the builder stays, and the stack is never left empty
+        assertEquals(listOf(Route.Home, Route.Scenes), leaveBuilder(listOf(Route.Home, Route.Scenes)))
+        assertEquals(listOf(Route.Home), leaveBuilder(listOf(make)))
+    }
+
     @Test fun leavingTheEditorReopensTheSheetBelowIt() {
         val pkg = "com.instagram.android"
         val editor = Route.BlockEditor(pkg, limitToSave = 30, shared = false)

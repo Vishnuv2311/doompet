@@ -479,8 +479,21 @@ class MainActivity : ComponentActivity() {
         model.refreshCard()
     }
 
+    // The builder's Import: its screens stay under the file picker, and leave only once the picked scene is added
+    // (kept through process death)
+    private var importLeavesBuilder = false
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) model.importPack(uri)
+        if (uri != null) model.importPack(uri) else importLeavesBuilder = false
+    }
+
+    private fun pickPack(leavesBuilder: Boolean) {
+        importLeavesBuilder = leavesBuilder
+        importLauncher.launch(arrayOf("*/*"))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(IMPORT_LEAVES_BUILDER, importLeavesBuilder)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -491,6 +504,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { startDark },
         )
         super.onCreate(savedInstanceState)
+        importLeavesBuilder = savedInstanceState?.getBoolean(IMPORT_LEAVES_BUILDER) == true
         window.setBackgroundDrawable(ColorDrawable(windowBackground(startDark)))
         // After a rotation the intent is the one that started the activity; its route is already on the saved stack
         if (savedInstanceState == null) {
@@ -612,10 +626,7 @@ class MainActivity : ComponentActivity() {
                                 model.pickScene(SceneRef.Installed(localId), SceneSource.MADE)
                                 replaceTop(Route.Redo(localId))
                             },
-                            onImport = {
-                                pop()
-                                importLauncher.launch(arrayOf("*/*"))
-                            },
+                            onImport = { pickPack(leavesBuilder = true) },
                             onDeleteScene = { localId ->
                                 pop()
                                 model.deletePack(localId)
@@ -630,14 +641,9 @@ class MainActivity : ComponentActivity() {
                                 stack.add(Route.SceneKit)
                             },
                         )
-                        // Its Import leaves as Make's does: both screens go, then the file picker
                         Route.SceneKit -> SceneKitScreen(
                             onBack = ::pop,
-                            onImport = {
-                                pop()
-                                if (stack.last() is Route.Make) pop()
-                                importLauncher.launch(arrayOf("*/*"))
-                            },
+                            onImport = { pickPack(leavesBuilder = true) },
                         )
                         is Route.Redo -> RedoScreen(
                             localId = current.localId,
@@ -763,7 +769,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenScene = { stack.add(Route.SceneDetail(it)) },
                                 onMake = { stack.add(Route.Make()) },
                                 onOpenJob = { stack.add(Route.Make()) },
-                                onImport = { importLauncher.launch(arrayOf("*/*")) },
+                                onImport = { pickPack(leavesBuilder = false) },
                                 onMarket = { stack.add(Route.Market) },
                                 marketCount = marketCount,
                                 onBack = ::pop,
@@ -917,7 +923,16 @@ class MainActivity : ComponentActivity() {
                     // A pack opened from another app or picked in the builder is confirmed here, whatever screen is showing
                     val pending by model.pending.collectAsStateWithLifecycle()
                     val message by model.message.collectAsStateWithLifecycle()
-                    ImportDialogs(pending, message, model::confirmImport, model::dismissMessage)
+                    ImportDialogs(
+                        pending,
+                        message,
+                        { add ->
+                            model.confirmImport(add)
+                            if (add && importLeavesBuilder) setStack(leaveBuilder(stack.toList()))
+                            importLeavesBuilder = false
+                        },
+                        model::dismissMessage,
+                    )
                     // What the shop did, wherever it was started or redeemed (a purchase finished at start too)
                     val shopMessage by model.shopMessage.collectAsStateWithLifecycle()
                     shopMessage?.let { text ->
@@ -1018,6 +1033,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
         if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority == "$packageName.files") return
+        importLeavesBuilder = false
         model.importPack(uri)
     }
 
@@ -1062,6 +1078,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_SCENE = "dev.vishnuv.realitycheck.OPEN_SCENE"
         const val EXTRA_OPEN_SCENES = "dev.vishnuv.realitycheck.OPEN_SCENES"
         private const val PACK_MIME = "application/octet-stream"
+        private const val IMPORT_LEAVES_BUILDER = "import_leaves_builder"
     }
 }
 

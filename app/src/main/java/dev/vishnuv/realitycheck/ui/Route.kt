@@ -59,6 +59,10 @@ fun leaveBlockEditor(stack: List<Route>, packageName: String, askAccess: Boolean
     return if (below.lastOrNull() is Route.Limits) below.dropLast(1) + sheet else below + sheet
 }
 
+/** The back stack once a scene picked from the builder's Import is added: Make and the Scene Kit guide go. */
+fun leaveBuilder(stack: List<Route>): List<Route> =
+    stack.dropLastWhile { it is Route.Make || it == Route.SceneKit }.ifEmpty { listOf(Route.Home) }
+
 private const val SEP = '|'
 
 // Ids are percent-encoded, so they can hold the separator. A missing remaking is empty; a present
