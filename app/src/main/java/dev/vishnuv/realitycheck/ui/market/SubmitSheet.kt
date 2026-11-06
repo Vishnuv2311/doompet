@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,9 +87,9 @@ internal fun SubmitContent(
             .padding(horizontal = RcDimens.ScreenPadding)
             .padding(bottom = 16.dp),
     ) {
-        Text("Put in the market", style = MaterialTheme.typography.headlineSmall, color = RcTheme.colors.textPrimary)
+        Text(stringResource(R.string.scene_market_section_put_in_the_market), style = MaterialTheme.typography.headlineSmall, color = RcTheme.colors.textPrimary)
         Text(
-            "A person checks every scene before it goes live.",
+            stringResource(R.string.scene_market_section_a_person_checks_every_scene),
             style = MaterialTheme.typography.bodyMedium,
             color = RcTheme.colors.textSecondary,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
@@ -102,21 +105,21 @@ internal fun SubmitContent(
             label = "What's the idea?",
             value = idea,
             onChange = { idea = it.take(MAX_IDEA_LENGTH) },
-            placeholder = "What happens. People see this, and Make it mine uses it.",
+            placeholder = stringResource(R.string.submit_what_happens_people_see_this),
             minLines = 3,
             maxLines = Int.MAX_VALUE,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            "Style",
+            stringResource(R.string.our_ai_tab_style),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = RcTheme.colors.textSecondary,
         )
         StyleTiles(selected = style, onSelect = { style = it }, modifier = Modifier.padding(top = 8.dp))
         ErrorLine(error)
         RcAccentButton(
-            if (sending) "Sending…" else "Send",
+            if (sending) stringResource(R.string.submit_sending) else stringResource(R.string.submit_send),
             { onSend(name, idea, style) },
             Modifier.fillMaxWidth().padding(top = 16.dp),
             enabled = !sending && submitFieldsOk(name, idea),
@@ -126,7 +129,7 @@ internal fun SubmitContent(
 
 // ---- Previews ----
 
-private val PREVIEW_DRAFT = SubmitDraft("Moth vs Lamp", "A moth keeps flying at a lamp until the lamp gives up.", KitStyle.CLAY)
+private val PREVIEW_DRAFT = SubmitDraft(str(R.string.make_it_mine_moth_vs_lamp), str(R.string.submit_a_moth_keeps_flying_at), KitStyle.CLAY)
 
 @Composable
 private fun PreviewSubmit(dark: Boolean, sending: Boolean = false, error: String? = null) {

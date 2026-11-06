@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -180,7 +183,7 @@ internal fun MarketStage(
                         .padding(bottom = (VICTIM_BOTTOM_DP + VICTIM_DP - 24).dp)
                         .offset(x = 104.dp)
                         .size(20.dp)
-                        .clearAndSetSemantics { contentDescription = "Getting the scene" },
+                        .clearAndSetSemantics { contentDescription = str(R.string.market_scene_getting_the_scene) },
                     color = c.textPrimary,
                     trackColor = c.textTertiary,
                     strokeWidth = 2.dp,
@@ -192,7 +195,7 @@ internal fun MarketStage(
                         .align(Alignment.BottomCenter)
                         .padding(bottom = VICTIM_BOTTOM_DP.dp)
                         .size(VICTIM_DP.dp)
-                        .rcButton("${listing.name}, open its page", onClick = onOpen),
+                        .rcButton(stringResource(R.string.market_stage_open_its_page, listing.name), onClick = onOpen),
                 )
             }
         }
@@ -208,8 +211,8 @@ internal fun MarketStage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-            Text("Market", style = MaterialTheme.typography.titleLarge, color = c.textPrimary, modifier = Modifier.weight(1f))
+            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack)
+            Text(stringResource(R.string.market_stage_market), style = MaterialTheme.typography.titleLarge, color = c.textPrimary, modifier = Modifier.weight(1f))
             val line = remember(count, limit, c.textPrimary) {
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = c.textPrimary)) { append(count.toString()) }
@@ -232,7 +235,7 @@ internal fun MarketStage(
                     .align(Alignment.BottomStart)
                     .padding(start = 20.dp, bottom = 12.dp, end = 136.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel = "Open the scene's page", role = Role.Button, onClick = onOpen),
+                    .clickable(onClickLabel = stringResource(R.string.market_stage_open_the_scene_s_page), role = Role.Button, onClick = onOpen),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -246,7 +249,7 @@ internal fun MarketStage(
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(16.dp))
                 }
                 Text(
-                    "by @${listing.handle} · ${listing.style.label}",
+                    stringResource(R.string.market_stage_by, listing.handle, listing.style.label),
                     style = MaterialTheme.typography.bodySmall,
                     color = c.textSecondary,
                     maxLines = 1,
@@ -255,7 +258,7 @@ internal fun MarketStage(
             }
             // Once the stage has shrunk, this line covers the "by" line: the victim is as big as it sits on a reel
             Text(
-                "Real size: this is how big it sits on a reel",
+                stringResource(R.string.market_stage_real_size_this_is_how),
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                 color = c.accent,
                 modifier = Modifier
@@ -289,14 +292,14 @@ internal fun ThrowOneButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
             .height(40.dp)
             .clip(RoundedCornerShape(13.dp))
             .background(c.ink.copy(alpha = 0.12f))
-            .rcButton("Throw one", onClick = onClick)
+            .rcButton(stringResource(R.string.market_stage_throw_one), onClick = onClick)
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Bolt, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(16.dp))
         Text(
-            "Throw one",
+            stringResource(R.string.market_stage_throw_one),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             color = c.textPrimary,
             maxLines = 1,

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.notes
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.annotation.WorkerThread
@@ -16,7 +18,7 @@ object PetLook {
         is SceneRef.BuiltIn -> SceneChoice.from(ref).label
         // A pack that is gone plays the cat
         is SceneRef.Installed -> packs.get(ref.localId)?.manifest?.name ?: SceneChoice.CAT.label
-        is SceneRef.Lab -> "Test scene"
+        is SceneRef.Lab -> str(R.string.pet_look_test_scene)
     }
 
     // A square still of the scene at that count; null if nothing could be drawn. Decodes every stage once, so

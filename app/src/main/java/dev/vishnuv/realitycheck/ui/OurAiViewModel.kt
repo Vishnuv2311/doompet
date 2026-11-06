@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import android.app.Activity
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -31,7 +33,7 @@ class OurAiViewModel @Inject constructor(private val account: Account, private v
     fun signIn(activityContext: Context) = viewModelScope.launch {
         runCatching { account.signIn(activityContext) }
             .onSuccess { shop.refresh() }
-            .onFailure { _error.value = "Couldn't sign in. ${it.message.orEmpty()}".trim() }
+            .onFailure { _error.value = str(R.string.make_view_model_couldn_t_sign_in, it.message.orEmpty()).trim() }
     }
 
     fun signOut() = viewModelScope.launch { account.signOut() }

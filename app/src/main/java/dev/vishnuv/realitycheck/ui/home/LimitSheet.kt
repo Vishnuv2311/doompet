@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.home
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,13 +80,13 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                 .padding(bottom = 16.dp),
         ) {
             Text(
-                if (today.dead) "Bring $name back?" else "How many reels can $name take?",
+                if (today.dead) stringResource(R.string.limit_bring_back, name) else stringResource(R.string.limit_how_many_reels_can_take, name),
                 style = MaterialTheme.typography.headlineSmall,
                 color = c.textPrimary,
             )
             Spacer(Modifier.height(22.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StepButton(Icons.Rounded.Remove, "Fewer", well) { value = stepLimit(value, -1, floor) }
+                StepButton(Icons.Rounded.Remove, stringResource(R.string.limit_fewer), well) { value = stepLimit(value, -1, floor) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         "$value",
@@ -97,9 +99,9 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                         color = c.textPrimary,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    Text("reels a day", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                    Text(stringResource(R.string.limit_reels_a_day), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 }
-                StepButton(Icons.Rounded.Add, "More", well) { value = stepLimit(value, +1, floor) }
+                StepButton(Icons.Rounded.Add, stringResource(R.string.limit_more), well) { value = stepLimit(value, +1, floor) }
             }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -134,13 +136,13 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
             Text(
                 buildAnnotatedString {
                     if (today.dead) {
-                        append("This raises your daily limit to ")
-                        withStyle(bold) { append("$value reels") }
-                        append(". $name is back right away and goes again at $value.")
+                        append(stringResource(R.string.limit_this_raises_your_daily_limit))
+                        withStyle(bold) { append(stringResource(R.string.limit_reels, value)) }
+                        append(stringResource(R.string.limit_is_back_right_away_and, name, value))
                     } else {
-                        append("At ")
-                        withStyle(bold) { append("$value reels") }
-                        append(" $name is done for the day. It's back at midnight, and nothing gets blocked.")
+                        append(stringResource(R.string.limit_at))
+                        withStyle(bold) { append(stringResource(R.string.limit_reels, value)) }
+                        append(stringResource(R.string.limit_is_done_for_the_day, name))
                     }
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
@@ -153,7 +155,7 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                     .height(RcDimens.ButtonHeight)
                     .clip(RoundedCornerShape(RcDimens.ButtonRadius))
                     .background(c.accent)
-                    .rcButton("Save") {
+                    .rcButton(stringResource(R.string.block_editor_save)) {
                         // One save per opening, however fast the taps
                         if (!saving) {
                             saving = true
@@ -162,7 +164,7 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Save", style = MaterialTheme.typography.labelLarge, color = c.onAccent)
+                Text(stringResource(R.string.block_editor_save), style = MaterialTheme.typography.labelLarge, color = c.onAccent)
             }
         }
     }

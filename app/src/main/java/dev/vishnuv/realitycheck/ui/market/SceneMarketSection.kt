@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -101,10 +103,10 @@ fun SceneMarketSection(
             )
         }
         MarketSheet.TAKE_OUT -> RcConfirmDialog(
-            title = "Take it out of the market?",
-            text = "People won't find it in the market any more. Copies already on phones stay where they are.",
-            keepText = "Keep it",
-            goText = "Take it out",
+            title = stringResource(R.string.scene_market_section_take_it_out_of_the),
+            text = stringResource(R.string.scene_market_section_people_won_t_find_it),
+            keepText = stringResource(R.string.builder_keep_it),
+            goText = stringResource(R.string.scene_market_section_take_it_out),
             onKeep = { sheet = null },
             onGo = {
                 sheet = null
@@ -133,7 +135,7 @@ internal fun SceneMarketContent(
 ) {
     val c = RcTheme.colors
     RcCard(modifier.fillMaxWidth()) {
-        Text("Market", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+        Text(stringResource(R.string.market_stage_market), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
         if (line != null) {
             Text(
                 line,
@@ -146,7 +148,7 @@ internal fun SceneMarketContent(
             }
         } else {
             Text(
-                "A person checks every scene before it goes live.",
+                stringResource(R.string.scene_market_section_a_person_checks_every_scene),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary,
                 modifier = Modifier.padding(top = 4.dp),
@@ -156,13 +158,13 @@ internal fun SceneMarketContent(
         if (canSend) {
             Spacer(Modifier.height(12.dp))
             if (live) {
-                RcSecondaryButton("Send a new version", onPut, Modifier.fillMaxWidth(), enabled = !busy)
+                RcSecondaryButton(stringResource(R.string.scene_market_section_send_a_new_version), onPut, Modifier.fillMaxWidth(), enabled = !busy)
             } else {
-                RcAccentButton("Put in the market", onPut, Modifier.fillMaxWidth(), enabled = !busy)
+                RcAccentButton(stringResource(R.string.scene_market_section_put_in_the_market), onPut, Modifier.fillMaxWidth(), enabled = !busy)
             }
         }
         if (live) {
-            RcTextAction("Take it out of the market", onTakeOut, Modifier.fillMaxWidth(), enabled = !busy)
+            RcTextAction(stringResource(R.string.scene_market_section_take_it_out_of_the_2), onTakeOut, Modifier.fillMaxWidth(), enabled = !busy)
         }
     }
 }

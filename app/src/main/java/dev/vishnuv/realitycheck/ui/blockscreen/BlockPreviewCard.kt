@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.blockscreen
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -105,7 +107,7 @@ fun BlockPreviewPhone(onClick: () -> Unit, modifier: Modifier = Modifier, screen
             Icon(Icons.Rounded.OpenInFull, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
         }
         // On top, so the block screen's own buttons never take the tap
-        Box(Modifier.matchParentSize().rcButton("See the block screen full size", onClick = onClick))
+        Box(Modifier.matchParentSize().rcButton(stringResource(R.string.block_preview_card_see_the_block_screen_full), onClick = onClick))
     }
 }
 

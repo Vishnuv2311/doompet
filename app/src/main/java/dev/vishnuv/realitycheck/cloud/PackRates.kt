@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.cloud
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -34,5 +36,5 @@ fun rateText(micros: Long, credits: Int, currencyCode: String, locale: Locale): 
         minimumFractionDigits = digits
         maximumFractionDigits = digits
     }
-    return "${format.format(rate)} a credit"
+    return str(R.string.pack_rates_a_credit, format.format(rate))
 }

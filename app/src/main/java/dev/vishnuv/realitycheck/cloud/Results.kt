@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.cloud
 
+import dev.vishnuv.realitycheck.util.str
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -65,11 +66,11 @@ object Notifications {
     // Replaces word of an earlier failure, which a retry has made stale
     fun sceneReady(context: Context) {
         NotificationManagerCompat.from(context).cancel(2)
-        post(context, 1, "Your scene is ready", "Tap to see it play.")
+        post(context, 1, str(R.string.ready_your_scene_is_ready), str(R.string.results_tap_to_see_it_play))
     }
 
     fun failed(context: Context, reason: String?) =
-        post(context, 2, "Couldn't make your scene", reason ?: "Something went wrong. If nothing was made, your credits are back.")
+        post(context, 2, str(R.string.results_couldn_t_make_your_scene), reason ?: str(R.string.results_something_went_wrong_if_nothing))
 
     private fun post(context: Context, id: Int, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -77,7 +78,7 @@ object Notifications {
         ) return
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Our AI scenes", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, str(R.string.results_our_ai_scenes), NotificationManager.IMPORTANCE_DEFAULT))
         }
         val open = PendingIntent.getActivity(
             context,

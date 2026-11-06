@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.limits
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -143,7 +146,7 @@ fun AppLimitSheet(
         RcConfirmDialog(
             title = ask.title,
             text = ask.text,
-            keepText = "Keep design",
+            keepText = stringResource(R.string.app_limit_keep_design),
             goText = ask.go,
             onKeep = { asking = false },
             onGo = {
@@ -191,7 +194,7 @@ internal fun AppLimitSheetBody(
             }
             Spacer(Modifier.width(14.dp))
             Text(
-                "How long a day on $app?",
+                stringResource(R.string.app_limit_how_long_a_day_on, app),
                 style = MaterialTheme.typography.headlineSmall,
                 color = c.textPrimary,
                 modifier = Modifier.weight(1f),
@@ -199,7 +202,7 @@ internal fun AppLimitSheetBody(
         }
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(Icons.Rounded.Remove, "Shorter", well) { onValue(stepMinutes(value, -1)) }
+            StepButton(Icons.Rounded.Remove, stringResource(R.string.app_limit_shorter), well) { onValue(stepMinutes(value, -1)) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 val text = formatMinutes(value)
                 // Sized in dp, not sp: a big font setting would push "1h 15m" past the room between the
@@ -225,9 +228,9 @@ internal fun AppLimitSheetBody(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                Text("a day", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                Text(stringResource(R.string.app_limit_a_day), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             }
-            StepButton(Icons.Rounded.Add, "Longer", well) { onValue(stepMinutes(value, +1)) }
+            StepButton(Icons.Rounded.Add, stringResource(R.string.app_limit_longer), well) { onValue(stepMinutes(value, +1)) }
         }
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -260,7 +263,7 @@ internal fun AppLimitSheetBody(
         )
         Spacer(Modifier.height(22.dp))
         Text(
-            "Block screen",
+            stringResource(R.string.app_limit_block_screen),
             style = MaterialTheme.typography.bodyMedium,
             color = c.textSecondary,
             modifier = Modifier.semantics { heading() },
@@ -268,10 +271,10 @@ internal fun AppLimitSheetBody(
         Spacer(Modifier.height(10.dp))
         BlockSection(app, shown, sharedExists, petName, well, preview, onMake, onEdit, onUsePet, onPreview)
         Spacer(Modifier.height(20.dp))
-        RcAccentButton("Save", onClick = onSave, modifier = Modifier.fillMaxWidth())
+        RcAccentButton(stringResource(R.string.block_editor_save), onClick = onSave, modifier = Modifier.fillMaxWidth())
         if (current != null) {
             Spacer(Modifier.height(4.dp))
-            RcTextAction("Remove limit", onClick = onRemove, modifier = Modifier.fillMaxWidth(), color = c.danger)
+            RcTextAction(stringResource(R.string.app_limit_remove_limit), onClick = onRemove, modifier = Modifier.fillMaxWidth(), color = c.danger)
         }
     }
 }
@@ -338,9 +341,9 @@ private fun BlockMeta(
             }
             Text(
                 when (shown) {
-                    Shown.PET -> "The pet"
-                    Shown.OWN -> "Your design"
-                    Shown.SHARED -> "Shared by all limited apps"
+                    Shown.PET -> stringResource(R.string.app_limit_the_pet)
+                    Shown.OWN -> stringResource(R.string.app_limit_your_design)
+                    Shown.SHARED -> stringResource(R.string.app_limit_shared_by_all_limited_apps)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 color = c.textPrimary,
@@ -348,9 +351,9 @@ private fun BlockMeta(
             Spacer(Modifier.height(2.dp))
             Text(
                 when (shown) {
-                    Shown.PET -> "$petName at today's stage, with a button that closes $app."
-                    Shown.OWN -> "Only $app shows it. Tap it to see it full size."
-                    Shown.SHARED -> "Every limited app without its own design shows this."
+                    Shown.PET -> stringResource(R.string.app_limit_at_today_s_stage_with, petName, app)
+                    Shown.OWN -> stringResource(R.string.app_limit_only_shows_it_tap_it, app)
+                    Shown.SHARED -> stringResource(R.string.app_limit_every_limited_app_without_its)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
@@ -358,16 +361,16 @@ private fun BlockMeta(
         }
         Column(Modifier.padding(top = 16.dp)) {
             when (shown) {
-                Shown.PET -> SmallButton(Icons.Rounded.Add, "Make your own", onMake)
+                Shown.PET -> SmallButton(Icons.Rounded.Add, stringResource(R.string.app_limit_make_your_own), onMake)
                 Shown.OWN -> {
-                    SmallButton(Icons.Rounded.Edit, "Edit") { onEdit(false) }
-                    DimAction(if (sharedExists) "Use the shared design" else "Use the pet", onUsePet)
+                    SmallButton(Icons.Rounded.Edit, stringResource(R.string.app_limit_edit)) { onEdit(false) }
+                    DimAction(if (sharedExists) stringResource(R.string.app_limit_use_the_shared_design) else stringResource(R.string.app_limit_use_the_pet), onUsePet)
                 }
                 Shown.SHARED -> {
-                    SmallButton(Icons.Rounded.Edit, "Edit") { onEdit(true) }
+                    SmallButton(Icons.Rounded.Edit, stringResource(R.string.app_limit_edit)) { onEdit(true) }
                     Spacer(Modifier.height(8.dp))
-                    SmallButton(Icons.Rounded.Add, "Make one for $app", onMake)
-                    DimAction("Use the pet", onUsePet)
+                    SmallButton(Icons.Rounded.Add, stringResource(R.string.app_limit_make_one_for, app), onMake)
+                    DimAction(stringResource(R.string.app_limit_use_the_pet), onUsePet)
                 }
             }
         }
@@ -385,7 +388,7 @@ private fun DefaultTag() {
             .padding(horizontal = 10.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Default", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textSecondary)
+        Text(stringResource(R.string.app_limit_default), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textSecondary)
     }
 }
 
@@ -426,19 +429,19 @@ internal data class UsePetQuestion(val title: String, val text: String, val go: 
 
 internal fun useThePetQuestion(shown: Shown, sharedExists: Boolean, app: String, pet: String): UsePetQuestion? = when {
     shown == Shown.OWN && sharedExists -> UsePetQuestion(
-        "Use the shared design?",
-        "$app's own design is deleted. It shows the design shared by all limited apps.",
-        "Use shared",
+        str(R.string.app_limit_use_the_shared_design_2),
+        str(R.string.app_limit_s_own_design_is_deleted, app),
+        str(R.string.app_limit_use_shared),
     )
     shown == Shown.OWN -> UsePetQuestion(
-        "Use the pet again?",
-        "Your $app design is deleted. The block screen goes back to $pet at today's stage.",
-        "Use the pet",
+        str(R.string.app_limit_use_the_pet_again),
+        str(R.string.app_limit_your_design_is_deleted_the, app, pet),
+        str(R.string.app_limit_use_the_pet),
     )
     shown == Shown.SHARED -> UsePetQuestion(
-        "Use the pet on every limited app?",
-        "The shared design is deleted. Every limited app without its own design goes back to $pet.",
-        "Use the pet",
+        str(R.string.app_limit_use_the_pet_on_every),
+        str(R.string.app_limit_the_shared_design_is_deleted, pet),
+        str(R.string.app_limit_use_the_pet),
     )
     else -> null
 }

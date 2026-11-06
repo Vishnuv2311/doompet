@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.market
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.cloud.SubmissionState
 import kotlinx.coroutines.CancellationException
 
@@ -11,16 +13,16 @@ const val MAX_NAME_LENGTH = 40
 const val MAX_IDEA_LENGTH = 500
 
 // Same words as the market screen's line for an unreachable market
-private const val OFFLINE_COPY = "Can't reach the market."
-const val HANDLE_RULE = "Use 3 to 20 letters, numbers, dots or underscores."
+private val OFFLINE_COPY: String get() = str(R.string.submit_copy_can_t_reach_the_market)
+val HANDLE_RULE: String get() = str(R.string.submit_copy_use_3_to_20_letters)
 
 // The line on the scene page for a submission. Null for none to show: withdrawn, an unknown status, or no submission.
 fun submitStatusText(state: SubmissionState?): String? = when (state?.status) {
     "checking" -> "Checking"
-    "waiting", "approved" -> "Waiting for review"
-    "live" -> "In the market"
+    "waiting", "approved" -> str(R.string.submit_copy_waiting_for_review)
+    "live" -> str(R.string.submit_copy_in_the_market)
     "refused" -> refusedText(state.reason)
-    "removed" -> "Taken out"
+    "removed" -> str(R.string.submit_copy_taken_out)
     else -> null
 }
 
@@ -35,19 +37,19 @@ private val REFUSAL_WHY = mapOf(
     "other" to "something else",
 )
 
-private fun refusedText(reason: String?): String = REFUSAL_WHY[reason]?.let { "Not accepted: $it" } ?: "Not accepted"
+private fun refusedText(reason: String?): String = REFUSAL_WHY[reason]?.let { str(R.string.submit_copy_not_accepted, it) } ?: str(R.string.submit_copy_not_accepted_2)
 
 // The notes the server writes itself (functions/src/market.ts), each shown as this app's own words. Matched exactly,
 // so nothing the server didn't write as one of these is shown as one.
 private val SERVER_NOTES = mapOf(
-    "The upload changed" to "The upload changed",
-    "The upload is missing" to "The upload is missing",
-    "The check didn't finish" to "The check didn't finish",
-    "A file in the scene couldn't be read." to "A file in the scene couldn't be read.",
-    "A picture can't be decoded" to "A picture in the scene couldn't be read.",
-    "Most of the pictures are already in the market" to "Most of the pictures are already in the market.",
-    "A newer version of this scene was published." to "A newer version of this scene was published.",
-    "The scene it replaces isn't in the market any more." to "The scene it replaces isn't in the market any more.",
+    str(R.string.submit_copy_the_upload_changed) to str(R.string.submit_copy_the_upload_changed),
+    str(R.string.submit_copy_the_upload_is_missing) to str(R.string.submit_copy_the_upload_is_missing),
+    str(R.string.submit_copy_the_check_didn_t_finish) to str(R.string.submit_copy_the_check_didn_t_finish),
+    str(R.string.submit_copy_a_file_in_the_scene) to str(R.string.submit_copy_a_file_in_the_scene),
+    str(R.string.submit_copy_a_picture_can_t_be) to str(R.string.submit_copy_a_picture_in_the_scene),
+    str(R.string.submit_copy_most_of_the_pictures_are) to str(R.string.submit_copy_most_of_the_pictures_are_2),
+    str(R.string.submit_copy_a_newer_version_of_this) to str(R.string.submit_copy_a_newer_version_of_this),
+    str(R.string.submit_copy_the_scene_it_replaces_isn) to str(R.string.submit_copy_the_scene_it_replaces_isn),
 )
 
 // A reviewer's note is shown as they wrote it, up to this many characters
@@ -111,17 +113,17 @@ fun handleHint(input: String): String? = if (input.isEmpty() || Handles.normaliz
 // The line under a submit that didn't go. A refusal shows the server's own words when it has some.
 fun submitProblemText(error: MarketError, serverMessage: String?): String = when (error) {
     MarketError.Offline -> OFFLINE_COPY
-    MarketError.Refused -> serverMessage?.takeIf { it.isNotBlank() } ?: "Couldn't send it. Try again."
-    MarketError.Broken -> "This scene can't be shared."
-    MarketError.SignedOut -> "Sign in to share a scene."
-    MarketError.Gone -> "Couldn't send it. Try again."
+    MarketError.Refused -> serverMessage?.takeIf { it.isNotBlank() } ?: str(R.string.submit_copy_couldn_t_send_it_try)
+    MarketError.Broken -> str(R.string.submit_copy_this_scene_can_t_be)
+    MarketError.SignedOut -> str(R.string.submit_copy_sign_in_to_share_a)
+    MarketError.Gone -> str(R.string.submit_copy_couldn_t_send_it_try)
 }
 
 // The line under a take-out that didn't go (anything but no network)
-const val WITHDRAW_FAILED_COPY = "Couldn't take it out. Try again."
+val WITHDRAW_FAILED_COPY: String get() = str(R.string.submit_copy_couldn_t_take_it_out)
 
 // What the delete confirm adds for a scene that is in the market
-const val LISTED_DELETE_COPY = "It's in the market. Deleting it here also takes it out of the market."
+val LISTED_DELETE_COPY: String get() = str(R.string.submit_copy_it_s_in_the_market)
 
 // Whether a delete may go on after taking the scene's listing out: null when it may (it was taken out, or the
 // market says it is gone already), else the market's line, and the scene stays.
@@ -156,8 +158,8 @@ suspend fun deleteTakingOut(
 
 // The notice's title for a final status (the push); null for any other status
 fun marketNoticeTitle(status: String): String? = when (status) {
-    "live" -> "Your scene is in the market"
-    "refused" -> "Your scene wasn't accepted"
-    "removed" -> "Your scene was taken out"
+    "live" -> str(R.string.submit_copy_your_scene_is_in_the)
+    "refused" -> str(R.string.submit_copy_your_scene_wasn_t_accepted)
+    "removed" -> str(R.string.submit_copy_your_scene_was_taken_out)
     else -> null
 }

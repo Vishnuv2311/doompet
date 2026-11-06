@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,10 +93,10 @@ private fun DeleteAccountCard(credits: Int?, state: DeleteState, onDelete: () ->
             .border(BorderStroke(1.dp, c.border), shape)
             .padding(24.dp),
     ) {
-        Text("Delete your account?", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+        Text(stringResource(R.string.delete_account_delete_your_account), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("This can't be undone.", style = body, color = c.textPrimary)
+            Text(stringResource(R.string.delete_account_this_can_t_be_undone), style = body, color = c.textPrimary)
             deleteAccountLines(credits).forEach { Text(it, style = body, color = c.textSecondary) }
         }
         if (state is DeleteState.Failed) {
@@ -112,10 +114,10 @@ private fun DeleteAccountCard(credits: Int?, state: DeleteState, onDelete: () ->
         }
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DialogButton("Keep account", onKeep, Modifier.weight(1f), enabled = !working, container = c.card, content = c.textPrimary)
+            DialogButton(stringResource(R.string.delete_account_keep_account), onKeep, Modifier.weight(1f), enabled = !working, container = c.card, content = c.textPrimary)
             // While deleting it stays red with the progress on it, but takes no taps
             DialogButton(
-                if (working) "Deleting…" else "Delete account",
+                if (working) stringResource(R.string.delete_account_deleting) else stringResource(R.string.account_section_delete_account),
                 onDelete,
                 Modifier.weight(1f),
                 enabled = !working,

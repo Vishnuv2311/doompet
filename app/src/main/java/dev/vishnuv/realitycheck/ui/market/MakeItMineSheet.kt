@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -77,7 +80,7 @@ enum class MakeItMineWay {
 }
 
 // Our AI makes a listing again from its idea; one with none says so (ruling R32)
-internal const val NO_IDEA = "This scene has no idea to make again. Try Your AI."
+internal val NO_IDEA: String get() = str(R.string.make_it_mine_this_scene_has_no_idea)
 
 private val BOX_H = 140.dp
 private val THEIRS_VICTIM = 112.dp
@@ -124,9 +127,9 @@ internal fun MakeItMineContent(
             .padding(horizontal = RcDimens.ScreenPadding)
             .padding(bottom = 16.dp),
     ) {
-        Text("Keep the idea. Change the pet.", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+        Text(stringResource(R.string.make_it_mine_keep_the_idea_change_the), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
         Text(
-            "Same throws and same stages as $name, with your photo as the pet.",
+            stringResource(R.string.make_it_mine_same_throws_and_same_stages, name),
             style = MaterialTheme.typography.bodyMedium,
             color = c.textSecondary,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
@@ -143,13 +146,13 @@ internal fun MakeItMineContent(
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WayRow(
-                "Our AI",
-                if (ourAi) "We make it. You get a notification." else NO_IDEA,
+                stringResource(R.string.builder_our_ai),
+                if (ourAi) stringResource(R.string.make_it_mine_we_make_it_you_get) else NO_IDEA,
                 end = null,
                 enabled = ourAi,
                 onClick = { onWay(MakeItMineWay.OUR_AI) },
             )
-            WayRow("Your AI", "Copy the prompt into ChatGPT or Gemini.", end = "Free", onClick = { onWay(MakeItMineWay.YOUR_AI) })
+            WayRow(stringResource(R.string.make_it_mine_your_ai), stringResource(R.string.make_it_mine_copy_the_prompt_into_chatgpt), end = stringResource(R.string.make_it_mine_free), onClick = { onWay(MakeItMineWay.YOUR_AI) })
         }
     }
 }
@@ -182,7 +185,7 @@ private fun Theirs(name: String, still: ImageBitmap?, modifier: Modifier = Modif
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = THEIRS_BOTTOM).size(THEIRS_VICTIM),
             )
         }
-        Tag("Theirs", Modifier.align(Alignment.TopStart).padding(8.dp))
+        Tag(stringResource(R.string.make_it_mine_theirs_2), Modifier.align(Alignment.TopStart).padding(8.dp))
     }
 }
 
@@ -196,13 +199,13 @@ private fun AddPhoto(enabled: Boolean, onClick: () -> Unit, modifier: Modifier =
             .clip(BOX_SHAPE)
             .background(c.tile)
             .border(BorderStroke(1.5.dp, c.textTertiary), BOX_SHAPE)
-            .rcButton("Add your photo", enabled = enabled, onClick = onClick),
+            .rcButton(stringResource(R.string.our_ai_tab_add_your_photo), enabled = enabled, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         Icon(Icons.Rounded.AddAPhoto, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(26.dp))
         Text(
-            "Add your photo",
+            stringResource(R.string.our_ai_tab_add_your_photo),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = if (enabled) c.textPrimary else c.textTertiary,
         )
@@ -262,7 +265,7 @@ private fun WayRow(title: String, line: String, end: String?, onClick: () -> Uni
 private fun PreviewMine(dark: Boolean, ourAi: Boolean = true) {
     DoomPetTheme(darkTheme = dark) {
         Box(Modifier.background(RcTheme.colors.sheet)) {
-            MakeItMineContent("Moth vs Lamp", still = null, ourAi = ourAi, onWay = {})
+            MakeItMineContent(stringResource(R.string.make_it_mine_moth_vs_lamp), still = null, ourAi = ourAi, onWay = {})
         }
     }
 }

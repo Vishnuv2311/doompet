@@ -1,5 +1,9 @@
 package dev.vishnuv.realitycheck.ui.shop
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.util.text
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,20 +156,20 @@ private fun ShopBody(
             .padding(horizontal = RcDimens.ScreenPadding)
             .padding(bottom = 16.dp),
     ) {
-        Text(shopTitle(need, have), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), color = c.textPrimary)
+        Text(text(shopTitle(need, have)), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), color = c.textPrimary)
         Spacer(Modifier.height(6.dp))
-        Text(shopLine(need, have), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+        Text(text(shopLine(need, have)), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
         Spacer(Modifier.height(16.dp))
         when {
             !loaded -> Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp).semantics { contentDescription = "Loading packs" },
+                    modifier = Modifier.size(24.dp).semantics { contentDescription = str(R.string.shop_loading_packs) },
                     color = c.textSecondary,
                     strokeWidth = 2.5.dp,
                 )
             }
             lines.isEmpty() -> Text(
-                "Packs aren't on sale on this phone right now.",
+                stringResource(R.string.shop_packs_aren_t_on_sale),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -185,7 +189,7 @@ private fun ShopBody(
         }
         if (routes.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
-            Text("Or without buying", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            Text(stringResource(R.string.shop_or_without_buying), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             Spacer(Modifier.height(6.dp))
             routes.forEachIndexed { i, route ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
@@ -209,7 +213,7 @@ private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                "${line.credits} credits",
+                stringResource(R.string.shop_credits, line.credits),
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
                 color = c.textPrimary,
             )
@@ -224,7 +228,7 @@ private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
                             Modifier.heightIn(min = 20.dp).clip(CircleShape).background(c.ink).padding(horizontal = 8.dp, vertical = 2.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("Best value", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = c.onInk, maxLines = 1)
+                            Text(stringResource(R.string.shop_best_value), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = c.onInk, maxLines = 1)
                         }
                     }
                 }
@@ -238,7 +242,7 @@ private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
                 .defaultMinSize(minWidth = 92.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(c.ink)
-                .rcButton("Buy ${line.credits} credits for ${line.price}") { onBuy(line) }
+                .rcButton(stringResource(R.string.shop_buy_credits_for, line.credits, line.price)) { onBuy(line) }
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -250,7 +254,9 @@ private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
 @Composable
 private fun RouteRow(route: FreeRoute, onRoute: (FreeRoute) -> Unit) {
     val c = RcTheme.colors
-    val (title, sub) = routeText(route)
+    val (titleTxt, subTxt) = routeText(route)
+    val title = text(titleTxt)
+    val sub = text(subTxt)
     val icon: ImageVector = if (route is FreeRoute.YourAi) Icons.Rounded.AutoFixHigh else Icons.Rounded.Layers
     Row(
         Modifier

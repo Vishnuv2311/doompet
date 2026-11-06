@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -79,7 +82,7 @@ fun SceneKitScreen(onBack: () -> Unit, onImport: () -> Unit, model: YourAiViewMo
             .background(c.background)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
-        RcTopBar(title = "On a computer", navigation = { BackButton(onBack) })
+        RcTopBar(title = stringResource(R.string.scene_kit_on_a_computer), navigation = { BackButton(onBack) })
         Column(
             Modifier
                 .weight(1f)
@@ -88,7 +91,7 @@ fun SceneKitScreen(onBack: () -> Unit, onImport: () -> Unit, model: YourAiViewMo
                 .padding(horizontal = RcDimens.ScreenPadding),
         ) {
             Text(
-                "Free. Claude Code or Codex makes the whole scene on your computer. You bring back one file.",
+                stringResource(R.string.scene_kit_free_claude_code_or_codex),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
             )
@@ -105,16 +108,16 @@ fun SceneKitScreen(onBack: () -> Unit, onImport: () -> Unit, model: YourAiViewMo
                 label = "What gets hit, and with what?",
                 value = state.description,
                 onChange = model::setDescription,
-                placeholder = "my red car, people throw stones at it",
+                placeholder = stringResource(R.string.scene_kit_my_red_car_people_throw),
                 minLines = 2,
             )
             Spacer(Modifier.size(12.dp))
             LineCard(line, ask) {
                 copyPrompt(context, line)
-                Toast.makeText(context, "Line copied", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, R.string.toast_line_copied, Toast.LENGTH_SHORT).show()
             }
             RcTextAction(
-                if (short) "First time? Use the full line" else "Done this before? Use the short line",
+                if (short) stringResource(R.string.scene_kit_first_time_use_the_full) else stringResource(R.string.scene_kit_done_this_before_use_the),
                 { short = !short },
                 Modifier.padding(top = 4.dp),
                 color = c.textSecondary,
@@ -123,27 +126,27 @@ fun SceneKitScreen(onBack: () -> Unit, onImport: () -> Unit, model: YourAiViewMo
         }
         NightFooter {
             RcAccentButton(
-                "Send to my computer",
+                stringResource(R.string.scene_kit_send_to_my_computer),
                 {
                     val send = Intent(Intent.ACTION_SEND)
                         .setType("text/plain")
                         .putExtra(Intent.EXTRA_SUBJECT, "Make a DoomPet scene")
                         .putExtra(Intent.EXTRA_TEXT, kitMessage(tool, line))
-                    context.startActivity(Intent.createChooser(send, "Send to my computer"))
+                    context.startActivity(Intent.createChooser(send, str(R.string.scene_kit_send_to_my_computer)))
                 },
                 Modifier.fillMaxWidth(),
                 icon = Icons.AutoMirrored.Rounded.Send,
             )
             Spacer(Modifier.size(8.dp))
-            RcSecondaryButton("Import a scene", onImport, Modifier.fillMaxWidth(), icon = Icons.Rounded.Download)
+            RcSecondaryButton(stringResource(R.string.scene_kit_import_a_scene), onImport, Modifier.fillMaxWidth(), icon = Icons.Rounded.Download)
         }
     }
 }
 
 private val KIT_STEPS = listOf(
-    "Paste one line" to "In a terminal on your computer. It sets itself up.",
-    "Your AI draws it" to "It asks a question or two, draws every frame and checks them.",
-    "Bring back the file" to "Import it here and the next reel hits it.",
+    str(R.string.scene_kit_paste_one_line) to str(R.string.scene_kit_in_a_terminal_on_your),
+    str(R.string.scene_kit_your_ai_draws_it) to str(R.string.scene_kit_it_asks_a_question_or),
+    str(R.string.scene_kit_bring_back_the_file) to str(R.string.scene_kit_import_it_here_and_the),
 )
 
 // A numbered part of the replay: the one playing is in ink, and a tap plays it again
@@ -187,8 +190,8 @@ private fun LineCard(line: String, ask: String, onCopy: () -> Unit) {
     ) {
         Text(text, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(end = 8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            FieldLabel("Paste in a terminal")
-            RcTextAction("Copy", onCopy, icon = Icons.Rounded.ContentCopy)
+            FieldLabel(stringResource(R.string.scene_kit_paste_in_a_terminal))
+            RcTextAction(stringResource(R.string.scene_kit_copy), onCopy, icon = Icons.Rounded.ContentCopy)
         }
     }
 }

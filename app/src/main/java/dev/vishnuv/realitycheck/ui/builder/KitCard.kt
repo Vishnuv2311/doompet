@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,8 +62,8 @@ internal fun KitCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scale by animateFloatAsState(if (pressed) 0.985f else 1f, tween(120), label = "press")
     // Orange text is too faint on the light card, so light mode takes a deeper orange
     val tag = if (c.isDark) c.accent else Color(0xFFB04F00)
-    val title = "Got Claude Code or Codex?"
-    val text = "It makes the whole scene for you."
+    val title = stringResource(R.string.kit_card_got_claude_code_or_codex)
+    val text = stringResource(R.string.kit_card_it_makes_the_whole_scene)
     Row(
         modifier
             .fillMaxWidth()
@@ -73,7 +76,7 @@ internal fun KitCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .border(1.5.dp, c.accent, shape)
             .clickable(interactionSource = press, indication = null, onClick = onClick)
             .clearAndSetSemantics {
-                contentDescription = "$title $text Free, on a computer."
+                contentDescription = str(R.string.kit_card_free_on_a_computer, title, text)
                 role = Role.Button
                 onClick { onClick(); true }
             }
@@ -82,7 +85,7 @@ internal fun KitCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         KitThumb()
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text("FREE · ON A COMPUTER", fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp, color = tag)
+            Text(stringResource(R.string.kit_card_free_on_a_computer_2), fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp, color = tag)
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
             Text(text, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }

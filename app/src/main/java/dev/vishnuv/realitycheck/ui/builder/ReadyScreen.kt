@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,8 +57,8 @@ private val READY_STAGE_MIN = 220.dp
 private val READY_TEXT = 140.dp
 private val READY_FLOOR = 6.dp
 
-private const val PREVIEW_LABEL = "Preview over a reel"
-private const val FIX_LABEL = "Fix frames"
+private val PREVIEW_LABEL: String get() = str(R.string.scene_preview_preview_over_a_reel)
+private val FIX_LABEL: String get() = str(R.string.redo_fix_frames)
 
 /**
  * A scene that has come to this phone. [prepare] builds it for the stage (decoding off the main thread);
@@ -78,7 +81,7 @@ fun ReadyScreen(
         RcTopBar(
             title = "",
             navigation = { BackButton(onBack) },
-            action = { RcIconButton(Icons.Outlined.Flag, "Report scene", onReport) },
+            action = { RcIconButton(Icons.Outlined.Flag, stringResource(R.string.ready_report_scene), onReport) },
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         )
         BoxWithConstraints(Modifier.weight(1f)) {
@@ -90,7 +93,7 @@ fun ReadyScreen(
                     count = 0,
                     limit = 1,
                     dead = false,
-                    description = "$name, your new scene",
+                    description = stringResource(R.string.ready_your_new_scene, name),
                     petY = stageHeight - READY_FLOOR - pet / 2,
                     petSize = pet,
                     modifier = Modifier.fillMaxWidth().height(stageHeight),
@@ -104,7 +107,7 @@ fun ReadyScreen(
                         .padding(horizontal = RcDimens.ScreenPadding, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("Your scene is ready", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                    Text(stringResource(R.string.ready_your_scene_is_ready), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         name,
@@ -125,7 +128,7 @@ fun ReadyScreen(
             }
         }
         NightFooter {
-            RcAccentButton("Use this scene", onUse, Modifier.fillMaxWidth())
+            RcAccentButton(stringResource(R.string.ready_use_this_scene), onUse, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             SideBySide(onPreview, onFix)
         }
@@ -165,8 +168,8 @@ private fun SideBySide(onPreview: () -> Unit, onFix: (() -> Unit)?) {
 @Composable
 private fun PreviewReady(dark: Boolean, onFix: (() -> Unit)?) = DoomPetTheme(darkTheme = dark) {
     ReadyScreen(
-        name = "The Hamster Who Saw the Numbers",
-        kind = "Cartoon · 20 frames",
+        name = str(R.string.ready_the_hamster_who_saw_the),
+        kind = str(R.string.ready_cartoon_20_frames),
         prepare = { null },
         onUse = {}, onPreview = {}, onFix = onFix, onReport = {}, onBack = {},
     )

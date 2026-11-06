@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.util.str
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -133,7 +135,7 @@ fun WaitingScreen(
     }
     Column(Modifier.fillMaxSize().background(c.background)) {
         RcTopBar(
-            title = "Being made",
+            title = stringResource(R.string.waiting_being_made),
             navigation = { BackButton(onBack) },
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         )
@@ -183,7 +185,7 @@ private fun WaitingStage(done: Int, total: Int) {
         )
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                "The stage is ready. The pet is still being drawn.",
+                stringResource(R.string.waiting_the_stage_is_ready_the),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
                 textAlign = TextAlign.Center,
@@ -195,7 +197,7 @@ private fun WaitingStage(done: Int, total: Int) {
                 Modifier
                     .onPlaced { numberTop = it.positionInParent().y }
                     .semantics(mergeDescendants = true) {
-                        contentDescription = if (done == 0) "Planning the scene first" else "$done of $total frames drawn"
+                        contentDescription = if (done == 0) str(R.string.waiting_planning_the_scene_first) else str(R.string.waiting_of_frames_drawn, done, total)
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -213,7 +215,7 @@ private fun WaitingStage(done: Int, total: Int) {
                 )
                 Spacer(Modifier.height(NUMBER_TO_OF))
                 Text(
-                    if (done == 0) "Planning the scene first." else "of $total frames drawn",
+                    if (done == 0) stringResource(R.string.waiting_planning_the_scene_first_2) else stringResource(R.string.waiting_of_frames_drawn_2, total),
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                     color = c.textSecondary,
                     textAlign = TextAlign.Center,
@@ -235,8 +237,8 @@ private fun Status(arriving: MakePhase.Arriving?, waitLine: String, onRetryFetch
     ) {
         val text = when {
             arriving == null -> waitLine
-            arriving.failed -> "Couldn't bring your scene to this phone."
-            else -> "Almost there…"
+            arriving.failed -> stringResource(R.string.waiting_couldn_t_bring_your_scene)
+            else -> stringResource(R.string.waiting_almost_there)
         }
         Text(
             text,
@@ -246,7 +248,7 @@ private fun Status(arriving: MakePhase.Arriving?, waitLine: String, onRetryFetch
         )
         if (arriving?.failed == true) {
             Spacer(Modifier.height(12.dp))
-            RcSecondaryButton("Try again", onRetryFetch, Modifier.fillMaxWidth())
+            RcSecondaryButton(stringResource(R.string.our_ai_tab_try_again), onRetryFetch, Modifier.fillMaxWidth())
         }
     }
 }
@@ -259,7 +261,7 @@ private fun BriefCard(words: String, briefLine: String, photo: ImageBitmap?) {
             if (photo != null) {
                 Image(
                     BitmapPainter(photo),
-                    contentDescription = "Your photo",
+                    contentDescription = stringResource(R.string.our_ai_tab_your_photo),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
                 )
@@ -288,7 +290,7 @@ private fun BriefCard(words: String, briefLine: String, photo: ImageBitmap?) {
 @Composable
 internal fun BackButton(onBack: () -> Unit) {
     // 44 dp to look at; minimumInteractiveComponentSize makes the touch target 48 dp
-    RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, Modifier.minimumInteractiveComponentSize())
+    RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack, Modifier.minimumInteractiveComponentSize())
 }
 
 private fun notificationsAllowed(context: Context): Boolean =
@@ -320,11 +322,11 @@ private fun NotifyFooter() {
             ) {
                 Icon(Icons.Rounded.Notifications, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("We'll tell you when it's ready.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                Text(stringResource(R.string.waiting_we_ll_tell_you_when), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             }
         } else if (refused) {
             RcAccentButton(
-                "Turn on notifications",
+                stringResource(R.string.waiting_turn_on_notifications),
                 {
                     context.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -338,7 +340,7 @@ private fun NotifyFooter() {
             )
         } else {
             RcAccentButton(
-                "Notify me when it's ready",
+                stringResource(R.string.waiting_notify_me_when_it_s),
                 { if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 Modifier.fillMaxWidth(),
                 icon = Icons.Rounded.Notifications,
@@ -354,9 +356,9 @@ private fun previewJob(done: Int, total: Int = 20) = SceneJob(
     createdAtMillis = 0, redo = null,
 )
 
-private const val WORDS = "A hamster on a tiny office chair who has just seen the quarterly numbers"
-private const val BRIEF = "Cartoon · 20 frames · 3 credits"
-private const val WAIT = "Usually 4 to 6 minutes. You can leave: it keeps going without you."
+private val WORDS: String get() = str(R.string.waiting_a_hamster_on_a_tiny)
+private val BRIEF: String get() = str(R.string.waiting_cartoon_20_frames_3_credits)
+private val WAIT: String get() = str(R.string.waiting_usually_4_to_6_minutes)
 
 @Composable
 private fun PreviewWaiting(dark: Boolean, job: SceneJob?, arriving: MakePhase.Arriving? = null, photo: Boolean = false) =

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.limits
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.limits.Access
 import dev.vishnuv.realitycheck.limits.OPEN_GRACE_MIN
 
@@ -26,7 +28,7 @@ fun arrange(rows: List<AppRow>, query: String, sort: Sort): Arranged {
 }
 
 fun sortLabel(sort: Sort, usageKnown: Boolean): String =
-    if (sort == Sort.TIME && usageKnown) "By time today" else "By name"
+    if (sort == Sort.TIME && usageKnown) str(R.string.limits_copy_by_time_today) else str(R.string.limits_copy_by_name)
 
 fun formatMinutes(minutes: Int): String {
     val h = minutes / 60
@@ -42,38 +44,38 @@ fun formatDuration(ms: Long): String = formatMinutes((ms.coerceAtLeast(0) / 60_0
 
 fun cardLine(usedMs: Long?, limitMinutes: Int): String = when {
     usedMs == null -> "Limit ${formatMinutes(limitMinutes)}"
-    usedMs >= limitMinutes * 60_000L -> "Closed till midnight"
+    usedMs >= limitMinutes * 60_000L -> str(R.string.limits_copy_closed_till_midnight)
     else -> "${formatDuration(usedMs)} of ${formatMinutes(limitMinutes)}"
 }
 
 fun rowLine(usedMs: Long?): String? = when {
     usedMs == null -> null
-    usedMs <= 0L -> "Not opened today"
-    usedMs < 60_000L -> "Under 1m today"
+    usedMs <= 0L -> str(R.string.limits_copy_not_opened_today)
+    usedMs < 60_000L -> str(R.string.limits_copy_under_1m_today)
     else -> "${formatDuration(usedMs)} today"
 }
 
 fun limitHelper(app: String, minutes: Int, usedMs: Long?): String =
     if (usedMs != null && usedMs >= minutes * 60_000L) {
-        "$app has had ${formatDuration(usedMs)} today, so it closes the next time it opens."
+        str(R.string.limits_copy_has_had_today_so_it, app, formatDuration(usedMs))
     } else {
-        "At ${formatMinutes(minutes)} $app closes until midnight."
+        str(R.string.limits_copy_at_closes_until_midnight, formatMinutes(minutes), app)
     }
 
 // The used time stops at the limit, so the screen never reads "47m of 45m"
 fun blockLine(usedMs: Long, limitMinutes: Int): String {
     val used = minOf(usedMs, limitMinutes * 60_000L)
-    return "${formatDuration(used)} of ${formatMinutes(limitMinutes)}. It opens again at midnight."
+    return str(R.string.limits_copy_of_it_opens_again_at, formatDuration(used), formatMinutes(limitMinutes))
 }
 
 // The block screen's Open pill: a countdown, then how long the app opens for. [last] is the day's last open.
 fun openLabel(secondsLeft: Int, last: Boolean = false): String = when {
-    secondsLeft > 0 -> "Open in ${secondsLeft}s"
-    last -> "Open for $OPEN_GRACE_MIN minutes, last one today"
-    else -> "Open for $OPEN_GRACE_MIN minutes"
+    secondsLeft > 0 -> str(R.string.block_editor_open_in_s, secondsLeft)
+    last -> str(R.string.limits_copy_open_for_minutes_last_one, OPEN_GRACE_MIN)
+    else -> str(R.string.limits_copy_open_for_minutes, OPEN_GRACE_MIN)
 }
 
 fun pausedLine(reason: Access): String = when (reason) {
-    Access.USAGE -> "Limits are paused. DoomPet can't see app time without usage access."
-    Access.ACCESSIBILITY -> "Limits are paused. They need Accessibility."
+    Access.USAGE -> str(R.string.limits_copy_limits_are_paused_doompet_can)
+    Access.ACCESSIBILITY -> str(R.string.limits_copy_limits_are_paused_they_need)
 }

@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
@@ -142,8 +145,8 @@ class KitReplayState {
 fun rememberKitReplay(): KitReplayState = remember { KitReplayState() }
 
 // The made-up run in the terminal. It must stay true to what the kit does.
-internal fun kitCommand(tool: KitTool) = "$ ${tool.command} \"make a DoomPet scene: a snowman hit by snowballs\""
-private const val KIT_INSTALLED = "Installed. Looks good: cartoon, 14 frames."
+internal fun kitCommand(tool: KitTool) = str(R.string.kit_replay_make_a_doompet_scene_a, tool.command)
+private val KIT_INSTALLED: String get() = str(R.string.kit_replay_installed_looks_good_cartoon_14)
 private const val KIT_CHECKED = "✓ Checked the way your phone checks"
 
 @Composable
@@ -269,7 +272,7 @@ private fun ReplayCard(replay: KitReplayState, scene: KitScene?, modifier: Modif
             .height(CardHeight)
             .clip(RoundedCornerShape(26.dp))
             .background(TermBg)
-            .semantics { contentDescription = "A replay: a line goes into a terminal, your AI draws the frames, the file comes to the phone and a reel hits it" },
+            .semantics { contentDescription = str(R.string.kit_replay_a_replay_a_line_goes) },
     ) {
         val width = maxWidth
         // The bars, one per part; a tap plays that part again
@@ -283,7 +286,7 @@ private fun ReplayCard(replay: KitReplayState, scene: KitScene?, modifier: Modif
                         .weight(1f)
                         .height(24.dp)
                         .clickable(role = Role.Button) { replay.playFrom(i) }
-                        .clearAndSetSemantics { contentDescription = "Play part ${i + 1}" },
+                        .clearAndSetSemantics { contentDescription = str(R.string.kit_replay_play_part, i + 1) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color(0xFF3A3A3F))) {
@@ -345,7 +348,7 @@ private fun ReplayCard(replay: KitReplayState, scene: KitScene?, modifier: Modif
                     .padding(top = 30.dp, end = 8.dp)
                     .size(48.dp)
                     .clickable(role = Role.Button) { replay.playFrom(0) }
-                    .clearAndSetSemantics { contentDescription = "Play again" },
+                    .clearAndSetSemantics { contentDescription = str(R.string.kit_replay_play_again) },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2C2C30)), contentAlignment = Alignment.Center) {
@@ -454,7 +457,7 @@ private fun MiniPhone(replay: KitReplayState, scene: KitScene?, modifier: Modifi
         }
         if (replay.counted) {
             Text(
-                "1 reel",
+                stringResource(R.string.kit_replay_1_reel),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.ui.shop.FreeRoute
 
 // What the Make screens say. Prices, frame counts and waits come from the server and are only formatted here.
@@ -7,19 +9,19 @@ import dev.vishnuv.realitycheck.ui.shop.FreeRoute
 private fun credits(n: Int) = if (n == 1) "$n credit" else "$n credits"
 
 fun makeButtonText(s: MakeState): String = when {
-    s.action == MakeAction.UNAVAILABLE -> "Our AI isn't in this version yet"
-    s.action == MakeAction.SIGN_IN -> "Sign in with Google"
+    s.action == MakeAction.UNAVAILABLE -> str(R.string.make_copy_our_ai_isn_t_in)
+    s.action == MakeAction.SIGN_IN -> str(R.string.join_steps_sign_in_with_google)
     s.starting -> "Starting…"
     // Make it mine: the idea is the words, the photo the victim
-    s.fromListing != null && !canMakeWithOurAi(s.fromListing) -> "Our AI can't make this one"
-    s.fromListing != null && s.photo == null -> "Add a photo first"
-    s.priceFailed -> "Couldn't get the price"
-    s.price == null -> "Getting the price…"
-    else -> "Make scene · ${credits(s.price)}"
+    s.fromListing != null && !canMakeWithOurAi(s.fromListing) -> str(R.string.make_copy_our_ai_can_t_make)
+    s.fromListing != null && s.photo == null -> str(R.string.make_copy_add_a_photo_first)
+    s.priceFailed -> str(R.string.make_copy_couldn_t_get_the_price)
+    s.price == null -> str(R.string.make_copy_getting_the_price)
+    else -> str(R.string.make_copy_make_scene, credits(s.price))
 }
 
 // Null while the balance is unknown
-fun balanceText(balance: Int?): String? = balance?.let { "You have ${credits(it)}" }
+fun balanceText(balance: Int?): String? = balance?.let { str(R.string.make_copy_you_have, credits(it)) }
 
 // The exact frame count, else the next one up, else the largest. Null when the server gave no times.
 fun waitRange(waitMinutes: Map<Int, IntRange>, frames: Int): IntRange? =
@@ -28,8 +30,8 @@ fun waitRange(waitMinutes: Map<Int, IntRange>, frames: Int): IntRange? =
         ?: waitMinutes.keys.maxOrNull()?.let { waitMinutes[it] }
 
 fun waitLine(range: IntRange?): String {
-    val leave = "You can leave: it keeps going without you."
-    return if (range == null) leave else "Usually ${range.first} to ${range.last} minutes. $leave"
+    val leave = str(R.string.make_copy_you_can_leave_it_keeps)
+    return if (range == null) leave else str(R.string.make_copy_usually_to_minutes, range.first, range.last, leave)
 }
 
 // The waiting screen's line under the words: style, frames and what it cost. Each part is left out when unknown.

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -81,10 +83,10 @@ fun AccountSection(
     }
     if (signOutOpen) {
         RcConfirmDialog(
-            title = "Sign out?",
-            text = "Your credits stay with your Google account, and your scenes stay on this phone.",
-            keepText = "Stay signed in",
-            goText = "Sign out",
+            title = stringResource(R.string.account_section_sign_out),
+            text = stringResource(R.string.account_section_your_credits_stay_with_your),
+            keepText = stringResource(R.string.account_section_stay_signed_in),
+            goText = stringResource(R.string.account_section_sign_out_2),
             onKeep = { signOutOpen = false },
             onGo = {
                 signOutOpen = false
@@ -107,7 +109,7 @@ fun AccountSection(
     // The shop's messages are shown by the activity, on any screen
     error?.let { text ->
         RcDialog(
-            title = "Our AI",
+            title = stringResource(R.string.builder_our_ai),
             onDismissRequest = model::dismiss,
             confirmText = "OK",
             onConfirm = model::dismiss,
@@ -129,38 +131,38 @@ fun AccountGroup(
     SettingsGroup {
         when (state) {
             AccountState.Unavailable -> GroupRow(
-                title = "Our AI isn't in this version",
-                subtitle = "Making a scene with your own AI still works",
+                title = stringResource(R.string.account_section_our_ai_isn_t_in),
+                subtitle = stringResource(R.string.account_section_making_a_scene_with_your),
                 leading = { AccountIcon(Icons.Outlined.Info) },
             )
             AccountState.SignedOut -> GroupRow(
-                title = "Sign in with Google",
-                subtitle = "To make scenes with Our AI",
+                title = stringResource(R.string.join_steps_sign_in_with_google),
+                subtitle = stringResource(R.string.account_section_to_make_scenes_with_our),
                 leading = { AccountIcon(Icons.Outlined.Person) },
                 trailing = { RcChevron() },
                 onClick = onSignIn,
             )
             is AccountState.SignedIn -> {
                 GroupRow(
-                    title = "Signed in with Google",
+                    title = stringResource(R.string.account_section_signed_in_with_google),
                     subtitle = state.email,
                     subtitleLines = 1,
                     leading = { Avatar(avatarLetter(state.email)) },
                     trailing = { RcChevron() },
-                    label = listOfNotNull("Signed in with Google", state.email, "Sign out").joinToString(". "),
+                    label = listOfNotNull(stringResource(R.string.account_section_signed_in_with_google), state.email, stringResource(R.string.account_section_sign_out_2)).joinToString(". "),
                     onClick = onSignOut,
                 )
                 GroupRow(
                     title = creditsLabel(state.credits),
-                    subtitle = "Spent on Our AI scenes",
+                    subtitle = stringResource(R.string.account_section_spent_on_our_ai_scenes),
                     tabularTitle = true,
                     leading = { AccountIcon(Icons.Outlined.Toll) },
-                    trailing = { PillButton("Buy credits", ink = true, onClick = onBuy) },
+                    trailing = { PillButton(stringResource(R.string.account_section_buy_credits), ink = true, onClick = onBuy) },
                 )
                 // The title stays plain: red is kept for the dialog's button
                 GroupRow(
-                    title = "Delete account",
-                    subtitle = "Credits and the server's copies of your scenes go",
+                    title = stringResource(R.string.account_section_delete_account),
+                    subtitle = stringResource(R.string.account_section_credits_and_the_server_s),
                     leading = { AccountIcon(Icons.Outlined.DeleteOutline) },
                     trailing = { RcChevron() },
                     onClick = onDelete,

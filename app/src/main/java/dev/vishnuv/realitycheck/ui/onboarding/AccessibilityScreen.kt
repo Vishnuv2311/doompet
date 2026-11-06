@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.onboarding
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +62,7 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 // Accessibility on comes here first. "Open Settings" is the user's consent, "Not now" declines. Play reads
 // this copy, so it says what ReelService does and no more or less than that.
 
-fun accessibilityTitle(name: String): String = "To see reels, $name needs Accessibility"
+fun accessibilityTitle(name: String): String = str(R.string.accessibility_to_see_reels_needs_accessibility, name)
 
 data class ReadRow(val icon: ImageVector, val bold: String, val rest: String)
 
@@ -67,9 +70,9 @@ data class ReadRow(val icon: ImageVector, val bold: String, val rest: String)
 // window events from every app and reads which one is in front, for app limits, so that would be untrue. The
 // third says an app limit can close an app. Settings' "What DoomPet reads" sheet shows this same list.
 val READS: List<ReadRow> = listOf(
-    ReadRow(Icons.Outlined.Visibility, "Reads what's on screen in Instagram, YouTube and Snapchat", ", only to spot reels and count them."),
-    ReadRow(Icons.Outlined.Lock, "Never reads what you type.", " In other apps it only notices which app is open, for app limits."),
-    ReadRow(Icons.Outlined.Shield, "Counts stay on this phone.", " Nothing gets blocked unless you set an app limit."),
+    ReadRow(Icons.Outlined.Visibility, str(R.string.accessibility_reads_what_s_on_screen), ", only to spot reels and count them."),
+    ReadRow(Icons.Outlined.Lock, str(R.string.accessibility_never_reads_what_you_type), " In other apps it only notices which app is open, for app limits."),
+    ReadRow(Icons.Outlined.Shield, str(R.string.accessibility_counts_stay_on_this_phone), " Nothing gets blocked unless you set an app limit."),
 )
 
 // The head row's stage. The pet is 100 dp in a 104 dp slot, and its light is drawn inside the stage's box, so
@@ -112,7 +115,7 @@ fun AccessibilityScreen(
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding()) {
         if (showBack) {
-            RcTopBar("", navigation = { RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) })
+            RcTopBar("", navigation = { RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack) })
         } else {
             Spacer(Modifier.height(12.dp))
         }
@@ -132,7 +135,7 @@ fun AccessibilityScreen(
             Row(Modifier.padding(top = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Outlined.Info, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(16.dp))
                 Text(
-                    "Then Android shows its own warning, the same for every Accessibility app:",
+                    stringResource(R.string.accessibility_then_android_shows_its_own),
                     style = TextStyle(fontFamily = Manrope, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
                     color = c.textSecondary,
                 )
@@ -144,17 +147,17 @@ fun AccessibilityScreen(
             Column(Modifier.rcContentWidth()) {
                 Text(
                     buildAnnotatedString {
-                        append("Next: in Settings, find ")
-                        withStyle(SpanStyle(color = c.textPrimary, fontWeight = FontWeight.SemiBold)) { append("DoomPet") }
-                        append(" and switch it on.")
+                        append(stringResource(R.string.accessibility_next_in_settings_find))
+                        withStyle(SpanStyle(color = c.textPrimary, fontWeight = FontWeight.SemiBold)) { append(stringResource(R.string.app_name)) }
+                        append(stringResource(R.string.accessibility_and_switch_it_on))
                     },
                     style = TextStyle(fontFamily = Manrope, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
                     color = c.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 )
-                RcAccentButton("Open Settings", onOpenSettings, Modifier.fillMaxWidth())
-                RcTextAction("Not now", onNotNow, Modifier.fillMaxWidth().padding(top = 2.dp), color = c.textSecondary)
+                RcAccentButton(stringResource(R.string.access_open_settings), onOpenSettings, Modifier.fillMaxWidth())
+                RcTextAction(stringResource(R.string.keep_card_no), onNotNow, Modifier.fillMaxWidth().padding(top = 2.dp), color = c.textSecondary)
             }
         }
     }

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.components
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -487,7 +489,7 @@ fun RcSearchField(
         if (value.isNotEmpty()) {
             Icon(
                 Icons.Rounded.Close,
-                contentDescription = "Clear search",
+                contentDescription = stringResource(R.string.rc_components_clear_search),
                 tint = c.textSecondary,
                 modifier = Modifier
                     .size(20.dp)

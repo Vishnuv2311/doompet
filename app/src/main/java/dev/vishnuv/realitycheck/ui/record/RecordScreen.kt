@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.record
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
@@ -118,19 +121,19 @@ fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onB
     val week = remember(record) { record.week }
     val chartText = remember(record) {
         // The days themselves are the grid's last seven cells; reading them again here would say each twice
-        "Reels per day this week against the limit of ${record.todayLimit}. The days are read in the grid above."
+        str(R.string.record_reels_per_day_this_week, record.todayLimit)
     }
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
         RcTopBar(
             title = "",
-            navigation = { RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) },
+            navigation = { RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack) },
         )
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
-                RcLargeTitle("The record")
+                RcLargeTitle(stringResource(R.string.record_the_record))
                 Spacer(Modifier.height(16.dp))
                 Column(Modifier.padding(horizontal = RcDimens.ScreenPadding)) {
                     RcCard(Modifier.fillMaxWidth()) {
@@ -140,7 +143,7 @@ fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onB
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Text("Last 4 weeks", Modifier.padding(end = 12.dp).semantics { heading() }, style = ts(16, 22, FontWeight.SemiBold), color = c.textPrimary)
+                            Text(stringResource(R.string.record_last_4_weeks), Modifier.padding(end = 12.dp).semantics { heading() }, style = ts(16, 22, FontWeight.SemiBold), color = c.textPrimary)
                             Text(survived, style = ts(15, 20, FontWeight.Bold, tnum = true), color = c.textPrimary)
                         }
                         DayGrid(record, faces, onCellPx)
@@ -150,19 +153,19 @@ fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onB
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Tile("Longest survival", Modifier.weight(1f).fillMaxHeight()) {
+                        Tile(stringResource(R.string.record_longest_survival), Modifier.weight(1f).fillMaxHeight()) {
                             Text(
                                 buildAnnotatedString {
                                     append(longest.toString())
                                     withStyle(SpanStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, color = c.textSecondary)) {
-                                        append(if (longest == 1) " day" else " days")
+                                        append(if (longest == 1) stringResource(R.string.record_day) else stringResource(R.string.record_days))
                                     }
                                 },
                                 style = ts(26, 30, FontWeight.ExtraBold, spacing = -0.6, tnum = true),
                                 color = c.textPrimary,
                             )
                         }
-                        Tile("Biggest offender", Modifier.weight(1f).fillMaxHeight()) {
+                        Tile(stringResource(R.string.record_biggest_offender), Modifier.weight(1f).fillMaxHeight()) {
                             Text(
                                 offender,
                                 style = ts(20, 30, FontWeight.ExtraBold, spacing = -0.3),
@@ -174,11 +177,11 @@ fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onB
                     }
                     Spacer(Modifier.height(12.dp))
                     RcCard(Modifier.fillMaxWidth()) {
-                        Text("This week", Modifier.semantics { heading() }, style = ts(13, 18, FontWeight.Medium), color = c.textSecondary)
+                        Text(stringResource(R.string.record_this_week), Modifier.semantics { heading() }, style = ts(13, 18, FontWeight.Medium), color = c.textSecondary)
                         Text(
                             buildAnnotatedString {
                                 append(total.toString())
-                                withStyle(SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)) { append(" reels") }
+                                withStyle(SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)) { append(stringResource(R.string.record_reels)) }
                             },
                             Modifier.padding(top = 2.dp),
                             style = ts(40, 46, FontWeight.ExtraBold, spacing = -1.0, tnum = true),

@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.market
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
+
 // Joining the market (a handle, then the rules), as a sequence of steps. Pure, so the order is tested on the JVM.
 enum class JoinStep { SIGN_IN, HANDLE, RULES }
 
@@ -8,7 +11,7 @@ enum class JoinStep { SIGN_IN, HANDLE, RULES }
 const val RULES_VERSION = 1
 
 // The line that stands in for the rules when the market asks for newer ones than this app has
-const val OLD_RULES_COPY = "Update DoomPet to read the new market rules."
+val OLD_RULES_COPY: String get() = str(R.string.join_update_doompet_to_read_the)
 
 // The market asks for rules newer than the ones this app can show: nobody can agree to them here
 fun rulesOutdated(marketVersion: Int): Boolean = marketVersion > RULES_VERSION
@@ -40,7 +43,7 @@ fun canAgree(rules: String, agreed: Boolean, busy: Boolean, outdated: Boolean = 
 // How a start ended: something to ask (open the sheet), nothing to ask (carry on), or the account couldn't be read
 enum class JoinStart { ASK, READY, FAILED }
 
-fun handleHeading(hasHandle: Boolean): String = if (hasHandle) "Change your handle" else "Pick a handle"
+fun handleHeading(hasHandle: Boolean): String = if (hasHandle) str(R.string.join_change_your_handle) else str(R.string.join_pick_a_handle)
 
 enum class JoinProblem { TAKEN, NOT_ALLOWED, OLD_RULES, OTHER }
 

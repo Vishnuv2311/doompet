@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
+
 /**
  * One line of Settings' Permissions group. The layout knows nothing about which permissions exist: callers
  * build the list, so a new permission is one more row. The whole row runs [onOpen], on or off, so a permission
@@ -12,8 +15,8 @@ data class PermissionRow(
     val onOpen: () -> Unit,
 ) {
     /** What TalkBack reads for the row. */
-    val label: String get() = if (on) "$title, on. $subtitle" else "$title, off. $subtitle. Turn on"
+    val label: String get() = if (on) str(R.string.permissions_on, title, subtitle) else str(R.string.permissions_off_turn_on, title, subtitle)
 }
 
 fun accessibilityRow(on: Boolean, name: String, onOpen: () -> Unit): PermissionRow =
-    PermissionRow("Accessibility", "Counts reels for $name", on, onOpen)
+    PermissionRow("Accessibility", str(R.string.permissions_counts_reels_for, name), on, onOpen)

@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.blockscreen
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -106,7 +109,7 @@ fun DesignCanvas(
     val density = remember(system.density) { Density(system.density, 1f) }
     CompositionLocalProvider(LocalDensity provides density) {
         BoxWithConstraints(modifier.clipToBounds()) {
-            require(constraints.hasBoundedWidth && constraints.hasBoundedHeight) { "DesignCanvas needs a bounded size" }
+            require(constraints.hasBoundedWidth && constraints.hasBoundedHeight) { stringResource(R.string.design_canvas_designcanvas_needs_a_bounded_size) }
             val w = constraints.maxWidth
             val h = constraints.maxHeight
             val box = fitCanvas(w.toFloat(), h.toFloat(), design.aspect)
@@ -216,9 +219,9 @@ private val threeLayers = BlockDesign(
     aspect = 0.45f,
     background = Background.Colour(PALETTE[3]),
     layers = listOf(
-        layer("a", "Put it down.", yellow, DesignFont.IMPACT, Pill.NONE, 0.5f, 0.25f, 1.75f, -4f),
-        layer("b", "You said 45 minutes.", cyan, DesignFont.SERIF, Pill.TRANSLUCENT, 0.5f, 0.42f),
-        layer("c", "Not today.", white, DesignFont.TYPEWRITER, Pill.SOLID, 0.5f, 0.6f, 1.2f, 6f),
+        layer("a", str(R.string.design_canvas_put_it_down), yellow, DesignFont.IMPACT, Pill.NONE, 0.5f, 0.25f, 1.75f, -4f),
+        layer("b", str(R.string.design_canvas_you_said_45_minutes), cyan, DesignFont.SERIF, Pill.TRANSLUCENT, 0.5f, 0.42f),
+        layer("c", str(R.string.design_canvas_not_today), white, DesignFont.TYPEWRITER, Pill.SOLID, 0.5f, 0.6f, 1.2f, 6f),
     ),
 )
 

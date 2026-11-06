@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
@@ -49,13 +51,13 @@ import kotlinx.coroutines.withContext
 
 // What to tell the user when the server refused to start a job or a redo
 internal fun StartFailure.text(): String = when (this) {
-    is StartFailure.PriceChanged -> "The price changed to $credits credits. Tap again to pay that."
+    is StartFailure.PriceChanged -> str(R.string.make_view_model_the_price_changed_to_credits, credits)
     StartFailure.NoIdea -> NO_IDEA
-    StartFailure.NoCredits -> "No credits left. Buy a pack in Settings."
-    StartFailure.Paused -> "Our AI is paused for this account."
-    StartFailure.SignedOut -> "Sign in first."
-    StartFailure.SceneDeleted -> "That scene was deleted."
-    StartFailure.Other -> "Couldn't start. Check your connection and try again."
+    StartFailure.NoCredits -> str(R.string.make_view_model_no_credits_left_buy_a)
+    StartFailure.Paused -> str(R.string.make_view_model_our_ai_is_paused_for)
+    StartFailure.SignedOut -> str(R.string.make_view_model_sign_in_first)
+    StartFailure.SceneDeleted -> str(R.string.make_view_model_that_scene_was_deleted)
+    StartFailure.Other -> str(R.string.make_view_model_couldn_t_start_check_your)
 }
 
 // A listing taken out of the market after the composer opened is refused by the server as not found; one it can't
@@ -165,7 +167,7 @@ val MakeState.phase: MakePhase get() {
 val MakeState.failure: String? get() {
     val job = job ?: return null
     if (job.running || job.status == "done") return null
-    return (job.error ?: "Couldn't make your scene").trimEnd('.') + "." + if (job.refunded) " Your credits are back." else ""
+    return (job.error ?: str(R.string.results_couldn_t_make_your_scene)).trimEnd('.') + "." + if (job.refunded) " Your credits are back." else ""
 }
 
 @HiltViewModel
@@ -302,7 +304,7 @@ class MakeViewModel @Inject constructor(
         if (photo == null) return
         viewModelScope.launch {
             val thumb = withContext(Dispatchers.IO) { runCatching { decodeThumb(context.contentResolver, photo, THUMB_PX).asImageBitmap() }.getOrNull() }
-            if (thumb == null) _state.update { it.copy(photo = null, error = "Couldn't read that photo") }
+            if (thumb == null) _state.update { it.copy(photo = null, error = str(R.string.make_view_model_couldn_t_read_that_photo)) }
             else _state.update { if (it.photo == photo) it.copy(photoThumb = thumb) else it }
         }
     }
@@ -363,7 +365,7 @@ class MakeViewModel @Inject constructor(
     // activityContext: the sign-in sheet shows over the activity
     fun signIn(activityContext: Context) = viewModelScope.launch {
         runCatching { account.signIn(activityContext) }
-            .onFailure { e -> _state.update { it.copy(error = "Couldn't sign in. ${e.message.orEmpty()}".trim()) } }
+            .onFailure { e -> _state.update { it.copy(error = str(R.string.make_view_model_couldn_t_sign_in, e.message.orEmpty()).trim()) } }
     }
 
     fun make() {

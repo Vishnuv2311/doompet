@@ -1,16 +1,18 @@
 package dev.vishnuv.realitycheck.cloud
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import kotlin.coroutines.cancellation.CancellationException
 
 // Reporting a scene Our AI made, which Play requires of an app that makes AI content. The server only records it;
 // see docs/scene-reports.md. wire is what functions/src/reports.ts accepts.
 enum class ReportReason(val wire: String, val label: String) {
-    SEXUAL("sexual", "Sexual content"),
-    VIOLENT("violent", "Far too violent or gory"),
-    HATE("hate", "Hate or bullying"),
-    REAL_PERSON("real_person", "Shows a real person or a child"),
-    COPIED("copied", "Copied from someone else"),
-    OTHER("other", "Something else"),
+    SEXUAL("sexual", str(R.string.scene_report_sexual_content)),
+    VIOLENT("violent", str(R.string.scene_report_far_too_violent_or_gory)),
+    HATE("hate", str(R.string.scene_report_hate_or_bullying)),
+    REAL_PERSON("real_person", str(R.string.scene_report_shows_a_real_person_or)),
+    COPIED("copied", str(R.string.scene_report_copied_from_someone_else)),
+    OTHER("other", str(R.string.scene_report_something_else)),
 }
 
 sealed interface ReportState {
@@ -19,7 +21,7 @@ sealed interface ReportState {
     data object Sent : ReportState
 }
 
-const val REPORT_FAILED = "Couldn't send it. Check the connection and try again."
+val REPORT_FAILED: String get() = str(R.string.scene_report_couldn_t_send_it_check)
 
 suspend fun sendReport(reason: ReportReason, send: suspend (ReportReason) -> Unit): ReportState =
     try {

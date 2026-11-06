@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.notes
 
+import dev.vishnuv.realitycheck.util.text
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
@@ -59,10 +60,10 @@ object PetNotes {
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
     fun morning(context: Context, note: MorningNote, picture: Bitmap?) =
-        post(context, MORNING, ID_MORNING, note.title, note.body, picture)
+        post(context, MORNING, ID_MORNING, context.text(note.title), context.text(note.body), picture)
 
     fun headsUp(context: Context, note: HeadsUpNote, picture: Bitmap?) =
-        post(context, HEADS_UP, ID_HEADS_UP, note.title, note.body, picture)
+        post(context, HEADS_UP, ID_HEADS_UP, context.text(note.title), context.text(note.body), picture)
 
     // Android's page for this app's notifications, where each channel can be turned off
     fun settingsIntent(context: Context): Intent =

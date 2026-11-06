@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +62,7 @@ import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
 // The words a person says to agree to the rules: the one checkbox, as the spec has it
-internal const val AGREE_LINE = "These are my scenes to share, and DoomPet may list them and let people remake them."
+internal val AGREE_LINE: String get() = str(R.string.join_steps_these_are_my_scenes_to)
 
 // The sheet that joins the market: sign in, pick a handle, read the rules and agree. Each step is one screen in the
 // sheet; a refusal goes back to the step that can fix it. The caller says what happens once joined.
@@ -123,10 +126,10 @@ internal fun JoinContent(
 
 @Composable
 private fun SignInStep(state: JoinUi, onSignIn: () -> Unit) {
-    Heading("Sign in to share", "Sharing a scene needs a DoomPet account. Sign in with Google.")
+    Heading(stringResource(R.string.join_steps_sign_in_to_share), stringResource(R.string.join_steps_sharing_a_scene_needs_a))
     ErrorLine(state.error)
     RcAccentButton(
-        if (state.busy) "Signing in…" else "Sign in with Google",
+        if (state.busy) stringResource(R.string.join_steps_signing_in) else stringResource(R.string.join_steps_sign_in_with_google),
         onSignIn,
         Modifier.fillMaxWidth().padding(top = 16.dp),
         enabled = !state.busy,
@@ -138,7 +141,7 @@ private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -
     val c = RcTheme.colors
     Heading(
         handleHeading(state.hasHandle),
-        "Your handle shows on every scene you share.",
+        stringResource(R.string.join_steps_your_handle_shows_on_every),
     )
     MarketField(
         label = "Handle",
@@ -156,7 +159,7 @@ private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -
     }
     ErrorLine(state.error)
     RcAccentButton(
-        "Continue",
+        stringResource(R.string.join_steps_continue),
         onContinue,
         Modifier.fillMaxWidth().padding(top = 16.dp),
         enabled = !state.busy && Handles.normalize(state.text) != null,
@@ -166,7 +169,7 @@ private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -
 @Composable
 private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> Unit, onRetryRules: () -> Unit) {
     val c = RcTheme.colors
-    Heading("Market rules", null)
+    Heading(stringResource(R.string.join_steps_market_rules), null)
     // The market asks for newer rules than this app has: only an update can show them, so there is nothing to agree to
     if (state.rulesOutdated) {
         Text(OLD_RULES_COPY, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
@@ -174,9 +177,9 @@ private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> U
     }
     // Without the text there is nothing to agree to: a retry line stands in, and the button stays off
     if (state.rules.isBlank()) {
-        Text("Couldn't load the rules.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        Text(stringResource(R.string.join_steps_couldn_t_load_the_rules), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
         ErrorLine(state.error)
-        RcSecondaryButton("Try again", onRetryRules, Modifier.fillMaxWidth().padding(top = 12.dp))
+        RcSecondaryButton(stringResource(R.string.our_ai_tab_try_again), onRetryRules, Modifier.fillMaxWidth().padding(top = 12.dp))
         return
     }
     val paragraphs = state.rules.split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() }
@@ -196,7 +199,7 @@ private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> U
     AgreeRow(state.agreed, onAgree)
     ErrorLine(state.error)
     RcAccentButton(
-        if (state.busy) "Joining…" else "Agree and join",
+        if (state.busy) stringResource(R.string.join_steps_joining) else stringResource(R.string.join_steps_agree_and_join),
         onJoin,
         Modifier.fillMaxWidth().padding(top = 12.dp),
         enabled = canAgree(state.rules, state.agreed, state.busy, state.rulesOutdated),
@@ -290,7 +293,7 @@ private fun Heading(title: String, body: String?) {
 
 // ---- Previews ----
 
-private val PREVIEW_RULES = "The market is where DoomPet users share scenes with each other.\n\nAny kind of scene can be listed. A person checks every scene before it goes live."
+private val PREVIEW_RULES = str(R.string.join_steps_the_market_is_where_doompet)
 
 @Composable
 private fun PreviewJoin(dark: Boolean, state: JoinUi) {

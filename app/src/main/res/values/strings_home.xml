@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_cards_want_a_note_when_you">Want a note when you\'re close to the limit, and one each morning?</string>
+    <string name="home_cards_no_thanks">No thanks</string>
+    <string name="home_cards_yes_tell_me">Yes, tell me</string>
+    <string name="home_cards_yesterday_went_well_i_can">Yesterday went well. I can keep watch from your home screen.</string>
+    <string name="home_cards_add_widget">Add widget</string>
+    <string name="home_scenes">Scenes</string>
+    <string name="home_make">Make</string>
+    <string name="home_stats">Stats</string>
+    <string name="home_limits">Limits</string>
+    <string name="home_settings">Settings</string>
+    <string name="home_daily_limit_reels_change">Daily limit %1$s reels, change</string>
+    <string name="home_of_reels">of %1$s reels</string>
+    <string name="home_obituary">Obituary</string>
+    <string name="home_raise_the_limit_to_bring">Raise the limit to bring %1$s back</string>
+    <string name="limit_bring_back">Bring %1$s back?</string>
+    <string name="limit_how_many_reels_can_take">How many reels can %1$s take?</string>
+    <string name="limit_fewer">Fewer</string>
+    <string name="limit_reels_a_day">reels a day</string>
+    <string name="limit_more">More</string>
+    <string name="limit_this_raises_your_daily_limit">"This raises your daily limit to "</string>
+    <string name="limit_reels">%1$s reels</string>
+    <string name="limit_is_back_right_away_and">. %1$s is back right away and goes again at %2$s.</string>
+    <string name="limit_at">"At "</string>
+    <string name="limit_is_done_for_the_day">" %1$s is done for the day. It\'s back at midnight, and nothing gets blocked."</string>
+    <string name="home_reels_today">%1$s reels today</string>
+    <string name="home_state_watching_instagram_youtube_and_snapchat">Watching Instagram, YouTube and Snapchat</string>
+    <string name="home_state_not_watching_turn_on_in">Not watching. Turn on in Accessibility</string>
+    <string name="home_state_back_at_midnight_in">Back at midnight, in %1$s</string>
+    <string name="home_state_health_of">Health %1$s of %2$s</string>
+    <string name="obituary_all_on">%1$s, all on %2$s.</string>
+    <string name="today_bit_tense">Bit tense.</string>
+    <string name="today_this_is_fine">This is fine.</string>
+    <string name="today_i_can_see_the_light">I can see the light.</string>
+    <string name="today_is_very_sick">%1$s is very sick.</string>
+    <string name="today_didn_t_make_it">%1$s didn\'t make it.</string>
+</resources>

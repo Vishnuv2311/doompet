@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.cloud
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
@@ -29,7 +31,7 @@ interface DeleteSteps {
     suspend fun signOut()
 }
 
-const val DELETE_FAILED = "Couldn't delete the account. Check the connection and try again."
+val DELETE_FAILED: String get() = str(R.string.account_deletion_couldn_t_delete_the_account)
 
 // Nothing local changes until the server is done, so a failure leaves the user signed in to try again. After it,
 // a local failure mustn't keep them signed in to an account that's gone.
@@ -49,13 +51,13 @@ suspend fun runDeletion(steps: DeleteSteps): DeleteState {
 // What the confirm dialog says goes. credits: null while unknown.
 fun deleteAccountLines(credits: Int?): List<String> = listOf(
     when {
-        credits == null || credits <= 0 -> "Unused credits go, and don't come back."
-        credits == 1 -> "Your 1 credit goes, and doesn't come back."
-        else -> "Your $credits credits go, and don't come back."
+        credits == null || credits <= 0 -> str(R.string.account_deletion_unused_credits_go_and_don)
+        credits == 1 -> str(R.string.account_deletion_your_1_credit_goes_and)
+        else -> str(R.string.account_deletion_your_credits_go_and_don, credits)
     },
-    "The server's copies of your Our AI scenes are deleted, and a scene still being made stops.",
-    "You're signed out.",
-    "Scenes on this phone stay, but can't be fixed any more.",
+    str(R.string.account_deletion_the_server_s_copies_of),
+    str(R.string.account_deletion_you_re_signed_out),
+    str(R.string.account_deletion_scenes_on_this_phone_stay),
 )
 
 // Runs the deletion in its own scope, as Account does, so leaving Settings mid-call doesn't cancel it

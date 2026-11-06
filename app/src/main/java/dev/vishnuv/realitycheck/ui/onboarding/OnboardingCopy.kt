@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui.onboarding
 
+import dev.vishnuv.realitycheck.util.str
 import androidx.annotation.DrawableRes
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.overlay.SceneChoice
@@ -8,12 +9,12 @@ import dev.vishnuv.realitycheck.scene.SceneRef
 // The words and choices of Welcome and Pick, kept apart from the screens so a test can read them.
 
 /** Under Welcome's title. */
-fun welcomeLine(limit: Int): String = "Each reel you scroll throws one of these. It survives $limit a day."
+fun welcomeLine(limit: Int): String = str(R.string.onboarding_copy_each_reel_you_scroll_throws, limit)
 
 /** Under the picked victim's name on Pick. The baby gets very sick at the limit; the others die. */
 fun pickLine(limit: Int, choice: SceneChoice? = null): String =
-    if (choice == SceneChoice.BABY) "$limit bites a day makes it very sick. You can swap it later in Scenes."
-    else "It survives $limit a day. You can swap it later in Scenes."
+    if (choice == SceneChoice.BABY) str(R.string.onboarding_copy_bites_a_day_makes_it, limit)
+    else str(R.string.onboarding_copy_it_survives_a_day_you, limit)
 
 /**
  * What Welcome says about the scene on its stage. The baby is bitten by mosquitoes and gets very sick, so it
@@ -23,9 +24,9 @@ data class WelcomeCopy(val title: String, val line: String, val pill: String, va
 
 fun welcomeCopy(ref: SceneRef, limit: Int): WelcomeCopy =
     if (ref == SceneChoice.BABY.ref) {
-        WelcomeCopy("Meet your baby.", "Each reel you scroll sends a mosquito. By $limit bites, it's very sick.", "Send a mosquito", "Next", bites = true)
+        WelcomeCopy(str(R.string.onboarding_copy_meet_your_baby), str(R.string.onboarding_copy_each_reel_you_scroll_sends, limit), str(R.string.onboarding_copy_send_a_mosquito), "Next", bites = true)
     } else {
-        WelcomeCopy("Meet your pet.", welcomeLine(limit), "Tap to throw", "Pick your pet", bites = false)
+        WelcomeCopy(str(R.string.onboarding_copy_meet_your_pet), welcomeLine(limit), str(R.string.onboarding_copy_tap_to_throw), str(R.string.onboarding_copy_pick_your_pet), bites = false)
     }
 
 /** The victims Pick offers, in the order of its row of tiles. */

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,9 +124,9 @@ private fun ReportContent(report: ReportState, onReason: (ReportReason) -> Unit,
 private fun Reasons(report: ReportState, onReason: (ReportReason) -> Unit) {
     val c = RcTheme.colors
     val sending = (report as? ReportState.Sending)?.reason
-    Text("Report this scene", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+    Text(stringResource(R.string.market_report_report_this_scene), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
     Text(
-        "What's wrong with it? One tap sends it.",
+        stringResource(R.string.market_report_what_s_wrong_with_it),
         style = MaterialTheme.typography.bodyMedium,
         color = c.textSecondary,
         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
@@ -175,21 +177,21 @@ private fun Thanks(onDone: () -> Unit, onDelete: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            "Thanks, we got it",
+            stringResource(R.string.market_report_thanks_we_got_it),
             style = MaterialTheme.typography.headlineSmall,
             color = c.textPrimary,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Text(
-            "We'll look at this scene. You can also delete it from your phone.",
+            stringResource(R.string.report_we_ll_look_at_this),
             style = MaterialTheme.typography.bodyMedium,
             color = c.textSecondary,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
         )
-        RcPrimaryButton("Done", onDone, Modifier.fillMaxWidth())
+        RcPrimaryButton(stringResource(R.string.background_done), onDone, Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
-        RcTextAction("Delete this scene", onDelete, color = c.danger, icon = Icons.Rounded.Delete)
+        RcTextAction(stringResource(R.string.report_delete_this_scene), onDelete, color = c.danger, icon = Icons.Rounded.Delete)
     }
 }
 

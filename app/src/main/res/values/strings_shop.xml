@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shop_packs_aren_t_on_sale">Packs aren\'t on sale on this phone right now.</string>
+    <string name="shop_or_without_buying">Or without buying</string>
+    <string name="shop_credits">%1$s credits</string>
+    <string name="shop_best_value">Best value</string>
+    <string name="shop_buy_credits_for">Buy %1$s credits for %2$s</string>
+    <!-- ShopCopy -->
+    <plurals name="shop_credits">
+        <item quantity="one">%1$d credit</item>
+        <item quantity="other">%1$d credits</item>
+    </plurals>
+    <string name="shop_buy_credits">Buy credits</string>
+    <!-- %1$s: "2 credits" -->
+    <string name="shop_you_need">You need %1$s.</string>
+    <string name="shop_you_need_you_have">You need %1$s, you have %2$d.</string>
+    <string name="shop_one_time_packs">One-time packs through Google Play. No subscription.</string>
+    <string name="shop_free_line">Our AI scenes cost credits; making one with your own AI is free.</string>
+    <string name="shop_you_have">You have %1$s. %2$s</string>
+    <plurals name="shop_make_it_with_frames">
+        <item quantity="one">Make it with %1$d frame</item>
+        <item quantity="other">Make it with %1$d frames</item>
+    </plurals>
+    <string name="shop_which_you_have">%1$s, which you have</string>
+    <string name="shop_make_it_free">Make it free with your own AI</string>
+    <string name="shop_any_ai">ChatGPT, Gemini or any AI that draws</string>
+    <string name="shop_loading_packs">Loading packs</string>
+</resources>

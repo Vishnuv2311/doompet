@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,10 +66,10 @@ sealed interface ReportPhase {
 fun reportErrorLine(error: MarketError): String = when (error) {
     MarketError.Offline -> CANT_REACH
     MarketError.Gone -> GONE
-    MarketError.Broken, MarketError.SignedOut, MarketError.Refused -> "Couldn't send that. Try again."
+    MarketError.Broken, MarketError.SignedOut, MarketError.Refused -> str(R.string.market_report_couldn_t_send_that_try)
 }
 
-fun hideLabel(handle: String): String = "Hide scenes by @$handle"
+fun hideLabel(handle: String): String = str(R.string.market_report_hide_scenes_by, handle)
 
 // The sheet around the content. The caller owns whether it is open (onDismiss closes it).
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,14 +111,14 @@ fun MarketReportContent(
             .padding(bottom = 16.dp),
     ) {
         if (phase is ReportPhase.Thanks) {
-            Text("Thanks, we got it", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+            Text(stringResource(R.string.market_report_thanks_we_got_it), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
             Text(
-                "A person will look at this scene.",
+                stringResource(R.string.market_report_a_person_will_look_at),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
             )
-            RcSecondaryButton("Done", onClick = onDone, modifier = Modifier.fillMaxWidth())
+            RcSecondaryButton(stringResource(R.string.background_done), onClick = onDone, modifier = Modifier.fillMaxWidth())
             RcTextAction(
                 hideLabel(handle),
                 onHide,
@@ -123,9 +126,9 @@ fun MarketReportContent(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         } else {
-            Text("Report this scene", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+            Text(stringResource(R.string.market_report_report_this_scene), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
             Text(
-                "What's wrong with it? One tap sends it.",
+                stringResource(R.string.market_report_what_s_wrong_with_it),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
                 modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),

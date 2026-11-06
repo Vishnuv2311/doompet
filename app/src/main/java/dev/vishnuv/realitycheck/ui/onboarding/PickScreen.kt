@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.onboarding
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -126,7 +128,7 @@ fun PickScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        "Who's taking the hits?",
+                        stringResource(R.string.pick_who_s_taking_the_hits),
                         style = MaterialTheme.typography.headlineMedium,
                         color = c.textPrimary,
                         textAlign = TextAlign.Center,
@@ -163,7 +165,7 @@ fun PickScreen(
                 }
             }
         }
-        PinnedButton("Next", onNext, Modifier.align(Alignment.BottomCenter))
+        PinnedButton(stringResource(R.string.pick_next), onNext, Modifier.align(Alignment.BottomCenter))
     }
 }
 

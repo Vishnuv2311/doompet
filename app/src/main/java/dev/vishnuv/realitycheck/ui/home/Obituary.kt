@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.home
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.data.AppCount
 
 fun appLabel(packageName: String): String = when (packageName) {
@@ -15,6 +17,6 @@ fun obituary(perApp: List<AppCount>): String {
     if (apps.isEmpty()) return ""
     val total = apps.sumOf { it.count }
     val reels = if (total == 1) "1 reel" else "$total reels"
-    if (apps.size == 1) return "$reels, all on ${appLabel(apps[0].packageName)}."
+    if (apps.size == 1) return str(R.string.obituary_all_on, reels, appLabel(apps[0].packageName))
     return "$reels. " + apps.joinToString(", ") { "${it.count} on ${appLabel(it.packageName)}" } + "."
 }

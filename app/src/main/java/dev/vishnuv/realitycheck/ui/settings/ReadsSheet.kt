@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,10 +58,10 @@ fun ReadsSheet(onDismiss: () -> Unit) {
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("What DoomPet reads", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+            Text(stringResource(R.string.reads_what_doompet_reads), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
             READS.forEach { ReadLine(it) }
             Text(
-                "Only if you use Our AI",
+                stringResource(R.string.reads_only_if_you_use_our),
                 style = MaterialTheme.typography.labelMedium,
                 color = c.textSecondary,
                 modifier = Modifier.padding(top = 6.dp),
@@ -67,16 +69,16 @@ fun ReadsSheet(onDismiss: () -> Unit) {
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = c.textPrimary, fontWeight = FontWeight.SemiBold)) {
-                        append("Your words and photo go to DoomPet's server and OpenAI")
+                        append(stringResource(R.string.reads_your_words_and_photo_go))
                     }
                     withStyle(SpanStyle(color = c.textSecondary)) {
-                        append(" to draw the scene. The server deletes the photo after 7 days.")
+                        append(stringResource(R.string.reads_to_draw_the_scene_the))
                     }
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
             RcSecondaryButton(
-                "Done",
+                stringResource(R.string.background_done),
                 onClick = { scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } },
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )

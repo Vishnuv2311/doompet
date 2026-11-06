@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -132,7 +134,7 @@ internal fun MarketTile(
         inUse -> c.textPrimary
         else -> c.tileLine
     }
-    val label = "${listing.name}, by @${listing.handle}" + if (inUse) ", in use" else ""
+    val label = "${listing.name}, by @${listing.handle}" + if (inUse) stringResource(R.string.market_tiles_in_use) else ""
     Box(
         modifier
             .graphicsLayer {
@@ -247,20 +249,20 @@ internal fun MarketChips(chips: List<MarketChip>, selected: String, onSelect: (S
 @Composable
 internal fun ListEnd(onMake: () -> Unit, modifier: Modifier = Modifier) {
     Notice(
-        title = "That's all of them.",
-        body = "A person checks every scene, so this list has an end.",
+        title = stringResource(R.string.market_tiles_that_s_all_of_them),
+        body = stringResource(R.string.market_tiles_a_person_checks_every_scene),
         modifier = modifier,
-    ) { RcTextAction("Make your own", onMake, icon = Icons.Rounded.Add) }
+    ) { RcTextAction(stringResource(R.string.app_limit_make_your_own), onMake, icon = Icons.Rounded.Add) }
 }
 
 // Nothing to show yet
 @Composable
 internal fun EmptyNotice(onMake: () -> Unit, modifier: Modifier = Modifier) {
     Notice(
-        title = "Nothing here yet.",
-        body = "Yours could be first.",
+        title = stringResource(R.string.market_tiles_nothing_here_yet),
+        body = stringResource(R.string.market_tiles_yours_could_be_first),
         modifier = modifier,
-    ) { RcTextAction("Make your own", onMake, icon = Icons.Rounded.Add) }
+    ) { RcTextAction(stringResource(R.string.app_limit_make_your_own), onMake, icon = Icons.Rounded.Add) }
 }
 
 @Composable
@@ -298,7 +300,7 @@ internal fun ErrorLine(text: String, onRetry: (() -> Unit)?, modifier: Modifier 
         )
         if (onRetry != null) {
             Spacer(Modifier.size(8.dp))
-            RcTextAction("Try again", onRetry)
+            RcTextAction(stringResource(R.string.our_ai_tab_try_again), onRetry)
         }
     }
 }

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.limits
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,23 +63,23 @@ fun AccessSheet(access: Access, app: String, onGo: () -> Unit, onDismiss: () -> 
         ) {
             when (access) {
                 Access.USAGE -> {
-                    Text("To time $app, DoomPet needs Usage access", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+                    Text(stringResource(R.string.access_to_time_doompet_needs_usage, app), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
                     Spacer(Modifier.height(18.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        AccessLine(Icons.Rounded.Schedule, "It sees how long each app is open.")
-                        AccessLine(Icons.Rounded.VisibilityOff, "It never sees what you do inside them.")
-                        AccessLine(Icons.Rounded.PhoneAndroid, "Times stay on this phone.")
+                        AccessLine(Icons.Rounded.Schedule, stringResource(R.string.access_it_sees_how_long_each))
+                        AccessLine(Icons.Rounded.VisibilityOff, stringResource(R.string.access_it_never_sees_what_you))
+                        AccessLine(Icons.Rounded.PhoneAndroid, stringResource(R.string.access_times_stay_on_this_phone))
                     }
                     Spacer(Modifier.height(16.dp))
-                    Text("Next: find DoomPet in the list and switch it on.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                    Text(stringResource(R.string.access_next_find_doompet_in_the), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 }
                 Access.ACCESSIBILITY -> {
-                    Text("To close $app on time, DoomPet needs Accessibility", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+                    Text(stringResource(R.string.access_to_close_on_time_doompet, app), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
                 }
             }
             Spacer(Modifier.height(20.dp))
             RcAccentButton(
-                if (access == Access.USAGE) "Open Settings" else "Turn on",
+                if (access == Access.USAGE) stringResource(R.string.access_open_settings) else stringResource(R.string.access_turn_on),
                 onClick = {
                     if (!answered) {
                         answered = true
@@ -88,7 +90,7 @@ fun AccessSheet(access: Access, app: String, onGo: () -> Unit, onDismiss: () -> 
             )
             Spacer(Modifier.height(4.dp))
             RcTextAction(
-                "Not now",
+                stringResource(R.string.keep_card_no),
                 onClick = {
                     if (!answered) {
                         answered = true

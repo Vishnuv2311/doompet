@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.credentials.exceptions.GetCredentialCancellationException
@@ -36,10 +38,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val RULES_FILE = "market-rules.md"
-private const val SIGN_IN_FAILED = "Couldn't sign in. Try again."
-private const val JOIN_FAILED = "Couldn't join the market. Try again."
-private const val HANDLE_TAKEN = "That handle is taken."
-private const val HANDLE_NOT_ALLOWED = "That handle isn't allowed."
+private val SIGN_IN_FAILED: String get() = str(R.string.market_join_view_model_couldn_t_sign_in_try)
+private val JOIN_FAILED: String get() = str(R.string.market_join_view_model_couldn_t_join_the_market)
+private val HANDLE_TAKEN: String get() = str(R.string.market_join_view_model_that_handle_is_taken)
+private val HANDLE_NOT_ALLOWED: String get() = str(R.string.market_join_view_model_that_handle_isn_t_allowed)
 
 // Where the join sheet is: the step on screen and what it holds. joined: the handle, once the account has one.
 @Immutable

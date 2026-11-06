@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import dev.vishnuv.realitycheck.R
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -10,7 +11,7 @@ import android.widget.Toast
 const val PRIVACY_POLICY_URL = "https://doompet.web.app/privacy"
 
 fun openLink(context: Context, url: String) {
-    if (!start(context, url)) Toast.makeText(context, "No app here can open that link", Toast.LENGTH_SHORT).show()
+    if (!start(context, url)) Toast.makeText(context, R.string.toast_no_app_for_link, Toast.LENGTH_SHORT).show()
 }
 
 // A store link, not the in-app review API: Play says not to trigger that from a button, and its quota can

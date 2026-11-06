@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene_file_not_a_scene_file">Not a scene file: %1$s</string>
+    <string name="scene_file_clip_does_not_exist">%1$s: clip \"%2$s\" does not exist</string>
+</resources>

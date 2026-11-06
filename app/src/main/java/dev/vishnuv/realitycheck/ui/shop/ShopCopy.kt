@@ -1,6 +1,12 @@
 package dev.vishnuv.realitycheck.ui.shop
 
-// What the shop sheet says. Prices and packs never appear here: they come from the server and Play.
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.Txt
+import dev.vishnuv.realitycheck.util.plural
+import dev.vishnuv.realitycheck.util.txt
+
+// What the shop sheet says (words in strings_shop.xml). Prices and packs never appear here: they come from the
+// server and Play.
 
 // A way to get the scene without buying: fewer frames that the balance covers, or the free Your AI path
 sealed interface FreeRoute {
@@ -8,25 +14,25 @@ sealed interface FreeRoute {
     data object YourAi : FreeRoute
 }
 
-private fun credits(n: Int) = if (n == 1) "$n credit" else "$n credits"
+private fun credits(n: Int) = plural(R.plurals.shop_credits, n)
 
 // need is null when Settings opens the shop without a price to meet
-fun shopTitle(need: Int?, have: Int?): String = when {
-    need == null -> "Buy credits"
-    have == null -> "You need ${credits(need)}."
-    else -> "You need ${credits(need)}, you have $have."
+fun shopTitle(need: Int?, have: Int?): Txt = when {
+    need == null -> txt(R.string.shop_buy_credits)
+    have == null -> txt(R.string.shop_you_need, credits(need))
+    else -> txt(R.string.shop_you_need_you_have, credits(need), have)
 }
 
-fun shopLine(need: Int?, have: Int?): String {
-    if (need != null) return "One-time packs through Google Play. No subscription."
-    val free = "Our AI scenes cost credits; making one with your own AI is free."
-    return if (have == null) free else "You have ${credits(have)}. $free"
+fun shopLine(need: Int?, have: Int?): Txt {
+    if (need != null) return txt(R.string.shop_one_time_packs)
+    val free = txt(R.string.shop_free_line)
+    return if (have == null) free else txt(R.string.shop_you_have, credits(have), free)
 }
 
 // Title and second line of a route row
-fun routeText(route: FreeRoute): Pair<String, String> = when (route) {
-    is FreeRoute.FewerFrames -> "Make it with ${route.frames} frames" to "${credits(route.price)}, which you have"
-    FreeRoute.YourAi -> "Make it free with your own AI" to "ChatGPT, Gemini or any AI that draws"
+fun routeText(route: FreeRoute): Pair<Txt, Txt> = when (route) {
+    is FreeRoute.FewerFrames -> plural(R.plurals.shop_make_it_with_frames, route.frames) to txt(R.string.shop_which_you_have, credits(route.price))
+    FreeRoute.YourAi -> txt(R.string.shop_make_it_free) to txt(R.string.shop_any_ai)
 }
 
 // The sheet closes by itself once the balance covers the price (a purchase arrived). It stays open while the

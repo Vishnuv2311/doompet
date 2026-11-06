@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.pack
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.scene.frames.ParsedScene
 import dev.vishnuv.realitycheck.scene.frames.SceneFile
 import dev.vishnuv.realitycheck.scene.frames.parseScene
@@ -29,7 +31,7 @@ fun readSceneText(pasted: String): SceneText {
     } catch (_: SerializationException) {
         null
     } ?: return SceneText.Bad(listOf(NOT_A_SCENE))
-    val frames = root["frames"] as? JsonArray ?: return SceneText.Bad(listOf("It has no list of frames."))
+    val frames = root["frames"] as? JsonArray ?: return SceneText.Bad(listOf(str(R.string.scene_draft_it_has_no_list_of)))
     val named = JsonArray(frames.indices.map { JsonPrimitive("f%03d.webp".format(it)) })
     val json = JsonObject(root + ("frames" to named)).toString()
     return when (val parsed = parseScene(json)) {
@@ -50,4 +52,4 @@ fun buildDraftPack(json: String, frames: List<ByteArray>, id: String): PackRead 
     return PackReader.read(ByteArrayInputStream(bytes))
 }
 
-private const val NOT_A_SCENE = "That doesn't look like a scene. Copy the whole reply with the scene's JSON."
+private val NOT_A_SCENE: String get() = str(R.string.scene_draft_that_doesn_t_look_like)

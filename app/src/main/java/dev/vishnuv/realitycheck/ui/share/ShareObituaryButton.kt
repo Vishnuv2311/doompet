@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.share
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +32,7 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 fun ShareObituaryButton(busy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
     val shape = RoundedCornerShape(16.dp)
-    val label = if (busy) "Writing it up…" else "Share the obituary"
+    val label = if (busy) stringResource(R.string.share_obituary_button_writing_it_up) else stringResource(R.string.share_obituary_button_share_the_obituary)
     Row(
         modifier = modifier
             .fillMaxWidth()

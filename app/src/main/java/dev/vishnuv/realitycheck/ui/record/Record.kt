@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.record
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.data.AppCount
 import dev.vishnuv.realitycheck.data.ReelDay
 import dev.vishnuv.realitycheck.ui.home.appLabel
@@ -120,32 +122,32 @@ private fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" els
 fun daysLabel(n: Int): String = plural(n, "day", "days")
 
 fun survivedLine(r: Record): String =
-    if (r.decided == 0) "Today is day one" else "Survived ${r.survived} of ${daysLabel(r.decided)}"
+    if (r.decided == 0) str(R.string.record_today_is_day_one) else str(R.string.record_survived_of, r.survived, daysLabel(r.decided))
 
-fun notWatchingLegend(r: Record): String? = if (r.notWatching > 0) "Greyed days: not watching" else null
+fun notWatchingLegend(r: Record): String? = if (r.notWatching > 0) str(R.string.record_greyed_days_not_watching) else null
 
 fun weekLine(r: Record, locale: Locale = Locale.getDefault()): String {
-    val worst = r.worst ?: return "No reels this week."
+    val worst = r.worst ?: return str(R.string.record_no_reels_this_week)
     val name = if (worst.isToday) "today" else worst.date.format(DateTimeFormatter.ofPattern("EEE", locale))
-    return "${r.weekAverage} a day on average · worst $name, ${worst.count}"
+    return str(R.string.record_a_day_on_average_worst, r.weekAverage, name, worst.count)
 }
 
-fun offenderLabel(r: Record): String = r.offender?.let(::appLabel) ?: "None yet"
+fun offenderLabel(r: Record): String = r.offender?.let(::appLabel) ?: str(R.string.record_none_yet)
 
 fun dayDescription(d: RecordDay, locale: Locale = Locale.getDefault()): String {
     if (d.isToday) return "Today, ${plural(d.count, "reel", "reels")} so far"
-    val name = d.date.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
+    val name = d.date.format(DateTimeFormatter.ofPattern(str(R.string.record_eee_d_mmm), locale))
     return when {
-        !d.tracked -> "$name, not tracked yet"
-        d.notWatching -> "$name, not watching"
+        !d.tracked -> str(R.string.record_not_tracked_yet, name)
+        d.notWatching -> str(R.string.record_not_watching, name)
         d.dead -> "$name, ${plural(d.count, "reel", "reels")}, didn't make it"
         else -> "$name, ${plural(d.count, "reel", "reels")}, survived"
     }
 }
 
 fun feedLabel(packageName: String): String = when (packageName) {
-    "com.instagram.android" -> "Instagram Reels"
-    "com.google.android.youtube" -> "YouTube Shorts"
-    "com.snapchat.android" -> "Snapchat Spotlight"
+    "com.instagram.android" -> str(R.string.record_instagram_reels)
+    "com.google.android.youtube" -> str(R.string.record_youtube_shorts)
+    "com.snapchat.android" -> str(R.string.record_snapchat_spotlight)
     else -> appLabel(packageName)
 }

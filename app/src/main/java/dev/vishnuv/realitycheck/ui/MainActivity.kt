@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui
 
+import dev.vishnuv.realitycheck.util.str
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
@@ -170,6 +171,7 @@ import kotlinx.coroutines.runInterruptible
 import dev.vishnuv.realitycheck.stats.SceneSource
 import dev.vishnuv.realitycheck.stats.Shareable
 import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.stats.Stats
 import dev.vishnuv.realitycheck.stats.screenName
 
@@ -402,12 +404,12 @@ class MainViewModel @Inject constructor(
                 is PackRead.Ok -> {
                     val pending = withContext(Dispatchers.IO) { PendingPack.of(result.pack) }
                     if (pending.broken != null) {
-                        _message.value = "That isn't a pack DoomPet can use (${pending.broken} won't open)"
+                        _message.value = str(R.string.main_activity_that_isn_t_a_pack, pending.broken)
                     } else {
                         _pending.value = pending
                     }
                 }
-                is PackRead.Rejected -> _message.value = "That isn't a pack DoomPet can use (${result.reason})"
+                is PackRead.Rejected -> _message.value = str(R.string.main_activity_that_isn_t_a_pack_2, result.reason)
             }
         }
     }
@@ -675,10 +677,10 @@ class MainActivity : ComponentActivity() {
                                         if (usageOn.value) PermissionGuide.open(this, GuideKind.USAGE, showCard = false) else usageSheet = true
                                     },
                                     // Android's page for the app's notifications, where each kind (channel) can be turned off
-                                    PermissionRow("Notifications", "Morning report, heads-up, tracking", notesOn) { startActivity(PetNotes.settingsIntent(this)) },
+                                    PermissionRow("Notifications", str(R.string.main_activity_morning_report_heads_up_tracking), notesOn) { startActivity(PetNotes.settingsIntent(this)) },
                                 ) + listOfNotNull(
                                     // Only where the launcher can place it; with one there, the row just says so
-                                    PermissionRow("Home screen widget", "$name on your home screen", widgetOn) {
+                                    PermissionRow(str(R.string.main_activity_home_screen_widget), str(R.string.main_activity_on_your_home_screen, name), widgetOn) {
                                         if (!widgetOn) PetWidgets.requestPin(this)
                                     }.takeIf { PetWidgets.canPin(this) },
                                 ),
@@ -937,7 +939,7 @@ class MainActivity : ComponentActivity() {
                     val shopMessage by model.shopMessage.collectAsStateWithLifecycle()
                     shopMessage?.let { text ->
                         RcDialog(
-                            title = "Our AI",
+                            title = str(R.string.builder_our_ai),
                             onDismissRequest = model::dismissShopMessage,
                             confirmText = "OK",
                             onConfirm = model::dismissShopMessage,
@@ -1047,13 +1049,13 @@ class MainActivity : ComponentActivity() {
                 val uri = obituaryExporter.export(ref, card, date)
                 Stats.log(StatEvent.Shared(Shareable.OBITUARY))
                 // Our own image inbox takes pictures for the scene builder; offering it for the obituary is noise
-                val chooser = Intent.createChooser(obituaryShareIntent(uri), "Share the obituary")
+                val chooser = Intent.createChooser(obituaryShareIntent(uri), str(R.string.share_obituary_button_share_the_obituary))
                     .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this@MainActivity, ShareInActivity::class.java)))
                 startActivity(chooser)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(this@MainActivity, "Couldn't write the obituary. Try again.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, R.string.toast_obituary_failed, Toast.LENGTH_SHORT).show()
             } finally {
                 obituaryBusy.value = false
             }
@@ -1068,7 +1070,7 @@ class MainActivity : ComponentActivity() {
                 .setType(PACK_MIME)
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(send, "Share scene"))
+            startActivity(Intent.createChooser(send, str(R.string.main_activity_share_scene)))
         }
     }
 

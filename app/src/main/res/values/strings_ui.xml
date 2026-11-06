@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_activity_that_isn_t_a_pack">That isn\'t a pack DoomPet can use (%1$s won\'t open)</string>
+    <string name="main_activity_that_isn_t_a_pack_2">That isn\'t a pack DoomPet can use (%1$s)</string>
+    <string name="main_activity_morning_report_heads_up_tracking">Morning report, heads-up, tracking</string>
+    <string name="main_activity_home_screen_widget">Home screen widget</string>
+    <string name="main_activity_on_your_home_screen">%1$s on your home screen</string>
+    <string name="main_activity_share_scene">Share scene</string>
+</resources>

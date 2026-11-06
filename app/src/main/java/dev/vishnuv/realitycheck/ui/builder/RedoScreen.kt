@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.util.str
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -135,8 +137,8 @@ internal fun RedoContent(
     val action = state.action
     Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding()) {
         RcTopBar(
-            "Fix frames",
-            navigation = { RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, Modifier.minimumInteractiveComponentSize()) },
+            stringResource(R.string.redo_fix_frames),
+            navigation = { RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack, Modifier.minimumInteractiveComponentSize()) },
         )
         Column(
             Modifier
@@ -146,7 +148,7 @@ internal fun RedoContent(
                 .padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            val intro = "Tap the frames that look wrong; only those are drawn again."
+            val intro = stringResource(R.string.redo_tap_the_frames_that_look)
             Text(
                 if (state.name.isBlank()) intro else "${state.name}. $intro",
                 style = MaterialTheme.typography.bodyMedium,
@@ -173,7 +175,7 @@ internal fun RedoContent(
         NightFooter {
             Column(Modifier.rcContentWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 NoteField(state.note, onNote)
-                if (state.priceFailed) RcTextAction("Try again", onRetryPrice, Modifier.fillMaxWidth())
+                if (state.priceFailed) RcTextAction(stringResource(R.string.our_ai_tab_try_again), onRetryPrice, Modifier.fillMaxWidth())
                 freeFixNote(state.job, state.freeFixFrames)?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
                 }
@@ -207,7 +209,7 @@ private fun NoteField(value: String, onValueChange: (String) -> Unit) {
         Box(Modifier.padding(top = 2.dp)) {
             if (value.isEmpty()) {
                 Text(
-                    "The spanner floats instead of hitting",
+                    stringResource(R.string.redo_the_spanner_floats_instead_of),
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.textSecondary,
                     modifier = Modifier.clearAndSetSemantics {},
@@ -226,7 +228,7 @@ private fun NoteField(value: String, onValueChange: (String) -> Unit) {
     }
 }
 
-private const val NOTE_LABEL = "What's wrong with them? Optional"
+private val NOTE_LABEL: String get() = str(R.string.redo_what_s_wrong_with_them)
 
 @Composable
 private fun RedoProgress(state: RedoUiState, onRetryFetch: () -> Unit, onPreview: () -> Unit) {
@@ -236,25 +238,25 @@ private fun RedoProgress(state: RedoUiState, onRetryFetch: () -> Unit, onPreview
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.error?.let { Text(it, style = body, color = c.danger) }
         when {
-            state.starting -> Text("Starting…", style = body, color = c.textSecondary)
+            state.starting -> Text(stringResource(R.string.redo_starting), style = body, color = c.textSecondary)
             redo?.running == true -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = c.textSecondary, strokeWidth = 2.dp)
                 Text(
-                    "Fixing ${redo.framesDone} of ${redo.frames.size} frames. You can leave; we'll tell you when they're in.",
+                    stringResource(R.string.redo_fixing_of_frames_you_can, redo.framesDone, redo.frames.size),
                     style = body.copy(fontFeatureSettings = "tnum"),
                     color = c.textSecondary,
                 )
             }
             state.fetchFailed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Couldn't bring your new frames to this phone.", Modifier.weight(1f), style = body, color = c.danger)
-                RcTextAction("Try again", onRetryFetch)
+                Text(stringResource(R.string.redo_couldn_t_bring_your_new), Modifier.weight(1f), style = body, color = c.danger)
+                RcTextAction(stringResource(R.string.our_ai_tab_try_again), onRetryFetch)
             }
             state.fixed -> {
-                Text("Your new frames are in.", style = body, color = c.textPrimary)
-                RcSecondaryButton("Preview", onPreview, Modifier.fillMaxWidth())
+                Text(stringResource(R.string.redo_your_new_frames_are_in), style = body, color = c.textPrimary)
+                RcSecondaryButton(stringResource(R.string.redo_preview), onPreview, Modifier.fillMaxWidth())
             }
             redo?.status == "failed" -> Text(
-                (redo.error ?: "Couldn't remake those frames").trimEnd('.') + "." + if (redo.refunded) " Your credits are back." else "",
+                (redo.error ?: stringResource(R.string.redo_couldn_t_remake_those_frames)).trimEnd('.') + "." + if (redo.refunded) stringResource(R.string.redo_your_credits_are_back) else "",
                 style = body,
                 color = c.danger,
             )
@@ -292,7 +294,7 @@ private fun ClipRowView(
             row.frames.forEach { frame ->
                 FrameTile(
                     image = thumbs[frame],
-                    description = "Frame ${frame + 1}",
+                    description = stringResource(R.string.redo_frame, frame + 1),
                     modifier = Modifier.size(FRAME_DP.dp),
                     selected = frame in selected,
                     onClick = { onToggle(frame) },
@@ -318,7 +320,7 @@ private fun PlayPill(playing: Boolean, label: String, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(if (playing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(14.dp))
-        Text(if (playing) "Stop" else "Play", style = MaterialTheme.typography.labelMedium, color = c.textPrimary, maxLines = 1)
+        Text(if (playing) stringResource(R.string.redo_stop) else stringResource(R.string.redo_play), style = MaterialTheme.typography.labelMedium, color = c.textPrimary, maxLines = 1)
     }
 }
 
@@ -332,7 +334,7 @@ private fun LoopingClip(row: ClipRow, thumbs: Map<Int, ImageBitmap>) {
             at = (at + 1) % row.playing.size
         }
     }
-    FrameTile(thumbs[row.playing[at]], "${clipTitle(row.name)}, playing", Modifier.size(PLAY_DP.dp))
+    FrameTile(thumbs[row.playing[at]], stringResource(R.string.redo_playing, clipTitle(row.name)), Modifier.size(PLAY_DP.dp))
 }
 
 private const val FRAME_DP = 72
@@ -340,7 +342,7 @@ private const val PLAY_DP = 96
 
 private fun previewState(): RedoUiState {
     val job = SceneJob(
-        id = "j", status = "done", description = "A robot, people throw spanners", style = "cartoon", frames = 10, hasPhoto = false,
+        id = "j", status = "done", description = str(R.string.redo_a_robot_people_throw_spanners), style = "cartoon", frames = 10, hasPhoto = false,
         framesDone = 10, framesTotal = 10, revision = 1, packPath = null, error = null, refunded = false,
         createdAtMillis = 0, redo = RedoState("r", emptyList(), "done", 0, null, false), ultra = false, freeFixUsed = false,
     )

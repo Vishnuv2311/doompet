@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,17 +78,17 @@ private fun AddSceneCard(pending: PendingPack, onCancel: () -> Unit, onAdd: () -
     val c = RcTheme.colors
     val frames = pending.previews.size
     DialogCard {
-        Text("Add “${pending.pack.manifest.name}”?", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+        Text(stringResource(R.string.import_dialogs_add, pending.pack.manifest.name), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
         Spacer(Modifier.height(12.dp))
         Text(
-            "This scene came from outside DoomPet. It will show over your reel apps.",
+            stringResource(R.string.import_dialogs_this_scene_came_from_outside),
             style = MaterialTheme.typography.bodyMedium,
             color = c.textSecondary,
         )
         if (pending.pack.scene != null) {
             Spacer(Modifier.height(8.dp))
             Text(
-                if (frames == 1) "1 frame" else "$frames frames",
+                if (frames == 1) stringResource(R.string.import_dialogs_1_frame) else stringResource(R.string.market_scene_frames, frames),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary,
             )
@@ -96,14 +98,14 @@ private fun AddSceneCard(pending: PendingPack, onCancel: () -> Unit, onAdd: () -
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 pending.previews.forEachIndexed { i, image ->
-                    FrameTile(image, "Frame ${i + 1} of $frames", Modifier.size(72.dp))
+                    FrameTile(image, stringResource(R.string.import_dialogs_frame_of, i + 1, frames), Modifier.size(72.dp))
                 }
             }
         }
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RcSecondaryButton("Cancel", onCancel, Modifier.weight(1f))
-            RcPrimaryButton("Add", onAdd, Modifier.weight(1f))
+            RcSecondaryButton(stringResource(R.string.import_dialogs_cancel), onCancel, Modifier.weight(1f))
+            RcPrimaryButton(stringResource(R.string.import_dialogs_add_2), onAdd, Modifier.weight(1f))
         }
     }
 }

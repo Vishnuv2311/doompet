@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui.onboarding
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,7 +112,7 @@ fun WelcomeScreen(
                     },
                 )
                 Text(
-                    "DoomPet",
+                    stringResource(R.string.app_name),
                     style = MaterialTheme.typography.titleSmall,
                     color = c.textPrimary,
                     textAlign = TextAlign.Center,

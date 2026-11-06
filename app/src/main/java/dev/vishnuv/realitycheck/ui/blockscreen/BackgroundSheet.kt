@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.blockscreen
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -103,7 +105,7 @@ internal fun BackgroundSheetContent(
             .padding(horizontal = RcDimens.ScreenPadding)
             .padding(bottom = 16.dp),
     ) {
-        Text("Background", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+        Text(stringResource(R.string.background_background), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
         Spacer(Modifier.height(16.dp))
         // null is the photo tile
         val cells: List<Int?> = listOf<Int?>(null) + PALETTE
@@ -123,12 +125,12 @@ internal fun BackgroundSheetContent(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "A colour replaces the photo. Your text stays.",
+            stringResource(R.string.background_a_colour_replaces_the_photo),
             style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
             color = c.textSecondary,
         )
         Spacer(Modifier.height(16.dp))
-        RcSecondaryButton("Done", onDone, Modifier.fillMaxWidth())
+        RcSecondaryButton(stringResource(R.string.background_done), onDone, Modifier.fillMaxWidth())
     }
 }
 
@@ -155,7 +157,7 @@ private fun Ringed(on: Boolean, label: String, onClick: () -> Unit, content: @Co
 @Composable
 private fun ColourSwatch(argb: Int, on: Boolean, onClick: () -> Unit) {
     val line = if (RcTheme.colors.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
-    Ringed(on, "Colour #%06X".format(argb and 0xFFFFFF), onClick) {
+    Ringed(on, stringResource(R.string.background_colour_06x).format(argb and 0xFFFFFF), onClick) {
         Box(
             Modifier.size(SWATCH).background(Color(argb), CircleShape).border(1.dp, line, CircleShape),
             contentAlignment = Alignment.Center,
@@ -168,7 +170,7 @@ private fun ColourSwatch(argb: Int, on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun PhotoTile(on: Boolean, photo: ImageBitmap?, onClick: () -> Unit) {
     val c = RcTheme.colors
-    Ringed(on, "Photo from your phone", onClick) {
+    Ringed(on, stringResource(R.string.background_photo_from_your_phone), onClick) {
         Box(Modifier.size(SWATCH).clip(CircleShape).background(sheetWell(c)), contentAlignment = Alignment.Center) {
             if (on && photo != null) {
                 Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

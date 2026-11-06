@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
@@ -63,7 +65,7 @@ internal fun announcesUse(announced: Int, used: Int): Boolean = used > announced
 fun formatSize(bytes: Long): String = when {
     bytes < 1_000 -> "$bytes B"
     bytes < 1_000_000 -> "${bytes / 1_000} KB"
-    else -> "${(bytes / 100_000) / 10}.${(bytes / 100_000) % 10} MB"
+    else -> str(R.string.market_scene_view_model_mb, (bytes / 100_000) / 10, (bytes / 100_000) % 10)
 }
 
 // Where the page's listing stands

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -102,7 +104,7 @@ fun SettingsContent(
                 .padding(horizontal = 18.dp, vertical = 4.dp)
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(RoundedCornerShape(RcDimens.IconButtonRadius))
-                .rcButton("Back", onClick = onBack),
+                .rcButton(stringResource(R.string.action_back), onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             // Drawn only: the 48 dp box above is the one button TalkBack finds
@@ -118,7 +120,7 @@ fun SettingsContent(
             }
         }
         Text(
-            "Settings",
+            stringResource(R.string.home_settings),
             style = TextStyle(
                 fontFamily = Manrope,
                 fontSize = 34.sp,
@@ -130,74 +132,74 @@ fun SettingsContent(
             modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
         )
 
-        Section("Theme", first = true) {
+        Section(stringResource(R.string.settings_theme), first = true) {
             ThemeSegments(themeMode, onThemeMode)
         }
-        Section("Permissions") {
+        Section(stringResource(R.string.settings_permissions)) {
             SettingsGroup {
                 permissions.forEach { p ->
                     GroupRow(
                         title = p.title,
                         subtitle = p.subtitle,
-                        trailing = { if (p.on) OnState() else PillButton("Turn on", ink = false, onClick = p.onOpen) },
+                        trailing = { if (p.on) OnState() else PillButton(stringResource(R.string.access_turn_on), ink = false, onClick = p.onOpen) },
                         label = p.label,
                         onClick = p.onOpen,
                     )
                 }
             }
         }
-        Section("Account and credits") { account() }
-        Section("Market") {
+        Section(stringResource(R.string.settings_account_and_credits)) { account() }
+        Section(stringResource(R.string.market_stage_market)) {
             SettingsGroup {
                 GroupRow(
-                    title = "Market handle",
-                    subtitle = marketHandle?.let { "@$it" } ?: "Not set",
+                    title = stringResource(R.string.settings_market_handle),
+                    subtitle = marketHandle?.let { "@$it" } ?: stringResource(R.string.settings_not_set),
                     trailing = { RcChevron() },
                     onClick = onMarketHandle,
                 )
                 if (hiddenCreators > 0) {
                     GroupRow(
-                        title = "Hidden creators",
+                        title = stringResource(R.string.settings_hidden_creators),
                         subtitle = hiddenSummary(hiddenCreators),
-                        trailing = { PillButton("Clear", ink = false, onClick = onClearHidden) },
+                        trailing = { PillButton(stringResource(R.string.settings_clear), ink = false, onClick = onClearHidden) },
                     )
                 }
             }
         }
-        Section("About and privacy") {
+        Section(stringResource(R.string.settings_about_and_privacy)) {
             SettingsGroup {
                 GroupRow(
-                    title = "What DoomPet reads",
-                    subtitle = "And what it never reads",
+                    title = stringResource(R.string.reads_what_doompet_reads),
+                    subtitle = stringResource(R.string.settings_and_what_it_never_reads),
                     leading = { RowIcon(Icons.Outlined.Visibility) },
                     trailing = { RcChevron() },
                     label = "What DoomPet reads. And what it never reads",
                     onClick = { showReads = true },
                 )
                 GroupRow(
-                    title = "Privacy policy",
+                    title = stringResource(R.string.settings_privacy_policy),
                     leading = { RowIcon(Icons.Outlined.Description) },
                     trailing = { OpenIcon() },
                     onClick = { openLink(context, PRIVACY_POLICY_URL) },
                 )
                 // Nothing behind this one, so no chevron and no action
                 GroupRow(
-                    title = "About DoomPet",
-                    subtitle = "Version $version",
+                    title = stringResource(R.string.settings_about_doompet),
+                    subtitle = stringResource(R.string.settings_version, version),
                     leading = { RowIcon(Icons.Outlined.Info) },
                 )
             }
         }
         RcListRow(
-            title = "Rate DoomPet",
-            subtitle = "On Google Play",
+            title = stringResource(R.string.settings_rate_doompet),
+            subtitle = stringResource(R.string.settings_on_google_play),
             leading = { RowCircle { Icon(Icons.Outlined.StarOutline, null, tint = c.textPrimary, modifier = Modifier.size(20.dp)) } },
             trailing = { OpenIcon() },
             modifier = Modifier
                 .padding(horizontal = RcDimens.ScreenPadding)
                 .padding(top = 12.dp)
                 .clip(RcRowShape)
-                .rcButton("Rate DoomPet. On Google Play") { openStoreListing(context) },
+                .rcButton(stringResource(R.string.settings_rate_doompet_on_google_play)) { openStoreListing(context) },
         )
         Spacer(Modifier.navigationBarsPadding().height(32.dp))
     }
@@ -237,9 +239,9 @@ private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
         ThemeMode.entries.forEach { mode ->
             val on = mode == selected
             val (icon, name) = when (mode) {
-                ThemeMode.SYSTEM -> Icons.Outlined.Contrast to "System"
-                ThemeMode.LIGHT -> Icons.Outlined.LightMode to "Light"
-                ThemeMode.DARK -> Icons.Outlined.DarkMode to "Dark"
+                ThemeMode.SYSTEM -> Icons.Outlined.Contrast to stringResource(R.string.settings_system)
+                ThemeMode.LIGHT -> Icons.Outlined.LightMode to stringResource(R.string.settings_light)
+                ThemeMode.DARK -> Icons.Outlined.DarkMode to stringResource(R.string.settings_dark)
             }
             val tint = if (on) c.onInk else c.textSecondary
             // The segment fills the bar's height so the whole 52 dp is the target; the pill is inset inside it
@@ -276,13 +278,13 @@ private fun PreviewSettings(dark: Boolean, accessibilityOn: Boolean, hidden: Int
             themeMode = ThemeMode.SYSTEM,
             onThemeMode = {},
             permissions = listOf(
-                accessibilityRow(accessibilityOn, "Cat") {},
-                PermissionRow("Notifications", "Tells you when a scene is ready", on = false) {},
+                accessibilityRow(accessibilityOn, stringResource(R.string.scene_carousel_cat)) {},
+                PermissionRow(stringResource(R.string.settings_notifications), stringResource(R.string.settings_tells_you_when_a_scene), on = false) {},
             ),
             account = {
                 SettingsGroup {
-                    GroupRow(title = "Signed in with Google", subtitle = "asha.k@example.com", trailing = { RcChevron() }, onClick = {})
-                    GroupRow(title = "12 credits", subtitle = "Spent on Our AI scenes", trailing = { PillButton("Buy credits", ink = true) {} })
+                    GroupRow(title = stringResource(R.string.account_section_signed_in_with_google), subtitle = stringResource(R.string.settings_asha_k_gmail_com), trailing = { RcChevron() }, onClick = {})
+                    GroupRow(title = stringResource(R.string.settings_12_credits), subtitle = stringResource(R.string.account_section_spent_on_our_ai_scenes), trailing = { PillButton(stringResource(R.string.account_section_buy_credits), ink = true) {} })
                 }
             },
             version = "2.0",

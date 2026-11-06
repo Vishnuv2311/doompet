@@ -1,20 +1,25 @@
 package dev.vishnuv.realitycheck.notes
 
+import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.ui.home.Today
+import dev.vishnuv.realitycheck.util.Txt
+import dev.vishnuv.realitycheck.util.plural
+import dev.vishnuv.realitycheck.util.txt
 import java.time.Duration
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
-// What the pet's notes say and when, in its deadpan voice. Pure, so it's JVM-tested.
+// What the pet's notes say and when, in its deadpan voice. Pure, so it's JVM-tested; the words are in
+// strings_notes.xml.
 
-data class MorningNote(val title: String, val body: String, val survived: Boolean)
+data class MorningNote(val title: Txt, val body: Txt, val survived: Boolean)
 
 // Yesterday, judged by yesterday's own limit. Only sent for a day the service was watching.
 fun morningNote(name: String, count: Int, limit: Int): MorningNote =
     if (count < limit) {
-        MorningNote("$name made it through yesterday.", "$count of $limit reels. Today starts fresh.", survived = true)
+        MorningNote(txt(R.string.note_morning_survived_title, name), txt(R.string.note_morning_survived_body, count, limit), survived = true)
     } else {
-        MorningNote("$name had a rough day yesterday.", "$count reels, limit $limit. Back to full health today.", survived = false)
+        MorningNote(txt(R.string.note_morning_rough_title, name), txt(R.string.note_morning_rough_body, count, limit), survived = false)
     }
 
 const val MORNING_HOUR = 9
@@ -28,7 +33,7 @@ fun untilNextMorning(now: ZonedDateTime, hour: Int = MORNING_HOUR): Duration {
 
 enum class HeadsUp { FEW_LEFT, LAST }
 
-data class HeadsUpNote(val title: String, val body: String)
+data class HeadsUpNote(val title: Txt, val body: Txt)
 
 // How many reels left the first heads-up comes at: 10 for an ordinary limit, fewer for a small one, so it never
 // lands in the first half of the day's reels. None below 10: the last-reel note is enough.
@@ -46,6 +51,6 @@ fun headsUpFor(count: Int, limit: Int): HeadsUp? = when {
 }
 
 fun headsUpNote(kind: HeadsUp, name: String, count: Int, limit: Int): HeadsUpNote = when (kind) {
-    HeadsUp.FEW_LEFT -> HeadsUpNote("${limit - count} reels left today.", "$name: “${Today(count, limit, name, true).status}”")
-    HeadsUp.LAST -> HeadsUpNote("Last reel.", "One more and $name takes the last hit.")
+    HeadsUp.FEW_LEFT -> HeadsUpNote(plural(R.plurals.note_reels_left_today, limit - count), txt(R.string.note_few_left_body, name, Today(count, limit, name, true).status))
+    HeadsUp.LAST -> HeadsUpNote(txt(R.string.note_last_reel_title), txt(R.string.note_last_reel_body, name))
 }

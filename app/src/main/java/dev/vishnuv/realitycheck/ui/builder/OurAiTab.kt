@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -138,7 +141,7 @@ fun OurAiTab(
                 IdeaCard(listing.asSource().credit, listing.idea, pad, problem = if (canMakeWithOurAi(listing)) null else NO_IDEA)
                 Spacer(Modifier.height(12.dp))
             } else if (state.listingLoading) {
-                IdeaCard("Getting the scene…", "", pad)
+                IdeaCard(stringResource(R.string.our_ai_tab_getting_the_scene), "", pad)
                 Spacer(Modifier.height(12.dp))
             } else {
                 WordsField(state.description, model::setDescription, pad)
@@ -152,9 +155,9 @@ fun OurAiTab(
                 onRemove = { model.setPhoto(null) },
                 modifier = pad,
             )
-            Label("Style")
+            Label(stringResource(R.string.our_ai_tab_style))
             if (listing != null) FixedStyle(listing.style, pad) else StyleTiles(state.style, model::setStyle, pad)
-            Label("Frames", end = "More frames, smoother moves")
+            Label(stringResource(R.string.our_ai_tab_frames), end = stringResource(R.string.our_ai_tab_more_frames_smoother_moves))
             FramesSection(state, onPick = model::setFrames, onRetry = model::refreshPrice, modifier = pad)
             // A listing's copy is made the normal way, several frames to a sheet
             if (listing == null && !state.listingLoading) {
@@ -219,13 +222,13 @@ fun OurAiTab(
     }
     if (ultraInfo) {
         RcDialog(
-            title = "Ultra Thinking",
+            title = stringResource(R.string.our_ai_tab_ultra_thinking),
             onDismissRequest = { ultraInfo = false },
             confirmText = "OK",
             onConfirm = { ultraInfo = false },
         ) {
             Text(
-                "Draws each frame on its own instead of several on one sheet. It takes longer and costs more credits.",
+                stringResource(R.string.our_ai_tab_draws_each_frame_on_its),
                 style = MaterialTheme.typography.bodyMedium,
                 color = RcTheme.colors.textSecondary,
             )
@@ -294,13 +297,13 @@ private fun WordsField(value: String, onChange: (String) -> Unit, modifier: Modi
                     .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
             ) {
                 Text(
-                    "What gets hit, and with what?",
+                    stringResource(R.string.our_ai_tab_what_gets_hit_and_with),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = c.textSecondary,
                 )
                 Box(Modifier.padding(top = 4.dp)) {
                     if (value.isEmpty()) {
-                        Text("my red car, kids throw stones at it", style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                        Text(stringResource(R.string.our_ai_tab_my_red_car_kids_throw), style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     }
                     inner()
                 }
@@ -356,7 +359,7 @@ private fun FixedStyle(style: KitStyle, modifier: Modifier = Modifier) {
         Column(Modifier.weight(1f)) {
             Text(style.label, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
             Text(
-                "Same style as theirs",
+                stringResource(R.string.our_ai_tab_same_style_as_theirs),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary,
                 modifier = Modifier.padding(top = 2.dp),
@@ -384,8 +387,8 @@ private fun PhotoRow(state: MakeState, onAdd: () -> Unit, onRemove: () -> Unit, 
     val hasPhoto = state.photo != null
     // From a listing the photo is the victim, so it is needed
     val remix = state.fromListing != null
-    val title = if (hasPhoto) "Photo added" else if (remix) "Add your photo" else "Add a photo"
-    val line = if (remix) "Needed. Your photo becomes the pet." else "Optional. The scene is drawn from it."
+    val title = if (hasPhoto) stringResource(R.string.our_ai_tab_photo_added) else if (remix) stringResource(R.string.our_ai_tab_add_your_photo) else stringResource(R.string.our_ai_tab_add_a_photo)
+    val line = if (remix) stringResource(R.string.our_ai_tab_needed_your_photo_becomes_the) else stringResource(R.string.our_ai_tab_optional_the_scene_is_drawn)
     Row(
         modifier
             .fillMaxWidth()
@@ -404,7 +407,7 @@ private fun PhotoRow(state: MakeState, onAdd: () -> Unit, onRemove: () -> Unit, 
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) {
-                Image(thumb, contentDescription = "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp))
+                Image(thumb, contentDescription = stringResource(R.string.our_ai_tab_your_photo), contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp))
             } else if (!hasPhoto) {
                 Icon(Icons.Rounded.Image, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(28.dp))
             }
@@ -420,7 +423,7 @@ private fun PhotoRow(state: MakeState, onAdd: () -> Unit, onRemove: () -> Unit, 
                     .minimumInteractiveComponentSize()
                     .size(44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .rcButton("Remove photo", onClick = onRemove),
+                    .rcButton(stringResource(R.string.our_ai_tab_remove_photo), onClick = onRemove),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.Close, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
@@ -435,7 +438,7 @@ private fun FramesSection(state: MakeState, onPick: (Int) -> Unit, onRetry: () -
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.stops.isEmpty()) {
             if (!state.priceFailed) {
-                Text("Getting what's on offer…", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                Text(stringResource(R.string.our_ai_tab_getting_what_s_on_offer), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             }
         } else {
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -449,7 +452,7 @@ private fun FramesSection(state: MakeState, onPick: (Int) -> Unit, onRetry: () -
             }
         }
         // The frame counts and the price come from the server; either can fail
-        if (state.priceFailed) RcTextAction("Try again", onRetry)
+        if (state.priceFailed) RcTextAction(stringResource(R.string.our_ai_tab_try_again), onRetry)
     }
 }
 
@@ -494,22 +497,22 @@ private fun UltraRow(on: Boolean, onInfo: () -> Unit, onChange: (Boolean) -> Uni
     ) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ultra Thinking", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                Text(stringResource(R.string.our_ai_tab_ultra_thinking), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 // 18 dp to look at, 48 dp to touch
                 Box(
                     Modifier
                         .minimumInteractiveComponentSize()
                         .clickable(role = Role.Button, onClick = onInfo)
-                        .semantics { contentDescription = "About Ultra Thinking" },
+                        .semantics { contentDescription = str(R.string.our_ai_tab_about_ultra_thinking) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Info, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
                 }
             }
-            Text("Draws each frame on its own. Costs more.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Text(stringResource(R.string.our_ai_tab_draws_each_frame_on_its_2), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
         // The switch has no text of its own: the box gives it its name
-        Box(Modifier.semantics(mergeDescendants = true) { contentDescription = "Ultra Thinking" }) {
+        Box(Modifier.semantics(mergeDescendants = true) { contentDescription = str(R.string.our_ai_tab_ultra_thinking) }) {
             RcSwitch(on, onChange, Modifier.minimumInteractiveComponentSize())
         }
     }

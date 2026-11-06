@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="record_the_record">The record</string>
+    <string name="record_last_4_weeks">Last 4 weeks</string>
+    <string name="record_longest_survival">Longest survival</string>
+    <string name="record_day">" day"</string>
+    <string name="record_days">" days"</string>
+    <string name="record_biggest_offender">Biggest offender</string>
+    <string name="record_this_week">This week</string>
+    <string name="record_reels">" reels"</string>
+    <string name="record_today_is_day_one">Today is day one</string>
+    <string name="record_survived_of">Survived %1$s of %2$s</string>
+    <string name="record_greyed_days_not_watching">Greyed days: not watching</string>
+    <string name="record_no_reels_this_week">No reels this week.</string>
+    <string name="record_a_day_on_average_worst">%1$s a day on average · worst %2$s, %3$s</string>
+    <string name="record_none_yet">None yet</string>
+    <string name="record_eee_d_mmm">EEE d MMM</string>
+    <string name="record_not_tracked_yet">%1$s, not tracked yet</string>
+    <string name="record_not_watching">%1$s, not watching</string>
+    <string name="record_instagram_reels">Instagram Reels</string>
+    <string name="record_youtube_shorts">YouTube Shorts</string>
+    <string name="record_snapchat_spotlight">Snapchat Spotlight</string>
+    <string name="record_reels_per_day_this_week">Reels per day this week against the limit of %1$s. The days are read in the grid above.</string>
+</resources>

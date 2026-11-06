@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
@@ -51,9 +54,9 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 // What the preview plays over: reels can be bright or dark, and a dark background shows the edges a
 // background remover left behind
 private enum class Backdrop(val label: String, val brush: Brush) {
-    LIGHT("Light reel", Brush.verticalGradient(listOf(Color(0xFFF4F1EA), Color(0xFFD9D4C7)))),
-    DARK("Dark reel", Brush.verticalGradient(listOf(Color(0xFF1B1B1F), Color(0xFF050506)))),
-    BUSY("Busy reel", Brush.linearGradient(listOf(Color(0xFF3A7BD5), Color(0xFFE96443), Color(0xFF2E8B57), Color(0xFFF2C94C)))),
+    LIGHT(str(R.string.scene_preview_light_reel), Brush.verticalGradient(listOf(Color(0xFFF4F1EA), Color(0xFFD9D4C7)))),
+    DARK(str(R.string.scene_preview_dark_reel), Brush.verticalGradient(listOf(Color(0xFF1B1B1F), Color(0xFF050506)))),
+    BUSY(str(R.string.scene_preview_busy_reel), Brush.linearGradient(listOf(Color(0xFF3A7BD5), Color(0xFFE96443), Color(0xFF2E8B57), Color(0xFFF2C94C)))),
 }
 
 // The scene playing with the real overlay code, at the real size, before it is saved. Hits run up to a
@@ -83,9 +86,9 @@ fun ScenePreviewDialog(prepare: suspend (sizePx: Int) -> PreparedScene?, onDismi
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Preview over a reel", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+            Text(stringResource(R.string.scene_preview_preview_over_a_reel), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
             Text(
-                "Real size, as it sits over a reel. Hits run to $PRACTICE_LIMIT here so you see every stage.",
+                stringResource(R.string.scene_preview_real_size_as_it_sits, PRACTICE_LIMIT),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
             )
@@ -95,7 +98,7 @@ fun ScenePreviewDialog(prepare: suspend (sizePx: Int) -> PreparedScene?, onDismi
             ) {
                 when (val s = scene) {
                     PreviewLoad.Loading -> CircularProgressIndicator(color = c.textPrimary)
-                    PreviewLoad.Failed -> Text("Couldn't read one of the images", color = Color.White)
+                    PreviewLoad.Failed -> Text(stringResource(R.string.scene_preview_couldn_t_read_one_of), color = Color.White)
                     is PreviewLoad.Ready -> AndroidView(
                         factory = { context -> player.attach(context, s.scene) },
                         modifier = Modifier.fillMaxWidth().height(PREVIEW_HEIGHT_DP.dp),
@@ -108,24 +111,24 @@ fun ScenePreviewDialog(prepare: suspend (sizePx: Int) -> PreparedScene?, onDismi
                 }
             }
             Text(
-                if (count >= PRACTICE_LIMIT) "Hit $count of $PRACTICE_LIMIT: final" else "Hit $count of $PRACTICE_LIMIT",
+                if (count >= PRACTICE_LIMIT) stringResource(R.string.scene_preview_hit_of_final, count, PRACTICE_LIMIT) else stringResource(R.string.scene_preview_hit_of, count, PRACTICE_LIMIT),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = c.textPrimary,
             )
             val ready = scene is PreviewLoad.Ready
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RcAccentButton(
-                    "Throw", { count = player.throwAt(count, 1) }, Modifier.weight(1f),
+                    stringResource(R.string.scene_preview_throw), { count = player.throwAt(count, 1) }, Modifier.weight(1f),
                     enabled = ready && count < PRACTICE_LIMIT,
                 )
                 RcSecondaryButton(
-                    "Throw 3", { count = player.throwAt(count, 3) }, Modifier.weight(1f),
+                    stringResource(R.string.scene_preview_throw_3), { count = player.throwAt(count, 3) }, Modifier.weight(1f),
                     enabled = ready && count < PRACTICE_LIMIT,
                 )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                RcTextAction("Start over", { count = player.restart() }, enabled = ready && count > 0)
-                RcTextAction("Done", onDismiss)
+                RcTextAction(stringResource(R.string.scene_preview_start_over), { count = player.restart() }, enabled = ready && count > 0)
+                RcTextAction(stringResource(R.string.background_done), onDismiss)
             }
         }
     }

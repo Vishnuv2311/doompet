@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.home
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -154,10 +157,10 @@ fun NightHome(
                             .padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Door(Icons.Outlined.Layers, "Scenes", onScenes, Modifier.weight(1f))
-                        Door(Icons.Rounded.Add, "Make", onMake, Modifier.weight(1f))
-                        Door(Icons.Outlined.BarChart, "Stats", onStats, Modifier.weight(1f))
-                        Door(Icons.Outlined.Timer, "Limits", onLimits, Modifier.weight(1f))
+                        Door(Icons.Outlined.Layers, stringResource(R.string.home_scenes), onScenes, Modifier.weight(1f))
+                        Door(Icons.Rounded.Add, stringResource(R.string.home_make), onMake, Modifier.weight(1f))
+                        Door(Icons.Outlined.BarChart, stringResource(R.string.home_stats), onStats, Modifier.weight(1f))
+                        Door(Icons.Outlined.Timer, stringResource(R.string.home_limits), onLimits, Modifier.weight(1f))
                     }
                 },
             )
@@ -222,10 +225,10 @@ private fun TopBlock(today: Today, onTurnOn: () -> Unit, onSettings: () -> Unit)
             Modifier.fillMaxWidth().height(56.dp).padding(start = RcDimens.ScreenPadding, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("DoomPet", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
             // A bare icon, as in the mockup: the stage is the only thing with a fill up here
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).rcButton("Settings", onClick = onSettings),
+                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).rcButton(stringResource(R.string.home_settings), onClick = onSettings),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Outlined.Settings, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(24.dp))
@@ -299,14 +302,14 @@ private fun Count(today: Today, onOpenLimit: () -> Unit) {
             fontFeatureSettings = "tnum",
         ),
         color = c.textPrimary,
-        modifier = Modifier.semantics { contentDescription = "${today.count} reels today" },
+        modifier = Modifier.semantics { contentDescription = str(R.string.home_reels_today, today.count) },
     )
     Spacer(Modifier.height(2.dp))
     Box(
         Modifier
             .height(48.dp)
             .clip(CircleShape)
-            .rcButton("Daily limit ${today.limit} reels, change", onClick = onOpenLimit),
+            .rcButton(stringResource(R.string.home_daily_limit_reels_change, today.limit), onClick = onOpenLimit),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -314,7 +317,7 @@ private fun Count(today: Today, onOpenLimit: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "of ${today.limit} reels",
+                stringResource(R.string.home_of_reels, today.limit),
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 color = c.textPrimary,
             )
@@ -364,7 +367,7 @@ private fun Obituary(
                 .padding(18.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Obituary", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textPrimary, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.home_obituary), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textPrimary, modifier = Modifier.weight(1f))
                 Text(date, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
             }
             Spacer(Modifier.height(8.dp))
@@ -384,12 +387,12 @@ private fun Obituary(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .rcButton("Raise the limit to bring ${today.name} back", onClick = onOpenLimit),
+                .rcButton(stringResource(R.string.home_raise_the_limit_to_bring, today.name), onClick = onOpenLimit),
             contentAlignment = Alignment.Center,
         ) {
             // A long scene name wraps once, then ends in an ellipsis
             Text(
-                "Raise the limit to bring ${today.name} back",
+                stringResource(R.string.home_raise_the_limit_to_bring, today.name),
                 style = MaterialTheme.typography.labelLarge,
                 color = c.textSecondary,
                 textAlign = TextAlign.Center,

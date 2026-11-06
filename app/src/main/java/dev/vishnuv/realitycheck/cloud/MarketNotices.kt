@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.cloud
 
+import dev.vishnuv.realitycheck.util.str
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -41,7 +42,7 @@ object MarketNotices {
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_doompet)
             .setContentTitle(title)
-            .setContentText("Tap to open it.")
+            .setContentText(str(R.string.market_notices_tap_to_open_it))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

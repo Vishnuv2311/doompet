@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -124,7 +126,7 @@ fun OnState() {
         Box(Modifier.size(8.dp).clip(CircleShape).background(c.textPrimary))
         Spacer(Modifier.width(6.dp))
         Text(
-            "On",
+            stringResource(R.string.settings_on),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = c.textPrimary,
             maxLines = 1,

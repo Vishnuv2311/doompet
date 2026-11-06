@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.widget
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.ui.home.Today
 
 /**
@@ -24,7 +26,7 @@ fun widgetFace(count: Int, limit: Int, name: String, watching: Boolean, notWatch
     return WidgetFace(
         name = name,
         line = if (watching) today.status else notWatchingLine,
-        health = if (today.dead) "Back at midnight" else "Health ${today.left} of ${today.limit}",
+        health = if (today.dead) str(R.string.widget_face_back_at_midnight) else str(R.string.home_state_health_of, today.left, today.limit),
         healthLeft = if (today.dead) 0f else today.left.toFloat() / today.limit.coerceAtLeast(1),
         dead = today.dead,
         watching = watching,

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.cloud
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import android.app.Activity
 import android.content.Context
 import com.android.billingclient.api.BillingClient
@@ -117,7 +119,7 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     }
 
     fun buy(activity: Activity, pack: Pack) {
-        val uid = account.uid ?: return run { _message.value = "Sign in first" }
+        val uid = account.uid ?: return run { _message.value = str(R.string.shop_sign_in_first) }
         val params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(pack.details).build()))
             // Ties the purchase to this account; the server checks it before granting credits
@@ -140,8 +142,8 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
                     client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()) { _, _ -> cont.resume(Unit) }
                 }
                 ((answer.getData() as Map<*, *>)["granted"] as? Number)?.toInt() ?: 0
-            }.onSuccess { granted -> if (granted > 0) _message.value = "Added $granted credits" }
-                .onFailure { _message.value = "Your purchase is safe; credits will be added next time you open DoomPet" }
+            }.onSuccess { granted -> if (granted > 0) _message.value = str(R.string.shop_added_credits, granted) }
+                .onFailure { _message.value = str(R.string.shop_your_purchase_is_safe_credits) }
             redeeming.remove(purchase.purchaseToken)
         }
     }

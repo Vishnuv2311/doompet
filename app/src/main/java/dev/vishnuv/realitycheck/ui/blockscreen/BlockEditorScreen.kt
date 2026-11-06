@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.blockscreen
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -133,7 +136,7 @@ private val ChromeFill = Color.Black.copy(alpha = 0.35f)
 private val BinRed = Color(0xFFE5484D)
 private val Ink = Color(0xFF1C1C1E)
 private const val DIM = 0.45f
-private const val SWITCH_TEXT = "Use for all limited apps"
+private val SWITCH_TEXT: String get() = str(R.string.block_editor_use_for_all_limited_apps)
 private const val FADE_MS = 150
 
 private val BIN = 64.dp
@@ -239,10 +242,10 @@ fun BlockEditorScreen(
     }
     if (asking) {
         RcConfirmDialog(
-            title = "Discard changes?",
-            text = "Your changes to the ${state.app} block screen won't be kept.",
-            keepText = "Keep editing",
-            goText = "Discard",
+            title = stringResource(R.string.block_editor_discard_changes),
+            text = stringResource(R.string.block_editor_your_changes_to_the_block, state.app),
+            keepText = stringResource(R.string.block_editor_keep_editing),
+            goText = stringResource(R.string.block_editor_discard),
             onKeep = { asking = false },
             onGo = {
                 asking = false
@@ -253,8 +256,8 @@ fun BlockEditorScreen(
     LaunchedEffect(state.failure) {
         val failure = state.failure ?: return@LaunchedEffect
         val text = when (failure) {
-            EditorFailure.SAVE -> "Couldn't save the design. Try again."
-            EditorFailure.PHOTO -> "That picture couldn't be opened."
+            EditorFailure.SAVE -> str(R.string.block_editor_couldn_t_save_the_design)
+            EditorFailure.PHOTO -> str(R.string.block_editor_that_picture_couldn_t_be)
         }
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         model.failureShown()
@@ -448,14 +451,14 @@ private class LayerA11y(
 private fun BoxScope.LoadFailed(onClose: () -> Unit) {
     SystemBarIcons(light = false)
     Text(
-        "Couldn't open this design.",
+        stringResource(R.string.block_editor_couldn_t_open_this_design),
         style = chromeText(17, FontWeight.SemiBold),
         color = Color.White,
         textAlign = TextAlign.Center,
         modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
     )
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        EditorButton("Close", onClose) { ChromeIcon(Icons.Rounded.Close) }
+        EditorButton(stringResource(R.string.block_editor_close), onClose) { ChromeIcon(Icons.Rounded.Close) }
     }
     Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = BlockLayout.EditorCheckEnd, bottom = BlockLayout.EditorCheckBottom)) {
         Check(enabled = false, onClick = {})
@@ -503,8 +506,8 @@ private fun Ghosts(app: String, lit: Boolean, dragging: Boolean) {
     val openText by animateFloatAsState(if (lit) 0.95f else 0.45f, tween(FADE_MS), label = "openText")
     val change by animateFloatAsState(if (dragging) 0f else 0.45f, tween(FADE_MS), label = "change")
     Box(Modifier.fillMaxSize().navigationBarsPadding().clearAndSetSemantics {}) {
-        GhostPill("Close $app", BlockLayout.CloseBottom, BlockLayout.CloseHeight, { closeLine }, { closeText }, FontWeight.Bold)
-        GhostPill("Open in ${OPEN_WAIT_S}s", BlockLayout.OpenBottom, BlockLayout.OpenHeight, { openLine }, { openText }, FontWeight.SemiBold)
+        GhostPill(stringResource(R.string.block_editor_close_2, app), BlockLayout.CloseBottom, BlockLayout.CloseHeight, { closeLine }, { closeText }, FontWeight.Bold)
+        GhostPill(stringResource(R.string.block_editor_open_in_s, OPEN_WAIT_S), BlockLayout.OpenBottom, BlockLayout.OpenHeight, { openLine }, { openText }, FontWeight.SemiBold)
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -514,7 +517,7 @@ private fun Ghosts(app: String, lit: Boolean, dragging: Boolean) {
                 .graphicsLayer { alpha = change },
             contentAlignment = Alignment.Center,
         ) {
-            Text("Change the limit", style = chromeText(15, FontWeight.SemiBold), color = Color.White, maxLines = 1)
+            Text(stringResource(R.string.block_editor_change_the_limit), style = chromeText(15, FontWeight.SemiBold), color = Color.White, maxLines = 1)
         }
     }
 }
@@ -580,9 +583,9 @@ private fun Hint(design: BlockDesign) {
             Modifier.fillMaxWidth().align(Alignment.Center).offset(y = (-24).dp).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Tap to type", style = chromeText(30, FontWeight.SemiBold).copy(lineHeight = 36.sp, letterSpacing = (-0.4).sp), color = colour, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.block_editor_tap_to_type), style = chromeText(30, FontWeight.SemiBold).copy(lineHeight = 36.sp, letterSpacing = (-0.4).sp), color = colour, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
-            Text("or add a photo from the top bar", style = chromeText(15, FontWeight.Medium), color = colour, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.block_editor_or_add_a_photo_from), style = chromeText(15, FontWeight.Medium), color = colour, textAlign = TextAlign.Center)
         }
     }
 }
@@ -601,14 +604,14 @@ private fun TopBar(canUndo: Boolean, actions: EditorActions) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EditorButton("Close", actions.close) { ChromeIcon(Icons.Rounded.Close) }
+        EditorButton(stringResource(R.string.block_editor_close), actions.close) { ChromeIcon(Icons.Rounded.Close) }
         AnimatedVisibility(canUndo, enter = fadeIn(tween(FADE_MS)), exit = fadeOut(tween(FADE_MS))) {
-            EditorButton("Undo", actions.undo) { ChromeIcon(Icons.AutoMirrored.Rounded.Undo) }
+            EditorButton(stringResource(R.string.block_editor_undo), actions.undo) { ChromeIcon(Icons.AutoMirrored.Rounded.Undo) }
         }
         Spacer(Modifier.weight(1f))
-        EditorButton("Add photo", actions.photo) { ChromeIcon(Icons.Outlined.Image) }
-        EditorButton("Background colour", actions.background) { ChromeIcon(Icons.Outlined.Palette) }
-        EditorButton("Add text", { actions.addText(0.5f, 0.5f) }) { ChromeIcon(Icons.Rounded.TextFields) }
+        EditorButton(stringResource(R.string.block_editor_add_photo), actions.photo) { ChromeIcon(Icons.Outlined.Image) }
+        EditorButton(stringResource(R.string.block_editor_background_colour), actions.background) { ChromeIcon(Icons.Outlined.Palette) }
+        EditorButton(stringResource(R.string.block_editor_add_text), { actions.addText(0.5f, 0.5f) }) { ChromeIcon(Icons.Rounded.TextFields) }
     }
 }
 
@@ -808,7 +811,7 @@ private fun SheetDarkPreview() = SheetOver(true)
 @Composable
 private fun DiscardOver(dark: Boolean) = Phone(dark) {
     BlockEditorContent(layersState.copy(selectedId = null), EditorActions())
-    RcConfirmDialog("Discard changes?", "Your changes to the Instagram block screen won't be kept.", "Keep editing", "Discard", {}, {})
+    RcConfirmDialog(str(R.string.block_editor_discard_changes), str(R.string.block_editor_your_changes_to_the_instagram), str(R.string.block_editor_keep_editing), "Discard", {}, {})
 }
 
 @Preview(name = "Discard dialog, light", widthDp = 390, heightDp = 844)

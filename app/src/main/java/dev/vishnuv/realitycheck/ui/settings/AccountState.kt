@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
+
 // What Settings' account group shows. Kept apart from the composables so each case is tested on the JVM.
 
 sealed interface AccountState {
@@ -19,7 +22,7 @@ fun accountState(signInReady: Boolean, signedIn: Boolean, email: String?, credit
 
 /** "9 credits", "1 credit", and while the count loads, a line that says so rather than a number. */
 fun creditsLabel(credits: Int?): String = when (credits) {
-    null -> "Checking credits…"
+    null -> str(R.string.account_state_checking_credits)
     1 -> "1 credit"
     else -> "$credits credits"
 }

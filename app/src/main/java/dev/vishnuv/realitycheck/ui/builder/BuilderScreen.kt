@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -107,13 +110,13 @@ fun BuilderScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
             RcTopBar(
-                title = if (remaking != null) "Remake whole scene" else if (fromListing != null) "Make it mine" else "Make a scene",
+                title = if (remaking != null) stringResource(R.string.builder_remake_whole_scene) else if (fromListing != null) stringResource(R.string.builder_make_it_mine) else stringResource(R.string.builder_make_a_scene),
                 navigation = { BackButton { onDone(null) } },
             )
             val showYourAi = remaking == null && tab == YOUR_AI
             if (remaking == null) {
                 RcSegmented(
-                    listOf("Our AI", "Your AI · free"),
+                    listOf(stringResource(R.string.builder_our_ai), stringResource(R.string.builder_your_ai_free)),
                     selected = tab,
                     onSelect = { tab = it },
                     modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
@@ -175,7 +178,7 @@ fun BuilderScreen(
             var reporting by rememberSaveable(id) { mutableStateOf(false) }
             var confirming by rememberSaveable(id) { mutableStateOf(false) }
             ReadyScreen(
-                name = state.madeName ?: "Your scene",
+                name = state.madeName ?: stringResource(R.string.builder_your_scene),
                 kind = briefLine(job?.let(::styleOf) ?: state.style, framesOf(job, state), null),
                 prepare = prepare,
                 onUse = { model.finish(); onDone(id) },
@@ -197,12 +200,12 @@ fun BuilderScreen(
                 )
             }
             if (confirming) {
-                val copy = deleteCopy(state.madeName ?: "this scene", SceneFacts(id, ourAi = true, style = null, paid = job?.price, canFix = false, remakeRunning = false))
+                val copy = deleteCopy(state.madeName ?: stringResource(R.string.builder_this_scene), SceneFacts(id, ourAi = true, style = null, paid = job?.price, canFix = false, remakeRunning = false))
                 RcConfirmDialog(
                     copy.title,
                     copy.text,
-                    keepText = "Keep it",
-                    goText = "Delete",
+                    keepText = stringResource(R.string.builder_keep_it),
+                    goText = stringResource(R.string.builder_delete),
                     onKeep = { confirming = false },
                     onGo = {
                         confirming = false
@@ -238,7 +241,7 @@ private fun framesOf(job: SceneJob?, state: MakeState): Int =
     job?.framesTotal?.takeIf { it > 0 } ?: job?.frames?.takeIf { it > 0 } ?: state.frames ?: 0
 
 internal fun copyPrompt(context: Context, prompt: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DoomPet prompt", prompt))
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(str(R.string.builder_doompet_prompt), prompt))
 }
 
 // An image the user copied (an AI app's Copy, a browser's copy image)

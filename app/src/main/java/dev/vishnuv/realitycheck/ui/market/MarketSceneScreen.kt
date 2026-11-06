@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.util.str
+import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -151,7 +153,7 @@ fun MarketSceneScreen(
         announced = state.usedCount
         if (rose) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            Toast.makeText(context, "It takes over at the next reel.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, R.string.toast_takes_over_next_reel, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -244,7 +246,7 @@ internal fun MarketSceneContent(
         when (state.listing) {
             PageListing.Loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp).clearAndSetSemantics { contentDescription = "Loading the scene" },
+                    modifier = Modifier.size(24.dp).clearAndSetSemantics { contentDescription = str(R.string.market_scene_loading_the_scene) },
                     color = c.textPrimary,
                     trackColor = c.textTertiary,
                     strokeWidth = 2.dp,
@@ -298,12 +300,12 @@ private fun PageTopBar(listing: Listing?, onReport: () -> Unit, onHide: () -> Un
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+        RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack)
         Spacer(Modifier.weight(1f))
         if (listing != null) {
-            RcIconButton(Icons.Outlined.Flag, "Report this scene", onReport)
+            RcIconButton(Icons.Outlined.Flag, stringResource(R.string.market_report_report_this_scene), onReport)
             Box {
-                RcIconButton(Icons.Rounded.MoreVert, "More", { menu = true })
+                RcIconButton(Icons.Rounded.MoreVert, stringResource(R.string.limit_more), { menu = true })
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.sheet) {
                     DropdownMenuItem(
                         text = { Text(hideLabel(listing.handle), color = c.danger) },
@@ -328,8 +330,8 @@ private fun Message(text: String, onRetry: (() -> Unit)?, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
         Text(text, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, textAlign = TextAlign.Center)
-        if (onRetry != null) RcSecondaryButton("Try again", onClick = onRetry, modifier = Modifier.fillMaxWidth())
-        RcSecondaryButton("Back", onClick = onBack, modifier = Modifier.fillMaxWidth())
+        if (onRetry != null) RcSecondaryButton(stringResource(R.string.our_ai_tab_try_again), onClick = onRetry, modifier = Modifier.fillMaxWidth())
+        RcSecondaryButton(stringResource(R.string.action_back), onClick = onBack, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -368,7 +370,7 @@ private fun ReadyPage(
                     style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
                     color = c.textPrimary,
                 )
-                Text("by @${listing.handle}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+                Text(stringResource(R.string.market_scene_by, listing.handle), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
             }
             ItsDay(listing, count, limit, animate, onCount, Modifier.padding(top = 14.dp))
             FlowRow(
@@ -377,7 +379,7 @@ private fun ReadyPage(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Fact(listing.style.label)
-                Fact("${listing.frames} frames")
+                Fact(stringResource(R.string.market_scene_frames, listing.frames))
                 Fact(formatSize(listing.bytes))
             }
             if (listing.idea.isNotBlank()) {
@@ -393,7 +395,7 @@ private fun ReadyPage(
         }
         NightFooter {
             Text(
-                "Free. It takes over at the next reel.",
+                stringResource(R.string.market_scene_free_it_takes_over_at),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary,
                 textAlign = TextAlign.Center,
@@ -401,7 +403,7 @@ private fun ReadyPage(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 UseButton(pageUseLook(state.using, state.inUse, state.broken), useProgress, onUse, Modifier.weight(1f))
-                BarButton("Make it mine", c.card, c.textPrimary, enabled = true, onClick = { onMakeItMine(listing) }, modifier = Modifier.weight(1f))
+                BarButton(stringResource(R.string.builder_make_it_mine), c.card, c.textPrimary, enabled = true, onClick = { onMakeItMine(listing) }, modifier = Modifier.weight(1f))
             }
         }
     }
@@ -522,7 +524,7 @@ private fun PageStage(
         }
         if (reel) {
             Text(
-                "Real size",
+                stringResource(R.string.market_scene_real_size),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold),
                 color = c.onInk,
                 modifier = Modifier
@@ -540,7 +542,7 @@ private fun PageStage(
                     .height(40.dp)
                     .clip(RoundedCornerShape(13.dp))
                     .background(c.accent)
-                    .rcButton("Scroll a reel") {
+                    .rcButton(stringResource(R.string.market_scene_scroll_a_reel)) {
                         // Only ever forward: the page's tint comes round again (reelTint), the reel never rewinds
                         reelPage += 1
                         onScroll()
@@ -548,7 +550,7 @@ private fun PageStage(
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Scroll a reel", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.onAccent, maxLines = 1)
+                Text(stringResource(R.string.market_scene_scroll_a_reel), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.onAccent, maxLines = 1)
             }
         } else {
             ThrowOneButton(onThrow, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 14.dp))
@@ -570,7 +572,7 @@ private fun ViewSwitch(reel: Boolean, onReel: (Boolean) -> Unit, modifier: Modif
             .padding(3.dp)
             .selectableGroup(),
     ) {
-        listOf(false to "Big", true to "On a reel").forEach { (value, label) ->
+        listOf(false to stringResource(R.string.market_scene_big), true to stringResource(R.string.market_scene_on_a_reel)).forEach { (value, label) ->
             val on = reel == value
             Box(
                 Modifier
@@ -663,9 +665,9 @@ private fun ItsDay(listing: Listing, count: Int, limit: Int, animate: Boolean, o
     }
     Column(modifier.padding(horizontal = RcDimens.ScreenPadding)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Its day", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.market_scene_its_day), style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
             Text(
-                "$count of $limit reels",
+                stringResource(R.string.market_scene_of_reels, count, limit),
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary,
             )
@@ -698,7 +700,7 @@ private fun ItsDay(listing: Listing, count: Int, limit: Int, animate: Boolean, o
                 val fraction = { (slider.value / max).coerceIn(0f, 1f) }
                 DayTrack(fraction, listing.stages, c.ink, c.switchTrackOff, c.textSecondary)
             },
-            modifier = Modifier.semantics { stateDescription = "$count of $limit reels" },
+            modifier = Modifier.semantics { stateDescription = str(R.string.market_scene_of_reels, count, limit) },
         )
     }
 }
@@ -725,7 +727,7 @@ private fun DayTrack(fraction: () -> Float, stages: List<Float>, active: Color, 
 
 private fun sample(idea: String = "A moth that will not leave the lamp alone, and a lamp that has had enough.") = Listing(
     id = "listing-1",
-    name = "Moth vs Lamp",
+    name = str(R.string.make_it_mine_moth_vs_lamp),
     idea = idea,
     style = KitStyle.CLAY,
     frames = 24,

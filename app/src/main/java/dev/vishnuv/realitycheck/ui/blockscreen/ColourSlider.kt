@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.blockscreen
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -106,7 +109,7 @@ internal fun ColourSlider(fraction: Float, onChange: (Float) -> Unit, modifier: 
         modifier
             .size(width = TOUCH_WIDTH, height = TRACK_HEIGHT)
             .semantics {
-                contentDescription = "Text colour"
+                contentDescription = str(R.string.colour_slider_text_colour)
                 stateDescription = "${(fraction * 100).roundToInt()}%"
                 progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f, steps = 0)
                 setProgress { v ->

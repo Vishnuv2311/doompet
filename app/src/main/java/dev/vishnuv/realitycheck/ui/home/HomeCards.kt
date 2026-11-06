@@ -16,7 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcPrimaryButton
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
@@ -58,8 +60,8 @@ fun homeCard(f: CardFacts): HomeCard? {
 fun HomeCardView(card: HomeCard, onYes: () -> Unit, onNo: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
     val (line, no, yes) = when (card) {
-        HomeCard.NOTES -> Triple("Want a note when you're close to the limit, and one each morning?", "No thanks", "Yes, tell me")
-        HomeCard.WIDGET -> Triple("Yesterday went well. I can keep watch from your home screen.", "Not now", "Add widget")
+        HomeCard.NOTES -> Triple(stringResource(R.string.home_cards_want_a_note_when_you), stringResource(R.string.home_cards_no_thanks), stringResource(R.string.home_cards_yes_tell_me))
+        HomeCard.WIDGET -> Triple(stringResource(R.string.home_cards_yesterday_went_well_i_can), stringResource(R.string.keep_card_no), stringResource(R.string.home_cards_add_widget))
     }
     Column(
         modifier

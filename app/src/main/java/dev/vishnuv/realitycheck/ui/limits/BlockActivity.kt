@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.limits
 
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.provider.Settings
@@ -528,14 +530,14 @@ private fun DesignedBlock(
                 .padding(bottom = BlockLayout.ChangeLimitBottom),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            RcAccentButton("Close $app", onClose, Modifier.fillMaxWidth().heightIn(min = BlockLayout.CloseHeight).clip(CircleShape), maxLines = 2)
+            RcAccentButton(stringResource(R.string.block_editor_close_2, app), onClose, Modifier.fillMaxWidth().heightIn(min = BlockLayout.CloseHeight).clip(CircleShape), maxLines = 2)
             // With no Opens left the slot stays empty, so Close sits where the editor's ghost shows it
             Spacer(Modifier.height(closeGap))
             if (open != null) open(Modifier.fillMaxWidth().heightIn(min = BlockLayout.OpenHeight), true)
             else Spacer(Modifier.height(BlockLayout.OpenHeight))
             Spacer(Modifier.height(openGap))
             RcTextAction(
-                "Change the limit",
+                stringResource(R.string.block_editor_change_the_limit),
                 onChangeLimit,
                 Modifier.fillMaxWidth().height(BlockLayout.ChangeLimitHeight),
                 color = ComposeColor.White.copy(alpha = CHANGE_ALPHA),
@@ -588,13 +590,13 @@ private fun PetBlock(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(24.dp))
-                RcAccentButton("Close $app", onClose, Modifier.fillMaxWidth(), maxLines = 2)
+                RcAccentButton(stringResource(R.string.block_editor_close_2, app), onClose, Modifier.fillMaxWidth(), maxLines = 2)
                 if (open != null) {
                     Spacer(Modifier.height(RcDimens.ItemGap))
                     open(Modifier.fillMaxWidth().heightIn(min = BlockLayout.OpenHeight), false)
                 }
                 Spacer(Modifier.height(4.dp))
-                RcTextAction("Change the limit", onChangeLimit, Modifier.fillMaxWidth(), color = c.textSecondary)
+                RcTextAction(stringResource(R.string.block_editor_change_the_limit), onChangeLimit, Modifier.fillMaxWidth(), color = c.textSecondary)
                 Spacer(Modifier.height(RcDimens.SectionGap))
             }
         }

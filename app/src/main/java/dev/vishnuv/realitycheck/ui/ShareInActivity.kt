@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui
 
+import dev.vishnuv.realitycheck.R
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -25,7 +26,7 @@ class ShareInActivity : ComponentActivity() {
         lifecycleScope.launch {
             val added = inbox.add(uris)
             if (added == 0) {
-                Toast.makeText(this@ShareInActivity, "DoomPet couldn't use that image", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@ShareInActivity, R.string.toast_image_unusable, Toast.LENGTH_SHORT).show()
             } else {
                 startActivity(
                     Intent(this@ShareInActivity, MainActivity::class.java)

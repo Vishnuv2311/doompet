@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.scene.frames
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -82,9 +84,9 @@ fun parseScene(text: String): ParsedScene {
         // Some editors start a saved file with a byte order mark
         sceneJson.decodeFromString(SceneFile.serializer(), text.removePrefix("\uFEFF"))
     } catch (e: SerializationException) {
-        return ParsedScene.Bad(listOf("Not a scene file: ${e.message.orEmpty().take(200)}"))
+        return ParsedScene.Bad(listOf(str(R.string.scene_file_not_a_scene_file, e.message.orEmpty().take(200))))
     } catch (e: IllegalArgumentException) {
-        return ParsedScene.Bad(listOf("Not a scene file: ${e.message.orEmpty().take(200)}"))
+        return ParsedScene.Bad(listOf(str(R.string.scene_file_not_a_scene_file, e.message.orEmpty().take(200))))
     }
     val problems = scene.problems()
     return if (problems.isEmpty()) ParsedScene.Ok(scene) else ParsedScene.Bad(problems)
@@ -112,7 +114,7 @@ fun SceneFile.problems(): List<String> {
         if (clip.fps !in 1f..60f) out += "clip \"$name\": fps ${clip.fps} is not 1 to 60"
     }
     fun clip(owner: String, name: String?) {
-        if (name != null && name !in clips) out += "$owner: clip \"$name\" does not exist"
+        if (name != null && name !in clips) out += str(R.string.scene_file_clip_does_not_exist, owner, name)
     }
 
     if (stages.size !in 2..64) out += "stages: 2 to 64, not ${stages.size}"

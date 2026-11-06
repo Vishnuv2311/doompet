@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep DoomPet running (ui/onboarding/guide/KeepRunning): phones that stop apps in the background. The app never says DoomPet uses battery (owner's rule); steps name Android's own Battery page only so people can find it.
+         Steps from dontkillmyapp.com, 2026-11-06; the makers' labels vary by OS version. -->
+    <string name="keep_title">Keep DoomPet running</string>
+    <string name="keep_intro">Some phones stop apps in the background, and then DoomPet can\'t see your reels. Do these once and it stays on.</string>
+    <string name="keep_open">Open</string>
+    <string name="keep_couldnt_open">Couldn\'t open that page. Find it in Settings.</string>
+    <string name="keep_step_number">Step %1$d</string>
+    <string name="keep_row_title">Keep running</string>
+    <string name="keep_row_subtitle">So your phone doesn\'t stop DoomPet</string>
+    <string name="keep_notice_action">Keep it running</string>
+    <!-- Home's card, once tracking is on, on phones that stop apps -->
+    <string name="keep_card_line">Your phone may stop me in the background. Two minutes now keeps me watching.</string>
+    <string name="keep_card_no">Not now</string>
+    <string name="keep_card_yes">Show me</string>
+
+    <string name="keep_battery_title">Let it run in the background</string>
+    <string name="keep_battery_text">Tap Battery (or App battery usage) and pick Unrestricted.</string>
+    <string name="keep_lock_title">Lock DoomPet in Recents</string>
+    <string name="keep_lock_text">Open DoomPet, open Recents, and long-press its card (or pull it down) to lock it. Clearing Recents then leaves it alone.</string>
+    <string name="keep_autostart_title">Turn on Autostart</string>
+    <string name="keep_autolaunch_title">Allow Auto launch</string>
+
+    <string name="keep_xiaomi_autostart_text">Turn on Autostart for DoomPet. On newer phones it\'s under App permissions, Background autostart.</string>
+    <string name="keep_xiaomi_battery_text">Tap Battery saver and pick No restrictions.</string>
+    <string name="keep_coloros_autostart_text">Turn on Auto launch (or Allow auto startup) for DoomPet.</string>
+    <string name="keep_coloros_battery_text">Tap Battery usage and turn on Allow background activity. Turn off Optimize battery use.</string>
+    <string name="keep_vivo_autostart_text">Turn on Autostart for DoomPet.</string>
+    <string name="keep_vivo_battery_text">Tap Battery and allow high background power use (or pick Unrestricted).</string>
+    <string name="keep_samsung_sleeping_title">Never put DoomPet to sleep</string>
+    <string name="keep_samsung_sleeping_text">Tap Background usage limits, then Never sleeping apps, and add DoomPet.</string>
+</resources>

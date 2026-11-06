@@ -1,12 +1,14 @@
 package dev.vishnuv.realitycheck.market
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.cloud.KeyValues
 
 // The scene a remake came from, to credit it
 data class RemixSource(val listingId: String, val name: String, val handle: String)
 
 // What a remake's scene page says under its name
-val RemixSource.credit: String get() = "Idea from $name by @$handle"
+val RemixSource.credit: String get() = str(R.string.market_links_idea_from_by, name, handle)
 
 fun Listing.asSource() = RemixSource(id, name, handle)
 

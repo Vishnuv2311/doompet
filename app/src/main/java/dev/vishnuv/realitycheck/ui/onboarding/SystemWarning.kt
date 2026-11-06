@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.onboarding
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.foundation.Image
@@ -100,7 +103,7 @@ fun SystemWarning(modifier: Modifier = Modifier) {
         AppIcon(Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(8.dp))
         Text(
-            "Allow DoomPet to have full control of your device?",
+            stringResource(R.string.system_warning_allow_doompet_to_have_full),
             style = TextStyle(fontFamily = Manrope, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
             color = d.title,
             textAlign = TextAlign.Center,
@@ -108,22 +111,22 @@ fun SystemWarning(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "Full control is appropriate for apps that help you with accessibility needs, but not for most apps.",
+            stringResource(R.string.system_warning_full_control_is_appropriate_for),
             style = TextStyle(fontFamily = Manrope, fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
             color = d.body,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
-        SysItem(Icons.Outlined.Visibility, "View and control screen", "It can read all content on the screen and display content over other apps.", d)
+        SysItem(Icons.Outlined.Visibility, stringResource(R.string.system_warning_view_and_control_screen), stringResource(R.string.system_warning_it_can_read_all_content), d)
         SysItem(
             Icons.Outlined.Bolt,
-            "View and perform actions",
-            "It can track your interactions with an app or a hardware sensor, and interact with apps on your behalf.",
+            stringResource(R.string.system_warning_view_and_perform_actions),
+            stringResource(R.string.system_warning_it_can_track_your_interactions),
             d,
         )
         Spacer(Modifier.height(10.dp))
-        SysButton("Allow", d)
-        SysButton("Deny", d)
+        SysButton(stringResource(R.string.guide_button_allow), d)
+        SysButton(stringResource(R.string.guide_button_deny), d)
     }
 }
 

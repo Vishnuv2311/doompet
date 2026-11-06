@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The pet's notes (notes/NoteCopy): the morning report and the heads-ups, in its deadpan voice -->
+    <string name="note_morning_survived_title">%1$s made it through yesterday.</string>
+    <string name="note_morning_survived_body">%1$d of %2$d reels. Today starts fresh.</string>
+    <string name="note_morning_rough_title">%1$s had a rough day yesterday.</string>
+    <string name="note_morning_rough_body">%1$d reels, limit %2$d. Back to full health today.</string>
+    <plurals name="note_reels_left_today">
+        <item quantity="one">%1$d reel left today.</item>
+        <item quantity="other">%1$d reels left today.</item>
+    </plurals>
+    <!-- %2$s: the pet's line on Home, quoted -->
+    <string name="note_few_left_body">%1$s: “%2$s”</string>
+    <string name="note_last_reel_title">Last reel.</string>
+    <string name="note_last_reel_body">One more and %1$s takes the last hit.</string>
+    <string name="pet_look_test_scene">Test scene</string>
+</resources>

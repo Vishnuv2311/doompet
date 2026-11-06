@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.util.str
+import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -132,7 +134,7 @@ fun MarketScreen(
         if (state.usedCount != announced) {
             announced = state.usedCount
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            Toast.makeText(context, "It takes over at the next reel.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, R.string.toast_takes_over_next_reel, Toast.LENGTH_SHORT).show()
         }
     }
     // Remembered, so a change of state hands the content the same functions and a skipped part stays skipped
@@ -318,7 +320,7 @@ internal fun MarketContent(
                     when {
                         state.feed is MarketFeed.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp).clearAndSetSemantics { contentDescription = "Loading the market" },
+                                modifier = Modifier.size(24.dp).clearAndSetSemantics { contentDescription = str(R.string.market_loading_the_market) },
                                 color = c.textPrimary,
                                 trackColor = c.textTertiary,
                                 strokeWidth = 2.dp,
@@ -389,9 +391,9 @@ internal fun MarketContent(
     }
 }
 
-internal const val CANT_REACH = "Can't reach the market."
-internal const val GONE = "This scene isn't in the market any more."
-internal const val BROKEN = "This scene can't be used."
+internal val CANT_REACH: String get() = str(R.string.submit_copy_can_t_reach_the_market)
+internal val GONE: String get() = str(R.string.market_this_scene_isn_t_in)
+internal val BROKEN: String get() = str(R.string.market_this_scene_can_t_be)
 
 // The one line under the chips, if there is something to say. Gone and broken are about the scene on the stage.
 internal fun notice(state: MarketUiState, selectedBroken: Boolean): String? = when {
@@ -440,7 +442,7 @@ private fun ActionBar(
     ) {
         UseButton(look, progress, onUse, Modifier.weight(1f))
         // The secondary button is raised: a plain card would vanish into the tray in light
-        BarButton("Make it mine", c.cardRaised, c.textPrimary, enabled = true, onClick = onMakeItMine, modifier = Modifier.weight(1f))
+        BarButton(stringResource(R.string.builder_make_it_mine), c.cardRaised, c.textPrimary, enabled = true, onClick = onMakeItMine, modifier = Modifier.weight(1f))
     }
 }
 
@@ -452,9 +454,9 @@ internal fun UseButton(look: UseLook, progress: () -> Float, onClick: () -> Unit
     val done = look == UseLook.IN_USE
     BarButton(
         label = when (look) {
-            UseLook.USE, UseLook.OFF -> "Use it"
-            UseLook.GETTING -> "Getting it"
-            UseLook.IN_USE -> "In use"
+            UseLook.USE, UseLook.OFF -> stringResource(R.string.market_use_it)
+            UseLook.GETTING -> stringResource(R.string.market_getting_it)
+            UseLook.IN_USE -> stringResource(R.string.market_in_use)
         },
         container = if (done) c.cardRaised else c.accent,
         content = if (done) c.textSecondary else c.onAccent,

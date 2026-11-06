@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -18,7 +20,7 @@ import kotlinx.coroutines.launch
 // Settings' "Hidden creators" row: how many creators this phone keeps out of the market, and Clear. The row is
 // only there while there is something to clear.
 
-fun hiddenSummary(count: Int): String = if (count == 1) "1 creator hidden" else "$count creators hidden"
+fun hiddenSummary(count: Int): String = if (count == 1) "1 creator hidden" else str(R.string.hidden_creators_creators_hidden, count)
 
 @HiltViewModel
 class HiddenCreatorsViewModel @Inject constructor(

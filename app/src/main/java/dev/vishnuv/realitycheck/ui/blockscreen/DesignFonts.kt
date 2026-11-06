@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui.blockscreen
 
+import dev.vishnuv.realitycheck.util.str
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -50,7 +51,7 @@ fun DesignFont.label(): String = when (this) {
     DesignFont.BOLD -> "Bold"
     DesignFont.REGULAR -> "Regular"
     DesignFont.SERIF -> "Serif"
-    DesignFont.SERIF_BOLD -> "Serif bold"
+    DesignFont.SERIF_BOLD -> str(R.string.design_fonts_serif_bold)
     DesignFont.ITALIC -> "Italic"
     DesignFont.SCRIPT -> "Script"
     DesignFont.IMPACT -> "Impact"

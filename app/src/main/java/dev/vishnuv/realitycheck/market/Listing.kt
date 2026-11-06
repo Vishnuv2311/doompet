@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.market
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import com.google.firebase.Timestamp
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import java.util.Locale
@@ -152,7 +154,7 @@ fun sectionsOf(listings: List<Listing>, collections: List<MarketCollection>): Li
     return if (rest.isEmpty()) shelves else shelves + MarketSection(REST, MORE_LABEL, rest)
 }
 
-const val MORE_LABEL = "More scenes"
+val MORE_LABEL: String get() = str(R.string.listing_more_scenes)
 
 object Handles {
     val PATTERN = Regex("[a-z0-9_.]{3,20}")

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.share
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import androidx.compose.ui.graphics.Color
 import dev.vishnuv.realitycheck.data.AppCount
 import dev.vishnuv.realitycheck.ui.home.Today
@@ -18,7 +20,7 @@ fun obituaryCard(today: Today, perApp: List<AppCount>, date: LocalDate): Obituar
     return ObituaryCard(today.title, obituary(perApp), obituaryDate(date), today.count)
 }
 
-private val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+private val dateFormat = DateTimeFormatter.ofPattern(str(R.string.record_eee_d_mmm), Locale.ENGLISH)
 
 // "Tue 3 Nov". The card is English whatever the phone's language, like the app's other copy.
 fun obituaryDate(date: LocalDate): String = dateFormat.format(date)

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_then_android_shows_its_own">Then Android shows its own warning, the same for every Accessibility app:</string>
+    <string name="accessibility_next_in_settings_find">"Next: in Settings, find "</string>
+    <string name="accessibility_and_switch_it_on">" and switch it on."</string>
+    <string name="pick_who_s_taking_the_hits">Who\'s taking the hits?</string>
+    <string name="pick_next">Next</string>
+    <string name="system_warning_allow_doompet_to_have_full">Allow DoomPet to have full control of your device?</string>
+    <string name="system_warning_full_control_is_appropriate_for">Full control is appropriate for apps that help you with accessibility needs, but not for most apps.</string>
+    <string name="system_warning_view_and_control_screen">View and control screen</string>
+    <string name="system_warning_it_can_read_all_content">It can read all content on the screen and display content over other apps.</string>
+    <string name="system_warning_view_and_perform_actions">View and perform actions</string>
+    <string name="system_warning_it_can_track_your_interactions">It can track your interactions with an app or a hardware sensor, and interact with apps on your behalf.</string>
+    <string name="accessibility_to_see_reels_needs_accessibility">To see reels, %1$s needs Accessibility</string>
+    <string name="accessibility_reads_what_s_on_screen">Reads what\'s on screen in Instagram, YouTube and Snapchat</string>
+    <string name="accessibility_never_reads_what_you_type">Never reads what you type.</string>
+    <string name="accessibility_counts_stay_on_this_phone">Counts stay on this phone.</string>
+    <string name="onboarding_copy_each_reel_you_scroll_throws">Each reel you scroll throws one of these. It survives %1$s a day.</string>
+    <string name="onboarding_copy_bites_a_day_makes_it">%1$s bites a day makes it very sick. You can swap it later in Scenes.</string>
+    <string name="onboarding_copy_it_survives_a_day_you">It survives %1$s a day. You can swap it later in Scenes.</string>
+    <string name="onboarding_copy_meet_your_baby">Meet your baby.</string>
+    <string name="onboarding_copy_each_reel_you_scroll_sends">Each reel you scroll sends a mosquito. By %1$s bites, it\'s very sick.</string>
+    <string name="onboarding_copy_send_a_mosquito">Send a mosquito</string>
+    <string name="onboarding_copy_meet_your_pet">Meet your pet.</string>
+    <string name="onboarding_copy_tap_to_throw">Tap to throw</string>
+    <string name="onboarding_copy_pick_your_pet">Pick your pet</string>
+</resources>

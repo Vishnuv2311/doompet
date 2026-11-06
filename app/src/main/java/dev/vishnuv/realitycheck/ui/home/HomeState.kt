@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.home
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import androidx.compose.ui.graphics.Color
 import dev.vishnuv.realitycheck.data.SettingsRepository
 import dev.vishnuv.realitycheck.ui.theme.RcColors
@@ -11,7 +13,7 @@ import kotlin.math.roundToInt
 
 // The pill under the status: the count can be real while nothing is being watched, so the warning goes here
 fun watchingLabel(today: Today): String =
-    if (today.watching) "Watching Instagram, YouTube and Snapchat" else "Not watching. Turn on in Accessibility"
+    if (today.watching) str(R.string.home_state_watching_instagram_youtube_and_snapchat) else str(R.string.home_state_not_watching_turn_on_in)
 
 // "5h 14m", or "9m" under an hour. Part of a minute counts as one, so it never reads 0m before midnight.
 fun durationText(millis: Long): String {
@@ -21,13 +23,13 @@ fun durationText(millis: Long): String {
     return if (h > 0) "${h}h ${m}m" else "${m}m"
 }
 
-fun backAtMidnight(untilMidnight: Long): String = "Back at midnight, in ${durationText(untilMidnight)}"
+fun backAtMidnight(untilMidnight: Long): String = str(R.string.home_state_back_at_midnight_in, durationText(untilMidnight))
 
-fun healthLabel(today: Today): String = "Health ${today.left} of ${today.limit}"
+fun healthLabel(today: Today): String = str(R.string.home_state_health_of, today.left, today.limit)
 
 // What the stage says to TalkBack; the status line above it is read on its own
 fun stageDescription(today: Today): String =
-    if (today.dead) "${today.name}, ${if (today.survives) "very sick" else "dead"}" else "${today.name}, ${today.count} of ${today.limit} reels"
+    if (today.dead) "${today.name}, ${if (today.survives) "very sick" else "dead"}" else str(R.string.scene_detail_of_reels, today.name, today.count, today.limit)
 
 // One press of the limit sheet's − or +, within what the settings store and never below floor
 fun stepLimit(value: Int, direction: Int, floor: Int = SettingsRepository.MIN_LIMIT): Int =

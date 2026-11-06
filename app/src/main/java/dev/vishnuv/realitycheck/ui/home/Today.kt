@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.home
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.overlay.SceneChoice
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.scene.stageFor
@@ -23,11 +25,11 @@ data class Today(val count: Int, val limit: Int, val name: String, val watching:
 
     val status: String
         get() = when (stage) {
-            0 -> "All good."
-            1 -> "Bit tense."
-            2, 3 -> "This is fine."
-            4 -> "I can see the light."
-            else -> if (survives) "$name is very sick." else "$name didn't make it."
+            0 -> str(R.string.widget_preview_line)
+            1 -> str(R.string.today_bit_tense)
+            2, 3 -> str(R.string.today_this_is_fine)
+            4 -> str(R.string.today_i_can_see_the_light)
+            else -> if (survives) str(R.string.today_is_very_sick, name) else str(R.string.today_didn_t_make_it, name)
         }
 
     val left: Int get() = (limit - count).coerceAtLeast(0)

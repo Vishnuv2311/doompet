@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.cloud.SceneJob
 
 // The words on Fix frames. Prices and the free allowance come from the server; nothing here fixes one.
@@ -12,18 +14,18 @@ fun clipTitle(name: String): String = name.replace('_', ' ').replaceFirstChar { 
 
 // Told only while the scene's first fix is still free: a sheet scene that hasn't used it, on a server that offers one
 fun freeFixNote(job: SceneJob?, freeFixFrames: Int): String? =
-    if (job != null && !job.ultra && !job.freeFixUsed && freeFixFrames > 0) "Your first fix is free for up to ${frames(freeFixFrames)}" else null
+    if (job != null && !job.ultra && !job.freeFixUsed && freeFixFrames > 0) str(R.string.redo_copy_your_first_fix_is_free, frames(freeFixFrames)) else null
 
 fun remakeButtonText(s: RedoUiState): String {
     val count = s.selected.size
     val price = s.price
     return when {
-        count == 0 -> "Tap the frames to fix"
-        s.priceFailed -> "Couldn't get the price"
-        price == null -> "Getting the price…"
-        price == 0 -> "Remake ${frames(count)} · Free"
-        else -> "Remake ${frames(count)} · ${credits(price)}"
+        count == 0 -> str(R.string.redo_copy_tap_the_frames_to_fix)
+        s.priceFailed -> str(R.string.make_copy_couldn_t_get_the_price)
+        price == null -> str(R.string.make_copy_getting_the_price)
+        price == 0 -> str(R.string.redo_copy_remake_free, frames(count))
+        else -> str(R.string.redo_copy_remake, frames(count), credits(price))
     }
 }
 
-fun wholeText(price: Int?): String = if (price == null) "Remake the whole scene" else "Remake the whole scene · ${credits(price)}"
+fun wholeText(price: Int?): String = if (price == null) str(R.string.redo_copy_remake_the_whole_scene) else str(R.string.redo_copy_remake_the_whole_scene_2, credits(price))

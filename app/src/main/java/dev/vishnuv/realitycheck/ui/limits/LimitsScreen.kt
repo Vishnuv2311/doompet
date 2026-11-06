@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.limits
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -260,15 +263,15 @@ internal fun LimitsContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, Modifier.minimumInteractiveComponentSize())
+            RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack, Modifier.minimumInteractiveComponentSize())
             SortMenu(sort, onSort)
         }
         ProvideTextStyle(TNUM) {
             LazyColumn(Modifier.widthIn(max = RcDimens.MaxContentWidth).fillMaxWidth().weight(1f)) {
-                item(key = "title") { RcLargeTitle("App limits", Modifier.padding(top = 4.dp)) }
+                item(key = "title") { RcLargeTitle(stringResource(R.string.limits_app_limits), Modifier.padding(top = 4.dp)) }
                 item(key = "search") {
                     RcSearchField(
-                        query, onQuery, "Search apps",
+                        query, onQuery, stringResource(R.string.limits_search_apps),
                         Modifier.padding(horizontal = RcDimens.ScreenPadding).padding(top = 16.dp),
                     )
                 }
@@ -285,7 +288,7 @@ internal fun LimitsContent(
                     if (arranged.limited.isNotEmpty()) {
                         item(key = "limited") {
                             RcSectionLabel(
-                                "Limited",
+                                stringResource(R.string.limits_limited),
                                 Modifier.padding(top = 24.dp, bottom = 12.dp).semantics { heading() },
                                 trailing = { Text("${arranged.limited.size}", style = MaterialTheme.typography.labelMedium, color = c.textSecondary) },
                             )
@@ -308,7 +311,7 @@ internal fun LimitsContent(
                     if (arranged.others.isNotEmpty()) {
                         item(key = "all") {
                             RcSectionLabel(
-                                "All apps",
+                                stringResource(R.string.limits_all_apps),
                                 Modifier.padding(top = 12.dp, bottom = 12.dp).semantics { heading() },
                                 trailing = { Text(sortLabel(sort, usageKnown), style = MaterialTheme.typography.labelMedium, color = c.textSecondary) },
                             )
@@ -328,7 +331,7 @@ internal fun LimitsContent(
                     } else if (arranged.limited.isEmpty()) {
                         item(key = "none") {
                             Text(
-                                if (query.isBlank()) "No apps to show." else "No apps match \"$query\"",
+                                if (query.isBlank()) stringResource(R.string.limits_no_apps_to_show) else stringResource(R.string.limits_no_apps_match, query),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = c.textSecondary,
                                 modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding).padding(top = 24.dp),
@@ -347,9 +350,9 @@ private fun SortMenu(sort: Sort, onSort: (Sort) -> Unit) {
     val c = RcTheme.colors
     var open by remember { mutableStateOf(false) }
     Box {
-        RcIconButton(Icons.AutoMirrored.Rounded.Sort, "Sort", { open = true }, Modifier.minimumInteractiveComponentSize())
+        RcIconButton(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.limits_sort), { open = true }, Modifier.minimumInteractiveComponentSize())
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.sheet) {
-            listOf(Sort.TIME to "Time today", Sort.NAME to "Name").forEach { (option, label) ->
+            listOf(Sort.TIME to stringResource(R.string.limits_time_today), Sort.NAME to stringResource(R.string.limits_name)).forEach { (option, label) ->
                 val on = option == sort
                 DropdownMenuItem(
                     text = { Text(label, style = MaterialTheme.typography.bodyLarge) },
@@ -383,7 +386,7 @@ private fun PausedBanner(reason: Access, onFix: (Access) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(pausedLine(reason), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, modifier = Modifier.weight(1f))
-        val label = if (reason == Access.USAGE) "Turn on usage access" else "Turn on Accessibility"
+        val label = if (reason == Access.USAGE) stringResource(R.string.limits_turn_on_usage_access) else stringResource(R.string.limits_turn_on_accessibility)
         Box(
             Modifier
                 .height(48.dp)
@@ -393,7 +396,7 @@ private fun PausedBanner(reason: Access, onFix: (Access) -> Unit) {
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Turn on", style = MaterialTheme.typography.labelLarge, color = c.onInk, maxLines = 1)
+            Text(stringResource(R.string.access_turn_on), style = MaterialTheme.typography.labelLarge, color = c.onInk, maxLines = 1)
         }
     }
 }
@@ -412,7 +415,7 @@ private fun LimitCard(app: AppRow, icon: ImageBitmap?, modifier: Modifier, onCli
         modifier
             .clip(CardRadius)
             .background(fill)
-            .clickable(onClickLabel = "Change the limit", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = stringResource(R.string.block_editor_change_the_limit), role = Role.Button, onClick = onClick)
             .heightIn(min = 168.dp)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -479,7 +482,7 @@ private val PreviewRows = listOf(
     AppRow("com.google.android.youtube", "YouTube", 72 * 60_000L, 90),
     AppRow("com.android.chrome", "Chrome", 64 * 60_000L, null),
     AppRow("com.google.android.gm", "Gmail", 12 * 60_000L, null),
-    AppRow("com.google.android.apps.maps", "Google Maps", 9 * 60_000L, null),
+    AppRow("com.google.android.apps.maps", str(R.string.limits_google_maps), 9 * 60_000L, null),
     AppRow("com.google.android.apps.photos", "Photos", 6 * 60_000L, null),
     AppRow("com.spotify.music", "Spotify", 48 * 60_000L, null),
     AppRow("com.whatsapp", "WhatsApp", 91 * 60_000L, null),

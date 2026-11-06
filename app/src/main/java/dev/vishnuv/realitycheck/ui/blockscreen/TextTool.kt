@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.blockscreen
 
+import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -99,11 +102,11 @@ private fun DesignFont.face(): String = when (this) {
     DesignFont.BOLD -> "Manrope"
     DesignFont.REGULAR -> "Inter"
     DesignFont.SERIF -> "Lora"
-    DesignFont.SERIF_BOLD -> "Playfair Display"
-    DesignFont.ITALIC -> "Instrument Serif"
-    DesignFont.SCRIPT -> "Dancing Script"
+    DesignFont.SERIF_BOLD -> str(R.string.text_tool_playfair_display)
+    DesignFont.ITALIC -> str(R.string.text_tool_instrument_serif)
+    DesignFont.SCRIPT -> str(R.string.text_tool_dancing_script)
     DesignFont.IMPACT -> "Anton"
-    DesignFont.TYPEWRITER -> "Courier Prime"
+    DesignFont.TYPEWRITER -> str(R.string.text_tool_courier_prime)
 }
 
 private fun Pill.next(): Pill = Pill.entries[(ordinal + 1) % Pill.entries.size]
@@ -174,8 +177,8 @@ internal fun TextTool(
         ) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).height(48.dp)) {
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    EditorButton("Text background: ${pill.spoken()}", onClick = { pill = pill.next() }) { PillIcon(pill) }
-                    EditorButton("Alignment: ${align.spoken()}", onClick = { align = align.next() }) {
+                    EditorButton(stringResource(R.string.text_tool_text_background, pill.spoken()), onClick = { pill = pill.next() }) { PillIcon(pill) }
+                    EditorButton(stringResource(R.string.text_tool_alignment, align.spoken()), onClick = { align = align.next() }) {
                         Icon(
                             when (align) {
                                 Align.CENTER -> Icons.Rounded.FormatAlignCenter
@@ -188,7 +191,7 @@ internal fun TextTool(
                         )
                     }
                 }
-                EditorPillButton("Done", onClick = ::done, modifier = Modifier.align(Alignment.CenterEnd))
+                EditorPillButton(stringResource(R.string.background_done), onClick = ::done, modifier = Modifier.align(Alignment.CenterEnd))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Box(
@@ -280,7 +283,7 @@ private fun Field(
                 }
                 Box(box, contentAlignment = hintAt) {
                     if (value.text.isEmpty()) {
-                        BasicText("Add text", style = style.copy(color = textColour.copy(alpha = 0.5f)))
+                        BasicText(stringResource(R.string.block_editor_add_text), style = style.copy(color = textColour.copy(alpha = 0.5f)))
                     }
                     inner()
                 }
@@ -320,7 +323,7 @@ private fun FontChips(selected: DesignFont, onFont: (DesignFont) -> Unit) {
                     // A sample of the face, not a label, so it keeps its size at any font setting
                     CompositionLocalProvider(LocalDensity provides density) {
                         BasicText(
-                            "Aa",
+                            stringResource(R.string.text_tool_aa),
                             style = f.textStyle().copy(color = if (on) INK else Color.White, fontSize = (17f * f.sizeFactor()).sp, lineHeight = (17f * f.sizeFactor()).sp, letterSpacing = 0.sp),
                         )
                     }

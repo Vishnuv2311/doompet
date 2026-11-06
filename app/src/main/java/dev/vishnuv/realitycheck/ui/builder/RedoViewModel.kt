@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.str
 import android.content.Context
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -105,7 +107,7 @@ class RedoViewModel @Inject constructor(
         }
         val jobId = ourAi.jobFor(localId)
         if (jobId == null) {
-            _state.update { it.copy(error = "This scene can't be fixed here.") }
+            _state.update { it.copy(error = str(R.string.redo_view_model_this_scene_can_t_be)) }
             return
         }
         watching = viewModelScope.launch {
