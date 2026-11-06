@@ -1,26 +1,38 @@
 package dev.vishnuv.realitycheck.ui.builder
 
 import android.content.Context
-import android.net.Uri
-import androidx.compose.ui.graphics.ImageBitmap
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.vishnuv.realitycheck.cloud.YOUR_AI_DEFAULT_FRAMES
+import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.market.Listing
 import dev.vishnuv.realitycheck.market.MarketLinks
-import dev.vishnuv.realitycheck.market.RemixSource
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.overlay.Scenes
-import dev.vishnuv.realitycheck.pack.FrameEncoder
+import dev.vishnuv.realitycheck.pack.Argb
+import dev.vishnuv.realitycheck.pack.Cut
 import dev.vishnuv.realitycheck.pack.PackRead
 import dev.vishnuv.realitycheck.pack.PackStore
+import dev.vishnuv.realitycheck.pack.SET_PICTURES
+import dev.vishnuv.realitycheck.pack.SceneSize
 import dev.vishnuv.realitycheck.pack.SceneText
+import dev.vishnuv.realitycheck.pack.SheetCutter
 import dev.vishnuv.realitycheck.pack.buildDraftPack
+import dev.vishnuv.realitycheck.pack.plainScene
 import dev.vishnuv.realitycheck.pack.readSceneText
+import dev.vishnuv.realitycheck.pack.sceneNameFrom
 import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.scene.frames.SceneFile
+import dev.vishnuv.realitycheck.scene.frames.sceneJson
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
+import dev.vishnuv.realitycheck.util.str
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -28,47 +40,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import dev.vishnuv.realitycheck.stats.StatEvent
-import dev.vishnuv.realitycheck.stats.Stats
-
-data class YourAiState(
-    val description: String = "",
-    val style: KitStyle = KitStyle.CARTOON,
-    val frames: Int = YOUR_AI_DEFAULT_FRAMES,
-    val pasted: String = "",
-    // What the pasted text reads as, worked out off the main thread (setPasted): only for the text it was read from
-    val parsedFor: String? = null,
-    val parsed: SceneText? = null,
-    val images: List<File> = emptyList(),
-    val thumbs: Map<File, ImageBitmap> = emptyMap(),
-    // The image tapped first, waiting for a second tap to swap with
-    val selected: File? = null,
-    val saving: Boolean = false,
-    // The prompt was copied as it now stands; editing the words, style or count clears it
-    val copied: Boolean = false,
-    val error: String? = null,
-    // The market listing this copy started from, credited on its scene page
-    val source: RemixSource? = null,
-    // The idea as the listing gave it, to tell whether the user changed it
-    val listingIdea: String? = null,
-) {
-    // Null while a new paste is still being read, so composition never parses it
-    val text: SceneText? get() = if (parsedFor == pasted) parsed else null
-    val wanted: Int? get() = (text as? SceneText.Ok)?.scene?.frames?.size
-    val canSave: Boolean get() = !saving && wanted != null && wanted == images.size
-}
-
-// A chat reply is a few KiB; the cap keeps an accidental paste of something huge off the parser
-const val MAX_PASTED_CHARS = 256 * 1024
-
-internal fun readPasted(text: String): SceneText? = text.takeIf { it.isNotBlank() }?.let(::readSceneText)
-
-// The state with this text pasted and already read, as setPasted leaves it
-internal fun YourAiState.pastedAs(text: String): YourAiState =
-    copy(pasted = text, error = null, parsedFor = text, parsed = readPasted(text))
 
 @HiltViewModel
 class YourAiViewModel @Inject constructor(
@@ -80,86 +55,123 @@ class YourAiViewModel @Inject constructor(
     private val _state = MutableStateFlow(YourAiState())
     val state = _state.asStateFlow()
 
+    // The cut frames as WebP, by DraftFrame id. Bytes stay out of the state.
+    private var frameBytes: Map<Int, ByteArray> = emptyMap()
+    private var cutting: Job? = null
+
     init {
-        // Pictures shared in or picked keep the order they came in, until the user swaps them
+        // Whatever arrives (picked, pasted, shared in, out of a zip) is cut again as a whole, in arrival order
         viewModelScope.launch {
-            inbox.images.collect { files ->
-                _state.update { s -> s.copy(images = s.images.filter { it in files } + files.filter { it !in s.images }) }
-                files.filter { it !in _state.value.thumbs }.forEach { file ->
-                    val thumb = withContext(Dispatchers.IO) {
-                        runCatching { decodeThumb(context.contentResolver, Uri.fromFile(file), THUMB_PX).asImageBitmap() }.getOrNull()
-                    }
-                    if (thumb == null) inbox.discard(file) else _state.update { it.copy(thumbs = it.thumbs + (file to thumb)) }
+            combine(inbox.images, inbox.plan) { files, plan -> files to plan }.collect { (files, plan) ->
+                _state.update { s ->
+                    s.copy(
+                        images = files,
+                        plan = plan,
+                        thumbs = s.thumbs.filterKeys { it in files },
+                        page = if (files.isNotEmpty() && s.page == YourAiPage.DESCRIBE) YourAiPage.ADD else s.page,
+                    )
                 }
+                thumbsFor(files)
+                recut()
             }
         }
     }
 
     fun setDescription(text: String) = _state.update { it.describe(description = text.take(MAX_DESCRIPTION)) }
-    fun setStyle(style: KitStyle) = _state.update { it.describe(style = style) }
-    fun setFrames(frames: Int) = _state.update { it.describe(frames = frames) }
-    fun markCopied() = _state.update { it.copy(copied = true) }
-    fun prefill(description: String, style: KitStyle, frames: Int?) =
-        _state.update { it.prefilled(description.take(MAX_DESCRIPTION), style, frames) }
+    fun setLook(look: YourAiLook) = _state.update { it.describe(look = look) }
+    fun setSize(size: SceneSize) = _state.update { it.describe(size = size) }
+    fun setDelivery(delivery: Delivery) = _state.update { it.describe(delivery = delivery) }
+    fun prefill(description: String, style: KitStyle) = _state.update { it.prefilled(description.take(MAX_DESCRIPTION), style) }
     fun fromListing(listing: Listing) = _state.update { it.filledFrom(listing) }
     fun leaveListing() = _state.update { it.leftListing() }
-    // The field shows the text at once. Each change is read off the main thread, and a newer change cancels the older read.
-    fun setPasted(text: String) {
-        val capped = text.take(MAX_PASTED_CHARS)
-        _state.update { it.copy(pasted = capped, error = null) }
-        parsing?.cancel()
-        parsing = viewModelScope.launch {
-            val read = withContext(Dispatchers.Default) { readPasted(capped) }
-            _state.update { if (it.pasted == capped) it.copy(parsedFor = capped, parsed = read) else it }
-        }
-    }
-    private var parsing: Job? = null
+    fun back() = _state.update { it.back() }
+    fun toAdd() = _state.update { it.copy(page = YourAiPage.ADD) }
+    fun toCheck() = _state.update { if (it.frames.isNotEmpty()) it.copy(page = YourAiPage.CHECK) else it }
+    fun tapFrame(id: Int) = _state.update { it.tapFrame(id) }
 
-    suspend fun prompt(): String {
-        val s = _state.value
-        val reference = withContext(Dispatchers.IO) { context.assets.open(FORMAT_ASSET).use { it.readBytes().decodeToString() } }
-        return YourAiPrompt.prompt(reference, s.description, s.style, s.frames)
-    }
+    fun message(): String = _state.value.let { YourAiMessage.build(it.description, it.look, it.size, it.delivery) }
 
-    fun addImages(uris: List<Uri>) {
+    fun sent() = _state.update { it.copy(page = YourAiPage.ADD) }
+
+    fun addImages(uris: List<android.net.Uri>) {
         viewModelScope.launch {
             val added = inbox.add(uris)
-            if (added < uris.size) _state.update { it.copy(error = "Some of those couldn't be used as images") }
+            if (added == 0) _state.update { it.copy(error = str(R.string.your_ai_view_model_some_of_those_couldn_t)) }
+            else _state.update { it.copy(error = null) }
         }
     }
 
-    // First tap selects, a tap on another swaps the two, a tap on the same one lets go
-    fun tap(file: File) = _state.update { s ->
-        val first = s.selected
-        when {
-            first == null -> s.copy(selected = file)
-            first == file -> s.copy(selected = null)
-            else -> {
-                val a = s.images.indexOf(first)
-                val b = s.images.indexOf(file)
-                if (a < 0 || b < 0) s.copy(selected = null)
-                else s.copy(selected = null, images = s.images.toMutableList().apply { this[a] = file; this[b] = first })
+    fun removeAll() {
+        cutting?.cancel()
+        inbox.clear()
+        frameBytes = emptyMap()
+        _state.update { it.copy(frames = emptyList(), problem = null, selected = null, cutting = false, error = null) }
+    }
+
+    private suspend fun thumbsFor(files: List<File>) {
+        files.filter { it !in _state.value.thumbs }.forEach { file ->
+            val thumb = withContext(Dispatchers.IO) {
+                runCatching { decodeThumb(context.contentResolver, android.net.Uri.fromFile(file), THUMB_PX).asImageBitmap() }.getOrNull()
             }
+            if (thumb != null) _state.update { it.copy(thumbs = it.thumbs + (file to thumb)) }
         }
     }
 
-    fun removeSelected() {
-        val file = _state.value.selected ?: return
-        _state.update { it.copy(selected = null) }
-        inbox.discard(file)
+    // Works out what was added and cuts it into frames, off the main thread. A newer arrival cancels the older cut.
+    private fun recut() {
+        cutting?.cancel()
+        val s = _state.value
+        val planScene = s.plan?.let { readSceneText(it) as? SceneText.Ok }
+        val added = readAdded(s.images.size, planScene?.scene?.frames?.size)
+        frameBytes = emptyMap()
+        when (added) {
+            Added.Nothing -> { _state.update { it.copy(frames = emptyList(), problem = null, cutting = false) }; return }
+            is Added.Wrong -> { _state.update { it.copy(frames = emptyList(), problem = wrongCountText(added), cutting = false) }; return }
+            else -> Unit
+        }
+        _state.update { it.copy(frames = emptyList(), problem = null, cutting = true, selected = null) }
+        val files = s.images
+        cutting = viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                val maxPx = if (added is Added.Sets) SHEET_PX else PICTURE_PX
+                val pictures = files.mapIndexed { i, f -> readArgb(f, maxPx) ?: return@withContext Result.failure<Cut.Ok>(Problem(str(R.string.your_ai_wont_open, i + 1))) }
+                when (val cut = when (added) {
+                    is Added.Sets -> SheetCutter.fromSheets(pictures)
+                    is Added.Singles -> SheetCutter.fromPictures(pictures)
+                    else -> SheetCutter.backgroundsOnly(pictures)
+                }) {
+                    is Cut.Ok -> Result.success(cut)
+                    is Cut.Bad -> Result.failure(Problem(cutProblemText(cut.problem)))
+                }
+            }
+            result.onSuccess { cut ->
+                val encoded = withContext(Dispatchers.Default) { cut.frames.map { encode(it) } }
+                frameBytes = encoded.mapIndexed { i, e -> i to e.first }.toMap()
+                _state.update {
+                    it.copy(
+                        frames = encoded.mapIndexed { i, e -> DraftFrame(i, e.second) },
+                        custom = added is Added.Planned,
+                        cutting = false,
+                        page = if (it.page == YourAiPage.ADD) YourAiPage.CHECK else it.page,
+                    )
+                }
+            }.onFailure { e -> _state.update { it.copy(problem = e.message, cutting = false) } }
+        }
     }
 
-    // The pack these pictures make, or a reason in words
+    // The pack these frames make, or a reason in words
     private fun draft(): Result<PackRead.Ok> {
         val s = _state.value
-        val json = (s.text as? SceneText.Ok)?.json ?: return Result.failure(Problem("Paste the scene's JSON first."))
-        val frames = s.images.mapIndexed { i, file ->
-            runCatching { FrameEncoder.webp(context.contentResolver, Uri.fromFile(file), FRAME_PX, QUALITY) }
-                .getOrElse { return Result.failure(Problem("Frame ${i + 1} won't open.")) }
+        val bytes = s.frames.map { frameBytes[it.id] ?: return Result.failure(Problem(str(R.string.your_ai_wont_open, 1))) }
+        val json = if (s.custom) {
+            (s.plan?.let { readSceneText(it) } as? SceneText.Ok)?.json ?: return Result.failure(Problem(str(R.string.your_ai_plan_count, 0, bytes.size)))
+        } else {
+            val size = if (bytes.size == SceneSize.MORE.frames) SceneSize.MORE else SceneSize.NORMAL
+            sceneJson.encodeToString(SceneFile.serializer(), plainScene(sceneNameFrom(s.description, str(R.string.your_ai_my_scene)), size))
         }
-        return when (val read = buildDraftPack(json, frames, UUID.randomUUID().toString())) {
+        return when (val read = buildDraftPack(json, bytes, UUID.randomUUID().toString())) {
             is PackRead.Ok -> Result.success(read)
-            is PackRead.Rejected -> Result.failure(Problem("That can't be played: ${read.reason}"))
+            is PackRead.Rejected -> Result.failure(Problem(str(R.string.your_ai_view_model_that_can_t_be_played, read.reason)))
         }
     }
 
@@ -180,6 +192,7 @@ class YourAiViewModel @Inject constructor(
             }
                 .onSuccess { localId ->
                     inbox.clear()
+                    frameBytes = emptyMap()
                     _state.value = YourAiState()
                     onSaved(localId)
                 }
@@ -203,10 +216,49 @@ class YourAiViewModel @Inject constructor(
     private companion object {
         const val MAX_DESCRIPTION = 500
         const val THUMB_PX = 96
-        const val FORMAT_ASSET = "scene-format.md"
+        const val FRAME_THUMB_PX = 160
+        // A picture of 9 is read big enough that each cell keeps the frame size; a single picture needs less
+        const val SHEET_PX = 1536
+        const val PICTURE_PX = 768
         const val PREVIEW_DIR = "draft_preview"
         // The size and quality of the server's frames
         const val FRAME_PX = 384
         const val QUALITY = 80
     }
+
+    // A picture's pixels, downsampled on decode to at most maxPx a side
+    private fun readArgb(file: File, maxPx: Int): Argb? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
+        val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val scale = maxPx.toFloat() / maxOf(decoded.width, decoded.height)
+        val bitmap = if (scale < 1f) Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true) else decoded
+        val px = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(px, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        Argb(bitmap.width, bitmap.height, px).also {
+            if (bitmap !== decoded) decoded.recycle()
+            bitmap.recycle()
+        }
+    }.getOrNull()
+
+    // A frame as the WebP a pack holds, and its thumbnail
+    private fun encode(frame: Argb): Pair<ByteArray, androidx.compose.ui.graphics.ImageBitmap> {
+        val full = Bitmap.createBitmap(frame.px, frame.w, frame.h, Bitmap.Config.ARGB_8888)
+        val scale = minOf(1f, FRAME_PX.toFloat() / maxOf(frame.w, frame.h))
+        val sized = if (scale < 1f) Bitmap.createScaledBitmap(full, (frame.w * scale).toInt().coerceAtLeast(1), (frame.h * scale).toInt().coerceAtLeast(1), true) else full
+        val out = ByteArrayOutputStream()
+        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY
+        else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+        sized.compress(format, QUALITY, out)
+        val thumbScale = FRAME_THUMB_PX.toFloat() / maxOf(sized.width, sized.height)
+        val thumb = Bitmap.createScaledBitmap(sized, (sized.width * thumbScale).toInt().coerceAtLeast(1), (sized.height * thumbScale).toInt().coerceAtLeast(1), true)
+        if (sized !== full) sized.recycle()
+        full.recycle()
+        return out.toByteArray() to thumb.asImageBitmap()
+    }
 }
+
+// What a frame shows in DoomPet's own plan, for its label on the Check page
+fun roleOf(index: Int): dev.vishnuv.realitycheck.pack.Cell = dev.vishnuv.realitycheck.pack.Cell.entries[index % SET_PICTURES]

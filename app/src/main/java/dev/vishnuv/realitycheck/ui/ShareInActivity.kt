@@ -13,7 +13,7 @@ import dev.vishnuv.realitycheck.ui.builder.ImageInbox
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
-// Images shared to DoomPet (from ChatGPT, the gallery) land here. It copies them into the inbox while the
+// Pictures and zips shared to DoomPet (from ChatGPT, the gallery, Files) land here. It copies them into the inbox while the
 // sender's read grant lasts, then brings the app's own task forward with the builder open, so the
 // draft the user was working on is still there.
 @AndroidEntryPoint

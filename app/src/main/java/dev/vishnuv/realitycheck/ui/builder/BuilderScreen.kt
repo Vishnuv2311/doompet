@@ -152,7 +152,7 @@ fun BuilderScreen(
                     onDone = onDone,
                     onFixFrames = onFixFrames,
                     onYourAi = {
-                        if (listing != null) yourAi.fromListing(listing) else yourAi.prefill(state.description, state.style, state.frames)
+                        if (listing != null) yourAi.fromListing(listing) else yourAi.prefill(state.description, state.style)
                         tab = YOUR_AI
                     },
                     modifier = Modifier.weight(1f),

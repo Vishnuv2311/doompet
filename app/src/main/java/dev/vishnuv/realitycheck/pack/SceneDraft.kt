@@ -13,14 +13,14 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// A scene from a chat AI, which can't build a zip: the JSON it wrote and the frames the user brought back.
+// A scene plan the user's AI wrote (a .json in its zip), read loosely, and the frames that go with it.
 sealed interface SceneText {
     // json: rewritten so its frames carry the names a pack may hold
     data class Ok(val json: String, val scene: SceneFile) : SceneText
     data class Bad(val problems: List<String>) : SceneText
 }
 
-// Chat AIs wrap their JSON in a code fence and words, and name frames whatever they like. Frames are matched to
+// AIs wrap their JSON in a code fence and words, and name frames whatever they like. Frames are matched to
 // pictures by position, so the names don't matter and get replaced.
 fun readSceneText(pasted: String): SceneText {
     val start = pasted.indexOf('{')

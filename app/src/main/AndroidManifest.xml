@@ -62,7 +62,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Images shared in (from ChatGPT, the gallery) for the scene builder. No UI of its own. -->
+        <!-- Pictures and zips shared in (from ChatGPT, the gallery, Files) for the scene builder. No UI of its own. -->
         <activity
             android:name=".ui.ShareInActivity"
             android:excludeFromRecents="true"
@@ -75,6 +75,9 @@
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+                <!-- A zip of frames, from an AI that makes files -->
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
             </intent-filter>
         </activity>
 

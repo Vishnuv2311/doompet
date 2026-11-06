@@ -72,7 +72,7 @@ fun SceneKitScreen(onBack: () -> Unit, onImport: () -> Unit, model: YourAiViewMo
     var tool by rememberSaveable { mutableStateOf(KitTool.CLAUDE) }
     var short by rememberSaveable { mutableStateOf(false) }
     val replay = rememberKitReplay()
-    val ask = kitAsk(state.description, state.style, state.frames)
+    val ask = kitAsk(state.description, state.look, kitFrames(state.size))
     val line = kitLine(tool, ask, short)
     val c = RcTheme.colors
 

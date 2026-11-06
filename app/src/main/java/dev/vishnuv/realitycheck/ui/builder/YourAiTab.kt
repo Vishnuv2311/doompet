@@ -1,393 +1,444 @@
 package dev.vishnuv.realitycheck.ui.builder
 
-import android.content.ClipboardManager
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.vishnuv.realitycheck.R
-import dev.vishnuv.realitycheck.cloud.YOUR_AI_FRAME_STOPS
-import dev.vishnuv.realitycheck.pack.SceneText
+import dev.vishnuv.realitycheck.pack.Cell
+import dev.vishnuv.realitycheck.pack.SceneSize
 import dev.vishnuv.realitycheck.ui.components.FrameTile
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcChoiceChip
 import dev.vishnuv.realitycheck.ui.components.RcDimens
-import dev.vishnuv.realitycheck.ui.components.RcProgressBar
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.RcTextAction
+import dev.vishnuv.realitycheck.ui.components.tile
+import dev.vishnuv.realitycheck.ui.components.tileLine
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
-import java.io.File
-import kotlinx.coroutines.launch
 
-// A scene made with the user's own AI, as five numbered steps: the first one not done is open, and a tap opens
-// any other. Every picture is on screen, in the order it will play, before anything is saved.
+// A scene made with the user's own AI, in three pages: say what gets hit and send it to your AI; add what it made
+// (a picture of 9, separate pictures or a zip, worked out here); check the frames and save. No JSON passes by the user.
 @Composable
 fun YourAiTab(onDone: (String?) -> Unit, onImport: () -> Unit, onSceneKit: () -> Unit, model: YourAiViewModel = hiltViewModel()) {
     val state by model.state.collectAsState()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var previewing by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         if (uris.isNotEmpty()) model.addImages(uris)
     }
-    val steps = remember(state) { yourAiSteps(state) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) model.addImages(uris)
+    }
+    BackHandler(enabled = state.page != YourAiPage.DESCRIBE) { model.back() }
+    val send = {
+        sendToAi(context, model.message())
+        model.sent()
+    }
 
-    YourAiSteps(
-        state = state,
-        steps = steps,
-        wanted = state.wanted,
-        actions = StepActions(
-            setDescription = model::setDescription,
-            setStyle = model::setStyle,
-            setFrames = model::setFrames,
-            copy = {
-                scope.launch {
-                    copyPrompt(context, model.prompt())
-                    Toast.makeText(context, "Prompt copied", Toast.LENGTH_SHORT).show()
-                    model.markCopied()
-                }
-            },
-            setPasted = model::setPasted,
-            pasteText = {
-                val text = clipboardText(context)
-                if (text == null) Toast.makeText(context, "No text on the clipboard", Toast.LENGTH_SHORT).show()
-                else model.setPasted(text)
-            },
-            pickImages = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            pasteImage = {
-                val uri = clipboardImage(context)
-                if (uri == null) Toast.makeText(context, "No image on the clipboard", Toast.LENGTH_SHORT).show()
-                else model.addImages(listOf(uri))
-            },
-            tap = model::tap,
-            remove = model::removeSelected,
-            preview = { previewing = true },
-            save = { model.save { onDone(it) } },
-            import = onImport,
-            sceneKit = onSceneKit,
-        ),
-    )
+    when (state.page) {
+        YourAiPage.DESCRIBE -> DescribePage(
+            state,
+            DescribeActions(model::setDescription, model::setLook, model::setSize, model::setDelivery, send, onImport, onSceneKit),
+        )
+        YourAiPage.ADD -> AddPage(
+            state,
+            AddActions(
+                gallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                files = { files.launch(ADD_TYPES) },
+                paste = {
+                    val uri = clipboardImage(context)
+                    if (uri == null) Toast.makeText(context, R.string.toast_no_clipboard_image, Toast.LENGTH_SHORT).show()
+                    else model.addImages(listOf(uri))
+                },
+                removeAll = model::removeAll,
+                toCheck = model::toCheck,
+                sendAgain = send,
+            ),
+        )
+        YourAiPage.CHECK -> CheckPage(
+            state,
+            CheckActions(
+                tap = model::tapFrame,
+                play = { previewing = true },
+                save = { model.save { onDone(it) } },
+                startAgain = { model.removeAll(); model.toAdd() },
+            ),
+        )
+    }
     if (previewing) ScenePreviewDialog(prepare = model::preview, onDismiss = { previewing = false })
 }
 
-private class StepActions(
+// The message goes to whichever app the user picks, and to the clipboard too, since some apps open with an empty box
+private fun sendToAi(context: Context, text: String) {
+    copyPrompt(context, text)
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    try {
+        context.startActivity(Intent.createChooser(send, context.getString(R.string.your_ai_send_title)))
+        Toast.makeText(context, R.string.your_ai_sent_toast, Toast.LENGTH_LONG).show()
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.your_ai_no_share_app, Toast.LENGTH_LONG).show()
+    }
+}
+
+private class DescribeActions(
     val setDescription: (String) -> Unit,
-    val setStyle: (KitStyle) -> Unit,
-    val setFrames: (Int) -> Unit,
-    val copy: () -> Unit,
-    val setPasted: (String) -> Unit,
-    val pasteText: () -> Unit,
-    val pickImages: () -> Unit,
-    val pasteImage: () -> Unit,
-    val tap: (File) -> Unit,
-    val remove: () -> Unit,
-    val preview: () -> Unit,
-    val save: () -> Unit,
+    val setLook: (YourAiLook) -> Unit,
+    val setSize: (SceneSize) -> Unit,
+    val setDelivery: (Delivery) -> Unit,
+    val send: () -> Unit,
     val import: () -> Unit,
     val sceneKit: () -> Unit,
 )
 
-@Composable
-private fun YourAiSteps(state: YourAiState, steps: List<YourAiStep>, wanted: Int?, actions: StepActions) {
-    val c = RcTheme.colors
-    // The steps the user tapped open, one bit each. Saved, so a turn of the phone keeps them.
-    var tappedOpen by rememberSaveable { mutableIntStateOf(0) }
-    val saveOpen = steps[4].mark == StepMark.NOW || tappedOpen and (1 shl 4) != 0
+private class AddActions(
+    val gallery: () -> Unit,
+    val files: () -> Unit,
+    val paste: () -> Unit,
+    val removeAll: () -> Unit,
+    val toCheck: () -> Unit,
+    val sendAgain: () -> Unit,
+)
 
-    Column {
-        // The other way: the whole scene made on a computer. On top, so it's seen before the steps.
+private class CheckActions(val tap: (Int) -> Unit, val play: () -> Unit, val save: () -> Unit, val startAgain: () -> Unit)
+
+@Composable
+private fun DescribePage(state: YourAiState, actions: DescribeActions) {
+    val c = RcTheme.colors
+    var allLooks by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The other way: the whole scene made on a computer. On top, so it's seen first.
         KitCard(actions.sceneKit)
-        Spacer(Modifier.size(16.dp))
+        PageHead(1, stringResource(R.string.your_ai_what_gets_hit))
+        StepField(
+            label = stringResource(R.string.your_ai_words_label),
+            value = state.description,
+            onChange = actions.setDescription,
+            placeholder = stringResource(R.string.scene_kit_my_red_car_people_throw),
+            minLines = 2,
+        )
+        if (wordsTooShort(state.description)) MoreWordsLine()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { FieldLabel(stringResource(R.string.your_ai_style)) }
+            RcTextAction(stringResource(R.string.your_ai_see_all, YourAiLook.entries.size), { allLooks = true })
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            lookRow(state.look).forEach { look -> LookTile(look, look == state.look, { actions.setLook(look) }, Modifier.width(76.dp)) }
+        }
+        FieldLabel(stringResource(R.string.your_ai_movement))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RcChoiceChip(stringResource(R.string.your_ai_normal), state.size == SceneSize.NORMAL, { actions.setSize(SceneSize.NORMAL) }, Modifier.weight(1f))
+            RcChoiceChip(stringResource(R.string.your_ai_more), state.size == SceneSize.MORE, { actions.setSize(SceneSize.MORE) }, Modifier.weight(1f))
+        }
+        FieldLabel(stringResource(R.string.your_ai_gives_back))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RcChoiceChip(stringResource(R.string.your_ai_one_picture), state.delivery == Delivery.SHEET, { actions.setDelivery(Delivery.SHEET) }, Modifier.weight(1f))
+            RcChoiceChip(stringResource(R.string.your_ai_a_zip), state.delivery == Delivery.ZIP, { actions.setDelivery(Delivery.ZIP) }, Modifier.weight(1f))
+        }
+        Note(stringResource(if (state.delivery == Delivery.SHEET) R.string.your_ai_one_picture_note else R.string.your_ai_a_zip_note))
+        Spacer(Modifier.size(4.dp))
+        RcAccentButton(stringResource(R.string.your_ai_send), actions.send, Modifier.fillMaxWidth(), enabled = state.canSend)
         Text(
-            "Free. Your AI draws the pictures, DoomPet turns them into a scene.",
-            style = MaterialTheme.typography.bodyMedium,
+            stringResource(R.string.your_ai_tab_free_your_ai_draws_the),
+            style = MaterialTheme.typography.bodySmall,
+            color = c.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        RcTextAction(stringResource(R.string.your_ai_tab_or_import_a_doompet_file), actions.import)
+    }
+    if (allLooks) AllLooksSheet(state.look, onPick = { actions.setLook(it); allLooks = false }, onDismiss = { allLooks = false })
+}
+
+@Composable
+private fun AddPage(state: YourAiState, actions: AddActions) {
+    val c = RcTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHead(2, stringResource(R.string.your_ai_add_title))
+        Note(stringResource(R.string.your_ai_add_body))
+        if (state.images.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.your_ai_added, state.images.size),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                    color = c.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                RcTextAction(stringResource(R.string.your_ai_remove_all), actions.removeAll)
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.images.forEachIndexed { i, file ->
+                    FrameTile(state.thumbs[file], stringResource(R.string.your_ai_frame, i + 1, ""), Modifier.size(64.dp), number = i + 1)
+                }
+            }
+        }
+        when {
+            state.cutting -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.textPrimary)
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(R.string.your_ai_cutting), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+            }
+            state.problem != null -> ErrorLine(state.problem)
+        }
+        state.error?.let { ErrorLine(it) }
+        Spacer(Modifier.size(4.dp))
+        if (state.frames.isNotEmpty() && !state.cutting) {
+            RcAccentButton(stringResource(R.string.your_ai_see_frames), actions.toCheck, Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RcSecondaryButton(stringResource(R.string.your_ai_tab_from_gallery), actions.gallery, Modifier.weight(1f))
+                RcSecondaryButton(stringResource(R.string.your_ai_files_or_zip), actions.files, Modifier.weight(1f))
+            }
+        } else {
+            RcAccentButton(stringResource(R.string.your_ai_tab_from_gallery), actions.gallery, Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RcSecondaryButton(stringResource(R.string.your_ai_files_or_zip), actions.files, Modifier.weight(3f))
+                RcSecondaryButton(stringResource(R.string.your_ai_tab_paste), actions.paste, Modifier.weight(2f))
+            }
+        }
+        RcTextAction(stringResource(R.string.your_ai_send_again), actions.sendAgain)
+    }
+}
+
+@Composable
+private fun CheckPage(state: YourAiState, actions: CheckActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHead(3, stringResource(R.string.your_ai_check_title))
+        Note(stringResource(R.string.your_ai_check_body))
+        if (state.custom) Note(stringResource(R.string.your_ai_custom_note))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            state.frames.withIndex().chunked(CHECK_COLUMNS).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (i, frame) ->
+                        val role = if (state.custom) "" else roleLabel(roleOf(i))
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            FrameTile(
+                                image = frame.thumb,
+                                description = stringResource(R.string.your_ai_frame, i + 1, role),
+                                number = i + 1,
+                                selected = frame.id == state.selected,
+                                onClick = { actions.tap(frame.id) },
+                            )
+                            if (role.isNotEmpty()) {
+                                Text(
+                                    role,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = RcTheme.colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                    repeat(CHECK_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        Spacer(Modifier.size(4.dp))
+        RcSecondaryButton(stringResource(R.string.your_ai_play), actions.play, Modifier.fillMaxWidth(), enabled = state.canSave)
+        if (state.saving) SavingButton()
+        else RcAccentButton(stringResource(R.string.your_ai_tab_save_to_my_scenes), actions.save, Modifier.fillMaxWidth(), enabled = state.canSave)
+        state.error?.let { ErrorLine(it) }
+        RcTextAction(stringResource(R.string.your_ai_remove_all), actions.startAgain)
+    }
+}
+
+@Composable
+private fun roleLabel(cell: Cell): String = stringResource(
+    when (cell) {
+        Cell.CALM -> R.string.your_ai_role_calm
+        Cell.HIT_0, Cell.HIT_1, Cell.HIT_2 -> R.string.your_ai_role_hit
+        Cell.DENTED -> R.string.your_ai_role_dented
+        Cell.BROKEN -> R.string.your_ai_role_broken
+        Cell.WRECKED -> R.string.your_ai_role_wrecked
+        Cell.END -> R.string.your_ai_role_end
+        Cell.THROWN -> R.string.your_ai_role_thrown
+    },
+)
+
+// "Step 1 of 3" over the page's question
+@Composable
+private fun PageHead(step: Int, title: String) {
+    val c = RcTheme.colors
+    Column(Modifier.padding(top = 4.dp)) {
+        Text(
+            stringResource(R.string.your_ai_step, step),
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
             color = c.textSecondary,
         )
-        Spacer(Modifier.size(20.dp))
-        steps.forEachIndexed { i, step ->
-            val now = step.mark == StepMark.NOW
-            val open = now || tappedOpen and (1 shl i) != 0
-            StepRow(
-                step = step,
-                last = i == steps.lastIndex,
-                open = open,
-                onToggle = if (now) null else ({ tappedOpen = tappedOpen xor (1 shl i) }),
-            ) {
-                // Only the NOW step's button is orange
-                when (i) {
-                    0 -> DescribeBody(state, actions)
-                    1 -> CopyBody(state, now, actions)
-                    2 -> PasteBody(state, actions)
-                    3 -> PicturesBody(state, wanted, now, actions)
-                    else -> CheckBody(state, now, actions)
-                }
-            }
-        }
-        if (!saveOpen) state.error?.let { ErrorLine(it, Modifier.padding(top = 4.dp)) }
-        Spacer(Modifier.size(4.dp))
-        RcTextAction("Or import a .doompet file", actions.import)
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = c.textPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
     }
 }
 
-// One step: the circle and title, then what it says it did and, when open, what to do. A 2 dp line joins the circles.
 @Composable
-private fun StepRow(
-    step: YourAiStep,
-    last: Boolean,
-    open: Boolean,
-    onToggle: (() -> Unit)?,
-    body: @Composable ColumnScope.() -> Unit,
-) {
+private fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = RcTheme.colors.textSecondary)
+}
+
+// A look's sample in a square with its name under it; None shows a crossed circle
+@Composable
+private fun LookTile(look: YourAiLook, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
-    val line = c.border
-    val mark = when (step.mark) {
-        StepMark.DONE -> "done"
-        StepMark.NOW -> "next"
-        StepMark.LATER -> "later"
-    }
+    val shape = RoundedCornerShape(18.dp)
     Column(
-        Modifier.fillMaxWidth().drawBehind {
-            if (!last) drawRect(line, Offset(13.dp.toPx(), 42.dp.toPx()), Size(2.dp.toPx(), size.height - 44.dp.toPx()))
-        },
+        modifier.clip(shape).selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
+        Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .then(if (onToggle != null) Modifier.clickable(role = Role.Button, onClick = onToggle) else Modifier)
-                .clearAndSetSemantics {
-                    contentDescription = "Step ${step.number}, ${step.title}"
-                    stateDescription = mark + if (onToggle != null) (if (open) ", open" else ", closed") else ""
-                },
-            verticalAlignment = Alignment.CenterVertically,
+                .aspectRatio(1f)
+                .clip(shape)
+                .background(c.tile)
+                .border(BorderStroke(if (selected) 2.5.dp else 1.dp, if (selected) c.textPrimary else c.tileLine), shape),
+            contentAlignment = Alignment.Center,
         ) {
-            StepCircle(step)
-            Spacer(Modifier.width(14.dp))
-            Text(
-                step.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
-                color = if (step.mark == StepMark.LATER) c.textSecondary else c.textPrimary,
-            )
+            val sample = look.sample
+            if (sample == null) Icon(Icons.Rounded.Block, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(28.dp))
+            else Image(painterResource(sample), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
-        Column(Modifier.padding(start = 42.dp, bottom = 14.dp)) {
-            step.summary?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp), color = c.textSecondary)
-            }
-            if (open) {
-                Spacer(Modifier.size(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
-            }
-        }
-    }
-}
-
-// Done: an ink fill with a check. Now: a 2 dp ring with the number. Later: a lighter 1.5 dp ring.
-@Composable
-private fun StepCircle(step: YourAiStep) {
-    val c = RcTheme.colors
-    val base = Modifier.size(28.dp).clip(CircleShape)
-    when (step.mark) {
-        StepMark.DONE -> Box(base.background(c.ink), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onInk, modifier = Modifier.size(16.dp))
-        }
-        StepMark.NOW -> Box(base.border(2.dp, c.textPrimary, CircleShape), contentAlignment = Alignment.Center) {
-            StepNumber(step.number, c.textPrimary)
-        }
-        StepMark.LATER -> Box(base.border(1.5.dp, c.textTertiary, CircleShape), contentAlignment = Alignment.Center) {
-            StepNumber(step.number, c.textSecondary)
-        }
-    }
-}
-
-@Composable
-private fun StepNumber(n: Int, color: Color) {
-    Text(
-        n.toString(),
-        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-        color = color,
-    )
-}
-
-@Composable
-private fun DescribeBody(state: YourAiState, actions: StepActions) {
-    StepField(
-        label = "What gets hit, and with what?",
-        value = state.description,
-        onChange = actions.setDescription,
-        placeholder = "my red car, people throw stones at it",
-        minLines = 2,
-    )
-    FieldLabel("Style")
-    StyleTiles(state.style, actions.setStyle)
-    FieldLabel("Frames")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        YOUR_AI_FRAME_STOPS.forEach { frames ->
-            RcChoiceChip("$frames", state.frames == frames, { actions.setFrames(frames) }, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun CopyBody(state: YourAiState, now: Boolean, actions: StepActions) {
-    ActionButton("Copy the prompt", actions.copy, now, Modifier.fillMaxWidth(), enabled = state.description.isNotBlank())
-    Text(
-        "Paste it into ChatGPT, Gemini or any AI that draws.",
-        style = MaterialTheme.typography.bodySmall,
-        color = RcTheme.colors.textSecondary,
-    )
-}
-
-@Composable
-private fun PasteBody(state: YourAiState, actions: StepActions) {
-    StepField(label = "Paste what your AI wrote", value = state.pasted, onChange = actions.setPasted, maxLines = 6)
-    (state.text as? SceneText.Bad)?.let { ErrorLine(it.problems.joinToString("\n")) }
-    RcSecondaryButton("Paste", actions.pasteText, Modifier.fillMaxWidth())
-}
-
-@Composable
-private fun PicturesBody(state: YourAiState, wanted: Int?, now: Boolean, actions: StepActions) {
-    val c = RcTheme.colors
-    Text(
-        "In the order your AI made them. Tap two to swap them.",
-        style = MaterialTheme.typography.bodySmall,
-        color = c.textSecondary,
-    )
-    val slots = maxOf(state.images.size, wanted ?: 0)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (0 until slots).chunked(GRID_COLUMNS).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { i ->
-                    val file = state.images.getOrNull(i)
-                    FrameTile(
-                        image = file?.let { state.thumbs[it] },
-                        description = if (file == null) "Empty slot ${i + 1}" else "Picture ${i + 1}",
-                        modifier = Modifier.weight(1f),
-                        number = i + 1,
-                        selected = file != null && file == state.selected,
-                        onClick = file?.let { f -> { actions.tap(f) } },
-                    )
-                }
-                repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-    if (state.selected != null) RcTextAction("Remove", actions.remove)
-    val (count, left) = pictureCount(state.images.size, wanted)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
         Text(
-            count,
-            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-            color = c.textPrimary,
+            if (look == YourAiLook.NONE) stringResource(R.string.your_ai_style_none_hint) else look.label,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp),
+            color = if (selected) c.textPrimary else c.textSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
         )
-        if (left != null) {
-            Text(
-                left,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = if (wanted != null && state.images.size > wanted) c.danger else c.textSecondary,
-            )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AllLooksSheet(chosen: YourAiLook, onPick: (YourAiLook) -> Unit, onDismiss: () -> Unit) {
+    val c = RcTheme.colors
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = c.sheet,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = c.textTertiary) },
+    ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = RcDimens.ScreenPadding).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(stringResource(R.string.your_ai_style), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = c.textPrimary)
+            LookGroup.entries.forEach { group ->
+                FieldLabel(stringResource(groupName(group)))
+                YourAiLook.entries.filter { it.group == group }.chunked(SHEET_COLUMNS).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { look -> LookTile(look, look == chosen, { onPick(look) }, Modifier.weight(1f)) }
+                        repeat(SHEET_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
     }
-    RcProgressBar(if (wanted == null || wanted == 0) 0f else state.images.size.toFloat() / wanted)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ActionButton("From gallery", actions.pickImages, now, Modifier.weight(3f))
-        RcSecondaryButton("Paste", actions.pasteImage, Modifier.weight(2f))
-    }
+}
+
+private fun groupName(group: LookGroup) = when (group) {
+    LookGroup.MOST -> R.string.your_ai_style_group_most
+    LookGroup.DRAWN -> R.string.your_ai_style_group_drawn
+    LookGroup.PAINTED -> R.string.your_ai_style_group_painted
+    LookGroup.CRAFT -> R.string.your_ai_style_group_craft
+    LookGroup.MOOD -> R.string.your_ai_style_group_mood
 }
 
 @Composable
-private fun CheckBody(state: YourAiState, now: Boolean, actions: StepActions) {
-    Text(
-        "Play it through, then save it to your scenes.",
-        style = MaterialTheme.typography.bodySmall,
-        color = RcTheme.colors.textSecondary,
-    )
-    RcSecondaryButton("Preview", actions.preview, Modifier.fillMaxWidth(), enabled = state.canSave)
-    if (state.saving) SavingButton(now)
-    else ActionButton("Save to my scenes", actions.save, now, Modifier.fillMaxWidth(), enabled = state.canSave)
-    state.error?.let { ErrorLine(it) }
-}
-
-// Orange only on the NOW step, so there is one orange button on screen at a time
-@Composable
-private fun ActionButton(text: String, onClick: () -> Unit, accent: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    if (accent) RcAccentButton(text, onClick, modifier, enabled) else RcSecondaryButton(text, onClick, modifier, enabled)
-}
-
-@Composable
-private fun SavingButton(accent: Boolean) {
+private fun SavingButton() {
     val c = RcTheme.colors
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
-            .background(if (accent) c.accent.copy(alpha = 0.4f) else c.card)
+            .background(c.accent.copy(alpha = 0.4f))
             .semantics { contentDescription = "Saving" },
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = if (accent) c.onAccent else c.textPrimary)
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.onAccent)
     }
 }
 
 @Composable
 private fun ErrorLine(message: String, modifier: Modifier = Modifier) {
-    Text(message, style = MaterialTheme.typography.bodySmall, color = RcTheme.colors.danger, modifier = modifier)
+    Text(
+        message,
+        style = MaterialTheme.typography.bodyMedium,
+        color = RcTheme.colors.danger,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @Composable
@@ -431,15 +482,12 @@ internal fun StepField(
     }
 }
 
-private fun clipboardText(context: Context): String? {
-    val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return null
-    if (clip.itemCount == 0) return null
-    return clip.getItemAt(0).coerceToText(context)?.toString()?.takeIf { it.isNotBlank() }
-}
-
-private const val GRID_COLUMNS = 5
-// PickMultipleVisualMedia refuses more than the system's limit, which is 100 on some phones. More can be added after.
+// The file picker's types: pictures, and zips under the names apps give them
+private val ADD_TYPES = arrayOf("image/*", "application/zip", "application/x-zip-compressed", "application/octet-stream")
+// PickMultipleVisualMedia refuses more than the system's limit, which is 100 on some phones
 private const val MAX_PICK = 50
+private const val CHECK_COLUMNS = 3
+private const val SHEET_COLUMNS = 4
 
 @Composable
 private fun PreviewBoth(content: @Composable () -> Unit) {
@@ -452,36 +500,14 @@ private fun PreviewBoth(content: @Composable () -> Unit) {
     }
 }
 
-private val noActions = StepActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
-
-@Preview(name = "Your AI, step 1", widthDp = 360, heightDp = 1500)
+@Preview(name = "Your AI, describe", widthDp = 360, heightDp = 1700)
 @Composable
-private fun StepOnePreview() = PreviewBoth {
-    val state = YourAiState()
-    YourAiSteps(state, yourAiSteps(state), wanted = null, actions = noActions)
+private fun DescribePreview() = PreviewBoth {
+    DescribePage(YourAiState(description = "A little yellow auto-rickshaw. People throw stones at it."), DescribeActions({}, {}, {}, {}, {}, {}, {}))
 }
 
-@Preview(name = "Your AI, step 4, 14 of 20", widthDp = 360, heightDp = 1500)
+@Preview(name = "Your AI, add", widthDp = 360, heightDp = 1100)
 @Composable
-private fun StepFourPreview() = PreviewBoth {
-    val art: ImageBitmap = ImageBitmap.imageResource(R.drawable.style_cartoon)
-    val files = (0 until 14).map { File("p$it.png") }
-    val state = YourAiState(
-        description = "A clay vase. Arrows hit it, it shatters at the end.",
-        style = KitStyle.CLAY,
-        frames = 20,
-        images = files,
-        thumbs = files.associateWith { art },
-        selected = files[6],
-        copied = true,
-    )
-    // No scene text can be built here, so the steps are written out
-    val steps = listOf(
-        YourAiStep(1, "Describe it", "“A clay vase. Arrows hit it, it shatters at the end.” · 3D clay · 20 frames", StepMark.DONE),
-        YourAiStep(2, "Copy the prompt, open your AI", "Copied. Paste it into ChatGPT, Gemini or any AI that draws.", StepMark.DONE),
-        YourAiStep(3, "Paste what it wrote", "Read it: 20 frames, 5 stages.", StepMark.DONE),
-        YourAiStep(4, "Add its pictures", null, StepMark.NOW),
-        YourAiStep(5, "Check the order", null, StepMark.LATER),
-    )
-    YourAiSteps(state, steps, wanted = 20, actions = noActions)
+private fun AddPreview() = PreviewBoth {
+    AddPage(YourAiState(page = YourAiPage.ADD, problem = "Picture 1 doesn't have one plain background colour."), AddActions({}, {}, {}, {}, {}, {}))
 }
