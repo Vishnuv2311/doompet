@@ -19,10 +19,12 @@ final class AppModel {
     @ObservationIgnored let screenTime: ScreenTimeAccess
     @ObservationIgnored private let ledger: Ledger
     @ObservationIgnored private let keeper: LimitKeeper
+    @ObservationIgnored private let reviews: ReviewAsks
     /// Apple said yes in this run; a later read of the old status must not undo it
     @ObservationIgnored private var approvedHere = false
 
-    init(ledger: Ledger = .shared, access: ScreenTimeAccess = .live, keeper: LimitKeeper = .live) {
+    init(ledger: Ledger = .shared, access: ScreenTimeAccess = .live, keeper: LimitKeeper = .live,
+         reviews: ReviewAsks = .standard) {
         var access = access
         var keeper = keeper
         #if DEBUG
@@ -37,6 +39,7 @@ final class AppModel {
         self.ledger = ledger
         self.screenTime = access
         self.keeper = keeper
+        self.reviews = reviews
         self.access = access.isOn()
         ledger.keepPicksCount()
         onboarded = ledger.onboarded
@@ -89,6 +92,18 @@ final class AppModel {
         ledger.onboarded = true
         WidgetCenter.shared.reloadAllTimelines()
         if finish { finishSetup() }
+    }
+
+    /// Whether to ask for a review now (ReviewRule); a yes counts as the ask
+    func claimReview(now: Date = .now) -> Bool {
+        #if DEBUG
+        if DebugFakes.current.hits != nil { return false }
+        #endif
+        guard onboarded, case .alive = homeState else { return false }
+        guard ReviewRule.due(setupAt: ledger.setupAt, now: now, lastDeadDay: ledger.lastDeadDay, catAlive: true,
+                             asks: reviews.count, lastAsked: reviews.last, calendar: .current) else { return false }
+        reviews.record(now)
+        return true
     }
 
     func lookAround() {

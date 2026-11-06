@@ -1,9 +1,13 @@
+import StoreKit
 import SwiftUI
 
 /// Setup until it's done, then Home. Finishing setup swaps the root, so back can't return to it.
 struct RootView: View {
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.requestReview) private var requestReview
+    /// Goes up each time DoomPet comes to the front, for the review check
+    @State private var opens = 0
 
     var body: some View {
         Group {
@@ -14,7 +18,16 @@ struct RootView: View {
             }
         }
         .onChange(of: phase) { _, phase in
-            if phase == .active { model.refresh() }
+            if phase == .active {
+                model.refresh()
+                opens += 1
+            }
+        }
+        .task(id: opens) {
+            // Once Home has settled, so the review sheet doesn't land on the opening animation
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, model.claimReview() else { return }
+            requestReview()
         }
         .task {
             // Apple's status can arrive after launch, or change while DoomPet is open

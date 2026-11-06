@@ -46,6 +46,18 @@ struct LedgerTests {
         }
     }
 
+    @Test func aHitAtTheLimitMarksTheDayDead() {
+        withLedger { ledger, _ in
+            ledger.limitMinutes = 30
+            ledger.recordHit(5, at: at(4, 20, 0))
+            #expect(ledger.lastDeadDay == nil)
+            ledger.recordHit(6, at: at(4, 21, 0))
+            #expect(ledger.lastDeadDay == "2026-11-04")
+            ledger.recordHit(1, at: at(5, 9, 0))
+            #expect(ledger.lastDeadDay == "2026-11-04")
+        }
+    }
+
     @Test func dayKeyIsLocal() {
         let utc = ISO8601DateFormatter().date(from: "2026-11-04T19:00:00Z")!
         #expect(Ledger.dayKey(utc, calendar: Self.ist) == "2026-11-05")

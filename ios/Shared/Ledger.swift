@@ -85,10 +85,15 @@ nonisolated struct Ledger {
     @discardableResult
     func recordHit(_ n: Int, at now: Date) -> Int {
         let hits = max(hits(on: now), n)
-        defaults.set(Self.dayKey(now, calendar: calendar), forKey: Key.hitsDay)
+        let day = Self.dayKey(now, calendar: calendar)
+        defaults.set(day, forKey: Key.hitsDay)
         defaults.set(hits, forKey: Key.hits)
+        if CatDay(hits: hits, limitMinutes: limitMinutes).dead { defaults.set(day, forKey: Key.lastDeadDay) }
         return hits
     }
+
+    /// The day key of the last day Cat died, so the next day can tell whether yesterday was survived
+    var lastDeadDay: String? { defaults.string(forKey: Key.lastDeadDay) }
 
     func day(on now: Date) -> CatDay { CatDay(hits: hits(on: now), limitMinutes: limitMinutes) }
 
@@ -110,5 +115,6 @@ nonisolated struct Ledger {
         static let hitsDay = "hitsDay"
         static let hits = "hits"
         static let setupAt = "setupAt"
+        static let lastDeadDay = "lastDeadDay"
     }
 }
