@@ -134,8 +134,8 @@ test("the same job id again doesn't charge again", async () => {
   await startScene(fake.deps, uid, req);
   assert.deepEqual(await startScene(fake.deps, uid, req), { jobId: req.jobId });
   assert.equal((await userOf(uid)).credits, 4);
-  // Queued again in case the first queueing was lost; the second task finds nothing to claim
-  assert.equal(fake.scenes.length, 2);
+  // An immediate retry doesn't queue again: the first task was queued under 10 minutes ago
+  assert.equal(fake.scenes.length, 1);
   await drain(fake);
   assert.equal(fake.imageCalls.length, 60);
   assert.equal((await userOf(uid)).credits, 4);
@@ -218,6 +218,19 @@ test("a start whose queueing failed is queued by the retry, and charged once", a
   assert.deepEqual(fake.scenes, [{ jobId: req.jobId, run: 1 }]);
   await drain(fake);
   assert.equal((await jobOf(req.jobId)).status, "done");
+});
+
+test("retries a minute apart queue a start once; one 10 minutes on queues it again", async () => {
+  const { fake, uid, jobId, credits } = await started();
+  const req = start(uid, { jobId, credits });
+  fake.state.now += 60_000;
+  await startScene(fake.deps, uid, req);
+  await startScene(fake.deps, uid, req);
+  assert.equal(fake.scenes.length, 1);
+  fake.state.now += 10 * 60_000;
+  await startScene(fake.deps, uid, req);
+  assert.deepEqual(fake.scenes, [{ jobId, run: 1 }, { jobId, run: 1 }]);
+  assert.equal((await userOf(uid)).credits, 10 - credits);
 });
 
 test("a retried start doesn't queue a job that has already begun", async () => {

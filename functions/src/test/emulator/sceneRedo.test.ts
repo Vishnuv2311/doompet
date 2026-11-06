@@ -226,6 +226,19 @@ test("a storage blip doesn't fail a redo or pay for a frame twice", async () => 
   assert.equal((await userOf(uid)).credits, credits - 1);
 });
 
+test("redo retries a minute apart queue it once; one 10 minutes on queues it again", async () => {
+  const { fake, uid, jobId, credits } = await madeScene();
+  const req = ask(jobId);
+  await startRedo(fake.deps, uid, req);
+  fake.state.now += 60_000;
+  await startRedo(fake.deps, uid, req);
+  assert.equal(fake.redos.length, 1);
+  fake.state.now += 10 * 60_000;
+  await startRedo(fake.deps, uid, req);
+  assert.equal(fake.redos.length, 2);
+  assert.equal((await userOf(uid)).credits, credits - 1);
+});
+
 test("a redo whose queueing failed is queued by the retry, and charged once", async () => {
   const { fake, uid, jobId, credits } = await madeScene();
   const req = ask(jobId);

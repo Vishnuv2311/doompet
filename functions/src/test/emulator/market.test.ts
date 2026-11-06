@@ -11,6 +11,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SceneFile, sceneProblems } from "../../sceneCheck";
 import { cleanUpMarket, deleteMarketAccount, reportListing } from "../../marketCleanUp";
+import { MAX_ANON_REPORTS } from "../../reports";
 import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
 
 const deps = (flagged: MarketDeps["flagged"] = async () => false): MarketDeps => ({
@@ -353,6 +354,18 @@ test("too many waiting or too many today are refused", async () => {
   const today = await maker({}, { maxPerDay: 1 });
   await db.collection("submissions").doc(randomUUID()).set({ uid: today.uid, status: "refused", at: Timestamp.fromMillis(500_000) });
   assert.equal(await code(submitScene(market().d, today.uid, today.f)), "resource-exhausted");
+});
+
+test("submits sent at once can't pass the limits together", async () => {
+  const { uid } = await maker({}, { maxWaiting: 1 });
+  const many = await Promise.all(Array.from({ length: 3 }, async () => {
+    const f = fields();
+    await uploadPack(uid, f.submissionId, await pack());
+    return f;
+  }));
+  const got = await Promise.all(many.map((f) => code(submitScene(market().d, uid, f))));
+  assert.deepEqual(got.sort(), ["none", "resource-exhausted", "resource-exhausted"]);
+  assert.equal((await db.collection("submissions").where("uid", "==", uid).get()).size, 1);
 });
 
 test("a day-old submission doesn't count toward the day", async () => {
@@ -1231,6 +1244,24 @@ test("a signed-out report is tallied apart", async () => {
   const r = (await db.collection("marketReports").doc(id).get()).data()!;
   assert.deepEqual([r.anonCount, r.anonReasons, r.count, r.reasons], [2, { hate: 2 }, undefined, undefined]);
   assert.equal((await db.collection("marketReports").doc(id).collection("by").get()).size, 0);
+});
+
+test("signed-out reports stop at the cap and never move lastAt, so a loop can't keep a report alive", async () => {
+  const id = await liveListing();
+  let now = CLEAN_NOW;
+  const d = { db, now: () => now };
+  for (let i = 0; i < MAX_ANON_REPORTS + 5; i++) {
+    await reportListing(d, { listingId: id, reason: "other" });
+    now += 1000;
+  }
+  let r = (await db.collection("marketReports").doc(id).get()).data()!;
+  assert.equal(r.anonCount, MAX_ANON_REPORTS);
+  assert.equal((r.lastAt as Timestamp).toMillis(), CLEAN_NOW);
+  // A signed-in report still counts and moves it
+  await reportListing(d, { listingId: id, reason: "other" }, "u-real");
+  r = (await db.collection("marketReports").doc(id).get()).data()!;
+  assert.equal(r.count, 1);
+  assert.equal((r.lastAt as Timestamp).toMillis(), now);
 });
 
 test("a report needs a live listing and a good reason", async () => {

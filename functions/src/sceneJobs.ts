@@ -11,6 +11,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { refuseDeleted } from "./account";
 import { align, bordersClear, toFrameWebp } from "./frameImage";
 import { cutCells, fitted, readSheet, startingSheet, unfitted } from "./frameSheet";
+import { eachPage } from "./pages";
 import { creditsFor, freeFixLeft, MIN_FRAMES, parsePricing, Pricing, redoCredits } from "./pricing";
 import { Style, STYLE_WORDS } from "./prompts";
 import { MAX_FRAMES } from "./sceneCheck";
@@ -190,6 +191,10 @@ function parseStart(raw: unknown): StartScene {
   return { jobId, description, style: r.style as Style, frames: r.frames as number, hasPhoto: r.hasPhoto, credits: r.credits as number, ultra: r.ultra === true, listingId };
 }
 
+// A start or redo the app sends again queues its task again only this long after the last time
+const REQUEUE_AFTER_MS = 10 * 60_000;
+const requeueDue = (deps: Deps, queuedAt: unknown) => !(queuedAt instanceof Timestamp) || queuedAt.toMillis() <= deps.now() - REQUEUE_AFTER_MS;
+
 // Starts a job at the price the user saw. The job id is made by the app, so a retried call finds the job it
 // already started instead of charging again. The rate is read inside the transaction, so the charge can't race it.
 export async function startScene(deps: Deps, uid: string, raw: unknown): Promise<{ jobId: string }> {
@@ -209,8 +214,11 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
     const existing = await tx.get(job);
     if (existing.exists) {
       if (existing.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your job");
-      // The first try may have been charged and lost its task. A second task is harmless: only one can claim the job.
-      return existing.get("status") === "queued" ? (existing.get("run") as number) : null;
+      // The first try may have been charged and lost its task. A second task is harmless (only one can claim the job),
+      // but each holds a place in the queue, so a retry queues again only once the last queueing is a while old.
+      if (existing.get("status") !== "queued" || !requeueDue(deps, existing.get("queuedAt"))) return null;
+      tx.update(job, { queuedAt: stamp(deps) });
+      return existing.get("run") as number;
     }
     const account = await tx.get(user);
     if ((account.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
@@ -251,11 +259,20 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
       images: 0,
       createdAt: stamp(deps),
       heartbeatAt: stamp(deps),
+      queuedAt: stamp(deps),
       ...(req.hasPhoto ? { photoDueAt: stamp(deps) } : {}),
     });
     return 1;
   });
-  if (run !== null) await deps.enqueueScene({ jobId, run });
+  if (run !== null) {
+    try {
+      await deps.enqueueScene({ jobId, run });
+    } catch (e) {
+      // Not queued after all: the retry must be allowed to queue it at once
+      await job.update({ queuedAt: FieldValue.delete() }).catch(() => undefined);
+      throw e;
+    }
+  }
   return { jobId };
 }
 
@@ -664,8 +681,12 @@ export async function startRedo(deps: Deps, uid: string, raw: unknown): Promise<
     if (!snap.exists) throw new HttpsError("not-found", "No such scene");
     if (snap.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your scene");
     const current = snap.get("redo");
-    // Queued again in case the first try lost its task; only one can claim the redo
-    if (current?.id === req.redoId) return current.status === "queued";
+    // Queued again in case the first try lost its task (only one can claim the redo), once the last queueing is a while old
+    if (current?.id === req.redoId) {
+      if (current.status !== "queued" || !requeueDue(deps, current.queuedAt)) return false;
+      tx.update(job, { "redo.queuedAt": stamp(deps) });
+      return true;
+    }
     if (snap.get("status") !== "done") throw new HttpsError("failed-precondition", "The scene isn't finished");
     if ((snap.get("createdAt") as Timestamp).toMillis() + KEEP_RESULT_MS <= deps.now()) throw new HttpsError("failed-precondition", "This scene is too old to redo");
     if (current?.status === "queued" || current?.status === "running") throw new HttpsError("failed-precondition", "A redo is already running");
@@ -682,11 +703,18 @@ export async function startRedo(deps: Deps, uid: string, raw: unknown): Promise<
     }
     tx.update(job, {
       ...(freeLeft > 0 ? { freeFixUsed: true } : {}),
-      redo: { id: req.redoId, frames: req.frames, ...(req.note ? { note: req.note } : {}), price, usedFreeFix: freeLeft > 0, status: "queued", billed: false, framesDone: 0, heartbeatAt: stamp(deps) },
+      redo: { id: req.redoId, frames: req.frames, ...(req.note ? { note: req.note } : {}), price, usedFreeFix: freeLeft > 0, status: "queued", billed: false, framesDone: 0, heartbeatAt: stamp(deps), queuedAt: stamp(deps) },
     });
     return true;
   });
-  if (created) await deps.enqueueRedo({ jobId: req.jobId, redoId: req.redoId });
+  if (created) {
+    try {
+      await deps.enqueueRedo({ jobId: req.jobId, redoId: req.redoId });
+    } catch (e) {
+      await job.update({ "redo.queuedAt": FieldValue.delete() }).catch(() => undefined);
+      throw e;
+    }
+  }
   return { redoId: req.redoId };
 }
 
@@ -853,22 +881,24 @@ export async function runRedo(deps: Deps, jobId: string, redoId: string): Promis
 
 // Daily: the photo goes at 7 days. Everything else goes at 30, when redos end; the scene itself stays on the phone.
 export async function cleanUpScenes(deps: Deps): Promise<number> {
-  const photos = await deps.db.collection("sceneJobs").where("photoDueAt", "<=", Timestamp.fromMillis(deps.now() - KEEP_PHOTO_MS)).limit(500).get();
-  for (const job of photos.docs) {
-    await deps.bucket.file(uploadPath(job.get("uid"), job.id)).delete({ ignoreNotFound: true });
-    await job.ref.update({ photoDueAt: FieldValue.delete() });
-  }
-  const old = await deps.db.collection("sceneJobs").where("createdAt", "<=", Timestamp.fromMillis(deps.now() - KEEP_RESULT_MS)).limit(500).get();
+  await eachPage(deps.db.collection("sceneJobs").where("photoDueAt", "<=", Timestamp.fromMillis(deps.now() - KEEP_PHOTO_MS)), async (docs) => {
+    for (const job of docs) {
+      await deps.bucket.file(uploadPath(job.get("uid"), job.id)).delete({ ignoreNotFound: true });
+      await job.ref.update({ photoDueAt: FieldValue.delete() });
+    }
+  });
   let removed = 0;
-  for (const job of old.docs) {
-    const busy = ["queued", "running"];
-    if (busy.includes(job.get("status")) || busy.includes(job.get("redo.status"))) continue;
-    const uid = job.get("uid");
-    await deps.bucket.deleteFiles({ prefix: `results/${uid}/${job.id}/` });
-    await deps.bucket.deleteFiles({ prefix: dataPrefix(uid, job.id) });
-    await deps.bucket.file(uploadPath(uid, job.id)).delete({ ignoreNotFound: true });
-    await job.ref.delete();
-    removed++;
-  }
+  await eachPage(deps.db.collection("sceneJobs").where("createdAt", "<=", Timestamp.fromMillis(deps.now() - KEEP_RESULT_MS)), async (docs) => {
+    for (const job of docs) {
+      const busy = ["queued", "running"];
+      if (busy.includes(job.get("status")) || busy.includes(job.get("redo.status"))) continue;
+      const uid = job.get("uid");
+      await deps.bucket.deleteFiles({ prefix: `results/${uid}/${job.id}/` });
+      await deps.bucket.deleteFiles({ prefix: dataPrefix(uid, job.id) });
+      await deps.bucket.file(uploadPath(uid, job.id)).delete({ ignoreNotFound: true });
+      await job.ref.delete();
+      removed++;
+    }
+  });
   return removed;
 }

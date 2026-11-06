@@ -6,13 +6,15 @@ import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { MarketDeps } from "./market";
 import { BATCH, checkedFolder, creatorId, MAX_ID, uploadFile } from "./marketIds";
-import { REASONS } from "./reports";
+import { eachPage } from "./pages";
+import { MAX_ANON_REPORTS, REASONS } from "./reports";
 
 export const KEEP_MS = 30 * 24 * 3600_000;
 
 // Adds a report to the listing's tally. Works signed out and acts on nothing: a person reads the tally. Only a live
 // listing can be reported. A signed-in user counts once per listing (marketReports/{id}/by/{uid}, which no client
-// can read); a signed-out report is tallied apart in anonCount / anonReasons, for a person to weigh lower.
+// can read); a signed-out report is tallied apart in anonCount / anonReasons, for a person to weigh lower. Anyone can
+// send those, so they stop at MAX_ANON_REPORTS and set lastAt only on a new report: a loop can't keep one alive.
 export async function reportListing(deps: { db: Firestore; now(): number }, raw: unknown, uid?: string): Promise<{ reported: true }> {
   const { listingId, reason } = (typeof raw === "object" && raw !== null ? raw : {}) as { listingId?: unknown; reason?: unknown };
   if (typeof listingId !== "string" || listingId.length < 1 || listingId.length > MAX_ID || listingId.includes("/")) throw new HttpsError("invalid-argument", "Bad listing");
@@ -29,7 +31,9 @@ export async function reportListing(deps: { db: Firestore; now(): number }, raw:
       tx.set(by, { uid, reason, at });
       tx.set(report, { count: FieldValue.increment(1), reasons: { [reason]: FieldValue.increment(1) }, lastAt: at }, { merge: true });
     } else {
-      tx.set(report, { anonCount: FieldValue.increment(1), anonReasons: { [reason]: FieldValue.increment(1) }, lastAt: at }, { merge: true });
+      const tally = await tx.get(report);
+      if ((tally.get("anonCount") ?? 0) >= MAX_ANON_REPORTS) return;
+      tx.set(report, { anonCount: FieldValue.increment(1), anonReasons: { [reason]: FieldValue.increment(1) }, ...(tally.exists ? {} : { lastAt: at }) }, { merge: true });
     }
   });
   return { reported: true };
@@ -94,34 +98,38 @@ export async function cleanUpMarket(deps: MarketDeps): Promise<number> {
   };
 
   await step("submissions", async () => {
-    const old = await db.collection("submissions").where("status", "==", "refused").where("at", "<=", cutoff).limit(BATCH).get();
-    for (const s of old.docs) {
-      const uid = s.get("uid");
-      // A crashed check can leave run folders the document doesn't name, so the whole folder goes
-      if (typeof uid === "string") {
-        await bucket.deleteFiles({ prefix: checkedFolder(uid, s.id) });
-        await bucket.file(uploadFile(uid, s.id)).delete({ ignoreNotFound: true });
+    let count = 0;
+    await eachPage(db.collection("submissions").where("status", "==", "refused").where("at", "<=", cutoff), async (docs) => {
+      for (const s of docs) {
+        const uid = s.get("uid");
+        // A crashed check can leave run folders the document doesn't name, so the whole folder goes
+        if (typeof uid === "string") {
+          await bucket.deleteFiles({ prefix: checkedFolder(uid, s.id) });
+          await bucket.file(uploadFile(uid, s.id)).delete({ ignoreNotFound: true });
+        }
+        await s.ref.delete();
+        count++;
       }
-      await s.ref.delete();
-    }
-    return old.size;
+    });
+    return count;
   });
 
   await step("gone listings", async () => {
     let count = 0;
     // goneAt is dropped when a listing is cleaned, so a cleaned one leaves this query
-    const gone = await db.collection("listings").where("goneAt", "<=", cutoff).limit(BATCH).get();
-    for (const l of gone.docs) {
-      if (l.get("status") === "live") continue;
-      try {
-        await deleteListingData(deps, l.id);
-        await deleteSubmissionFiles(deps, l.id);
-        await l.ref.update({ cleanedAt: Timestamp.fromMillis(deps.now()), goneAt: FieldValue.delete() });
-        count++;
-      } catch (e) {
-        logger.warn("Cleaning a gone listing failed", { listing: l.id, error: e instanceof Error ? e.name : "unknown" });
+    await eachPage(db.collection("listings").where("goneAt", "<=", cutoff), async (docs) => {
+      for (const l of docs) {
+        if (l.get("status") === "live") continue;
+        try {
+          await deleteListingData(deps, l.id);
+          await deleteSubmissionFiles(deps, l.id);
+          await l.ref.update({ cleanedAt: Timestamp.fromMillis(deps.now()), goneAt: FieldValue.delete() });
+          count++;
+        } catch (e) {
+          logger.warn("Cleaning a gone listing failed", { listing: l.id, error: e instanceof Error ? e.name : "unknown" });
+        }
       }
-    }
+    });
     return count;
   });
 
@@ -186,9 +194,12 @@ export async function cleanUpMarket(deps: MarketDeps): Promise<number> {
   });
 
   await step("reports", async () => {
-    const old = await db.collection("marketReports").where("lastAt", "<=", cutoff).limit(BATCH).get();
-    for (const r of old.docs) await db.recursiveDelete(r.ref);
-    return old.size;
+    let count = 0;
+    await eachPage(db.collection("marketReports").where("lastAt", "<=", cutoff), async (docs) => {
+      for (const r of docs) await db.recursiveDelete(r.ref);
+      count += docs.length;
+    });
+    return count;
   });
 
   logger.info("Cleaned up the market", { removed });

@@ -225,7 +225,8 @@ export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): 
       if (status === "checking" && due) tx.update(ref, { queuedAt: Timestamp.fromMillis(deps.now()) });
       return { status, enqueue: status === "checking" && due };
     }
-    const user = await tx.get(db.collection("users").doc(uid));
+    const userRef = db.collection("users").doc(uid);
+    const user = await tx.get(userRef);
     const config = parseMarketConfig((await tx.get(db.collection("config").doc("market"))).data());
     if (typeof user.get("handle") !== "string") throw new HttpsError("failed-precondition", "Pick a handle first");
     const accepted = user.get("marketTerms");
@@ -246,6 +247,10 @@ export async function submitScene(deps: MarketDeps, uid: string, raw: unknown): 
     if (waiting.size >= config.maxWaiting) throw new HttpsError("resource-exhausted", "Too many scenes are waiting");
     const today = await tx.get(mine.where("at", ">", Timestamp.fromMillis(deps.now() - DAY_MS)));
     if (today.size >= config.maxPerDay) throw new HttpsError("resource-exhausted", "Too many scenes today");
+    // The counts above are queries, and a transaction doesn't lock what a query hasn't found yet: two submits at once
+    // would both count the same. Both also write the user document, though, so one of them waits for the other and
+    // runs again, and then its queries see the other's submission.
+    tx.set(userRef, { submittedAt: Timestamp.fromMillis(deps.now()) }, { merge: true });
     tx.set(ref, {
       uid,
       name: req.name,

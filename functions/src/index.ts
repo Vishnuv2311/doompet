@@ -1,16 +1,14 @@
-// Our AI: the paid path that makes a scene's images on the server. The app uploads the user's photo,
-// calls startJob (one credit, reserved up front), and the generateJob task makes every image with
-// OpenAI's image model, screens them, stores them and pushes the result. A job refunds its credit only
-// when it failed before anything billable was made. Credits come from Play credit packs through
-// redeemPurchase; voided purchases take their credits back. Frame scenes are their own jobs: see sceneJobs.ts,
-// which runs beside the stage-still jobs here until the builder moves over. Deleting an account is account.ts.
+// Our AI: the paid path that makes a scene on the server. Frame scene jobs are sceneJobs.ts; this file wires them up.
+// Credits come from Play credit packs through redeemPurchase; voided purchases take their credits back. Deleting an
+// account is account.ts. The first release's stage-still jobs (startJob, generateJob) are gone; cleanUp still removes
+// what they left in `jobs` and Storage, until the last of it is past KEEP_DAYS.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { DocumentReference, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getFunctions } from "firebase-admin/functions";
 import { getMessaging } from "firebase-admin/messaging";
 import { getStorage } from "firebase-admin/storage";
@@ -21,13 +19,12 @@ import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { google } from "googleapis";
-import OpenAI, { toFile } from "openai";
+import OpenAI from "openai";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
 import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
-import { imageType } from "./mime";
 import { openaiServices } from "./openaiDeps";
-import { Kit, parentOf, parseKit, promptFor, Slot, slotsFor, sourceOf } from "./prompts";
+import { eachPage } from "./pages";
 import { packCredits, parsePricing } from "./pricing";
 import { cleanUpReports, fileReport } from "./reports";
 import { cleanUpScenes as removeOldScenes, Deps, options, quote, runRedo, runScene, startRedo as beginRedo, startScene, sweep } from "./sceneJobs";
@@ -45,184 +42,10 @@ const IMAGE_QUALITY = defineString("IMAGE_QUALITY", { default: "medium" });
 const PLAN_MODEL = defineString("PLAN_MODEL", { default: "gpt-6.1-sol" });
 
 const PACKAGE_NAME = "dev.vishnuv.realitycheck";
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-// Jobs refused by moderation before a user can't start more (reviewed by hand)
-const MAX_REFUSALS = 5;
-// Uploaded photos and made images are deleted after this long; the app copies results when they arrive
+// A stage-still job's photo and images were deleted after this long
 const KEEP_DAYS = 7;
 
-type Status = "queued" | "running" | "done" | "failed";
-
-interface Job {
-  uid: string;
-  kit: Kit;
-  status: Status;
-  createdAt: Timestamp;
-  outputs?: Partial<Record<Slot, string>>;
-  error?: string;
-  refunded?: boolean;
-}
-
 const uploadPath = (uid: string, jobId: string) => `uploads/${uid}/${jobId}`;
-const resultPath = (uid: string, jobId: string, slot: Slot) => `results/${uid}/${jobId}/${slot}.png`;
-const JOB_ID = /^[0-9a-f-]{36}$/;
-
-// Starts a job for the photo the app uploaded under this job id. The job id is made by the app, so a
-// retried call finds the job it already started instead of charging again.
-export const startJob = onCall({ enforceAppCheck: true, region: "us-central1" }, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Sign in first");
-  const jobId = String(req.data?.jobId ?? "");
-  if (!JOB_ID.test(jobId)) throw new HttpsError("invalid-argument", "Bad job id");
-  let kit: Kit;
-  try {
-    kit = parseKit(req.data?.kit);
-  } catch (e) {
-    throw new HttpsError("invalid-argument", (e as Error).message);
-  }
-  const [meta] = await bucket().file(uploadPath(uid, jobId)).getMetadata().catch(() => [null]);
-  if (!meta) throw new HttpsError("failed-precondition", "Upload the photo first");
-  if (Number(meta.size) > MAX_UPLOAD_BYTES || !String(meta.contentType).startsWith("image/")) {
-    throw new HttpsError("invalid-argument", "That photo can't be used");
-  }
-
-  const jobRef = db.collection("jobs").doc(jobId);
-  const userRef = db.collection("users").doc(uid);
-  const created = await db.runTransaction(async (tx) => {
-    await refuseDeleted(tx, db, uid);
-    const job = await tx.get(jobRef);
-    if (job.exists) {
-      if (job.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your job");
-      return false;
-    }
-    const user = await tx.get(userRef);
-    if ((user.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
-    if ((user.get("credits") ?? 0) < 1) throw new HttpsError("resource-exhausted", "No credits left");
-    tx.set(userRef, { credits: FieldValue.increment(-1) }, { merge: true });
-    tx.set(jobRef, { uid, kit, status: "queued", createdAt: FieldValue.serverTimestamp() });
-    return true;
-  });
-  if (created) await getFunctions().taskQueue("generateJob").enqueue({ jobId });
-  return { jobId };
-});
-
-// Makes every image for one job. One attempt only: a retry would pay for the images twice. The credit is
-// refunded only if nothing billable was made; a refusal by moderation also counts against the user.
-export const generateJob = onTaskDispatched(
-  {
-    region: "us-central1",
-    secrets: [OPENAI_API_KEY],
-    timeoutSeconds: 1800,
-    memory: "1GiB",
-    retryConfig: { maxAttempts: 1 },
-    rateLimits: { maxConcurrentDispatches: 5 },
-  },
-  async (req) => {
-    const jobId = String(req.data?.jobId ?? "");
-    const jobRef = db.collection("jobs").doc(jobId);
-    const job = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(jobRef);
-      if (!snap.exists || snap.get("status") !== "queued") return null;
-      tx.update(jobRef, { status: "running" });
-      return snap.data() as Job;
-    });
-    if (!job) return;
-    const progress: Progress = { billed: false };
-    let status: Status;
-    try {
-      const outputs = await generate(jobId, job, progress);
-      await jobRef.update({ status: "done", outputs, finishedAt: FieldValue.serverTimestamp() });
-      status = "done";
-    } catch (e) {
-      const refused = e instanceof Refusal;
-      logger.error("Job failed", { jobId, refused, billed: progress.billed, error: String(e) });
-      await fail(jobRef, job.uid, refused ? e.message : "Something went wrong making the images", !progress.billed, refused);
-      status = "failed";
-    } finally {
-      // The photo is needed only while the images are made
-      await bucket().file(uploadPath(job.uid, jobId)).delete({ ignoreNotFound: true });
-    }
-    await notify(job.uid, jobId, status);
-  },
-);
-
-// The user's input or a made image was flagged: said to the user as is
-class Refusal extends Error {}
-
-// Whether the job has paid for any image yet, so a failure knows if it may refund
-interface Progress {
-  billed: boolean;
-}
-
-async function generate(jobId: string, job: Job, progress: Progress): Promise<Partial<Record<Slot, string>>> {
-  const openai = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
-  const user = createHash("sha256").update(job.uid).digest("hex");
-  const [photo] = await bucket().file(uploadPath(job.uid, jobId)).download();
-
-  await screen(openai, [`${job.kit.subject}. Thrown at it: ${job.kit.thrown}`], [photo]);
-
-  const made: Partial<Record<Slot, Buffer>> = {};
-  for (const slot of slotsFor(job.kit)) {
-    const prompt = promptFor(job.kit, slot);
-    const common = {
-      model: IMAGE_MODEL.value(),
-      prompt,
-      background: "transparent" as const,
-      output_format: "png" as const,
-      size: "1024x1024",
-      quality: IMAGE_QUALITY.value() as "low" | "medium" | "high",
-      safety_identifier: user,
-    };
-    const source = sourceOf(slot);
-    const from = source === "photo" ? photo : source === "start" ? made.START : source === "parent" ? made[parentOf(slot)!] : null;
-    const res = from
-      ? await openai.images.edit({ ...common, image: await toFile(from, `${slot}.${imageType(from).split("/")[1]}`, { type: imageType(from) }) })
-      : await openai.images.generate({ ...common, n: 1 });
-    progress.billed = true;
-    const b64 = res.data?.[0]?.b64_json;
-    if (!b64) throw new Error(`No image for ${slot}`);
-    made[slot] = Buffer.from(b64, "base64");
-  }
-
-  await screen(openai, [], Object.values(made) as Buffer[]);
-
-  const outputs: Partial<Record<Slot, string>> = {};
-  for (const [slot, png] of Object.entries(made) as [Slot, Buffer][]) {
-    const path = resultPath(job.uid, jobId, slot);
-    await bucket().file(path).save(png, { contentType: "image/png", resumable: false });
-    outputs[slot] = path;
-  }
-  return outputs;
-}
-
-// OpenAI moderation over the user's words and photo, and over every made image
-async function screen(openai: OpenAI, texts: string[], images: Buffer[]) {
-  const input = [
-    ...texts.map((text) => ({ type: "text" as const, text })),
-    ...images.map((image) => ({ type: "image_url" as const, image_url: { url: `data:${imageType(image)};base64,${image.toString("base64")}` } })),
-  ];
-  // The moderation endpoint takes one image per request
-  const batches = [input.filter((i) => i.type === "text"), ...input.filter((i) => i.type === "image_url").map((i) => [i])]
-    .filter((b) => b.length > 0);
-  for (const batch of batches) {
-    const res = await openai.moderations.create({ model: "omni-moderation-latest", input: batch });
-    if (res.results.some((r) => r.flagged)) throw new Refusal("This scene can't be made: the photo or words aren't allowed");
-  }
-}
-
-// Marks the job failed. refund: nothing billable was made. refused: moderation said no, which counts
-// toward MAX_REFUSALS. A job that already finished is left alone.
-async function fail(jobRef: DocumentReference, uid: string, reason: string, refund: boolean, refused: boolean) {
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(jobRef);
-    if (snap.get("status") === "done" || snap.get("status") === "failed") return;
-    tx.update(jobRef, { status: "failed", error: reason, refunded: refund, finishedAt: FieldValue.serverTimestamp() });
-    const changes: Record<string, FieldValue> = {};
-    if (refund) changes.credits = FieldValue.increment(1);
-    if (refused) changes.refusals = FieldValue.increment(1);
-    if (Object.keys(changes).length) tx.set(db.collection("users").doc(uid), changes, { merge: true });
-  });
-}
 
 // A data message to the user's phone; the app downloads the images itself
 async function notify(uid: string, jobId: string, status: string, type = "job") {
@@ -252,6 +75,8 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   // 0 = purchased
   if (data.purchaseState !== 0) throw new HttpsError("failed-precondition", "The purchase isn't complete");
   if (data.obfuscatedExternalAccountId !== accountTag(uid)) throw new HttpsError("permission-denied", "Not your purchase");
+  // Play answers for the product asked about, and may leave productId out; when it names one, it must be the pack paid for
+  if (data.productId && data.productId !== productId) throw new HttpsError("permission-denied", "Not that purchase");
 
   const userRef = db.collection("users").doc(uid);
   const granted = await grantPurchase(db, uid, createHash("sha256").update(token).digest("hex"), { productId, credits, orderId: data.orderId ?? null });
@@ -286,17 +111,21 @@ export const revokeVoided = onSchedule({ schedule: "every day 04:00", region: "u
   logger.info("Revoked voided purchases", { revoked });
 });
 
-// Daily: removes photos, made images and jobs older than KEEP_DAYS. Nothing of the user's is kept longer.
-export const cleanUp = onSchedule({ schedule: "every day 03:30", region: "us-central1" }, async () => {
+// Daily: removes what the stage-still jobs left (photos, made images and jobs) once older than KEEP_DAYS. Nothing of
+// the user's is kept longer. Once `jobs` is empty this can go, with its rule and account.ts's mention of it.
+export const cleanUp = onSchedule({ schedule: "every day 03:30", timeoutSeconds: 540, region: "us-central1" }, async () => {
   const cutoff = Timestamp.fromMillis(Date.now() - KEEP_DAYS * 24 * 3600 * 1000);
-  const old = await db.collection("jobs").where("createdAt", "<", cutoff).limit(500).get();
-  for (const job of old.docs) {
-    const uid = job.get("uid");
-    await bucket().deleteFiles({ prefix: `results/${uid}/${job.id}/` }).catch(() => undefined);
-    await bucket().file(uploadPath(uid, job.id)).delete({ ignoreNotFound: true });
-    await job.ref.delete();
-  }
-  logger.info("Cleaned up jobs", { count: old.size });
+  let count = 0;
+  await eachPage(db.collection("jobs").where("createdAt", "<", cutoff), async (docs) => {
+    for (const job of docs) {
+      const uid = job.get("uid");
+      await bucket().deleteFiles({ prefix: `results/${uid}/${job.id}/` }).catch(() => undefined);
+      await bucket().file(uploadPath(uid, job.id)).delete({ ignoreNotFound: true });
+      await job.ref.delete();
+      count++;
+    }
+  }, 480_000);
+  logger.info("Cleaned up jobs", { count });
 });
 
 // Frame scenes. The callables never reach OpenAI, so they don't get the key.
@@ -374,7 +203,9 @@ export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", timeZone:
 });
 
 // Someone reports a scene Our AI made. Works signed out; see reports.ts
-export const reportScene = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => fileReport({ db, now: () => Date.now() }, req.auth?.uid, req.data));
+// consumeAppCheckToken: anyone may call these signed out, so each App Check token works once (the app asks for
+// limited-use tokens here), and a token lifted from a real phone can't be replayed in a loop.
+export const reportScene = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => fileReport({ db, now: () => Date.now() }, req.auth?.uid, req.data));
 
 const accountDeps = (): AccountDeps => ({
   db,
@@ -391,9 +222,11 @@ export const deleteAccount = onCall({ enforceAppCheck: true, region: "us-central
 // never when this file loads (a native module that fails must not take the paid flow with it).
 const market = () => import("./market");
 
-// A push for the creator's phone. No token is fine. A token Google no longer knows is logged by class name only (the
-// app saves a fresh one on its next start). Any other failure throws: notices are at-least-once, so the caller retries.
-const DEAD_TOKEN = new Set(["messaging/registration-token-not-registered", "messaging/invalid-registration-token", "messaging/invalid-argument"]);
+// A push for the creator's phone. No token is fine. A token that can't be delivered to is logged by class name only (the
+// app saves a fresh one on its next start). A passing failure throws: notices are at-least-once, so the caller retries.
+// Every messaging/ error but these is permanent for that token (not registered, invalid, another project's): retrying
+// can't deliver it, and the token is the user's to write, so a bad one must not keep a trigger retrying.
+const PASSING = new Set(["messaging/internal-error", "messaging/server-unavailable", "messaging/message-rate-exceeded", "messaging/unknown-error"]);
 async function notifyMarket(uid: string, submissionId: string, status: string) {
   const token = (await db.collection("users").doc(uid).get()).get("fcmToken");
   if (typeof token !== "string") return;
@@ -401,7 +234,7 @@ async function notifyMarket(uid: string, submissionId: string, status: string) {
     await getMessaging().send({ token, data: { kind: "market", submissionId, status }, android: { priority: "high" } });
   } catch (e) {
     const code = (e as { code?: unknown } | null)?.code;
-    if (typeof code !== "string" || !DEAD_TOKEN.has(code)) throw e;
+    if (typeof code !== "string" || !code.startsWith("messaging/") || PASSING.has(code)) throw e;
     logger.warn("Market push not delivered", { error: e instanceof Error ? e.name : "unknown" });
   }
 }
@@ -436,8 +269,8 @@ export const withdrawListing = onCall({ enforceAppCheck: true, region: "us-centr
   (await market()).withdrawListing(marketDeps(), signedIn(req.auth?.uid), req.data),
 );
 
-// Signed in or out
-export const reportListing = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => addReport({ db, now: () => Date.now() }, req.data, req.auth?.uid));
+// Signed in or out; one use per App Check token, as reportScene
+export const reportListing = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => addReport({ db, now: () => Date.now() }, req.data, req.auth?.uid));
 
 // Checks one upload. Idempotent (each run writes its own folder), so the platform may retry it.
 export const checkSubmission = onTaskDispatched(

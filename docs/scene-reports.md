@@ -1,22 +1,32 @@
 # Scene reports
 
-What the admin portal reads to review reports of Our AI scenes. Play requires an app that makes AI content to let people report it from inside the app (AI-Generated Content policy). The app's flag button files a report through the `reportScene` function.
+What the admin portal reads to review reports of Our AI scenes. Play requires an app that makes AI content to let people report it from inside the app (AI-Generated Content policy). The app's flag button files a report through the `reportScene` function, which works signed in or signed out.
 
 Reports are in Firestore `sceneReports/{jobId}`. Only the server writes them, and no client rule matches them, so the portal reads them with admin access.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `jobId` | string | The `sceneJobs` document the report is about. |
-| `uid` | string or null | The job's owner. If the job is gone, the caller; null if they were signed out too. |
-| `reason` | string | `sexual`, `violent`, `hate`, `real_person`, `copied` or `other`. |
-| `revision` | number or null | The job's revision when reported. The frames are in `results/{uid}/{jobId}/r{revision}.doompet`. |
-| `found` | boolean | False if the job had already been cleaned up, so there's nothing left to look at. |
-| `at` | timestamp | When it was last reported. |
+| `uid` | string or null | The job's owner (not the reporter). |
+| `revision` | number or null | The job's revision when last reported. The frames are in `results/{uid}/{jobId}/r{revision}.doompet`. |
+| `found` | boolean | Always true. Kept for older reports; see below. |
+| `reason` | string | The latest signed-in reason, or the first signed-out one if no signed-in user has reported. `sexual`, `violent`, `hate`, `real_person`, `copied` or `other`. |
+| `count` | number | Signed-in users who reported it. Each user counts once. Missing if none has. |
+| `reasons` | map of reason to number | `count` split by reason. |
+| `anonCount` | number | Signed-out reports, at most 50. Missing if none. |
+| `anonReasons` | map of reason to number | `anonCount` split by reason. |
+| `at` | timestamp | When a signed-in user last reported it, or when the report was first made. Signed-out reports never move it. |
+
+Each signed-in reporter also has `sceneReports/{jobId}/by/{uid}` (`uid`, `reason`, `at`), which is how a user counts once. A second report from the same user changes nothing.
+
+Signed-out reports can come from anyone with the app, so they are tallied apart and stop counting at 50. Weigh `count` over `anonCount`.
 
 To review one, read the job's `description` and open its pack. The plan and source pictures are under `sceneData/{uid}/{jobId}/`.
 
-There is one report per job. Reporting again changes `reason`, `revision`, `found` and `at`, and keeps any other field, so the portal can add its own such as `reviewed`.
+There is one report document per job. Reports are merged into it, so the portal can add its own fields, such as `reviewed`, and they stay.
 
-**Time limits.** A job, its words and its frames are deleted 30 days after it started, whether or not it was reported, as the privacy policy says. A report is deleted 30 days after it was last made. Deleting an account deletes its reports. Review soon: a report on an old scene can outlive what it points at.
+**No document for a missing job.** A report on a job that doesn't exist (already cleaned up, or a made-up id) records nothing, and the app is told it was reported either way. Reports made before this change may still have `found: false`; there is nothing left to look at for those.
+
+**Time limits.** A job, its words and its frames are deleted 30 days after it started, whether or not it was reported, as the privacy policy says. A report and its `by` documents are deleted 30 days after `at`. Deleting an account deletes the reports on its jobs and its own marks under `by`. Review soon: a report on an old scene can outlive what it points at.
 
 The server doesn't act on a report. Nobody is told, and no scene or account changes, unless the portal does it.

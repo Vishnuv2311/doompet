@@ -135,8 +135,8 @@ People report a listing from the app. `marketReports/{listingId}`:
 |---|---|
 | `count` | Reports from signed-in users. Each user counts once per listing |
 | `reasons` | Map of reason to count, for signed-in reports. Reasons: `sexual`, `violent`, `hate`, `real_person`, `copied`, `other` |
-| `anonCount`, `anonReasons` | The same for reports made signed out. Anyone can send these, so weigh them lower than `count` |
-| `lastAt` | The latest report |
+| `anonCount`, `anonReasons` | The same for reports made signed out. Anyone can send these, so weigh them lower than `count`. They stop counting at 50 |
+| `lastAt` | The latest signed-in report, or when the report was first made. Signed-out reports never move it |
 
 Only a live listing can be reported. Under each report, `marketReports/{listingId}/by/{uid}` records who reported (private; only the server uses it to count a user once). A report acts on nothing. A person reads the tally and removes the listing if it needs to go. Reports and their `by` records go 30 days after `lastAt`, and a user's own `by` records go when they delete their account.
 
