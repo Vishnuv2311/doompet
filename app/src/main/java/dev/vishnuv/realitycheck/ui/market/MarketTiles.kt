@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -103,10 +105,14 @@ internal fun MarketTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     peek: (Listing, Int) -> ImageBitmap? = { _, _ -> null },
+    // Before onClick: the tile's picture and where it is drawn, so it can fly to the stage
+    onLaunch: (ImageBitmap, LayoutCoordinates) -> Unit = { _, _ -> },
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
     val shape = RoundedCornerShape(18.dp)
+    // Where the picture sits, kept outside state: only a tap reads it
+    val picture = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val dead = count >= limit.coerceAtLeast(1)
     val px = with(density) { TILE_VICTIM.roundToPx() }
     val image by rememberStill(listing, listing.stageAt(count, limit), px, load, peek)
@@ -136,7 +142,12 @@ internal fun MarketTile(
             .clip(shape)
             .background(c.background)
             .border(if (selected || inUse) 2.5.dp else 1.dp, edge, shape)
-            .selectable(selected = selected, interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .selectable(selected = selected, interactionSource = source, indication = null, role = Role.Button) {
+                val im = image
+                val at = picture[0]
+                if (im != null && at != null) onLaunch(im, at)
+                onClick()
+            }
             .clearAndSetSemantics {
                 contentDescription = label
                 this.selected = selected
@@ -157,7 +168,11 @@ internal fun MarketTile(
                         it,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = TILE_VICTIM_BOTTOM).size(TILE_VICTIM),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = TILE_VICTIM_BOTTOM)
+                            .size(TILE_VICTIM)
+                            .onPlaced { picture[0] = it },
                     )
                 }
             }

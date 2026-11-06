@@ -9,6 +9,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +27,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -46,6 +58,9 @@ import kotlinx.coroutines.launch
 // The walk-on, from the mockup's Motion section: the victim on stage tips out to the left (200 ms), the new one
 // drops in with a squash (520 ms, starting 170 ms after the tap), and the floor pulses where it lands (460 ms,
 // 230 ms after the tap). With animations off in system settings none of it runs.
+// A tap on a tile flies instead of dropping: the tile's own picture lifts off, travels on a low arc to the stage's
+// centre while it grows to the stage's size (460 ms), and lands with the drop's squash and the floor's pulse, so the
+// eye follows the scene from the tray to the stage (the shop pattern of pet apps such as Finch).
 
 // False when the phone has animations turned off in system settings: scenes then show stills and nothing flies
 @Composable
@@ -59,6 +74,12 @@ internal const val WALK_IN_MS = 520
 internal const val WALK_IN_DELAY_MS = 170
 internal const val POOL_PULSE_MS = 460
 internal const val LANDING_MS = 230
+internal const val FLIGHT_MS = 460
+internal const val LAND_MS = 340
+// How far the arc rises above the straight line at its middle
+private const val FLIGHT_LIFT_DP = 36
+// Where the landing starts in the drop's keyframes: the squash, without the fall
+private const val LAND_FROM = 0.34f
 
 // Keyframes of the drop-in as shares of its 520 ms: time, fall (as a share of the victim's height, 0 once landed),
 // squash across and down, opacity. Straight lines between them.
@@ -116,8 +137,72 @@ internal fun tipOutAt(t: Float, column: Int): Float {
     }
 }
 
+// The landing at t (0 to 1): the drop's squash keyframes from touchdown on
+internal fun landAt(t: Float, column: Int): Float = dropAt(LAND_FROM + (1f - LAND_FROM) * t.coerceIn(0f, 1f), column)
+
 private val TipOutEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 private val PulseEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+// Material's emphasized curve: quick to leave the tile, slow into the stage
+private val FlightEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+// A tile's picture on its way to the stage: the listing, the picture, and where it left from in the flight layer
+internal class Flight(val id: String, val image: ImageBitmap, val from: Rect)
+
+// The flight between a tile and the stage. The stage's victim slot and the layer the picture is drawn in are kept as
+// coordinates and read at draw time, so the target is followed while the stage grows back under it.
+@Stable
+internal class VictimFlight {
+    var target: LayoutCoordinates? = null
+    var layer: LayoutCoordinates? = null
+    var current by mutableStateOf<Flight?>(null)
+    val progress = Animatable(1f)
+
+    // Called on a tap, before the selection changes: the picture leaves from where the tile shows it now
+    fun launch(id: String, image: ImageBitmap, from: LayoutCoordinates) {
+        val l = layer ?: return
+        if (!from.isAttached || !l.isAttached || target?.isAttached != true) return
+        current = Flight(id, image, l.localBoundingBoxOf(from, clipBounds = false))
+    }
+
+    fun targetRect(): Rect? {
+        val l = layer ?: return null
+        val t = target ?: return null
+        if (!l.isAttached || !t.isAttached) return null
+        return l.localBoundingBoxOf(t, clipBounds = false)
+    }
+}
+
+// The picture in the air, drawn over the whole market (stage, tray and buttons). Draws nothing between flights.
+@Composable
+internal fun FlightLayer(flight: VictimFlight, modifier: Modifier = Modifier) {
+    val lift = with(LocalDensity.current) { FLIGHT_LIFT_DP.dp.toPx() }
+    Spacer(
+        modifier
+            .fillMaxSize()
+            .onPlaced { flight.layer = it }
+            .drawBehind {
+                val f = flight.current ?: return@drawBehind
+                val to = flight.targetRect() ?: return@drawBehind
+                val t = flight.progress.value
+                val box = lerp(f.from, to, FlightEasing.transform(t))
+                // As ContentScale.Fit in the tile and on the stage: the whole picture, centred in its box
+                val w = f.image.width.toFloat()
+                val h = f.image.height.toFloat()
+                if (w <= 0f || h <= 0f) return@drawBehind
+                val scale = minOf(box.width / w, box.height / h)
+                val dw = w * scale
+                val dh = h * scale
+                val left = box.left + (box.width - dw) / 2
+                val top = box.top + (box.height - dh) / 2 - lift * sin(PI.toFloat() * t)
+                drawImage(
+                    f.image,
+                    dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                    dstSize = IntSize(dw.roundToInt().coerceAtLeast(1), dh.roundToInt().coerceAtLeast(1)),
+                    filterQuality = FilterQuality.Medium,
+                )
+            },
+    )
+}
 
 // The victim of the selected listing as a picture, with the walk-on when it changes, and the floor's pulse under
 // it. Fills the stage's scene box; the victim stands 60 dp above its floor, like the stage's own.
@@ -134,6 +219,8 @@ internal fun WalkOnVictim(
     modifier: Modifier = Modifier,
     // The floor under the victim; the page's pretend reel has none
     floor: Boolean = true,
+    // The market's tile-to-stage flight; a listing that arrives by it lands instead of dropping
+    flight: VictimFlight? = null,
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
@@ -147,6 +234,7 @@ internal fun WalkOnVictim(
     val out = remember { Animatable(1f) }
     val drop = remember { Animatable(1f) }
     val pulse = remember { Animatable(1f) }
+    val land = remember { Animatable(1f) }
     // The listing the standing picture is of; a change of it starts the walk-on
     var standingId by remember { mutableStateOf(id) }
     var walk by remember { mutableStateOf<Job?>(null) }
@@ -156,8 +244,35 @@ internal fun WalkOnVictim(
             val replacing = standingId != null
             standingId = id
             standing = null
-            // The first listing to stand just stands; only a victim taking another's place walks on
-            if (animate && replacing) {
+            val flying = flight?.current?.takeIf { it.id == id }
+            // A tile's picture flies in, from the first pick on: the old victim tips out as it comes
+            if (animate && flight != null && flying != null) {
+                walk?.cancel()
+                leaving = old
+                walk = scope.launch {
+                    launch {
+                        out.snapTo(0f)
+                        out.animateTo(1f, tween(WALK_OUT_MS, easing = TipOutEasing))
+                        leaving = null
+                    }
+                    try {
+                        drop.snapTo(1f)
+                        land.snapTo(1f)
+                        flight.progress.snapTo(0f)
+                        flight.progress.animateTo(1f, tween(FLIGHT_MS, easing = LinearEasing))
+                    } finally {
+                        if (flight.current === flying) flight.current = null
+                    }
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    launch {
+                        land.snapTo(0f)
+                        land.animateTo(1f, tween(LAND_MS, easing = LinearEasing))
+                    }
+                    pulse.snapTo(0f)
+                    pulse.animateTo(1f, tween(POOL_PULSE_MS, easing = PulseEasing))
+                }
+            } else if (animate && replacing) {
+                // The first listing to stand just stands; only a victim taking another's place walks on
                 walk?.cancel()
                 leaving = old
                 walk = scope.launch {
@@ -245,12 +360,24 @@ internal fun WalkOnVictim(
                     .size(VICTIM_DP.dp)
                     .graphicsLayer {
                         val t = drop.value
+                        val l = land.value
                         transformOrigin = TransformOrigin(0.5f, 1f)
                         translationY = dropAt(t, DROP_FALL) * size.height
-                        scaleX = dropAt(t, DROP_SQUASH_X)
-                        scaleY = dropAt(t, DROP_SQUASH_Y)
-                        alpha = dropAt(t, DROP_ALPHA) * cover
+                        scaleX = dropAt(t, DROP_SQUASH_X) * landAt(l, DROP_SQUASH_X)
+                        scaleY = dropAt(t, DROP_SQUASH_Y) * landAt(l, DROP_SQUASH_Y)
+                        // While the tile's picture is in the air it is the one shown
+                        alpha = if (flight?.current != null) 0f else dropAt(t, DROP_ALPHA) * cover
                     },
+            )
+        }
+        // Where a flight lands: the victim's own box
+        if (flight != null) {
+            Spacer(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = VICTIM_BOTTOM_DP.dp)
+                    .size(VICTIM_DP.dp)
+                    .onPlaced { flight.target = it },
             )
         }
     }

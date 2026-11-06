@@ -95,6 +95,8 @@ internal fun MarketStage(
     modifier: Modifier = Modifier,
     // The live scene is on the stage, so a throw made while it was coming can land now
     onReady: () -> Unit = {},
+    // A tile's picture flying to the stage; the live scene waits until it has landed
+    flight: VictimFlight? = null,
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
@@ -152,7 +154,10 @@ internal fun MarketStage(
                         description = "",
                         petY = (STAGE_FULL_DP - VICTIM_BOTTOM_DP - VICTIM_DP / 2).dp,
                         petSize = VICTIM_DP.dp,
-                        modifier = Modifier.fillMaxWidth().height(STAGE_FULL_DP.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(STAGE_FULL_DP.dp)
+                            .graphicsLayer { alpha = if (flight?.current != null) 0f else 1f },
                         edge = c.background,
                         everyRiseHits = true,
                     )
@@ -166,6 +171,7 @@ internal fun MarketStage(
                 load = load,
                 peek = peek,
                 modifier = Modifier.fillMaxWidth().height(STAGE_FULL_DP.dp),
+                flight = flight,
             )
             if (state.downloading) {
                 CircularProgressIndicator(

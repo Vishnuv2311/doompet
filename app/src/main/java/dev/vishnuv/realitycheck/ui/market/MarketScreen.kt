@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -229,6 +230,11 @@ internal fun MarketContent(
     val pull = rememberPullToRefreshState()
     val grid = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    val flight = remember { VictimFlight() }
+    // The tapped tile's picture flies to the stage; the one already there stays put
+    val fly: (String, ImageBitmap, LayoutCoordinates) -> Unit = { id, image, at ->
+        if (animate && id != state.selected) flight.launch(id, image, at)
+    }
     // A tap on a tile opens the stage again, as a photo picker brings its preview back, and keeps the tile in view
     // The stage grows and the tray scrolls in one motion, so the tile glides to where it stays in view
     val pick: (String, String) -> Unit = { key, id ->
@@ -286,6 +292,7 @@ internal fun MarketContent(
                 onThrow = onThrow,
                 onBack = onBack,
                 onReady = onReady,
+                flight = flight,
             )
             Box(
                 Modifier
@@ -344,6 +351,7 @@ internal fun MarketContent(
                                         load = load,
                                         peek = peek,
                                         onClick = { pick(key, item.id) },
+                                        onLaunch = { image, at -> fly(item.id, image, at) },
                                         modifier = Modifier.animateItem(),
                                     )
                                 }
@@ -376,6 +384,8 @@ internal fun MarketContent(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        // Over everything, so the picture passes over the tray's edge and the buttons
+        FlightLayer(flight)
     }
 }
 
