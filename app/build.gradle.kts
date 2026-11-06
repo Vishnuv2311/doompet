@@ -123,6 +123,9 @@ dependencies {
     implementation(libs.lottie)
     implementation(libs.kotlinx.serialization.json)
 
+    // Meta: install and activation events for Instagram install ads
+    implementation(libs.facebook.core)
+
     // Firebase
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)

@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dagger.hilt.android.AndroidEntryPoint
 import dev.vishnuv.realitycheck.BuildConfig
+import dev.vishnuv.realitycheck.ads.MetaEvents
 import dev.vishnuv.realitycheck.stats.StatEvent
 import dev.vishnuv.realitycheck.stats.Stats
 import dev.vishnuv.realitycheck.data.AppLimitDao
@@ -115,8 +116,11 @@ class ReelService : AccessibilityService() {
         dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide.onAccessibilityConnected(this)
         listenForReels(false)
         markWatching()
-        // Once per install, for our own statistics
-        scope.launch(Dispatchers.IO) { Stats.trackingOn(this@ReelService) }
+        // Once per install: for install ads (a no-op until the Meta app id is set) and our own statistics
+        scope.launch(Dispatchers.IO) {
+            MetaEvents.trackingOn(this@ReelService)
+            Stats.trackingOn(this@ReelService)
+        }
         screenSize = currentScreenSize()
         // View ids and labels from config/detectors, when the server has changed them (RemoteConfigs)
         scope.launch { remote.detectors.collect(Detectors::use) }

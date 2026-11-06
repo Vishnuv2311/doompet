@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Meta app (developers.facebook.com, App settings > Basic and Advanced > Security).
+     Both ship inside the APK, so they aren't secrets. While the id is blank the SDK stays off. -->
+<resources>
+    <string name="facebook_app_id" translatable="false">1124727006933407</string>
+    <string name="facebook_client_token" translatable="false">6f720b66ef5b0f1413ff0088d53d7c3e</string>
+</resources>
