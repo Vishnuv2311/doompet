@@ -163,7 +163,7 @@
     <h3>How long we keep it</h3>
     <p>A conversation is deleted, with every message in it, 90 days after its last message.</p>
     <h3>Deleting it</h3>
-    <p>In Talk to DoomPet, tap Delete this conversation. It removes the conversation from our server and clears it from your phone. Deleting your account can't reach it, because nothing ties a conversation to an account. If you uninstall the app or clear its storage, the conversation stays on our server until the 90 days pass.</p>
+    <p>In Talk to DoomPet, tap Delete this conversation. It removes the conversation from our server and clears it from your phone. Conversations aren't stored under your account, so deleting your account doesn't delete them. If you're signed in, the push token kept with a conversation is the same one kept with your account, and we don't match the two. If you uninstall the app or clear its storage, the conversation stays on our server until the 90 days pass.</p>
 
     <h2 id="app-check">Checking it's the real app</h2>
     <p>When the app talks to our server, Firebase App Check uses Google Play Integrity to confirm the request comes from the real DoomPet app on a real Android phone. Google does this check. Our server only sees whether it passed.</p>
@@ -239,7 +239,7 @@
     <p>Deleting your account keeps your scenes on your phone, but Our AI scenes can't be fixed any more, and their kept photos are deleted.</p>
     <h3>On our server</h3>
     <p>Our AI photos go by themselves after 7 days, and the rest of each scene after 30.</p>
-    <p>To delete your account, open DoomPet and go to Settings, then Account and credits, then Delete account. It deletes your sign-in, credit balance, push token, strikes, reports and any scenes still on our server at once, and signs you out. A scene still being made stops. Unused credits are lost. We keep purchase records as our record of sales.</p>
+    <p>To delete your account, open DoomPet and go to Settings, then Account and credits, then Delete account. It deletes your sign-in, credit balance, push token, strikes, reports and any scenes still on our server at once, and signs you out. A conversation's copy of the push token stays until that conversation is deleted (90 days after its last message, or when you tap Delete this conversation). A scene still being made stops. Unused credits are lost. We keep purchase records as our record of sales.</p>
     <p>No longer have the app? Write to the developer email shown on DoomPet's Google Play listing. <a href="/delete">How to delete your account</a> has the details.</p>
     <p>Crash reports and usage statistics aren't linked to your name or account.</p>
 

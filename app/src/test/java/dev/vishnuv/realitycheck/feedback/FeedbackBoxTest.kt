@@ -258,4 +258,29 @@ class FeedbackBoxTest {
         assertEquals(0, saved.unread())
         assertTrue(saved.askedNotifications)
     }
+
+    @Test fun aFailedUnforcedCheckStillCountsAsChecked() = runTest {
+        val b = box()
+        b.send("hi", null)
+        clock += 7 * hour
+        api.readFails = true
+        val before = api.readCalls
+        assertTrue(b.checkReplies().isEmpty())
+        clock += hour
+        assertTrue(b.checkReplies().isEmpty())
+        assertEquals(before + 1, api.readCalls)
+        b.checkReplies(force = true)
+        assertEquals(before + 2, api.readCalls)
+    }
+
+    @Test fun aSentMessageTakesTheServersTime() = runTest {
+        api.sendResult = SendResult.Sent(5 * hour) // the phone's clock (10 h) is ahead
+        val b = box()
+        b.send("hi", null)
+        api.replies = listOf(Reply("r1", "answer", 6 * hour))
+        b.checkReplies(force = true)
+        val messages = b.chat.value.messages
+        assertEquals(5 * hour, messages.first().at)
+        assertEquals(listOf(true, false), messages.map { it.mine })
+    }
 }

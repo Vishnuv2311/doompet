@@ -114,10 +114,11 @@ fun TalkScreen(onBack: () -> Unit, modifier: Modifier = Modifier, model: TalkVie
     val scope = rememberCoroutineScope()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    // After a message goes through: the first time only, ask where Android needs asking. A refusal changes nothing.
-    val afterSent = {
-        val now = model.chat.value
-        if (shouldAskNotifications(now, Build.VERSION.SDK_INT, PetNotes.allowed(context))) {
+    // Once a message has gone through, the first time only: ask where Android needs asking. A refusal changes nothing.
+    // Derived from the chat here, so a send that ends after this screen is gone touches no launcher.
+    val ask = shouldAskNotifications(chat, Build.VERSION.SDK_INT, PetNotes.allowed(context))
+    LaunchedEffect(ask) {
+        if (ask) {
             model.markAskedNotifications()
             if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -127,8 +128,8 @@ fun TalkScreen(onBack: () -> Unit, modifier: Modifier = Modifier, model: TalkVie
         chat = chat,
         problem = problem,
         onBack = onBack,
-        onSend = { text, kind -> model.send(text, kind, afterSent) },
-        onRetry = { id -> model.retry(id, afterSent) },
+        onSend = { text, kind -> model.send(text, kind) },
+        onRetry = { id -> model.retry(id) },
         onSeen = model::markSeen,
         onDelete = { confirmDelete = true },
         onDeleteRetry = { confirmDelete = true },
@@ -251,6 +252,7 @@ internal fun TalkContent(
                     Mine(
                         m, tick = m.id == lastMine && m.delivery == Delivery.SENT,
                         springs = motion && m.id !in opening,
+                        canRetry = offerTryAgain(problem),
                         onRetry = { onRetry(m.id) },
                     )
                 } else {
@@ -360,7 +362,7 @@ private fun rememberSpring(on: Boolean): Float {
 }
 
 @Composable
-private fun Mine(m: ChatMessage, tick: Boolean, springs: Boolean, onRetry: () -> Unit) {
+private fun Mine(m: ChatMessage, tick: Boolean, springs: Boolean, canRetry: Boolean, onRetry: () -> Unit) {
     val c = RcTheme.colors
     val p = rememberSpring(springs)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
@@ -379,7 +381,11 @@ private fun Mine(m: ChatMessage, tick: Boolean, springs: Boolean, onRetry: () ->
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         )
         if (m.delivery == Delivery.NOT_SENT) {
-            ProblemLine(text = stringResource(R.string.about_not_sent), action = stringResource(R.string.about_try_again), onAction = onRetry)
+            if (canRetry) {
+                ProblemLine(text = stringResource(R.string.about_not_sent), action = stringResource(R.string.about_try_again), onAction = onRetry)
+            } else {
+                ProblemLine(text = stringResource(R.string.about_not_sent))
+            }
         }
         // "Sent ✓" fades in over 300 ms when the tick first shows
         val shownTick = remember { MutableTransitionState(!springs) }

@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Data messages from Our AI: a job finished or failed. Downloading is left to WorkManager. And from the market: a
 // submission went live, was refused or was taken out.
@@ -29,13 +31,13 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         if (message.data["kind"] == "feedback") {
             val threadId = message.data["threadId"] ?: return
-            // Read and note off the main thread; the push's wakeup is short, so this stays one quick call
-            scope.launch {
-                when (val outcome = feedback.onPush(threadId)) {
-                    is PushOutcome.Replies -> outcome.new.lastOrNull()?.let { ReplyNotes.post(this@PushService, it) }
-                    PushOutcome.Failed -> ReplyNotes.post(this@PushService, null)
-                    PushOutcome.NotOurs -> Unit
-                }
+            // onMessageReceived runs off the main thread and the service stays alive until it returns, so the read
+            // and the note happen here, within 8 s; past that the plain note goes out.
+            val outcome = runBlocking { withTimeoutOrNull(8_000) { feedback.onPush(threadId) } }
+            when (outcome) {
+                is PushOutcome.Replies -> outcome.new.lastOrNull()?.let { ReplyNotes.post(this, it) }
+                PushOutcome.Failed, null -> ReplyNotes.post(this, null)
+                PushOutcome.NotOurs -> Unit
             }
             return
         }

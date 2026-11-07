@@ -52,6 +52,14 @@ object ReplyNotes {
             .setContentTitle(context.getString(R.string.about_reply_note_title))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_stat_doompet)
+                    .setContentTitle(context.getString(R.string.about_reply_note_title))
+                    .setContentText(context.text(replyNoteText(null)))
+                    .build(),
+            )
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)

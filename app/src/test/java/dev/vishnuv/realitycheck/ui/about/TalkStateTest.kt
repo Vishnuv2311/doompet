@@ -49,4 +49,10 @@ class TalkStateTest {
         assertFalse(shouldAskNotifications(FeedbackChat(), sdk = 33, allowed = false))
         assertFalse(shouldAskNotifications(FeedbackChat(messages = listOf(mine("a", 1, Delivery.NOT_SENT))), sdk = 33, allowed = false))
     }
+
+    @Test fun afterTheLimitTryAgainIsNotOffered() {
+        assertFalse(offerTryAgain(dev.vishnuv.realitycheck.feedback.FeedbackProblem.LIMIT))
+        assertTrue(offerTryAgain(dev.vishnuv.realitycheck.feedback.FeedbackProblem.NOT_SENT))
+        assertTrue(offerTryAgain(null))
+    }
 }

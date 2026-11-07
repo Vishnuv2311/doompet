@@ -21,26 +21,20 @@ class TalkViewModel @Inject constructor(private val box: FeedbackBox) : ViewMode
         viewModelScope.launch { box.checkReplies(force = true) }
     }
 
-    /** [onSent] runs on the main thread once the message has gone through. */
-    fun send(text: String, kind: FeedbackKind?, onSent: () -> Unit) {
+    fun send(text: String, kind: FeedbackKind?) {
         viewModelScope.launch {
             val before = box.chat.value.messages.size
             box.send(text, kind)
             val message = box.chat.value.messages.drop(before).firstOrNull { it.mine }
-            if (message?.delivery == Delivery.SENT) sent(onSent)
+            if (message?.delivery == Delivery.SENT) Stats.log(StatEvent.FeedbackSent)
         }
     }
 
-    fun retry(messageId: String, onSent: () -> Unit) {
+    fun retry(messageId: String) {
         viewModelScope.launch {
             box.retry(messageId)
-            if (box.chat.value.messages.firstOrNull { it.id == messageId }?.delivery == Delivery.SENT) sent(onSent)
+            if (box.chat.value.messages.firstOrNull { it.id == messageId }?.delivery == Delivery.SENT) Stats.log(StatEvent.FeedbackSent)
         }
-    }
-
-    private fun sent(onSent: () -> Unit) {
-        Stats.log(StatEvent.FeedbackSent)
-        onSent()
     }
 
     fun markSeen() = box.markSeen()

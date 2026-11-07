@@ -110,7 +110,8 @@ class FeedbackBox(
                 kinds.remove(messageId)
                 update { c ->
                     c.copy(
-                        messages = c.messages.map { if (it.id == messageId) it.copy(delivery = Delivery.SENT) else it },
+                        // The server's time, so the order doesn't depend on the phone's clock
+                        messages = c.messages.map { if (it.id == messageId) it.copy(delivery = Delivery.SENT, at = result.at) else it },
                         tokenSent = tokenToSend ?: c.tokenSent,
                     )
                 }
@@ -147,7 +148,11 @@ class FeedbackBox(
         val chat = state.value
         if (chat.threadId == null) return emptyList()
         if (!force && !replyCheckDue(chat.lastCheck, now())) return emptyList()
-        read() ?: emptyList()
+        // A failed check also counts, so an offline phone doesn't call the server on every open
+        read() ?: run {
+            if (!force) update { it.copy(lastCheck = now()) }
+            emptyList()
+        }
     }
 
     suspend fun onPush(threadId: String): PushOutcome = lock.withLock {

@@ -1196,7 +1196,7 @@ class MainActivity : ComponentActivity() {
         // The server's config (spaced to every few hours), then an update the server asked for
         lifecycleScope.launch {
             remote.refresh()
-            feedback.checkReplies()
+            launch { feedback.checkReplies() }
             updates.resumeIfStarted()
             updates.nudgeIfDue(remote.app.value)
         }
