@@ -29,4 +29,18 @@ class AppConfigTest {
         val doc = mapOf("minVersion" to 7L, "instagram" to mapOf("reelBy" to listOf("Reel by ", "Reel de ")), "on" to true, "x" to null)
         assertEquals(doc, fromJson(toJson(doc)))
     }
+
+    @Test fun `repoUrl takes a github address`() {
+        val url = "https://github.com/a/doompet"
+        assertEquals(url, AppConfig.parse(mapOf("repoUrl" to url)).repoUrl)
+    }
+
+    @Test fun `repoUrl keeps the built-in otherwise`() {
+        val bad = listOf<Any?>(null, 5L, "http://github.com/a", "https://evil.com/x", "https://github.com.evil.com/x", "https://github.com", "https://github.com/")
+        for (v in bad) {
+            assertEquals("$v", AppConfig.DEFAULT_REPO_URL, AppConfig.parse(mapOf("repoUrl" to v)).repoUrl)
+        }
+        assertEquals(AppConfig.DEFAULT_REPO_URL, AppConfig.parse(null).repoUrl)
+        assertEquals("https://github.com/Vishnuv2311/RealityCheck", AppConfig.DEFAULT_REPO_URL)
+    }
 }

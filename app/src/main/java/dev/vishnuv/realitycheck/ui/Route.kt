@@ -25,6 +25,10 @@ sealed interface Route {
     data object Settings : Route
     data object Record : Route
 
+    // The maker's page, and the feedback chat (both from Settings)
+    data object About : Route
+    data object Talk : Route
+
     // The steps that stop this phone's maker from stopping DoomPet (Settings, setup and the tracking notice)
     data object KeepRunning : Route
 
@@ -75,6 +79,8 @@ fun Route.encode(): String = when (this) {
     Route.Scenes -> "scenes"
     Route.Settings -> "settings"
     Route.Record -> "record"
+    Route.About -> "about"
+    Route.Talk -> "talk"
     Route.KeepRunning -> "keeprunning"
     Route.Market -> "market"
     is Route.MarketScene -> "mscene$SEP${escape(listingId)}"
@@ -106,6 +112,8 @@ fun Route.Companion.decode(s: String): Route {
             "scenes" -> if (parts.size == 1) Route.Scenes else Route.Home
             "settings" -> if (parts.size == 1) Route.Settings else Route.Home
             "record" -> if (parts.size == 1) Route.Record else Route.Home
+            "about" -> if (parts.size == 1) Route.About else Route.Home
+            "talk" -> if (parts.size == 1) Route.Talk else Route.Home
             "keeprunning" -> if (parts.size == 1) Route.KeepRunning else Route.Home
             // Two parts: a stack saved before askAccess
             "limits" -> {

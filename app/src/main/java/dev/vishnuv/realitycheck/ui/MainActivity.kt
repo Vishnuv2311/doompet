@@ -66,6 +66,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.feedback.FeedbackBox
+import dev.vishnuv.realitycheck.feedback.unread
 import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.Shop
@@ -92,6 +93,7 @@ import dev.vishnuv.realitycheck.pack.PackRead
 import dev.vishnuv.realitycheck.pack.PackReader
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.ui.about.AboutScreen
 import dev.vishnuv.realitycheck.ui.blockscreen.BlockEditorScreen
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
 import dev.vishnuv.realitycheck.ui.builder.RedoScreen
@@ -809,6 +811,7 @@ class MainActivity : ComponentActivity() {
                             var usageSheet by rememberSaveable { mutableStateOf(false) }
                             // Read again on every return, like the other rows (both change in Android's settings or the launcher)
                             val back = resumes.intValue
+                            val feedbackChat by feedback.chat.collectAsStateWithLifecycle()
                             val notesOn = remember(back) { PetNotes.allowed(this) }
                             val widgetOn = remember(back) { PetWidgets.hasWidgets(this) }
                             SettingsScreen(
@@ -836,6 +839,9 @@ class MainActivity : ComponentActivity() {
                                     }.takeIf { PetWidgets.canPin(this) },
                                 ),
                                 onBack = ::pop,
+                                unreadReplies = feedbackChat.unread(),
+                                onTalk = { stack.add(Route.Talk) },
+                                onAbout = { stack.add(Route.About) },
                             )
                             // The same explanation as when a limit is saved, before the guide
                             if (usageSheet) {
@@ -852,6 +858,9 @@ class MainActivity : ComponentActivity() {
                         }
                         Route.Record -> RecordScreen(onBack = ::pop)
                         Route.KeepRunning -> KeepRunningScreen(onBack = ::pop)
+                        Route.About -> AboutScreen(repoUrl = appConfig.repoUrl, onBack = ::pop, modifier = Modifier.fillMaxSize())
+                        // The chat's screen comes with its own task; until then the route just goes back
+                        Route.Talk -> LaunchedEffect(Unit) { pop() }
                         Route.Market -> {
                             val scene by model.scene.collectAsStateWithLifecycle()
                             val count by model.today.collectAsStateWithLifecycle()

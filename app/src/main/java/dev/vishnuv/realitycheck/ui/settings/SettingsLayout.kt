@@ -1,9 +1,15 @@
 package dev.vishnuv.realitycheck.ui.settings
 
-import android.content.Intent
-import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import dev.vishnuv.realitycheck.ui.components.rememberMotionOn
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -63,8 +69,6 @@ import dev.vishnuv.realitycheck.data.ThemeMode
 import dev.vishnuv.realitycheck.ui.components.LocalProblemPill
 import dev.vishnuv.realitycheck.ui.components.RcChevron
 import dev.vishnuv.realitycheck.ui.components.RcDimens
-import dev.vishnuv.realitycheck.ui.components.RcRowShape
-import dev.vishnuv.realitycheck.ui.components.RcListRow
 import dev.vishnuv.realitycheck.ui.components.RcSectionLabel
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
@@ -81,7 +85,6 @@ fun SettingsContent(
     onThemeMode: (ThemeMode) -> Unit,
     permissions: List<PermissionRow>,
     account: @Composable () -> Unit,
-    version: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     // Market creators this phone hides; the row is there only while it is more than none
@@ -90,6 +93,10 @@ fun SettingsContent(
     // The account's market handle, or null for "Not set"; the row opens the join steps
     marketHandle: String? = null,
     onMarketHandle: () -> Unit = {},
+    // The DoomPet group: replies not read yet (an orange count, hidden at 0), the chat and the About page
+    unreadReplies: Int = 0,
+    onTalk: () -> Unit = {},
+    onAbout: () -> Unit = {},
 ) {
     val c = RcTheme.colors
     val context = LocalContext.current
@@ -170,7 +177,38 @@ fun SettingsContent(
                 }
             }
         }
-        Section(stringResource(R.string.settings_about_and_privacy)) {
+        Section(stringResource(R.string.about_settings_group)) {
+            SettingsGroup {
+                GroupRow(
+                    title = stringResource(R.string.about_talk),
+                    subtitle = stringResource(R.string.about_talk_sub),
+                    leading = { RowIcon(Icons.Outlined.ChatBubbleOutline) },
+                    trailing = { if (unreadReplies > 0) UnreadCount(unreadReplies) else RcChevron() },
+                    label = if (unreadReplies > 0) stringResource(R.string.about_talk_unread, unreadReplies) else stringResource(R.string.about_talk),
+                    onClick = onTalk,
+                )
+                GroupRow(
+                    title = stringResource(R.string.about_rate),
+                    leading = { RowIcon(Icons.Outlined.StarOutline) },
+                    trailing = { OpenIcon() },
+                    onClick = { openStoreListing(context, pill) },
+                )
+                GroupRow(
+                    title = stringResource(R.string.about_share),
+                    leading = { RowIcon(Icons.Outlined.Share) },
+                    trailing = { OpenIcon() },
+                    onClick = { shareDoomPet(context) },
+                )
+                GroupRow(
+                    title = stringResource(R.string.settings_about_doompet),
+                    subtitle = stringResource(R.string.about_row_sub),
+                    leading = { RowIcon(Icons.Outlined.Info) },
+                    trailing = { RcChevron() },
+                    onClick = onAbout,
+                )
+            }
+        }
+        Section(stringResource(R.string.about_settings_privacy)) {
             SettingsGroup {
                 GroupRow(
                     title = stringResource(R.string.reads_what_doompet_reads),
@@ -186,36 +224,8 @@ fun SettingsContent(
                     trailing = { OpenIcon() },
                     onClick = { openLink(context, PRIVACY_POLICY_URL, pill) },
                 )
-                // The libraries DoomPet is built from and their licences (the oss-licenses plugin's list)
-                val licences = stringResource(R.string.settings_licences)
-                GroupRow(
-                    title = licences,
-                    leading = { RowIcon(Icons.Outlined.Description) },
-                    trailing = { RcChevron() },
-                    onClick = {
-                        OssLicensesMenuActivity.setActivityTitle(licences)
-                        context.startActivity(Intent(context, OssLicensesMenuActivity::class.java))
-                    },
-                )
-                // Nothing behind this one, so no chevron and no action
-                GroupRow(
-                    title = stringResource(R.string.settings_about_doompet),
-                    subtitle = stringResource(R.string.settings_version, version),
-                    leading = { RowIcon(Icons.Outlined.Info) },
-                )
             }
         }
-        RcListRow(
-            title = stringResource(R.string.settings_rate_doompet),
-            subtitle = stringResource(R.string.settings_on_google_play),
-            leading = { RowCircle { Icon(Icons.Outlined.StarOutline, null, tint = c.textPrimary, modifier = Modifier.size(20.dp)) } },
-            trailing = { OpenIcon() },
-            modifier = Modifier
-                .padding(horizontal = RcDimens.ScreenPadding)
-                .padding(top = 12.dp)
-                .clip(RcRowShape)
-                .rcButton(stringResource(R.string.settings_rate_doompet_on_google_play)) { openStoreListing(context, pill) },
-        )
         Spacer(Modifier.navigationBarsPadding().height(32.dp))
     }
     if (showReads) ReadsSheet(onDismiss = { showReads = false })
@@ -229,13 +239,34 @@ private fun Section(label: String, first: Boolean = false, content: @Composable 
 }
 
 @Composable
-private fun RowIcon(icon: ImageVector) = RowCircle {
+internal fun RowIcon(icon: ImageVector) = RowCircle {
     Icon(icon, contentDescription = null, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(20.dp))
 }
 
 @Composable
-private fun OpenIcon() {
+internal fun OpenIcon() {
     Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(20.dp))
+}
+
+// The orange count on the Talk row. It pops in once (380 ms spring); with animations off it is just there.
+@Composable
+private fun UnreadCount(count: Int) {
+    val c = RcTheme.colors
+    val motion = rememberMotionOn()
+    val scale = remember { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(motion) {
+        if (motion) scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f))
+    }
+    Text(
+        count.toString(),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+        color = c.onAccent,
+        modifier = Modifier
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            .clip(RoundedCornerShape(99.dp))
+            .background(c.accent)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 // System, Light, Dark: three equal segments with an icon each, the chosen one filled with ink
@@ -287,7 +318,7 @@ private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
 // ---- Previews: light and dark, Accessibility on and off, a fake account slot, and large text ----
 
 @Composable
-private fun PreviewSettings(dark: Boolean, accessibilityOn: Boolean, hidden: Int = 0) {
+private fun PreviewSettings(dark: Boolean, accessibilityOn: Boolean, hidden: Int = 0, unread: Int = 0) {
     DoomPetTheme(darkTheme = dark) {
         SettingsContent(
             themeMode = ThemeMode.SYSTEM,
@@ -302,7 +333,7 @@ private fun PreviewSettings(dark: Boolean, accessibilityOn: Boolean, hidden: Int
                     GroupRow(title = stringResource(R.string.settings_12_credits), subtitle = stringResource(R.string.account_section_spent_on_our_ai_scenes), trailing = { PillButton(stringResource(R.string.account_section_buy_credits), ink = true) {} })
                 }
             },
-            version = "2.0",
+            unreadReplies = unread,
             onBack = {},
             hiddenCreators = hidden,
         )
@@ -332,6 +363,14 @@ private fun LightHidden() = PreviewSettings(dark = false, accessibilityOn = true
 @Preview(name = "Dark, creators hidden", widthDp = 360, heightDp = 900)
 @Composable
 private fun DarkHidden() = PreviewSettings(dark = true, accessibilityOn = true, hidden = 1)
+
+@Preview(name = "Light, a reply waiting", widthDp = 360, heightDp = 900)
+@Composable
+private fun LightUnread() = PreviewSettings(dark = false, accessibilityOn = true, unread = 1)
+
+@Preview(name = "Dark, a reply waiting", widthDp = 360, heightDp = 900)
+@Composable
+private fun DarkUnread() = PreviewSettings(dark = true, accessibilityOn = true, unread = 2)
 
 @Preview(name = "Large text", widthDp = 360, heightDp = 640, fontScale = 1.3f)
 @Composable

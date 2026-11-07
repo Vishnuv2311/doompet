@@ -16,6 +16,8 @@ class RouteTest {
         Route.Make(remaking = ""),
         Route.Redo("c3d4"),
         Route.SceneKit,
+        Route.About,
+        Route.Talk,
         Route.Welcome,
         Route.Pick,
         Route.Accessibility(true),
@@ -123,5 +125,14 @@ class RouteTest {
         assertEquals(listOf(Route.Limits(pkg)), leaveBlockEditor(listOf(editor), pkg, askAccess = false))
         val result = leaveBlockEditor(listOf(Route.Home, Route.Limits(), editor), pkg, askAccess = false)
         assertEquals(1, result.count { it is Route.Limits })
+    }
+
+    @Test fun aboutAndTalkRoutesRoundTrip() {
+        assertEquals(Route.About, Route.decode(Route.About.encode()))
+        assertEquals(Route.Talk, Route.decode(Route.Talk.encode()))
+        assertEquals("about", Route.About.encode())
+        assertEquals("talk", Route.Talk.encode())
+        assertEquals(Route.Home, Route.decode("about|x"))
+        assertEquals(Route.Home, Route.decode("talk|x"))
     }
 }

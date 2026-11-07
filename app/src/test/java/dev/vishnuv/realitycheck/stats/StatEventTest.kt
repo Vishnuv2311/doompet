@@ -102,12 +102,15 @@ class StatEventTest {
             Route.Make(), Route.Make(remaking = "secret", yourAi = true, fromListing = "secret"),
             Route.Redo("secret"), Route.Limits(open = "com.secret.app"), Route.SceneDetail(SceneRef.Installed("secret-local-id-1234")),
             Route.BlockEditor("com.secret.app", 30, shared = false), Route.MarketScene("secret"),
+            Route.About, Route.Talk,
         )
         val names = routes.map(::screenName) + BLOCK_SCREEN
         for (n in names) {
             assertTrue(n, Regex("[a-z_]{1,40}").matches(n))
             assertFalse(n, n.contains("secret"))
         }
+        assertEquals("about", screenName(Route.About))
+        assertEquals("talk", screenName(Route.Talk))
         assertEquals("make_your_ai", screenName(Route.Make(yourAi = true)))
         assertEquals("onboarding_access", screenName(Route.Accessibility(true)))
     }

@@ -11,6 +11,7 @@
     <string name="about_settings_privacy">Privacy</string>
     <string name="about_talk">Talk to DoomPet</string>
     <string name="about_talk_sub">Bugs, ideas, anything.</string>
+    <string name="about_talk_unread">Talk to DoomPet. %1$d new</string>
     <string name="about_rate">Rate on Google Play</string>
     <string name="about_share">Share DoomPet</string>
     <string name="about_share_text">DoomPet: a small pet that takes a hit for every reel. %1$s</string>

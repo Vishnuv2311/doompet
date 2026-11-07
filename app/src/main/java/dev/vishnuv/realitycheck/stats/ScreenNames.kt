@@ -17,6 +17,8 @@ fun screenName(route: Route): String = when (route) {
     Route.Settings -> "settings"
     Route.Record -> "record"
     Route.KeepRunning -> "keep_running"
+    Route.About -> "about"
+    Route.Talk -> "talk"
     is Route.Limits -> "limits"
     is Route.BlockEditor -> "block_editor"
     Route.Market -> "market"
