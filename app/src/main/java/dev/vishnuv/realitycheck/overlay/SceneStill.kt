@@ -70,6 +70,10 @@ object SceneStill {
     fun one(context: Context, ref: SceneRef, packs: PackStore, sizePx: Int, count: Int, limit: Int, framesShown: Int? = null): Bitmap? =
         draw(context, ref, packs, sizePx, framesShown) { kind, scene -> setOf(stillIndex(kind, scene, count, limit)) }.at(count, limit)
 
+    // The built-in cat's healthy pose (idle_0), which needs no pack store; drawn under the same lock as every pet still
+    @WorkerThread
+    fun healthyCat(context: Context, sizePx: Int): Bitmap? = pet(context, SceneChoice.CAT, sizePx, setOf(0)).stills[0]
+
     // Only the final stage (the dead pose, the wrecked car, the last stage's idle frame); at(1, 1) gives it
     @WorkerThread
     fun end(context: Context, ref: SceneRef, packs: PackStore, sizePx: Int, framesShown: Int? = null): SceneStills =

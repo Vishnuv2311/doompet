@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -56,7 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.R
-import dev.vishnuv.realitycheck.overlay.PoseRenderer
+import dev.vishnuv.realitycheck.overlay.SceneStill
 import dev.vishnuv.realitycheck.ui.components.LocalProblemPill
 import dev.vishnuv.realitycheck.ui.components.RcChevron
 import dev.vishnuv.realitycheck.ui.components.RcDimens
@@ -101,7 +102,7 @@ fun AboutScreen(repoUrl: String, onBack: () -> Unit, modifier: Modifier = Modifi
     }
     val cat by produceState<Bitmap?>(null) {
         value = withContext(Dispatchers.Default) {
-            runCatching { PoseRenderer(context.applicationContext, R.raw.animal_cat).render(listOf("idle_0"), 480).getValue("idle_0") }.getOrNull()
+            SceneStill.healthyCat(context.applicationContext, 480)
         }
     }
     val icon = remember {
@@ -181,8 +182,8 @@ fun AboutScreen(repoUrl: String, onBack: () -> Unit, modifier: Modifier = Modifi
                         title = stringResource(R.string.about_read_code),
                         subtitle = stringResource(R.string.about_read_code_sub),
                         leading = {
-                            // The ink circle the mock gives the GitHub mark; no new art, so a code glyph
-                            RowCircleInk { Icon(Icons.Outlined.Code, null, tint = c.onInk, modifier = Modifier.size(20.dp)) }
+                            // The GitHub mark in the ink circle
+                            RowCircleInk { Icon(ImageVector.vectorResource(R.drawable.ic_github), null, tint = c.onInk, modifier = Modifier.size(20.dp)) }
                         },
                         trailing = { OpenIcon() },
                         label = stringResource(R.string.about_read_code) + ". " + stringResource(R.string.about_read_code_sub),
