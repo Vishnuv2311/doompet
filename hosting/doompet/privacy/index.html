@@ -28,7 +28,7 @@
 
   <main id="main" class="doc">
     <h1>Privacy policy</h1>
-    <p class="effective">Effective 5 November 2026</p>
+    <p class="effective">Effective 7 November 2026</p>
 
     <p>This policy covers the DoomPet app for Android and this website. "We" means DoomPet. It says what the app reads, what stays on your phone, what leaves it, and how long we keep it.</p>
 
@@ -54,6 +54,7 @@
         <li><a href="#sign-in">Signing in with Google</a></li>
         <li><a href="#purchases">Buying credits</a></li>
         <li><a href="#notifications">Notifications</a></li>
+        <li><a href="#talking">Talking to DoomPet</a></li>
         <li><a href="#app-check">Checking it's the real app</a></li>
         <li><a href="#statistics">Crash reports and statistics</a></li>
         <li><a href="#ads">Measuring our ads</a></li>
@@ -148,7 +149,21 @@
     </ul>
 
     <h2 id="notifications">Notifications</h2>
-    <p>If you allow notifications, DoomPet tells you when your scene is ready or couldn't be made. It uses Firebase Cloud Messaging, which gives your phone a push token. We save that token with your account so we know where to send the message. The message holds only the scene's ID and whether it finished.</p>
+    <p>If you allow notifications, DoomPet tells you when your scene is ready or couldn't be made. It uses Firebase Cloud Messaging, which gives your phone a push token. If you're signed in, we save that token with your account so we know where to send the message. The message holds only the scene's ID and whether it finished. Replies in Talk to DoomPet also use a push token; the next section covers that.</p>
+
+    <h2 id="talking">Talking to DoomPet</h2>
+    <p>In Settings, Talk to DoomPet lets you write to us, and we can write back. You don't need to sign in, and we don't ask for your name or email.</p>
+    <h3>What is sent</h3>
+    <ul>
+      <li>your message, and its kind if you pick one (a bug, an idea or something else);</li>
+      <li>the app version, your Android version and your phone model;</li>
+      <li>your phone's push token, so a reply can reach it. We keep it for that and don't use it to find out who wrote a message.</li>
+    </ul>
+    <p>The app makes a random ID and a secret for the conversation. Only a fingerprint of the secret is kept, so only your phone can read the replies. Please don't put anything in a message you wouldn't want us to read.</p>
+    <h3>How long we keep it</h3>
+    <p>A conversation is deleted, with every message in it, 90 days after its last message.</p>
+    <h3>Deleting it</h3>
+    <p>In Talk to DoomPet, tap Delete this conversation. It removes the conversation from our server and clears it from your phone. Deleting your account can't reach it, because nothing ties a conversation to an account. If you uninstall the app or clear its storage, the conversation stays on our server until the 90 days pass.</p>
 
     <h2 id="app-check">Checking it's the real app</h2>
     <p>When the app talks to our server, Firebase App Check uses Google Play Integrity to confirm the request comes from the real DoomPet app on a real Android phone. Google does this check. Our server only sees whether it passed.</p>
@@ -175,6 +190,7 @@
       <li>when you start, fix or receive an Our AI scene, with its number of frames and the options you chose, and when you save a Your AI scene;</li>
       <li>when you open the share sheet for a scene or an obituary, and when you sign in;</li>
       <li>when you set an app limit, with its minutes but not which app;</li>
+      <li>when you send a message in Talk to DoomPet, but not what it says;</li>
       <li>once a day for each of Instagram, YouTube and Snapchat you used, whether DoomPet could spot reels in it, with that app's version, so we learn quickly when an update to it stops DoomPet from counting;</li>
       <li>when setup sends you to Android's Accessibility settings, when your pet reaches its limit for the day (not how many reels), when DoomPet finds tracking has stopped, and when it asks you to update.</li>
     </ul>
