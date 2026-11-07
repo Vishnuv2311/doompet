@@ -1,10 +1,15 @@
 package dev.vishnuv.realitycheck.feedback
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
 sealed interface SendResult {
@@ -31,7 +36,8 @@ interface FeedbackApi {
 
 /**
  * The chat's one owner. [ids] gives 32 lowercase hex characters; [token] fetches a push token when none
- * is known (null or a throw means the message goes without one).
+ * is known (null or a throw means the message goes without one). The file is written on [writer], one
+ * write at a time, each with the latest chat, so the main thread never touches the disk for a change.
  */
 class FeedbackBox(
     private val store: FeedbackStore,
@@ -39,7 +45,9 @@ class FeedbackBox(
     private val ids: () -> String,
     private val now: () -> Long,
     private val token: suspend () -> String?,
+    writer: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
 ) {
+    private val disk = CoroutineScope(SupervisorJob() + writer)
     private val state = MutableStateFlow(store.load().afterRestart())
     private val problemState = MutableStateFlow<FeedbackProblem?>(null)
     private val lock = Mutex()
@@ -49,8 +57,8 @@ class FeedbackBox(
     val problem: StateFlow<FeedbackProblem?> = problemState.asStateFlow()
 
     private fun update(change: (FeedbackChat) -> FeedbackChat) {
-        val next = state.updateAndGet(change)
-        store.save(next)
+        state.updateAndGet(change)
+        disk.launch { store.save(state.value) }
     }
 
     private fun <T> MutableStateFlow<T>.updateAndGet(change: (T) -> T): T {
@@ -191,10 +199,11 @@ class FeedbackBox(
                 return false
             }
         }
-        store.clear()
         kinds.clear()
         problemState.value = null
         state.value = FeedbackChat()
+        // Queued after any pending save, so nothing writes the chat back
+        disk.launch { store.clear() }
         true
     }
 

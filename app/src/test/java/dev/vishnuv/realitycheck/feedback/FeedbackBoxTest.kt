@@ -2,9 +2,14 @@ package dev.vishnuv.realitycheck.feedback
 
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -56,12 +61,32 @@ class FeedbackBoxTest {
 
     @After fun tearDown() { dir.deleteRecursively() }
 
-    private fun box() = FeedbackBox(
+    private fun box(writer: CoroutineDispatcher = Dispatchers.Unconfined) = FeedbackBox(
         FeedbackStore(file), api,
         ids = { "%032x".format(++counter) },
         now = { clock },
         token = { tokenCalls++; tokenSource() },
+        writer = writer,
     )
+
+    @Test fun savesWaitForTheWriterAndWriteTheLatestChat() {
+        val disk = TestCoroutineScheduler()
+        val b = box(StandardTestDispatcher(disk))
+        b.tokenChanged("first")
+        b.tokenChanged("second")
+        assertFalse(file.exists())
+        disk.advanceUntilIdle()
+        assertEquals("second", FeedbackStore(file).load().pushToken)
+    }
+
+    @Test fun deleteAfterAPendingSaveLeavesNoFile() = runTest {
+        val disk = TestCoroutineScheduler()
+        val b = box(StandardTestDispatcher(disk))
+        b.send("hello", null)
+        assertTrue(b.delete())
+        disk.advanceUntilIdle()
+        assertFalse(file.exists())
+    }
 
     @Test fun firstSendMakesIdsAndSendsTheKind() = runTest {
         val b = box()
