@@ -15,7 +15,7 @@ import { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { onDocumentUpdated } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import OpenAI from "openai";
@@ -25,7 +25,8 @@ import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./
 import { openaiIdeas, openaiServices } from "./openaiDeps";
 import { eachPage } from "./pages";
 import { packCredits, parsePricing } from "./pricing";
-import { cleanUpFeedback, deleteThread, readReplies, sendMessage } from "./feedback";
+import { cleanUpFeedback, deleteThread, readReplies, replyArrived, sendMessage } from "./feedback";
+import { isPermanentPushError } from "./pushErrors";
 import { cleanUpReports, fileReport } from "./reports";
 import { refreshIdeas } from "./sceneIdeas";
 import { cleanUpScenes as removeOldScenes, Deps, options, quote, runRedo, runScene, startRedo as beginRedo, startScene, sweep } from "./sceneJobs";
@@ -254,17 +255,13 @@ const market = () => import("./market");
 
 // A push for the creator's phone. No token is fine. A token that can't be delivered to is logged by class name only (the
 // app saves a fresh one on its next start). A passing failure throws: notices are at-least-once, so the caller retries.
-// Every messaging/ error but these is permanent for that token (not registered, invalid, another project's): retrying
-// can't deliver it, and the token is the user's to write, so a bad one must not keep a trigger retrying.
-const PASSING = new Set(["messaging/internal-error", "messaging/server-unavailable", "messaging/message-rate-exceeded", "messaging/unknown-error"]);
 async function notifyMarket(uid: string, submissionId: string, status: string) {
   const token = (await db.collection("users").doc(uid).get()).get("fcmToken");
   if (typeof token !== "string") return;
   try {
     await getMessaging().send({ token, data: { kind: "market", submissionId, status }, android: { priority: "high" } });
   } catch (e) {
-    const code = (e as { code?: unknown } | null)?.code;
-    if (typeof code !== "string" || !code.startsWith("messaging/") || PASSING.has(code)) throw e;
+    if (!isPermanentPushError(e)) throw e;
     logger.warn("Market push not delivered", { error: e instanceof Error ? e.name : "unknown" });
   }
 }
@@ -320,6 +317,24 @@ const WATCH = { region: "us-central1", retry: true, memory: "1GiB" as const, tim
 
 export const onSubmissionUpdated = onDocumentUpdated({ ...WATCH, document: "submissions/{id}" }, async (event) =>
   (await market()).onSubmissionChanged(marketDeps(), event.params.id, event.data?.before.data(), event.data?.after.data()),
+);
+
+// A reply written by the admin website reaches the phone. Data only: the reply's text never goes through FCM.
+export const onFeedbackMessage = onDocumentCreated({ ...WATCH, memory: "256MiB", document: "feedback/{threadId}/messages/{messageId}" }, (event) =>
+  replyArrived(
+    {
+      db,
+      now: () => Date.now(),
+      push: async (token, threadId) => {
+        await getMessaging().send({ token, data: { kind: "feedback", threadId }, android: { priority: "high" } });
+      },
+      dropToken: async (threadId) => {
+        await db.collection("feedback").doc(threadId).update({ pushToken: null });
+      },
+    },
+    event.params.threadId,
+    event.data?.data() ?? {},
+  ),
 );
 
 export const onListingUpdated = onDocumentUpdated({ ...WATCH, document: "listings/{id}" }, async (event) =>

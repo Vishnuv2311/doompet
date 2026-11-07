@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { Timestamp } from "firebase-admin/firestore";
 import {
-  cleanUpFeedback, DEFAULT_MAX_NEW_PER_DAY, deleteThread, KEEP_FEEDBACK_MS, MAX_PER_DAY, readReplies, sendMessage,
+  cleanUpFeedback, DEFAULT_MAX_NEW_PER_DAY, deleteThread, KEEP_FEEDBACK_MS, MAX_PER_DAY, readReplies, replyArrived, sendMessage,
 } from "../../feedback";
 import { db } from "./fakes";
 
@@ -173,4 +173,62 @@ test("a thread cleaned up after 90 days can start again with the same ids", asyn
   assert.equal((await db.collection("feedback").doc(young.threadId).get()).exists, true);
   await sendMessage(deps, message(t));
   assert.equal((await messages(t.threadId)).size, 1);
+});
+
+function replyDeps(push: (token: string, threadId: string) => Promise<void>) {
+  const pushed: [string, string][] = [];
+  return {
+    pushed,
+    deps: {
+      db, now: () => NOW,
+      push: async (token: string, id: string) => { pushed.push([token, id]); await push(token, id); },
+      dropToken: async (id: string) => { await db.collection("feedback").doc(id).update({ pushToken: null }); },
+    },
+  };
+}
+const threadDoc = async (id: string) => (await db.collection("feedback").doc(id).get()).data()!;
+
+test("a reply updates the thread and pushes only the thread id", async () => {
+  const t = thread();
+  await sendMessage(deps, message(t));
+  const r = replyDeps(async () => {});
+  await replyArrived(r.deps, t.threadId, { from: "dev", at: Timestamp.fromMillis(NOW + 5000) });
+  const saved = await threadDoc(t.threadId);
+  assert.equal(saved.lastFrom, "dev");
+  assert.equal((saved.lastAt as Timestamp).toMillis(), NOW + 5000);
+  assert.deepEqual(r.pushed, [["t", t.threadId]]);
+});
+
+test("the phone's own messages push nothing", async () => {
+  const t = thread();
+  await sendMessage(deps, message(t));
+  const r = replyDeps(async () => {});
+  await replyArrived(r.deps, t.threadId, { from: "user", at: Timestamp.fromMillis(NOW + 5000) });
+  assert.equal(r.pushed.length, 0);
+  const saved = await threadDoc(t.threadId);
+  assert.equal(saved.lastFrom, "user");
+  assert.equal((saved.lastAt as Timestamp).toMillis(), NOW);
+});
+
+test("no token, no push, and no failure", async () => {
+  const t = thread();
+  await sendMessage(deps, message(t, { pushToken: null }));
+  const r = replyDeps(async () => {});
+  await replyArrived(r.deps, t.threadId, { from: "dev", at: Timestamp.fromMillis(NOW + 5000) });
+  assert.equal(r.pushed.length, 0);
+  assert.equal((await threadDoc(t.threadId)).lastFrom, "dev");
+  // A thread that was already deleted is no failure either
+  await replyArrived(r.deps, hex(), { from: "dev", at: Timestamp.fromMillis(NOW) });
+  assert.equal(r.pushed.length, 0);
+});
+
+test("a permanent push error drops the token; a temporary one rethrows and keeps it", async () => {
+  const t = thread();
+  await sendMessage(deps, message(t));
+  const temp = replyDeps(async () => { throw { code: "messaging/server-unavailable" }; });
+  await assert.rejects(replyArrived(temp.deps, t.threadId, { from: "dev", at: Timestamp.fromMillis(NOW + 1) }));
+  assert.equal((await threadDoc(t.threadId)).pushToken, "t");
+  const perm = replyDeps(async () => { throw { code: "messaging/registration-token-not-registered" }; });
+  await replyArrived(perm.deps, t.threadId, { from: "dev", at: Timestamp.fromMillis(NOW + 2) });
+  assert.equal((await threadDoc(t.threadId)).pushToken, null);
 });

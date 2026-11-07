@@ -7,6 +7,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { FieldValue, Firestore, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { eachPage } from "./pages";
+import { isPermanentPushError } from "./pushErrors";
 
 export type FeedbackDeps = { db: Firestore; now(): number };
 
@@ -128,4 +129,27 @@ export async function cleanUpFeedback(deps: FeedbackDeps): Promise<number> {
     removed += docs.length;
   });
   return removed;
+}
+
+// A message was added by the admin website (or the phone: those push nothing). A reply moves the thread's lastAt and
+// lastFrom, then pushes only the thread id; the text never goes through FCM. A permanent push error drops the token, and a
+// temporary one throws so the trigger retries.
+export async function replyArrived(
+  deps: FeedbackDeps & { push(token: string, threadId: string): Promise<void>; dropToken(threadId: string): Promise<void> },
+  threadId: string,
+  message: { from?: unknown; at?: unknown },
+): Promise<void> {
+  if (message.from !== "dev") return;
+  const ref = deps.db.collection("feedback").doc(threadId);
+  const t = await ref.get();
+  if (!t.exists) return;
+  await ref.update({ lastFrom: "dev", lastAt: message.at instanceof Timestamp ? message.at : Timestamp.fromMillis(deps.now()) });
+  const token = tokenOf(t.get("pushToken"));
+  if (!token) return;
+  try {
+    await deps.push(token, threadId);
+  } catch (e) {
+    if (!isPermanentPushError(e)) throw e;
+    await deps.dropToken(threadId);
+  }
 }
