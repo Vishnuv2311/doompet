@@ -94,6 +94,7 @@ import dev.vishnuv.realitycheck.pack.PackReader
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.about.AboutScreen
+import dev.vishnuv.realitycheck.ui.about.TalkScreen
 import dev.vishnuv.realitycheck.ui.blockscreen.BlockEditorScreen
 import dev.vishnuv.realitycheck.ui.builder.BuilderScreen
 import dev.vishnuv.realitycheck.ui.builder.RedoScreen
@@ -643,6 +644,7 @@ class MainActivity : ComponentActivity() {
             openBuilderIfAsked(intent)
             openLimitsIfAsked(intent)
             openKeepRunningIfAsked(intent)
+            openTalkIfAsked(intent)
             openSceneIfAsked(intent)
         }
         // A scene the user chose to add that couldn't be installed
@@ -859,8 +861,7 @@ class MainActivity : ComponentActivity() {
                         Route.Record -> RecordScreen(onBack = ::pop)
                         Route.KeepRunning -> KeepRunningScreen(onBack = ::pop)
                         Route.About -> AboutScreen(repoUrl = appConfig.repoUrl, onBack = ::pop, modifier = Modifier.fillMaxSize())
-                        // The chat's screen comes with its own task; until then the route just goes back
-                        Route.Talk -> LaunchedEffect(Unit) { pop() }
+                        Route.Talk -> TalkScreen(onBack = ::pop, modifier = Modifier.fillMaxSize())
                         Route.Market -> {
                             val scene by model.scene.collectAsStateWithLifecycle()
                             val count by model.today.collectAsStateWithLifecycle()
@@ -1144,6 +1145,7 @@ class MainActivity : ComponentActivity() {
         openBuilderIfAsked(intent)
         openLimitsIfAsked(intent)
         openKeepRunningIfAsked(intent)
+        openTalkIfAsked(intent)
         openSceneIfAsked(intent)
     }
 
@@ -1155,6 +1157,11 @@ class MainActivity : ComponentActivity() {
     // The tracking notice's "Keep it running"
     private fun openKeepRunningIfAsked(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_OPEN_KEEP_RUNNING, false) == true) requestedRoute.value = Route.KeepRunning
+    }
+
+    // A reply's notification
+    private fun openTalkIfAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_TALK, false) == true) requestedRoute.value = Route.Talk
     }
 
     // The block screen's "Change the limit" opens that app's limit
