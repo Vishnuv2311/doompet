@@ -9,6 +9,7 @@ import dev.vishnuv.realitycheck.cloud.AppCheckSetup
 import dev.vishnuv.realitycheck.health.DailyCheck
 import dev.vishnuv.realitycheck.notes.MorningReport
 import dev.vishnuv.realitycheck.notes.PetNotes
+import dev.vishnuv.realitycheck.notes.ReplyNotes
 import dev.vishnuv.realitycheck.widget.PetWidgets
 import dev.vishnuv.realitycheck.stats.Stats
 
@@ -35,6 +36,7 @@ class DoomPetApp : Application() {
         DailyCheck.schedule(this)
         // The pet's notification channels, so they're in Android's settings before the first note; the morning note
         PetNotes.createChannels(this)
+        ReplyNotes.createChannel(this)
         MorningReport.book(this)
         // The widget's midnight redraw (a no-op without a widget)
         PetWidgets.bookMidnight(this)

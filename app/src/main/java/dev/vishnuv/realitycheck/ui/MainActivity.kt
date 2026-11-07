@@ -65,6 +65,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.vishnuv.realitycheck.feedback.FeedbackBox
 import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.Shop
@@ -563,6 +564,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var obituaryExporter: ObituaryExporter
     @Inject lateinit var happyMoments: HappyMoments
     @Inject lateinit var remote: RemoteConfigs
+    @Inject lateinit var feedback: FeedbackBox
     private val updates = Updates(this)
     // Quick failures (a save, a share) for whatever screen is showing
     private val pill = ProblemPill()
@@ -1178,6 +1180,7 @@ class MainActivity : ComponentActivity() {
         // The server's config (spaced to every few hours), then an update the server asked for
         lifecycleScope.launch {
             remote.refresh()
+            feedback.checkReplies()
             updates.resumeIfStarted()
             updates.nudgeIfDue(remote.app.value)
         }
@@ -1261,6 +1264,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_SCENE = "dev.vishnuv.realitycheck.OPEN_SCENE"
         const val EXTRA_OPEN_SCENES = "dev.vishnuv.realitycheck.OPEN_SCENES"
         const val EXTRA_OPEN_KEEP_RUNNING = "dev.vishnuv.realitycheck.OPEN_KEEP_RUNNING"
+        const val EXTRA_OPEN_TALK = "dev.vishnuv.realitycheck.OPEN_TALK"
         private const val PACK_MIME = "application/octet-stream"
         private const val SAVING_PACK = "saving_pack"
         private const val IMPORT_LEAVES_BUILDER = "import_leaves_builder"

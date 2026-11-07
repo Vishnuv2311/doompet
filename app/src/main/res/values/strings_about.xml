@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The About screen and Talk to DoomPet (ui/about, feedback/, notes/ReplyNotes) -->
+    <string name="about_title">About</string>
+    <string name="about_line">I made DoomPet to improve people\'s lives and save their time.</string>
+    <string name="about_signed">The person who made DoomPet</string>
+    <string name="about_read_code">Read the code</string>
+    <string name="about_read_code_sub">DoomPet is free and open source</string>
+    <string name="about_version">Version %1$s (%2$d)</string>
+    <string name="about_settings_group">DoomPet</string>
+    <string name="about_settings_privacy">Privacy</string>
+    <string name="about_talk">Talk to DoomPet</string>
+    <string name="about_talk_sub">Bugs, ideas, anything.</string>
+    <string name="about_rate">Rate on Google Play</string>
+    <string name="about_share">Share DoomPet</string>
+    <string name="about_share_text">DoomPet: a small pet that takes a hit for every reel. %1$s</string>
+    <string name="about_row_sub">Source code, version</string>
+    <string name="about_greeting">Hi! Tell me what\'s broken or what you\'d like. I read everything.</string>
+    <string name="about_kind_bug">Something\'s broken</string>
+    <string name="about_kind_idea">An idea</string>
+    <string name="about_box_hint">Write a message…</string>
+    <string name="about_box_hint_back">Write back…</string>
+    <string name="about_sent_with">Your app version and phone model are sent with it.</string>
+    <string name="about_sent">Sent ✓</string>
+    <string name="about_got_it">Got it, thanks. You\'ll get a notification when I reply.</string>
+    <string name="about_not_sent">Your message didn\'t send.</string>
+    <string name="about_limit">That\'s enough for today. Try again tomorrow.</string>
+    <string name="about_try_again">Try again</string>
+    <string name="about_delete">Delete this conversation</string>
+    <string name="about_delete_title">Delete this conversation?</string>
+    <string name="about_delete_text">It goes from your phone and from DoomPet. This can\'t be undone.</string>
+    <string name="about_delete_failed">That didn\'t delete. Try again.</string>
+    <string name="about_reply_note_title">DoomPet replied</string>
+    <string name="about_reply_note_plain">Tap to read it.</string>
+    <string name="about_channel">Replies from DoomPet</string>
+    <string name="about_channel_about">When DoomPet answers your message</string>
+    <!-- A reply's own words as a Txt (not in the owner\'s list: Txt needs a resource to carry text) -->
+    <string name="about_reply_note_text">%1$s</string>
+</resources>

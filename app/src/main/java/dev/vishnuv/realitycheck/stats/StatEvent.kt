@@ -38,6 +38,9 @@ sealed class StatEvent(val name: String, val params: Map<String, Any> = emptyMap
     // A new or fixed revision of an Our AI scene was put on the phone
     data object SceneReady : StatEvent("scene_ready")
 
+    // A message was sent from Talk to DoomPet; nothing about it goes with the event
+    data object FeedbackSent : StatEvent("feedback_sent")
+
     // A Your AI scene was saved
     class YourAiSaved(frames: Int) : StatEvent("scene_built", mapOf("method" to "your_ai", "frames" to frames.toLong()))
 

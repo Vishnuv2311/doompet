@@ -15,7 +15,14 @@ import dev.vishnuv.realitycheck.data.buildDatabase
 import dev.vishnuv.realitycheck.cloud.Market
 import dev.vishnuv.realitycheck.market.MarketLinks
 import dev.vishnuv.realitycheck.pack.PackStore
+import com.google.firebase.messaging.FirebaseMessaging
+import dev.vishnuv.realitycheck.cloud.FeedbackFunctions
+import dev.vishnuv.realitycheck.feedback.FeedbackBox
+import dev.vishnuv.realitycheck.feedback.FeedbackStore
 import java.io.File
+import java.security.SecureRandom
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Singleton
 
 @Module
@@ -47,4 +54,19 @@ object AppModule {
     @Provides
     @Singleton
     fun marketLinks(market: Market): MarketLinks = market.links
+
+    // Talk to DoomPet's one chat. Outside backup: a thread's secret must not travel to another phone. The token is
+    // asked for while FeedbackBox holds its lock, so a phone with no Play services gives up after 5 s.
+    @Provides
+    @Singleton
+    fun feedbackBox(@ApplicationContext context: Context, api: FeedbackFunctions): FeedbackBox {
+        val random = SecureRandom()
+        return FeedbackBox(
+            store = FeedbackStore(File(File(context.noBackupFilesDir, "feedback").apply { mkdirs() }, "chat.json")),
+            api = api,
+            ids = { ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) } },
+            now = System::currentTimeMillis,
+            token = { withTimeoutOrNull(5_000) { FirebaseMessaging.getInstance().token.await() } },
+        )
+    }
 }

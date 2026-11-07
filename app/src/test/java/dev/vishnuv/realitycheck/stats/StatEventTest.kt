@@ -20,6 +20,7 @@ class StatEventTest {
         StatEvent.SceneJobStarted(frames = 20, ultra = false, photo = true, fromListing = true, remake = false),
         StatEvent.RedoStarted(3),
         StatEvent.SceneReady,
+        StatEvent.FeedbackSent,
         StatEvent.YourAiSaved(10),
         StatEvent.Shared(Shareable.SCENE),
         StatEvent.Shared(Shareable.OBITUARY),

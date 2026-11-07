@@ -247,5 +247,6 @@ class OurAi @Inject constructor(
 }
 
 // Reports work signed out, so the server spends each App Check token on one report (consumeAppCheckToken in
-// functions/src/index.ts): a token copied from a real phone can't send more. Only reportScene and reportListing.
+// functions/src/index.ts): a token copied from a real phone can't send more. Only reportScene, reportListing and
+// sendFeedback (Talk to DoomPet, which also works signed out).
 internal val ONE_USE_TOKEN: HttpsCallableOptions = HttpsCallableOptions.Builder().setLimitedUseAppCheckTokens(true).build()
