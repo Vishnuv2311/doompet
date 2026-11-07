@@ -36,6 +36,9 @@ object ReplyNotes {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
+    /** Takes the note away once the chat is open, where the reply now shows. */
+    fun clear(context: Context) = NotificationManagerCompat.from(context).cancel(ID)
+
     /** A new reply's note, or the plain one when [reply] is null. The text is never logged. */
     fun post(context: Context, reply: Reply?) {
         if (!PetNotes.allowed(context)) return

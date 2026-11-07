@@ -83,6 +83,7 @@ import dev.vishnuv.realitycheck.feedback.MAX_FEEDBACK_CHARS
 import dev.vishnuv.realitycheck.feedback.canSend
 import dev.vishnuv.realitycheck.feedback.showKinds
 import dev.vishnuv.realitycheck.notes.PetNotes
+import dev.vishnuv.realitycheck.notes.ReplyNotes
 import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
 import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.components.RcDimens
@@ -123,14 +124,20 @@ fun TalkScreen(onBack: () -> Unit, modifier: Modifier = Modifier, model: TalkVie
             if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    LaunchedEffect(Unit) { model.open() }
+    LaunchedEffect(Unit) {
+        ReplyNotes.clear(context)
+        model.open()
+    }
     TalkContent(
         chat = chat,
         problem = problem,
         onBack = onBack,
         onSend = { text, kind -> model.send(text, kind) },
         onRetry = { id -> model.retry(id) },
-        onSeen = model::markSeen,
+        onSeen = {
+            model.markSeen()
+            ReplyNotes.clear(context)
+        },
         onDelete = { confirmDelete = true },
         onDeleteRetry = { confirmDelete = true },
         modifier = modifier,
@@ -140,7 +147,7 @@ fun TalkScreen(onBack: () -> Unit, modifier: Modifier = Modifier, model: TalkVie
             title = stringResource(R.string.about_delete_title),
             text = stringResource(R.string.about_delete_text),
             keepText = stringResource(R.string.import_dialogs_cancel),
-            goText = stringResource(R.string.about_delete),
+            goText = stringResource(R.string.about_delete_confirm),
             onKeep = { confirmDelete = false },
             onGo = {
                 confirmDelete = false
