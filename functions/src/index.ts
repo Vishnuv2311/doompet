@@ -25,6 +25,7 @@ import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./
 import { openaiIdeas, openaiServices } from "./openaiDeps";
 import { eachPage } from "./pages";
 import { packCredits, parsePricing } from "./pricing";
+import { cleanUpFeedback, deleteThread, readReplies, sendMessage } from "./feedback";
 import { cleanUpReports, fileReport } from "./reports";
 import { refreshIdeas } from "./sceneIdeas";
 import { cleanUpScenes as removeOldScenes, Deps, options, quote, runRedo, runScene, startRedo as beginRedo, startScene, sweep } from "./sceneJobs";
@@ -202,6 +203,7 @@ export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", timeZone:
   logger.info("Cleaned up scene jobs", { removed: await removeOldScenes(sceneDeps()) });
   logger.info("Swept deleted accounts", { swept: await sweepDeleted(accountDeps()) });
   logger.info("Cleaned up scene reports", { removed: await cleanUpReports({ db, now: () => Date.now() }) });
+  logger.info("Cleaned up feedback", { removed: await cleanUpFeedback({ db, now: () => Date.now() }) });
   logger.info("Cleaned up the market", { removed: await removeOldMarket(marketDeps()) });
 });
 
@@ -228,6 +230,12 @@ export const refreshSceneIdeas = onSchedule(
 // consumeAppCheckToken: anyone may call these signed out, so each App Check token works once (the app asks for
 // limited-use tokens here), and a token lifted from a real phone can't be replayed in a loop.
 export const reportScene = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => fileReport({ db, now: () => Date.now() }, req.auth?.uid, req.data));
+
+// Talk to DoomPet: feedback without an account, by a thread id and secret the phone makes. Never reads req.auth; see
+// feedback.ts. Only sending spends an App Check token, as reportScene.
+export const sendFeedback = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => sendMessage({ db, now: () => Date.now() }, req.data));
+export const readFeedback = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => readReplies({ db, now: () => Date.now() }, req.data));
+export const deleteFeedback = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => deleteThread({ db, now: () => Date.now() }, req.data));
 
 const accountDeps = (): AccountDeps => ({
   db,

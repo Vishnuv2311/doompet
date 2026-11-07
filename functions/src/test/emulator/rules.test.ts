@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 import { getBytes, listAll, ref, uploadBytes } from "firebase/storage";
 
 const root = resolve(__dirname, "../../../../firebase");
@@ -54,6 +54,22 @@ test("handles, reports, frames and revisions are closed to everyone", async () =
   for (const path of paths) {
     await assertFails(getDoc(doc(asUser("u1").firestore() as Any, path)));
     await assertFails(getDoc(doc(anon().firestore() as Any, path)));
+  }
+});
+
+test("feedback, its messages and its daily counts are closed to everyone", async () => {
+  const paths = ["feedback/T1", "feedback/T1/messages/M1", "feedbackStats/20000"];
+  await seed(Object.fromEntries(paths.map((p) => [p, { secretHash: "h", from: "dev", text: "hi", count: 1 }])));
+  for (const ctx of [anon(), asUser("u1")]) {
+    for (const path of paths) {
+      await assertFails(getDoc(doc(ctx.firestore() as Any, path)));
+      await assertFails(setDoc(doc(ctx.firestore() as Any, path), { text: "x" }));
+      await assertFails(updateDoc(doc(ctx.firestore() as Any, path), { text: "x" }));
+      await assertFails(deleteDoc(doc(ctx.firestore() as Any, path)));
+    }
+    await assertFails(getDocs(collection(ctx.firestore() as Any, "feedback")));
+    await assertFails(getDocs(collection(ctx.firestore() as Any, "feedback/T1/messages")));
+    await assertFails(getDocs(collectionGroup(ctx.firestore() as Any, "messages")));
   }
 });
 
