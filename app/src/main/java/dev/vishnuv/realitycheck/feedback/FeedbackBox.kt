@@ -105,7 +105,8 @@ class FeedbackBox(
         val chat = state.value
         val threadId = chat.threadId!!
         val secret = chat.secret!!
-        val tokenToSend = chat.pushToken?.takeIf { it != chat.tokenSent }
+        // Until a message reaches the server there is no thread there to keep a token, so the first one always carries it
+        val tokenToSend = chat.pushToken?.takeIf { !chat.onServer() || it != chat.tokenSent }
         val result = try {
             api.send(threadId, secret, messageId, text, kind, tokenToSend)
         } catch (e: CancellationException) {
@@ -154,7 +155,9 @@ class FeedbackBox(
     /** New replies; empty if there is no thread, the check isn't due (unless [force]) or it failed. */
     suspend fun checkReplies(force: Boolean = false): List<Reply> = lock.withLock {
         val chat = state.value
-        if (chat.threadId == null) return emptyList()
+        // The server answers a thread it doesn't have like one with no replies, so a check before the first message
+        // arrives would wrongly count the push token as delivered
+        if (chat.threadId == null || !chat.onServer()) return emptyList()
         if (!force && !replyCheckDue(chat.lastCheck, now())) return emptyList()
         // A failed check also counts, so an offline phone doesn't call the server on every open
         read() ?: run {
@@ -206,6 +209,8 @@ class FeedbackBox(
         disk.launch { store.clear() }
         true
     }
+
+    private fun FeedbackChat.onServer() = messages.any { it.mine && it.delivery == Delivery.SENT }
 
     fun tokenChanged(token: String) = update { it.copy(pushToken = token) }
 

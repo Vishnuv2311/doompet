@@ -164,6 +164,31 @@ class FeedbackBoxTest {
         assertEquals(0, api.readCalls)
     }
 
+    @Test fun aThreadNotYetOnTheServerIsNotChecked() = runTest {
+        tokenSource = { "tok" }
+        api.sendResult = SendResult.Failed
+        val b = box()
+        b.send("hi", FeedbackKind.IDEA)
+        assertEquals(emptyList<Reply>(), b.checkReplies(force = true))
+        assertEquals(0, api.readCalls)
+        api.sendResult = SendResult.Sent(5)
+        b.retry(b.chat.value.messages.single().id)
+        assertEquals("tok", api.sent.last().token)
+    }
+
+    @Test fun theFirstMessageToReachTheServerCarriesTheToken() = runTest {
+        // A chat saved by an older build that marked the token as sent before the thread existed
+        FeedbackStore(file).save(
+            FeedbackChat(
+                threadId = "t", secret = "s", pushToken = "tok", tokenSent = "tok",
+                messages = listOf(ChatMessage("m", "hi", true, 1, Delivery.NOT_SENT)),
+            ),
+        )
+        val b = box()
+        b.retry("m")
+        assertEquals("tok", api.sent.single().token)
+    }
+
     @Test fun checkIsSpacedUnlessForced() = runTest {
         val b = box()
         b.send("hi", null)
