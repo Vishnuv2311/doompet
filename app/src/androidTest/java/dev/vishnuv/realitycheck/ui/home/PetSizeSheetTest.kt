@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import org.junit.Assert.*
 import org.junit.Rule
+import dev.vishnuv.realitycheck.scene.VictimSize
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -36,7 +37,7 @@ class PetSizeSheetTest {
         rule.onNodeWithText("Large").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Save size").performScrollTo().performClick()
         rule.waitUntil(5_000) { dismissed }
-        rule.runOnIdle { assertEquals(140, saved) }
+        rule.runOnIdle { assertEquals(VictimSize.LARGE, saved) }
     }
 
     @Test fun previewHasPlaybackAndSizeStepControls() {

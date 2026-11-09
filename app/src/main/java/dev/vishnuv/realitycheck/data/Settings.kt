@@ -102,17 +102,21 @@ class SettingsRepository @Inject constructor(
     }
 
     val victimSize: Flow<Int> = context.settings.data.map {
-        VictimSize.decode(it[VICTIM_SIZE], it[VICTIM_BIG] ?: false)
+        VictimSize.decode(it[VICTIM_SIZE], it[OLD_VICTIM_SIZE], it[VICTIM_BIG] ?: false)
     }
 
     suspend fun setVictimSize(percent: Int) {
-        context.settings.edit { it[VICTIM_SIZE] = VictimSize.clamp(percent) }
+        context.settings.edit {
+            it[VICTIM_SIZE] = VictimSize.clamp(percent)
+            it.remove(OLD_VICTIM_SIZE)
+        }
     }
 
     // Keep the existing double-tap shortcut, using the same preference as the home sheet.
     suspend fun toggleVictimBig() {
         context.settings.edit {
-            it[VICTIM_SIZE] = VictimSize.toggled(VictimSize.decode(it[VICTIM_SIZE], it[VICTIM_BIG] ?: false))
+            it[VICTIM_SIZE] = VictimSize.toggled(VictimSize.decode(it[VICTIM_SIZE], it[OLD_VICTIM_SIZE], it[VICTIM_BIG] ?: false))
+            it.remove(OLD_VICTIM_SIZE)
         }
     }
 
@@ -214,7 +218,9 @@ class SettingsRepository @Inject constructor(
         private val HIDDEN_CREATORS = stringSetPreferencesKey("hidden_creators")
         private val VICTIM_SIDE = stringPreferencesKey("victim_side")
         private val VICTIM_Y = floatPreferencesKey("victim_y")
-        private val VICTIM_SIZE = intPreferencesKey("victim_size_percent")
+        // A percent of 68 dp; victim_size_percent was a percent of 80 dp (builds of 2026-11-09 only)
+        private val VICTIM_SIZE = intPreferencesKey("pet_size_percent")
+        private val OLD_VICTIM_SIZE = intPreferencesKey("victim_size_percent")
         private val VICTIM_BIG = booleanPreferencesKey("victim_big")
         private val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         private val ONBOARDING_CHECKED = booleanPreferencesKey("onboarding_checked")

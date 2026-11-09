@@ -69,15 +69,15 @@ fun PetSizeSheet(
                 Text(stringResource(R.string.pet_size_percent, draft), color = c.accent, style = MaterialTheme.typography.titleMedium)
             }
             val sliderLabel = stringResource(R.string.pet_size_title)
-            // TalkBack would otherwise read the slider's share of its range (40% at 100%), not the size
+            // TalkBack would otherwise read the slider's share of its range (25% at 100%), not the size
             val sliderValue = stringResource(R.string.pet_size_percent, draft)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { draft = VictimSize.clamp(draft - 5) }, enabled = !saving && draft > VictimSize.MIN) {
+                IconButton(onClick = { draft = VictimSize.clamp(draft - VictimSize.STEP) }, enabled = !saving && draft > VictimSize.MIN) {
                     Icon(Icons.Rounded.Remove, stringResource(R.string.pet_size_decrease), tint = c.textPrimary)
                 }
                 Slider(
-                    value = draft.toFloat(), onValueChange = { draft = (it / 5).roundToInt() * 5 },
-                    valueRange = VictimSize.MIN.toFloat()..VictimSize.MAX.toFloat(), steps = 19,
+                    value = draft.toFloat(), onValueChange = { draft = (it / VictimSize.STEP).roundToInt() * VictimSize.STEP },
+                    valueRange = VictimSize.MIN.toFloat()..VictimSize.MAX.toFloat(), steps = (VictimSize.MAX - VictimSize.MIN) / VictimSize.STEP - 1,
                     enabled = !saving,
                     thumb = { Box(Modifier.size(16.dp).background(c.accent, CircleShape)) },
                     track = {
@@ -87,7 +87,7 @@ fun PetSizeSheet(
                     },
                     modifier = Modifier.weight(1f).semantics { contentDescription = sliderLabel; stateDescription = sliderValue },
                 )
-                IconButton(onClick = { draft = VictimSize.clamp(draft + 5) }, enabled = !saving && draft < VictimSize.MAX) {
+                IconButton(onClick = { draft = VictimSize.clamp(draft + VictimSize.STEP) }, enabled = !saving && draft < VictimSize.MAX) {
                     Icon(Icons.Rounded.Add, stringResource(R.string.pet_size_increase), tint = c.textPrimary)
                 }
             }
