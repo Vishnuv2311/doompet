@@ -121,6 +121,13 @@ test("a live account's purchase is granted once", async () => {
   assert.equal(await grantPurchase(db, uid, `h-${uid}`, sale), 0);
   assert.equal((await db.collection("users").doc(uid).get()).get("credits"), 6);
   assert.equal((await db.collection("purchases").doc(`h-${uid}`).get()).get("orderId"), "GPA.3");
+  assert.equal((await db.collection("purchases").doc(`h-${uid}`).get()).get("test"), undefined);
+});
+
+test("a licence tester's purchase is granted and marked as a test", async () => {
+  const uid = await newUser(0);
+  assert.equal(await grantPurchase(db, uid, `t-${uid}`, { productId: "credits_5", credits: 5, orderId: null, test: true }), 5);
+  assert.equal((await db.collection("purchases").doc(`t-${uid}`).get()).get("test"), true);
 });
 
 test("a job and a push token written after the deletion go in the sweep, and a found job keeps the tombstone for another", async () => {

@@ -112,7 +112,7 @@ export async function sweepDeleted(deps: AccountDeps): Promise<number> {
 // Records a Play purchase as granted to this account and adds its credits, once per purchase. Returns the credits
 // granted: 0 if this purchase was granted before. A deleted account is refused, so it can't come back with a balance;
 // the purchase stays unconsumed, and Play refunds it.
-export async function grantPurchase(db: Firestore, uid: string, purchaseId: string, sale: { productId: string; credits: number; orderId: string | null }): Promise<number> {
+export async function grantPurchase(db: Firestore, uid: string, purchaseId: string, sale: { productId: string; credits: number; orderId: string | null; test?: boolean }): Promise<number> {
   const purchaseRef = db.collection("purchases").doc(purchaseId);
   const userRef = db.collection("users").doc(uid);
   return db.runTransaction(async (tx) => {

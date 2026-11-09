@@ -85,9 +85,12 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   if (data.obfuscatedExternalAccountId !== accountTag(uid)) throw new HttpsError("permission-denied", "Not your purchase");
   // Play answers for the product asked about, and may leave productId out; when it names one, it must be the pack paid for
   if (data.productId && data.productId !== productId) throw new HttpsError("permission-denied", "Not that purchase");
+  // purchaseType 0 is a licence tester's test purchase, which Play never charges. Only the Play Console's licence
+  // testers can make one, and they get the credits, so the paid path can be tried end to end; the record says so.
+  const test = data.purchaseType === 0;
 
   const userRef = db.collection("users").doc(uid);
-  const granted = await grantPurchase(db, uid, createHash("sha256").update(token).digest("hex"), { productId, credits, orderId: data.orderId ?? null });
+  const granted = await grantPurchase(db, uid, createHash("sha256").update(token).digest("hex"), { productId, credits, orderId: data.orderId ?? null, ...(test ? { test: true } : {}) });
   if (data.consumptionState === 0) {
     await publisher.purchases.products
       .consume({ packageName: PACKAGE_NAME, productId, token })
