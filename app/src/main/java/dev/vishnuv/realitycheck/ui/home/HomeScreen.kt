@@ -94,6 +94,8 @@ fun NightHome(
     onSetLimit: (Int) -> Unit,
     // The largest the stage draws the scene; frame scenes and the car fill their box, so they get less than a pet
     maxPetDp: Int = PET_MAX_DP,
+    victimSize: Int? = null,
+    onSetVictimSize: suspend (Int) -> Unit = {},
     onShareObituary: () -> Unit = {},
     sharing: Boolean = false,
     // One card under the count (HomeCards): the notification ask or the widget offer
@@ -102,6 +104,7 @@ fun NightHome(
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
+    var sizeOpen by rememberSaveable { mutableStateOf(false) }
     var limitOpen by rememberSaveable { mutableStateOf(false) }
     val openLimit = { limitOpen = true }
     // Where the pet goes, from the stage slot's place once it is laid out
@@ -143,6 +146,19 @@ fun NightHome(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (today.dead) Obituary(today, perApp, untilMidnight, openLimit, onShareObituary, sharing) else Count(today, openLimit)
+                        if (victimSize != null) {
+                            val sizeLabel = stringResource(R.string.pet_size_home, victimSize)
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp)
+                                    .clip(RoundedCornerShape(16.dp)).background(c.card)
+                                    .rcButton(sizeLabel) { sizeOpen = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(stringResource(R.string.pet_size_title), color = c.textPrimary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                Text(stringResource(R.string.pet_size_percent, victimSize), color = c.textSecondary, style = MaterialTheme.typography.labelLarge)
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = c.textSecondary, modifier = Modifier.padding(start = 8.dp).size(20.dp))
+                            }
+                        }
                         if (card != null) {
                             Spacer(Modifier.height(14.dp))
                             card()
@@ -165,6 +181,9 @@ fun NightHome(
                 },
             )
         }
+    }
+    if (sizeOpen && victimSize != null) {
+        PetSizeSheet(victimSize, today, prepare, onSetVictimSize, onDismiss = { sizeOpen = false })
     }
     if (limitOpen) {
         LimitSheet(

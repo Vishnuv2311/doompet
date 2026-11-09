@@ -44,7 +44,7 @@ import dev.vishnuv.realitycheck.overlay.Scenes
 import dev.vishnuv.realitycheck.overlay.VictimOverlay
 import dev.vishnuv.realitycheck.overlay.WindowHost
 import dev.vishnuv.realitycheck.scene.SceneRef
-import dev.vishnuv.realitycheck.scene.VICTIM_BIG_DP
+import dev.vishnuv.realitycheck.scene.VictimSize
 import dev.vishnuv.realitycheck.scene.VictimSpot
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.reel.Box
@@ -135,10 +135,10 @@ class ReelService : AccessibilityService() {
         // The overlay is rebuilt whenever another scene is picked, its files or frames shown change,
         // always-on motion is switched, or the victim changes size. A move doesn't rebuild it.
         scope.launch {
-            combine(settings.picked, settings.livingAlwaysOn, settings.victimBig, ::Triple).distinctUntilChanged().collect { (picked, alwaysOn, big) ->
+            combine(settings.picked, settings.livingAlwaysOn, settings.victimSize, ::Triple).distinctUntilChanged().collect { (picked, alwaysOn, size) ->
                 val (ref, framesShown) = picked
                 // Decoding a pack's images reads files: off the main thread
-                val dp = if (big) VICTIM_BIG_DP else SceneOverlay.TARGET_DP
+                val dp = VictimSize.dp(size)
                 val px = (dp * resources.displayMetrics.density).toInt()
                 val prepared = Scenes.prepare(this@ReelService, ref, px, packs, framesShown)
                 // What a crash in the overlay was playing, and which victim people use: a built-in's name, a market

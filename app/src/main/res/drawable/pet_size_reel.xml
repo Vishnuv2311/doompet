@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="400dp" android:height="700dp" android:viewportWidth="400" android:viewportHeight="700">
+    <!-- Same paths and colors as tools/pet-size-lab/assets/reel.svg. -->
+    <path android:pathData="M0,0h400v700H0z"><aapt:attr name="android:fillColor"><gradient android:startX="0" android:startY="0" android:endX="0" android:endY="700" android:type="linear"><item android:offset="0" android:color="#b4c5bc"/><item android:offset="1" android:color="#e0d9b7"/></gradient></aapt:attr></path>
+    <path android:fillColor="#f0dfab" android:pathData="M242,150a48,48 0,1 0,96 0a48,48 0,1 0,-96 0"/>
+    <path android:fillColor="#9daea1" android:pathData="M-50,360L105,150 208,292 304,212 470,385v315H0Z"/>
+    <path android:fillColor="#7c9182" android:pathData="m-40,390l205,-192 79,137 86,-85 128,173v277H0Z"/>
+    <path android:fillColor="#bec7b6" android:pathData="m205,198l-41,87 42,-23 35,38Z"/>
+    <path android:pathData="M-30,410q130,-180 285,15t200,-25v300H0Z"><aapt:attr name="android:fillColor"><gradient android:startX="0" android:startY="330" android:endX="0" android:endY="725" android:type="linear"><item android:offset="0" android:color="#6c8067"/><item android:offset="1" android:color="#263f33"/></gradient></aapt:attr></path>
+    <path android:fillColor="#a8aa80" android:pathData="M400,415Q100,480 260,540T40,700h135q225,-113 107,-158T400,432Z"/>
+    <path android:fillColor="#344d3c" android:pathData="m38,416l21,-75 22,75H64v31H53v-31zm257,64l24,-92 25,92h-20v33h-12v-33zM-12,555l30,-118 34,118H26v45H10v-45z"/>
+    <path android:fillColor="#d3caa2" android:fillAlpha="0.6" android:pathData="M112,583a4,2 0,1 0,8 0a4,2 0,1 0,-8 0M157,621a6,3 0,1 0,12 0a6,3 0,1 0,-12 0M83,634a4,2 0,1 0,8 0a4,2 0,1 0,-8 0"/>
+</vector>

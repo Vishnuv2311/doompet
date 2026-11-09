@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.market.isCreatorId
 import dev.vishnuv.realitycheck.scene.SceneRef
+import dev.vishnuv.realitycheck.scene.VictimSize
 import dev.vishnuv.realitycheck.scene.VictimSpot
 import java.io.IOException
 import java.time.LocalDate
@@ -100,11 +101,19 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    val victimBig: Flow<Boolean> = context.settings.data.map { it[VICTIM_BIG] ?: false }
+    val victimSize: Flow<Int> = context.settings.data.map {
+        VictimSize.decode(it[VICTIM_SIZE], it[VICTIM_BIG] ?: false)
+    }
 
-    // Flipped inside one edit, so quick double-taps can't lose a toggle
+    suspend fun setVictimSize(percent: Int) {
+        context.settings.edit { it[VICTIM_SIZE] = VictimSize.clamp(percent) }
+    }
+
+    // Keep the existing double-tap shortcut, using the same preference as the home sheet.
     suspend fun toggleVictimBig() {
-        context.settings.edit { it[VICTIM_BIG] = !(it[VICTIM_BIG] ?: false) }
+        context.settings.edit {
+            it[VICTIM_SIZE] = VictimSize.toggled(VictimSize.decode(it[VICTIM_SIZE], it[VICTIM_BIG] ?: false))
+        }
     }
 
     val themeMode: Flow<ThemeMode> = context.settings.data.map { ThemeMode.decode(it[THEME_MODE]) }
@@ -205,6 +214,7 @@ class SettingsRepository @Inject constructor(
         private val HIDDEN_CREATORS = stringSetPreferencesKey("hidden_creators")
         private val VICTIM_SIDE = stringPreferencesKey("victim_side")
         private val VICTIM_Y = floatPreferencesKey("victim_y")
+        private val VICTIM_SIZE = intPreferencesKey("victim_size_percent")
         private val VICTIM_BIG = booleanPreferencesKey("victim_big")
         private val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         private val ONBOARDING_CHECKED = booleanPreferencesKey("onboarding_checked")

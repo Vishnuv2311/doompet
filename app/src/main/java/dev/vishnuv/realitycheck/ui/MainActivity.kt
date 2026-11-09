@@ -223,6 +223,9 @@ class MainViewModel @Inject constructor(
     // The picked scene and its edition (goes up when a pack under the same ref is replaced); null until
     // DataStore has answered, so the home never builds the default scene first
     val picked = settings.picked.map<PickedScene, PickedScene?> { it }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val victimSize = settings.victimSize.map<Int, Int?> { it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    suspend fun setVictimSize(percent: Int) = settings.setVictimSize(percent)
+
     val livingAlwaysOn = settings.livingAlwaysOn.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val _packs = MutableStateFlow<List<InstalledPack>>(emptyList())
     val packs = _packs.asStateFlow()
@@ -995,6 +998,7 @@ class MainActivity : ComponentActivity() {
                             val limit by model.limit.collectAsStateWithLifecycle()
                             val perApp by model.perApp.collectAsStateWithLifecycle()
                             val homeCard by model.card.collectAsStateWithLifecycle()
+                            val victimSize by model.victimSize.collectAsStateWithLifecycle()
                             // Nothing is built until the stored pick, today's count and the limit are known: only
                             // the Surface's background shows for that moment
                             val pick = picked
@@ -1038,6 +1042,8 @@ class MainActivity : ComponentActivity() {
                                     onLimits = { stack.add(Route.Limits()) },
                                     onSettings = { stack.add(Route.Settings) },
                                     onSetLimit = model::setLimit,
+                                    victimSize = victimSize,
+                                    onSetVictimSize = model::setVictimSize,
                                     maxPetDp = stageMaxDp(pick.ref),
                                     onShareObituary = { shareObituary(pick.ref, today, rows) },
                                     sharing = obituaryBusy.value,
