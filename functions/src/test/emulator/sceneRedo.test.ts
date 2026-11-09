@@ -67,7 +67,7 @@ test("a job not done, someone else's job, and a job past 30 days are refused", a
   const other = fakeDeps();
   const newcomer = await newUser(10);
   const running = randomUUID();
-  await startScene(other.deps, newcomer, { jobId: running, description: "x", style: "CLAY", frames: 8, hasPhoto: false, credits: 1, ultra: true });
+  await startScene(other.deps, newcomer, { jobId: running, description: "a red car", style: "CLAY", frames: 8, hasPhoto: false, credits: 1, ultra: true });
   await rejects(startRedo(other.deps, newcomer, ask(running)), "failed-precondition");
 });
 
@@ -386,7 +386,7 @@ test("clean-up leaves a job that's still running, and one with a redo running", 
   const fake = fakeDeps();
   const uid = await newUser(10);
   const jobId = randomUUID();
-  await startScene(fake.deps, uid, { jobId, description: "x", style: "CLAY", frames: 8, hasPhoto: false, credits: 1, ultra: true });
+  await startScene(fake.deps, uid, { jobId, description: "a red car", style: "CLAY", frames: 8, hasPhoto: false, credits: 1, ultra: true });
   await db.collection("sceneJobs").doc(jobId).update({ status: "running" });
   fake.state.now += 31 * DAY;
   await cleanUpScenes(fake.deps);

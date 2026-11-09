@@ -177,7 +177,7 @@ test("frames outside 4..300, non-integers, a blank description with no photo, an
   await setRate(0.1);
   const fake = fakeDeps();
   const uid = await newUser(100);
-  for (const bad of [{ frames: 3 }, { frames: 301 }, { frames: 8.5 }, { frames: "8" }, { description: "   " }, { description: "x".repeat(501) }, { style: "NEON" }, { style: "toString" }, { jobId: "nope" }, { jobId: "-".repeat(36) }, { hasPhoto: "yes" }, { credits: 1.5 }]) {
+  for (const bad of [{ frames: 3 }, { frames: 301 }, { frames: 8.5 }, { frames: "8" }, { description: "   " }, { description: "x".repeat(501) }, { style: "LASER" }, { style: "toString" }, { jobId: "nope" }, { jobId: "-".repeat(36) }, { hasPhoto: "yes" }, { credits: 1.5 }]) {
     await rejects(startScene(fake.deps, uid, start(uid, bad)), "invalid-argument");
   }
   assert.equal((await userOf(uid)).credits, 100);

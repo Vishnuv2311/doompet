@@ -456,7 +456,7 @@ test("bad fields are refused", async () => {
   const { uid } = await maker({ upload: false });
   const bad: Record<string, unknown>[] = [
     { name: "" }, { name: "  " }, { name: "x".repeat(41) }, { idea: "x".repeat(501) }, { idea: 5 },
-    { style: "WATERCOLOUR" }, { madeWith: "magic" }, { submissionId: "not-a-uuid" }, { jobId: 5 }, { replaces: 5 }, { replaces: "-".repeat(36) }, { madeWith: "our_ai", jobId: "a".repeat(36) },
+    { style: "LASER" }, { madeWith: "magic" }, { submissionId: "not-a-uuid" }, { jobId: 5 }, { replaces: 5 }, { replaces: "-".repeat(36) }, { madeWith: "our_ai", jobId: "a".repeat(36) },
   ];
   for (const over of bad) assert.equal(await code(submitScene(market().d, uid, fields(over))), "invalid-argument", JSON.stringify(over));
   assert.equal(await code(submitScene(market().d, uid, null)), "invalid-argument");

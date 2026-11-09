@@ -16,8 +16,10 @@ let env: RulesTestEnvironment;
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: "demo-doompet",
-    firestore: { rules: readFileSync(resolve(root, "firestore.rules"), "utf8"), host: "127.0.0.1", port: 8085 },
-    storage: { rules: readFileSync(resolve(root, "storage.rules"), "utf8"), host: "127.0.0.1", port: 9199 },
+    // Host and port come from the running emulators (FIRESTORE_EMULATOR_HOST, FIREBASE_STORAGE_EMULATOR_HOST), so the
+    // tests run on whatever ports emulators:exec was given
+    firestore: { rules: readFileSync(resolve(root, "firestore.rules"), "utf8") },
+    storage: { rules: readFileSync(resolve(root, "storage.rules"), "utf8") },
   });
 });
 after(() => env.cleanup());
