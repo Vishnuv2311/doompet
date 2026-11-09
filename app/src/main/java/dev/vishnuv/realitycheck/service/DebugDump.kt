@@ -33,11 +33,13 @@ internal class DebugDump(
 
     fun start() {
         val filter = IntentFilter(ACTION)
+        // Only senders holding DUMP (adb's shell has it; ordinary apps can't get it) may ask for a dump, so no
+        // other app on a debug phone can make this copy what's on screen
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            context.registerReceiver(receiver, filter, SENDER_PERMISSION, null, Context.RECEIVER_EXPORTED)
         } else {
             @Suppress("UnspecifiedRegisterReceiverFlag")
-            context.registerReceiver(receiver, filter)
+            context.registerReceiver(receiver, filter, SENDER_PERMISSION, null)
         }
     }
 
@@ -96,6 +98,7 @@ internal class DebugDump(
     private companion object {
         const val TAG = "DebugDump"
         const val ACTION = "dev.vishnuv.realitycheck.DEBUG_DUMP"
+        const val SENDER_PERMISSION = android.Manifest.permission.DUMP
         const val MAX_DEPTH = 80
         val NAME = Regex("[a-z0-9_]{1,60}")
     }
