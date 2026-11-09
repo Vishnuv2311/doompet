@@ -9,14 +9,15 @@ export const PAGE = 500;
 // Per query: cleanUpScenes runs several in one 540 s run
 export const PAGE_BUDGET_MS = 60_000;
 
-export async function eachPage(query: Query, run: (docs: QueryDocumentSnapshot[]) => Promise<void>, budgetMs = PAGE_BUDGET_MS): Promise<void> {
+// size: smaller for a step whose every document costs many calls, so the time check comes round often enough
+export async function eachPage(query: Query, run: (docs: QueryDocumentSnapshot[]) => Promise<void>, budgetMs = PAGE_BUDGET_MS, size = PAGE): Promise<void> {
   const stop = Date.now() + budgetMs;
   let last: QueryDocumentSnapshot | undefined;
   for (;;) {
-    const page = await (last ? query.startAfter(last) : query).limit(PAGE).get();
+    const page = await (last ? query.startAfter(last) : query).limit(size).get();
     if (page.empty) return;
     await run(page.docs);
-    if (page.size < PAGE || Date.now() >= stop) return;
+    if (page.size < size || Date.now() >= stop) return;
     last = page.docs[page.docs.length - 1];
   }
 }

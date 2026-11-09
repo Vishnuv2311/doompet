@@ -9,6 +9,7 @@ import { FieldValue, Firestore, Timestamp, Transaction } from "firebase-admin/fi
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { deleteMarketAccount } from "./marketCleanUp";
+import { eachPage, PAGE_BUDGET_MS } from "./pages";
 import type { Deps } from "./sceneJobs";
 
 export interface AccountDeps extends Pick<Deps, "db" | "bucket" | "now"> {
@@ -18,6 +19,8 @@ export interface AccountDeps extends Pick<Deps, "db" | "bucket" | "now"> {
 // How long after a deletion the account is swept again: longer than a running job takes to notice
 export const SWEEP_AFTER_MS = 60 * 60_000;
 const BATCH = 500;
+// Deleted accounts the sweep takes a page at a time
+const SWEEP_PAGE = 50;
 
 const tombstone = (db: Firestore, uid: string) => db.collection("deletedAccounts").doc(uid);
 const prefixes = (uid: string) => [`uploads/${uid}/`, `results/${uid}/`, `sceneData/${uid}/`, `submissions/${uid}/`];
@@ -84,28 +87,32 @@ export async function deleteAccount(deps: AccountDeps, uid: string): Promise<{ d
 // user document a phone still holding a sign-in wrote back (its push token), a job that slipped in, and a sign-in
 // whose delete failed. A job found means something may still be running, so its tombstone stays and moves forward
 // for another sweep. Returns how many tombstones it cleared; one that fails stays for the next run.
+// A page at a time (pages.ts), so a day with many deletions still sweeps them all; a page is small, because each
+// account is many calls. A tombstone moved forward has left the query, so it is read once a run.
 export async function sweepDeleted(deps: AccountDeps): Promise<number> {
-  const due = await deps.db.collection("deletedAccounts").where("at", "<", Timestamp.fromMillis(deps.now() - SWEEP_AFTER_MS)).limit(BATCH).get();
+  const due = deps.db.collection("deletedAccounts").where("at", "<", Timestamp.fromMillis(deps.now() - SWEEP_AFTER_MS));
   let cleared = 0;
-  for (const doc of due.docs) {
-    try {
-      const late = (await deleteOwned(deps, "sceneJobs", doc.id)) + (await deleteOwned(deps, "jobs", doc.id));
-      await deleteReports(deps, doc.id);
-      await deleteMarketAccount(deps, doc.id);
-      await deps.db.collection("users").doc(doc.id).delete();
-      await deleteFolders(deps, doc.id);
-      await deleteSignIn(deps, doc.id);
-      if (late > 0) {
-        await doc.ref.set({ at: Timestamp.fromMillis(deps.now()) });
-        logger.info("Swept a deleted account's late jobs", { late });
-      } else {
-        await doc.ref.delete();
-        cleared++;
+  await eachPage(due, async (docs) => {
+    for (const doc of docs) {
+      try {
+        const late = (await deleteOwned(deps, "sceneJobs", doc.id)) + (await deleteOwned(deps, "jobs", doc.id));
+        await deleteReports(deps, doc.id);
+        await deleteMarketAccount(deps, doc.id);
+        await deps.db.collection("users").doc(doc.id).delete();
+        await deleteFolders(deps, doc.id);
+        await deleteSignIn(deps, doc.id);
+        if (late > 0) {
+          await doc.ref.set({ at: Timestamp.fromMillis(deps.now()) });
+          logger.info("Swept a deleted account's late jobs", { late });
+        } else {
+          await doc.ref.delete();
+          cleared++;
+        }
+      } catch (e) {
+        logger.warn("Couldn't sweep a deleted account", { name: (e as Error).name });
       }
-    } catch (e) {
-      logger.warn("Couldn't sweep a deleted account", { name: (e as Error).name });
     }
-  }
+  }, PAGE_BUDGET_MS, SWEEP_PAGE);
   return cleared;
 }
 
