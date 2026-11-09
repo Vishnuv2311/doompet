@@ -7,7 +7,8 @@ object VictimSize {
     const val MIN = 60
     const val MAX = 160
     const val SMALL = 70
-    const val DEFAULT = 100
+    // A little under the original 80 dp (owner's pick, 2026-11-09): 68 dp
+    const val DEFAULT = 85
     const val LARGE = 140
     fun clamp(percent: Int) = percent.coerceIn(MIN, MAX)
     fun decode(percent: Int?, legacyBig: Boolean) = clamp(percent ?: if (legacyBig) LARGE else DEFAULT)
