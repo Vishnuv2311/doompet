@@ -8,7 +8,7 @@
     <string name="channel_heads_up_about">When you\'re close to today\'s limit</string>
 
     <!-- The home screen widget (widget/PetWidgets) -->
-    <string name="widget_description">Your pet at today\'s stage. Stretch it to see its health.</string>
+    <string name="widget_description">Today’s reels watched and your pet’s condition. Tap to open DoomPet.</string>
     <string name="widget_preview_line">All good.</string>
     <string name="widget_not_watching">I can\'t see your reels.</string>
 

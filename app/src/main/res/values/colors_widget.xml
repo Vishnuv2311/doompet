@@ -4,8 +4,9 @@
     <color name="widget_bg">#FFFFFFFF</color>
     <color name="widget_text">#FF1C1C1E</color>
     <color name="widget_text2">#FF6E6E73</color>
-    <color name="widget_pool">#FFFFE4CC</color>
-    <color name="widget_cold">#FFE4E9F1</color>
     <color name="widget_track">#FFEBEBED</color>
-    <color name="widget_fill">#FF2A2A2C</color>
+    <color name="widget_fill">#FFFE7A02</color>
+    <!-- The dial is a bitmap, so its colours have no night versions: they read on both backgrounds (widget/HealthDial) -->
+    <color name="widget_dial_track">#338E8E93</color>
+    <color name="widget_dial_over">#FFE5484D</color>
 </resources>

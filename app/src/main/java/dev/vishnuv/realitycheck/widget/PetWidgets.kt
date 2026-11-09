@@ -45,8 +45,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The home screen widget: the picked scene at today's stage with its line (2×2), and with the health bar when
- * stretched wide (Android 12+ picks the layout as it's resized; older phones by the widget's width).
+ * Reels watched inside a static progress ring, with the picked scene and its stage line.
+ * Stretching wide places the line beside the ring (Android 12+ selects the layout as it is resized).
  *
  * Battery: nothing runs for it on a timer. It's redrawn when a counted reel changes the stage (a few times a
  * day; the picture is decoded only then), when a counted reel changes the numbers (at most once a minute,
@@ -73,7 +73,8 @@ object PetWidgets {
     private var pictureKey: String? = null
     private var picture: Bitmap? = null
 
-    private const val PICTURE_DP = 150
+    // The pet is a 28 dp badge beside the title (both layouts); 32 dp keeps it sharp and small to send
+    private const val PICTURE_DP = 32
     // The wide layout from this width (dp); below it, the portrait
     private const val WIDE_DP = 220f
 
@@ -92,7 +93,7 @@ object PetWidgets {
     fun onCount(context: Context, count: Int, limit: Int) {
         if (!hasWidgets(context)) return
         val app = context.applicationContext
-        when (val d = pace.onCount(Today(count, limit, "", true).stage, SystemClock.elapsedRealtime())) {
+        when (val d = pace.onCount(Today(count, limit, "", true).stage, SystemClock.elapsedRealtime(), count > limit.coerceAtLeast(1))) {
             WidgetPace.Do.Now -> refresh(app)
             is WidgetPace.Do.At -> main.postAtTime({ refresh(app) }, PACE_TOKEN, uptimeFor(d.timeMs))
             WidgetPace.Do.Nothing -> {}
@@ -136,13 +137,14 @@ object PetWidgets {
             pictureKey = key
         }
         val manager = AppWidgetManager.getInstance(context)
-        for (id in ids) manager.updateAppWidget(id, views(context, face, picture, manager.getAppWidgetOptions(id)))
-        pace.drawn(face.stage, SystemClock.elapsedRealtime())
+        val dial = healthDial(context, face.watchedFraction, face.overLimit)
+        for (id in ids) manager.updateAppWidget(id, views(context, face, picture, dial, manager.getAppWidgetOptions(id)))
+        pace.drawn(face.stage, SystemClock.elapsedRealtime(), face.overLimit)
     }
 
-    private fun views(context: Context, face: WidgetFace, picture: Bitmap?, options: Bundle): RemoteViews {
-        val small = layout(context, R.layout.widget_pet_small, face, picture, wide = false)
-        val wide = layout(context, R.layout.widget_pet_wide, face, picture, wide = true)
+    private fun views(context: Context, face: WidgetFace, picture: Bitmap?, dial: Bitmap, options: Bundle): RemoteViews {
+        val small = layout(context, R.layout.widget_pet_small, face, picture, dial, wide = false)
+        val wide = layout(context, R.layout.widget_pet_wide, face, picture, dial, wide = true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             return RemoteViews(mapOf(SizeF(100f, 100f) to small, SizeF(WIDE_DP, 100f) to wide))
         }
@@ -150,18 +152,27 @@ object PetWidgets {
         return if (width >= WIDE_DP) wide else small
     }
 
-    private fun layout(context: Context, layout: Int, face: WidgetFace, picture: Bitmap?, wide: Boolean): RemoteViews =
+    private fun layout(context: Context, layout: Int, face: WidgetFace, picture: Bitmap?, dial: Bitmap, wide: Boolean): RemoteViews =
         RemoteViews(context.packageName, layout).apply {
             if (picture != null) setImageViewBitmap(R.id.widget_pet, picture) else setImageViewResource(R.id.widget_pet, R.mipmap.ic_launcher)
-            // The stage light goes cold when the day is over or nobody is watching, as on Home
-            setImageViewResource(R.id.widget_pool, if (face.dead || !face.watching) R.drawable.widget_pool_cold else R.drawable.widget_pool)
+            setImageViewBitmap(R.id.widget_dial, dial)
+            setTextViewText(R.id.widget_name, context.getString(R.string.widget_dial_title))
+            setTextViewText(R.id.widget_watched, if (face.watching) java.text.NumberFormat.getIntegerInstance().format(face.watched) else context.getString(R.string.widget_dial_none))
+            setTextViewText(R.id.widget_total, if (face.watching) context.getString(R.string.widget_dial_total, face.limit) else context.getString(R.string.widget_dial_off))
             setTextViewText(R.id.widget_line, face.line)
             if (wide) {
-                setTextViewText(R.id.widget_name, face.name)
-                setTextViewText(R.id.widget_health, face.health)
-                setProgressBar(R.id.widget_bar, 100, (face.healthLeft * 100).toInt(), false)
+                setTextViewText(R.id.widget_health, when {
+                    !face.watching -> context.getString(R.string.widget_dial_reconnect)
+                    face.dead -> face.health
+                    else -> context.getString(R.string.widget_dial_every_reel)
+                })
             }
-            setContentDescription(R.id.widget_root, if (wide) "${face.name}. ${face.line} ${face.health}" else "${face.name}. ${face.line}")
+            val numbers = if (face.watching) {
+                context.resources.getQuantityString(R.plurals.widget_dial_accessibility, face.watched, face.watched, face.limit)
+            } else {
+                context.getString(R.string.widget_dial_reconnect)
+            }
+            setContentDescription(R.id.widget_root, "${face.name}. ${face.line} $numbers")
             setOnClickPendingIntent(R.id.widget_root, openApp(context))
             if (!wide) setViewVisibility(R.id.widget_line, if (face.line.isEmpty()) View.GONE else View.VISIBLE)
         }

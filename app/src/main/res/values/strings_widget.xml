@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_face_back_at_midnight">Back at midnight</string>
+    <string name="widget_dial_title">Reels watched</string>
+    <string name="widget_dial_total">of %1$d today</string>
+    <plurals name="widget_dial_accessibility">
+        <item quantity="one">%1$d reel watched today. Daily limit %2$d.</item>
+        <item quantity="other">%1$d reels watched today. Daily limit %2$d.</item>
+    </plurals>
+    <!-- In the dial's middle while tracking is off -->
+    <string name="widget_dial_none">—</string>
+    <string name="widget_dial_off">Tracking off</string>
+    <string name="widget_dial_reconnect">Tap to reconnect</string>
+    <string name="widget_dial_every_reel">Every reel counts.</string>
+    <string name="widget_dial_preview_title">Reels watched</string>
+    <string name="widget_dial_preview_watched">18</string>
+    <string name="widget_dial_preview_total">of 50 today</string>
 </resources>

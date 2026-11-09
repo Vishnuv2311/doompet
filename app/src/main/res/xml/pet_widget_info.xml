@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One widget, two sizes: 2×2 is the portrait, stretched wide it's the report (widget/PetWidgets).
+<!-- Health Dial, two sizes: stacked at 2×2, ring and status side by side when wide (widget/PetWidgets).
+     minResize can't go below 2×2 (the ring needs the room); Android ignores minResize values above minWidth/minHeight.
      updatePeriodMillis 0: it's redrawn by events, never on a timer. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
@@ -7,10 +8,10 @@
     android:maxResizeHeight="240dp"
     android:maxResizeWidth="420dp"
     android:minHeight="110dp"
-    android:minResizeHeight="90dp"
-    android:minResizeWidth="100dp"
+    android:minResizeHeight="110dp"
+    android:minResizeWidth="110dp"
     android:minWidth="110dp"
-    android:previewImage="@drawable/scene_baby_tile"
+    android:previewImage="@drawable/widget_dial_preview"
     android:previewLayout="@layout/widget_pet_preview"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"

@@ -6,8 +6,8 @@ import dev.vishnuv.realitycheck.ui.home.Ending
 import dev.vishnuv.realitycheck.ui.home.Today
 
 /**
- * What the widget shows, from the same numbers as Home (Today): the stage line, and at the wide size the
- * health bar ("Health 32 of 50"). Not watching wins over everything, so a widget never says "All good." for a
+ * What the widget shows, from the same numbers as Home (Today): the stage line and reels watched.
+ * Not watching wins over everything, so a widget never says "All good." for a
  * day nobody counted.
  */
 data class WidgetFace(
@@ -20,7 +20,13 @@ data class WidgetFace(
     val watching: Boolean,
     // Which still is drawn; a change means a new picture
     val stage: Int,
-)
+    val watched: Int,
+    val limit: Int,
+) {
+    // Keep the true count beyond the limit, but the ring stops at one full circle.
+    val watchedFraction: Float get() = if (watching) (watched.toFloat() / limit).coerceIn(0f, 1f) else 0f
+    val overLimit: Boolean get() = watching && watched > limit
+}
 
 fun widgetFace(count: Int, limit: Int, name: String, watching: Boolean, notWatchingLine: String, ending: Ending = Ending.DIES): WidgetFace {
     val today = Today(count, limit, name, watching, ending)
@@ -32,16 +38,19 @@ fun widgetFace(count: Int, limit: Int, name: String, watching: Boolean, notWatch
         dead = today.dead,
         watching = watching,
         stage = today.stage,
+        watched = count.coerceAtLeast(0),
+        limit = today.limit.coerceAtLeast(1),
     )
 }
 
 /**
- * When a counted reel redraws the widget. A new stage redraws at once (a new picture, at most a handful a
- * day); otherwise the numbers redraw at most once a [gapMs], and the last count of a burst is drawn when the gap
+ * When a counted reel redraws the widget. A new stage or over-limit color redraws at once;
+ * otherwise the numbers redraw at most once a [gapMs], and the last count of a burst is drawn when the gap
  * ends, so the widget always ends on the real count.
  */
 class WidgetPace(private val gapMs: Long = 60_000) {
     private var lastStage = -1
+    private var lastOverLimit = false
     private var lastDraw = Long.MIN_VALUE / 2
     private var pendingAt: Long? = null
 
@@ -52,9 +61,10 @@ class WidgetPace(private val gapMs: Long = 60_000) {
     }
 
     @Synchronized
-    fun onCount(stage: Int, nowMs: Long): Do {
-        if (stage != lastStage || nowMs - lastDraw >= gapMs) {
+    fun onCount(stage: Int, nowMs: Long, overLimit: Boolean = false): Do {
+        if (stage != lastStage || overLimit != lastOverLimit || nowMs - lastDraw >= gapMs) {
             lastStage = stage
+            lastOverLimit = overLimit
             lastDraw = nowMs
             pendingAt = null
             return Do.Now
@@ -67,8 +77,9 @@ class WidgetPace(private val gapMs: Long = 60_000) {
 
     // A full redraw from elsewhere (midnight, a new scene): counts from there
     @Synchronized
-    fun drawn(stage: Int, nowMs: Long) {
+    fun drawn(stage: Int, nowMs: Long, overLimit: Boolean = false) {
         lastStage = stage
+        lastOverLimit = overLimit
         lastDraw = nowMs
         pendingAt = null
     }
