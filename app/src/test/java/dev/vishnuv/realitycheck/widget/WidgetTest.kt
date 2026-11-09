@@ -24,10 +24,10 @@ class WidgetTest {
     }
 
     @Test fun `the baby ends very sick, never dead`() {
-        assertEquals("Baby is very sick.", widgetFace(30, 30, "Baby", true, "", survives = true).line)
+        assertEquals("Baby is very sick.", widgetFace(30, 30, "Baby", true, "", ending = dev.vishnuv.realitycheck.ui.home.Ending.VERY_SICK).line)
         assertEquals("Cat didn't make it.", widgetFace(30, 30, "Cat", true, "").line)
-        assertTrue(dev.vishnuv.realitycheck.ui.home.survivesLimit(dev.vishnuv.realitycheck.scene.SceneRef.BuiltIn("BABY")))
-        assertFalse(dev.vishnuv.realitycheck.ui.home.survivesLimit(dev.vishnuv.realitycheck.scene.SceneRef.BuiltIn("CAT")))
+        assertEquals(dev.vishnuv.realitycheck.ui.home.Ending.VERY_SICK, dev.vishnuv.realitycheck.ui.home.endingOf(dev.vishnuv.realitycheck.scene.SceneRef.BuiltIn("BABY")))
+        assertEquals(dev.vishnuv.realitycheck.ui.home.Ending.DIES, dev.vishnuv.realitycheck.ui.home.endingOf(dev.vishnuv.realitycheck.scene.SceneRef.BuiltIn("CAT")))
     }
 
     @Test fun `not watching never says all good`() {

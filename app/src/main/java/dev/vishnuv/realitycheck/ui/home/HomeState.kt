@@ -29,7 +29,7 @@ fun healthLabel(today: Today): String = str(R.string.home_state_health_of, today
 
 // What the stage says to TalkBack; the status line above it is read on its own
 fun stageDescription(today: Today): String =
-    if (today.dead) "${today.name}, ${if (today.survives) "very sick" else "dead"}" else str(R.string.scene_detail_of_reels, today.name, today.count, today.limit)
+    if (today.dead) "${today.name}, ${when (today.ending) { Ending.DIES -> "dead"; Ending.VERY_SICK -> "very sick"; Ending.HURT -> "not okay" }}" else str(R.string.scene_detail_of_reels, today.name, today.count, today.limit)
 
 // One press of the limit sheet's − or +, within what the settings store and never below floor
 fun stepLimit(value: Int, direction: Int, floor: Int = SettingsRepository.MIN_LIMIT): Int =

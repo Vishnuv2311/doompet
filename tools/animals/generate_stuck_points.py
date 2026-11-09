@@ -111,7 +111,7 @@ def main():
            'internal object StuckArrowPoints {',
            '    fun of(choice: SceneChoice): StuckBody? = when (choice) {']
     out += [f'        SceneChoice.{name.upper()} -> {name.upper()}' for name in ANIMALS]
-    out += ['        SceneChoice.CAR -> null', '    }']
+    out += ['        else -> null', '    }']
     for name in ANIMALS:
         (cx, cy), points = body_points(name)
         values = ', '.join(f'{v:.4f}f' for p in points for v in p)

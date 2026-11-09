@@ -10,7 +10,7 @@ internal object StuckArrowPoints {
         SceneChoice.DOG -> DOG
         SceneChoice.BUNNY -> BUNNY
         SceneChoice.PANDA -> PANDA
-        SceneChoice.CAR, SceneChoice.BABY -> null
+        else -> null
     }
 
     private val CAT = StuckBody(

@@ -45,7 +45,13 @@ data class SceneCard(
     val inUse: Boolean,
 )
 
-private val BUILT_IN_ORDER = listOf(SceneChoice.BABY, SceneChoice.CAT, SceneChoice.DOG, SceneChoice.BUNNY, SceneChoice.PANDA, SceneChoice.CAR)
+// The old pets and the car, then the scenes from tools/scenes: the four hit pets, then the owner's ideas in their order
+private val BUILT_IN_ORDER = listOf(
+    SceneChoice.BABY, SceneChoice.CAT, SceneChoice.DOG, SceneChoice.BUNNY, SceneChoice.PANDA, SceneChoice.CAR,
+    SceneChoice.WET_CAT, SceneChoice.STUNG_DOG, SceneChoice.SNOW_BUNNY, SceneChoice.MESSY_PANDA,
+    SceneChoice.OTTER, SceneChoice.DUCKLING, SceneChoice.STORY_CAT, SceneChoice.NEST, SceneChoice.SQUIRREL,
+    SceneChoice.FOX, SceneChoice.TORTOISE, SceneChoice.PUP,
+)
 
 private fun frames(n: Int) = if (n == 1) "1 frame" else "$n frames"
 

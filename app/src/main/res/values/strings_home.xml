@@ -35,4 +35,5 @@
     <string name="today_i_can_see_the_light">I can see the light.</string>
     <string name="today_is_very_sick">%1$s is very sick.</string>
     <string name="today_didn_t_make_it">%1$s didn\'t make it.</string>
+    <string name="today_isn_t_okay">%1$s isn\'t okay.</string>
 </resources>

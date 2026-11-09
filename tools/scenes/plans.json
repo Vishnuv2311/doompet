@@ -1,0 +1,241 @@
+{
+  "_about": "Codex prompts for each scene's frames. p01 is the first pose, p10 the ending; p02..p09 are drawn between them, r1..r4 are the reactions played on each reel (r1 on p02, r2 on p05, r3 on p08, r4 on p10), t1/t2 the thrown thing in flight and landing.",
+  "wet_cat": {
+    "stages": [
+      "still mostly dry and fluffy, but one front paw is damp and a few water drops sit on its head; it looks surprised.",
+      "one ear is wet and droopy and its head fur is damp; it is shaking its head, a few drops flying.",
+      "the fur on its head and chest is clumping into wet spikes; it looks annoyed.",
+      "about half of its fur is wet and clumped, a drop hangs from its chin, its smile is gone.",
+      "most of its body is soaked, fur flattening, ears lowering, a small puddle starts under its paws.",
+      "soaked, fur flat, sitting in a small puddle, ears down, sad eyes.",
+      "soaked and dripping, sniffling, eyes watery, in a growing puddle.",
+      "soaked and dripping, shivering slightly, teary eyes, almost as miserable as the ending."
+    ],
+    "reactions": [
+      "the kitten flinches with its eyes squeezed shut as a water splash bursts against its side, water droplets flying.",
+      "the kitten flinches, eyes shut, as a big water splash hits its head, drops flying everywhere.",
+      "the kitten cringes and cries out as another water splash hits it, drops flying.",
+      "the kitten wails with its eyes shut as one more splash of water hits it, drops flying."
+    ],
+    "thrown": [
+      "a single cute round light-blue water balloon with a little tied knot, wobbling as it flies, small motion lines; nothing else.",
+      "a cartoon splash of water bursting outward with a few droplets and tiny pieces of a burst light-blue balloon; nothing else."
+    ]
+  },
+  "stung_dog": {
+    "stages": [
+      "still bouncing but swatting at the air with one paw, ears up.",
+      "standing, one small round red bump on its cheek, looking worried.",
+      "standing, ears lowering, one red bump on its cheek, its tongue back in.",
+      "sitting, rubbing its nose with a paw, two red bumps, nose a little pink.",
+      "sitting, nose puffy and pink, two bumps, eyes sad.",
+      "lying down on its belly, nose swollen, three small bumps, ears drooping.",
+      "lying down, whimpering, swollen nose, eyes getting watery.",
+      "lying flat, eyes watery, swollen nose, ears down, nearly as miserable as the ending."
+    ],
+    "reactions": [
+      "the dog yelps and flinches, eyes squeezed shut, a tiny cartoon bee at its cheek.",
+      "the dog yelps and flinches, eyes shut, a tiny cartoon bee at its nose.",
+      "the dog cries out and flinches, eyes shut, a tiny cartoon bee at its ear.",
+      "the dog whimpers loudly with eyes shut, a tiny cartoon bee at its paw."
+    ],
+    "thrown": [
+      "a single cute small cartoon bee flying, wings blurred, little stinger, facing right; nothing else.",
+      "the same single cute cartoon bee flying away, seen from the side, a little dotted flight trail behind it; nothing else."
+    ]
+  },
+  "snow_bunny": {
+    "stages": [
+      "standing, a clump of snow on one ear, surprised.",
+      "standing, snow on its ear and on its back, smile fading.",
+      "sitting, snow on its head and back, its nose pink from cold.",
+      "sitting in snow that reaches its knees, hugging itself.",
+      "snow up to its belly, shivering a little, ears drooping.",
+      "snow up to its chest, frost on its whiskers, shivering.",
+      "snow up to its shoulders, frost on whiskers, teary cold eyes.",
+      "snow up to its chin, only head and ears out, shivering hard, almost like the ending."
+    ],
+    "reactions": [
+      "the bunny flinches, eyes squeezed shut, as a snowball bursts against it in a puff of snow.",
+      "the bunny flinches, eyes shut, as a snowball bursts on its head in a puff of snow.",
+      "the bunny cries out, eyes shut, as a snowball bursts in a big puff of snow.",
+      "the bunny squeezes its eyes shut and trembles as a snowball bursts on its ears in a puff of snow."
+    ],
+    "thrown": [
+      "a single round white snowball with a soft bluish shade and a few sparkles, small motion lines; nothing else.",
+      "a cartoon puff of snow bursting outward with small snow chunks and sparkles; nothing else."
+    ]
+  },
+  "messy_panda": {
+    "stages": [
+      "still munching bamboo, one orange tomato splat on its arm, surprised.",
+      "an orange tomato splat on its arm and one on its head, it stopped chewing.",
+      "holding the bamboo but not eating, two tomato splats and a little yolk on its chest, frowning.",
+      "an egg yolk dripping down its fur plus tomato splats, it drops one bamboo leaf.",
+      "wiping its eye with one paw, several orange tomato splats and yolk drips.",
+      "covered in tomato splats and yolk, bamboo held loosely, lip trembling.",
+      "covered and dripping, tears starting, bamboo slipping from its paws.",
+      "covered and dripping, crying, bamboo nearly dropped, almost like the ending."
+    ],
+    "reactions": [
+      "the panda flinches, eyes squeezed shut, as an orange tomato squashes on its shoulder with seeds flying.",
+      "the panda flinches, eyes shut, as an egg cracks on its head with yolk splashing.",
+      "the panda cries out, eyes shut, as an orange tomato squashes on its belly with seeds flying.",
+      "the panda sobs with eyes shut as another egg cracks on its head with yolk splashing."
+    ],
+    "thrown": [
+      "a single ripe round orange-red tomato with a green stem and leaves, small motion lines; nothing else.",
+      "a cartoon squashed orange tomato splat with seeds, pulp and a green stem, plus a little yellow egg splash; bright orange and yellow, never dark red; nothing else."
+    ]
+  },
+  "otter": {
+    "stages": [
+      "the mirror is now turned edge-on, a thin line, the otter still polishing happily.",
+      "the mirror is angled toward the viewer showing blank shiny glass; the otter polishing.",
+      "the mirror shows a faint grey smudge in the glass; the otter pauses, curious.",
+      "the smudge in the mirror becomes the grey outline of a person's head; the otter frowns at it.",
+      "the mirror shows a grey head and shoulders; the otter looks worried.",
+      "the grey figure in the mirror has a phone glow at its chest; the otter's ears lower.",
+      "the grey figure in the mirror slumps over its glowing phone; the otter looks sad.",
+      "the otter has stopped polishing and looks straight at the viewer, sad and worried, holding the mirror that shows the slumped grey figure."
+    ],
+    "reactions": [
+      "the otter's eyes glance from the mirror straight to the viewer, startled.",
+      "the otter's eyes glance from the mirror straight to the viewer, worried.",
+      "the otter looks from the mirror straight at the viewer with teary eyes.",
+      "the otter turns back and looks straight at the viewer with teary, pleading eyes for a moment."
+    ]
+  },
+  "duckling": {
+    "stages": [
+      "still splashing, but a tiny glowing smartphone floats by in the water and the duckling spots it.",
+      "the duckling pokes the tiny phone with a wing, curious; toys still near.",
+      "the duckling holds the tiny phone in both wings, smiling; toys still near.",
+      "holding the phone, the red ball drifts away to the edge of the puddle.",
+      "sitting still, holding the phone, the sailboat drifts away too.",
+      "slouching over the phone, its smile gone, the water calm.",
+      "slouching, the star toy is gone too, phone glow on its face.",
+      "slouched, eyes glassy and tired, phone glow on its face, toys far away, almost like the ending."
+    ],
+    "reactions": [
+      "the duckling swipes the tiny phone screen with a wingtip, a little swipe arc.",
+      "the duckling swipes the tiny phone screen with a wingtip, a little swipe arc.",
+      "the duckling swipes the tiny phone screen with a wingtip, a little swipe arc, eyes glassy.",
+      "the duckling swipes the tiny phone screen with a wingtip, a little swipe arc, eyes glassy and sad."
+    ]
+  },
+  "story_cat": {
+    "stages": [
+      "relaxed and sitting, still talking happily, all four pictures (fish, bird, ball, sun) in the bubble.",
+      "the sun picture has faded away from the bubble; fish, bird and ball remain; the cat a little less excited.",
+      "the cat glances sideways away from the viewer; fish, bird and ball remain.",
+      "the ball picture has faded away; fish and bird remain; the cat glancing sideways.",
+      "the cat is half turned away; fish and bird remain.",
+      "the bird picture has faded away; only the fish remains; the cat half turned.",
+      "the cat is three-quarters turned away, ears lowering; only the fish remains.",
+      "the fish has faded away and the bubble is empty; the cat three-quarters turned, ears low."
+    ],
+    "reactions": [
+      "the fish picture in the bubble flickers and the cat looks at the viewer, a little hurt.",
+      "the bird picture in the bubble flickers and the cat looks over its shoulder at the viewer, hurt.",
+      "the empty bubble flickers and the cat looks over its shoulder at the viewer with teary eyes.",
+      "the cat glances back over its shoulder at the viewer with teary, hurt eyes; the bubble still shows only three dots."
+    ]
+  },
+  "nest": {
+    "stages": [
+      "the warm glow around the nest is dimmer; the bird still alert.",
+      "the glow is faint; the bird settles lower in the nest.",
+      "the glow is gone; first white frost on the rim of the nest.",
+      "frost halfway up the nest; the bird looks worried.",
+      "frost halfway up; the bird fluffs its feathers against the cold.",
+      "frost touches the egg; the bird looks at it anxiously.",
+      "frost on the egg; the bird hunched over it, cold light.",
+      "the egg half frosted; the bird hunched and shivering, almost like the ending."
+    ],
+    "reactions": [
+      "a single snowflake lands on the bird's head and it looks up, startled.",
+      "a single snowflake lands on the nest and the bird shivers.",
+      "a single snowflake lands on the egg and the bird looks at the viewer, scared.",
+      "a single snowflake lands on the bird and it shivers hard, looking at the viewer."
+    ],
+    "thrown": [
+      "a single large cute white-and-pale-blue snowflake with six arms and a soft sparkle; nothing else."
+    ]
+  },
+  "squirrel": {
+    "stages": [
+      "the acorn pile in the hollow is a little lower (about 90 percent full); the squirrel still proud, tail high.",
+      "the pile is about 75 percent full; the squirrel's tail a little lower.",
+      "the pile is about 65 percent full; the squirrel glances into the hollow.",
+      "the pile is about half full; the tail lowering; the squirrel frowning.",
+      "the pile is about 40 percent full; the tail half down; the squirrel worried.",
+      "the pile is about 25 percent full; the tail low; sad eyes.",
+      "only a few acorns left at the bottom; the tail nearly on the ground.",
+      "one acorn left; the squirrel staring into the hollow, tail on the ground."
+    ],
+    "reactions": [
+      "an acorn rolls out of the hollow and down the stump, the squirrel reaching after it.",
+      "an acorn rolls out of the hollow and down the stump, the squirrel reaching after it, worried.",
+      "an acorn rolls out of the hollow and down the stump, the squirrel watching it go, sad.",
+      "the squirrel looks into the empty hollow, then straight at the viewer, ears down, teary."
+    ],
+    "thrown": [
+      "a single cute brown acorn with a little cap, rolling, small motion lines; nothing else."
+    ]
+  },
+  "fox": {
+    "stages": [
+      "the sky on the canvas has turned grey; the rest still colourful; the fox painting.",
+      "the sky and the hills on the canvas are grey; the fox painting.",
+      "the sky and hills grey; the fox paints more slowly, a little tired.",
+      "the sky, hills and trees are grey; only the river and the red flower in colour.",
+      "the river turns grey too; only the red flower still coloured; the fox frowning.",
+      "everything grey except the red flower; the fox lowers its brush.",
+      "the fox stands with the brush down, looking at the canvas; only the red flower coloured.",
+      "the flower is fading to grey as well; the palette mostly grey; the fox sad."
+    ],
+    "reactions": [
+      "a single grey drop falls from the fox's brush and the fox looks at the viewer, puzzled.",
+      "a single grey drop falls from the brush and the fox looks at the viewer, worried.",
+      "a single grey drop falls from the brush and the fox looks at the viewer, sad.",
+      "the fox looks up at the viewer with teary eyes, a grey drop on the floor beside the brush."
+    ]
+  },
+  "tortoise": {
+    "stages": [
+      "one petal of the flower droops down; the tortoise still happy.",
+      "one petal has fallen and lies on the ground; the tortoise's smile smaller.",
+      "two petals are gone; the tortoise looks unsure.",
+      "the flower's stem bends; the tortoise frowns.",
+      "half the petals are gone; the tortoise looks worried.",
+      "the tortoise glances back over its shell at the flower, sad.",
+      "the leaves curl and brown; only two petals left; the tortoise sad.",
+      "one petal left on a bent stem; the tortoise near tears."
+    ],
+    "reactions": [
+      "the flower on the shell trembles (small shake lines) and the tortoise looks up at it, worried.",
+      "the flower trembles (small shake lines) and the tortoise looks at the viewer, worried.",
+      "the flower trembles (small shake lines) and the tortoise looks at the viewer, teary.",
+      "the bare stem trembles (small shake lines) and the tortoise looks at the viewer with teary, pleading eyes."
+    ]
+  },
+  "pup": {
+    "stages": [
+      "the kibble in the bowl is a little lower (about 90 percent); the puppy still wagging.",
+      "the bowl about 75 percent full; the tail wags less.",
+      "the bowl about 65 percent full; the puppy sits down.",
+      "the bowl about half full; the puppy sitting, ears lowering.",
+      "the bowl about 40 percent full; the puppy sitting, looking at the bowl.",
+      "the bowl about 25 percent full; the puppy lies down beside it.",
+      "only a few pieces of kibble left; the puppy lying down, tail still.",
+      "one piece of kibble left; the puppy lying down, chin near the bowl, sad eyes."
+    ],
+    "reactions": [
+      "the puppy sniffs the bowl, nose down, tail low.",
+      "the puppy sniffs the bowl, nose down, then glances at the viewer.",
+      "the puppy sniffs the nearly empty bowl and looks at the viewer, sad.",
+      "the puppy noses the empty bowl and looks up at the viewer with pleading, teary eyes."
+    ]
+  }
+}

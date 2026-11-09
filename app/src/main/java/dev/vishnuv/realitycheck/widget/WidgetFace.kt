@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.widget
 
 import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.home.Ending
 import dev.vishnuv.realitycheck.ui.home.Today
 
 /**
@@ -21,8 +22,8 @@ data class WidgetFace(
     val stage: Int,
 )
 
-fun widgetFace(count: Int, limit: Int, name: String, watching: Boolean, notWatchingLine: String, survives: Boolean = false): WidgetFace {
-    val today = Today(count, limit, name, watching, survives)
+fun widgetFace(count: Int, limit: Int, name: String, watching: Boolean, notWatchingLine: String, ending: Ending = Ending.DIES): WidgetFace {
+    val today = Today(count, limit, name, watching, ending)
     return WidgetFace(
         name = name,
         line = if (watching) today.status else notWatchingLine,

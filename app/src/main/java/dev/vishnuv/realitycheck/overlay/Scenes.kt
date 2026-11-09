@@ -23,6 +23,21 @@ enum class SceneChoice(val label: String, @RawRes val petRes: Int?, val frames: 
     DOG("Dog", R.raw.animal_dog),
     BUNNY("Bunny", R.raw.animal_bunny),
     PANDA("Panda", R.raw.animal_panda),
+
+    // Frame scenes made in tools/scenes (build.mjs). None of them dies: each ends hurt, as the baby does.
+    // The names are stored in settings, so they never change once shipped.
+    WET_CAT("Kitten", null, frames = "wet_cat"),
+    STUNG_DOG("Puppy", null, frames = "stung_dog"),
+    SNOW_BUNNY("Snow bunny", null, frames = "snow_bunny"),
+    MESSY_PANDA("Messy panda", null, frames = "messy_panda"),
+    OTTER("Otter", null, frames = "otter"),
+    DUCKLING("Duckling", null, frames = "duckling"),
+    STORY_CAT("Story cat", null, frames = "story_cat"),
+    NEST("Bluebird", null, frames = "nest"),
+    SQUIRREL("Squirrel", null, frames = "squirrel"),
+    FOX("Fox", null, frames = "fox"),
+    TORTOISE("Tortoise", null, frames = "tortoise"),
+    PUP("Pup", null, frames = "pup"),
     ;
 
     val ref: SceneRef get() = SceneRef.BuiltIn(name)

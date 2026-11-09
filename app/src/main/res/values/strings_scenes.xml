@@ -51,7 +51,6 @@
     <string name="scene_carousel_a_very_long_name_that">A very long name that does not fit on one line</string>
     <string name="scene_carousel_clay_12_frames">Clay · 12 frames</string>
     <string name="scene_carousel_a_balloon">a balloon</string>
-    <string name="scene_detail_dead">%1$s, dead</string>
     <string name="scene_detail_of_reels">%1$s, %2$s of %3$s reels</string>
     <string name="scene_detail_share">Share</string>
     <string name="scene_detail_keep_scenes_moving">Keep scenes moving</string>

@@ -16,8 +16,9 @@ import kotlinx.coroutines.flow.flow
 
 // What the home shows for today: the count against the limit, in the pet's voice.
 // Raising the limit above the count revives the pet, so nothing here is stored.
-// survives: a scene that ends very sick rather than dead (the baby, owner's decision 2026-11-05)
-data class Today(val count: Int, val limit: Int, val name: String, val watching: Boolean, val survives: Boolean = false) {
+// ending: how the scene is at the limit; the baby ends very sick rather than dead (owner's decision 2026-11-05),
+// and the scenes from tools/scenes end hurt
+data class Today(val count: Int, val limit: Int, val name: String, val watching: Boolean, val ending: Ending = Ending.DIES) {
     val dead: Boolean get() = count >= limit.coerceAtLeast(1)
 
     // 0..4 while alive (the pet's idle poses), 5 when dead
@@ -29,7 +30,11 @@ data class Today(val count: Int, val limit: Int, val name: String, val watching:
             1 -> str(R.string.today_bit_tense)
             2, 3 -> str(R.string.today_this_is_fine)
             4 -> str(R.string.today_i_can_see_the_light)
-            else -> if (survives) str(R.string.today_is_very_sick, name) else str(R.string.today_didn_t_make_it, name)
+            else -> when (ending) {
+                Ending.DIES -> str(R.string.today_didn_t_make_it, name)
+                Ending.VERY_SICK -> str(R.string.today_is_very_sick, name)
+                Ending.HURT -> str(R.string.today_isn_t_okay, name)
+            }
         }
 
     val left: Int get() = (limit - count).coerceAtLeast(0)
@@ -37,8 +42,18 @@ data class Today(val count: Int, val limit: Int, val name: String, val watching:
     val title: String get() = status
 }
 
-// The scenes whose last stage is very sick, not dead: only the baby
-fun survivesLimit(ref: SceneRef): Boolean = ref is SceneRef.BuiltIn && SceneChoice.from(ref) == SceneChoice.BABY
+enum class Ending { DIES, VERY_SICK, HURT }
+
+// The old pets and the car die and user scenes are treated as dying; the baby ends very sick, and every other
+// built-in frame scene ends hurt (nothing in them dies)
+fun endingOf(ref: SceneRef): Ending {
+    val choice = (ref as? SceneRef.BuiltIn)?.let(SceneChoice::from) ?: return Ending.DIES
+    return when {
+        choice == SceneChoice.BABY -> Ending.VERY_SICK
+        choice.frames != null -> Ending.HURT
+        else -> Ending.DIES
+    }
+}
 
 fun millisToMidnight(now: ZonedDateTime): Long {
     val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)

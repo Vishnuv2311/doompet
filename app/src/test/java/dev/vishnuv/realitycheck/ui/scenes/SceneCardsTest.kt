@@ -86,11 +86,18 @@ class SceneCardsTest {
     @Test fun cardsInOrder() {
         val cards = sceneCards(SceneRef.Installed("bbbbbbbb"), listOf(a, b), ranges, listOf(lab), emptyMap())
         assertEquals(
-            listOf(SceneRef.Installed("aaaaaaaa"), SceneRef.Installed("bbbbbbbb"), SceneRef.Lab("pixel")) + listOf("BABY", "CAT", "DOG", "BUNNY", "PANDA", "CAR").map { SceneRef.BuiltIn(it) },
+            listOf(SceneRef.Installed("aaaaaaaa"), SceneRef.Installed("bbbbbbbb"), SceneRef.Lab("pixel")) + listOf(
+                "BABY", "CAT", "DOG", "BUNNY", "PANDA", "CAR", "WET_CAT", "STUNG_DOG", "SNOW_BUNNY", "MESSY_PANDA",
+                "OTTER", "DUCKLING", "STORY_CAT", "NEST", "SQUIRREL", "FOX", "TORTOISE", "PUP",
+            ).map { SceneRef.BuiltIn(it) },
             cards.map { it.ref },
         )
-        assertEquals(listOf("Spanners in the Works", "Second", "Pixel lab", "Baby", "Cat", "Dog", "Bunny", "Panda", "Car"), cards.map { it.name })
-        assertEquals(List(3) { SceneGroup.YOURS } + List(6) { SceneGroup.BUILT_IN }, cards.map { it.group })
+        assertEquals(listOf("Spanners in the Works", "Second", "Pixel lab", "Baby", "Cat", "Dog", "Bunny", "Panda", "Car",
+                "Kitten", "Puppy", "Snow bunny", "Messy panda", "Otter", "Duckling", "Story cat", "Bluebird", "Squirrel",
+                "Fox", "Tortoise", "Pup"),
+            cards.map { it.name },
+        )
+        assertEquals(List(3) { SceneGroup.YOURS } + List(18) { SceneGroup.BUILT_IN }, cards.map { it.group })
         assertEquals(listOf(SceneRef.Installed("bbbbbbbb")), cards.filter { it.inUse }.map { it.ref })
     }
 

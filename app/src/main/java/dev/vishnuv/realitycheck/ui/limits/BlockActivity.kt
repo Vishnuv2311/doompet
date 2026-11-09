@@ -112,6 +112,7 @@ import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
 import dev.vishnuv.realitycheck.ui.home.Stage
 import dev.vishnuv.realitycheck.ui.home.Today
+import dev.vishnuv.realitycheck.ui.home.endingOf
 import dev.vishnuv.realitycheck.ui.home.sceneName
 import dev.vishnuv.realitycheck.ui.home.stageDescription
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
@@ -455,7 +456,7 @@ private fun BlockStage(data: BlockData, prepare: suspend (Int) -> PreparedScene?
             count = data.count,
             limit = data.limit,
             dead = dead,
-            description = stageDescription(Today(data.count, data.limit, data.sceneName, false)),
+            description = stageDescription(Today(data.count, data.limit, data.sceneName, false, endingOf(data.ref))),
             petY = maxHeight / 2 - lift,
             petSize = size,
             modifier = Modifier.fillMaxSize(),

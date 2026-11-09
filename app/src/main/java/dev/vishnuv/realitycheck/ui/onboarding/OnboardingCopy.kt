@@ -39,7 +39,7 @@ val PICK_CHOICES: List<SceneChoice> = listOf(
     SceneChoice.CAR,
 )
 
-/** The picture on a tile: the pet standing up, or the car whole. */
+/** The picture on a tile: the pet standing up, or the car whole. Only [PICK_CHOICES] have tiles. */
 @DrawableRes
 fun tileArt(choice: SceneChoice): Int = when (choice) {
     SceneChoice.BABY -> R.drawable.scene_baby_tile
@@ -48,4 +48,5 @@ fun tileArt(choice: SceneChoice): Int = when (choice) {
     SceneChoice.BUNNY -> R.drawable.behaviour_bunny_1
     SceneChoice.PANDA -> R.drawable.behaviour_panda_1
     SceneChoice.CAR -> R.drawable.scene_car_intact
+    else -> R.drawable.behaviour_cat_1
 }

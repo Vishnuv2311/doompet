@@ -79,7 +79,11 @@ import dev.vishnuv.realitycheck.ui.components.NightFooter
 import dev.vishnuv.realitycheck.ui.components.RcTextAction
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
+import dev.vishnuv.realitycheck.ui.home.Ending
 import dev.vishnuv.realitycheck.ui.home.Stage
+import dev.vishnuv.realitycheck.ui.home.Today
+import dev.vishnuv.realitycheck.ui.home.endingOf
+import dev.vishnuv.realitycheck.ui.home.stageDescription
 import dev.vishnuv.realitycheck.ui.market.ItsDay
 import dev.vishnuv.realitycheck.ui.market.ReelStage
 import dev.vishnuv.realitycheck.ui.market.STAGE_PAGE_DP
@@ -211,6 +215,7 @@ fun SceneDetailScreen(
 
     SceneDetailContent(
         name = card.name,
+        ending = endingOf(ref),
         kind = detailKind(card, fact),
         count = tried,
         limit = limit,
@@ -282,6 +287,8 @@ fun SceneDetailScreen(
 @Composable
 internal fun SceneDetailContent(
     name: String,
+    // How the scene is at the limit, for what a screen reader says there
+    ending: Ending = Ending.DIES,
     kind: String,
     count: Int,
     limit: Int,
@@ -344,7 +351,7 @@ internal fun SceneDetailContent(
                     count = count,
                     limit = limit,
                     dead = dead,
-                    description = if (dead) stringResource(R.string.scene_detail_dead, name) else stringResource(R.string.scene_detail_of_reels, name, count, limit),
+                    description = stageDescription(Today(count, limit, name, false, ending)),
                     petY = STAGE_VICTIM_Y_DP.dp,
                     petSize = VICTIM_DP.dp,
                     modifier = Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp),

@@ -77,6 +77,9 @@ class HomeStateTest {
     @Test fun stageDescriptions() {
         assertEquals("Cat, 18 of 30 reels", stageDescription(Today(18, 30, "Cat", true)))
         assertEquals("Cat, dead", stageDescription(Today(34, 30, "Cat", true)))
+        // Nothing in the baby or the scenes from tools/scenes dies
+        assertEquals("Baby, very sick", stageDescription(Today(30, 30, "Baby", true, Ending.VERY_SICK)))
+        assertEquals("Fox, not okay", stageDescription(Today(30, 30, "Fox", true, Ending.HURT)))
     }
 
     @Test fun wellsReadOnTheSheet() {

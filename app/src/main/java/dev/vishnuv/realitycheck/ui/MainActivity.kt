@@ -14,7 +14,7 @@ import dev.vishnuv.realitycheck.ui.home.CardFacts
 import dev.vishnuv.realitycheck.ui.home.HomeCard
 import dev.vishnuv.realitycheck.ui.home.HomeCardView
 import dev.vishnuv.realitycheck.ui.home.homeCard
-import dev.vishnuv.realitycheck.ui.home.survivesLimit
+import dev.vishnuv.realitycheck.ui.home.endingOf
 import dev.vishnuv.realitycheck.ui.settings.PermissionRow
 import android.content.ContentResolver
 import android.content.Context
@@ -1002,7 +1002,7 @@ class MainActivity : ComponentActivity() {
                             val dailyLimit = limit
                             val rows = perApp
                             if (pick != null && reels != null && dailyLimit != null && rows != null) {
-                                val today = Today(reels, dailyLimit, sceneName(pick.ref, packs, packsLoaded, labScenes), trackingOn.value, survivesLimit(pick.ref))
+                                val today = Today(reels, dailyLimit, sceneName(pick.ref, packs, packsLoaded, labScenes), trackingOn.value, endingOf(pick.ref))
                                 // The countdown to midnight only shows while the pet is dead, and ticks only then
                                 val lifecycle = LocalLifecycleOwner.current.lifecycle
                                 val untilMidnight by produceState(millisToMidnight(ZonedDateTime.now()), today.dead) {
