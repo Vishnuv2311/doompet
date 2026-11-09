@@ -5,7 +5,7 @@ import { DocumentReference, FieldValue, Firestore, Timestamp } from "firebase-ad
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { MarketDeps } from "./market";
-import { BATCH, checkedFolder, creatorId, MAX_ID, uploadFile } from "./marketIds";
+import { BATCH, checkedFolder, creatorId, isId, uploadFile } from "./marketIds";
 import { eachPage } from "./pages";
 import { MAX_ANON_REPORTS, REASONS } from "./reports";
 
@@ -17,7 +17,7 @@ export const KEEP_MS = 30 * 24 * 3600_000;
 // send those, so they stop at MAX_ANON_REPORTS and set lastAt only on a new report: a loop can't keep one alive.
 export async function reportListing(deps: { db: Firestore; now(): number }, raw: unknown, uid?: string): Promise<{ reported: true }> {
   const { listingId, reason } = (typeof raw === "object" && raw !== null ? raw : {}) as { listingId?: unknown; reason?: unknown };
-  if (typeof listingId !== "string" || listingId.length < 1 || listingId.length > MAX_ID || listingId.includes("/")) throw new HttpsError("invalid-argument", "Bad listing");
+  if (!isId(listingId)) throw new HttpsError("invalid-argument", "Bad listing");
   if (typeof reason !== "string" || !REASONS.has(reason)) throw new HttpsError("invalid-argument", "Bad reason");
   const { db } = deps;
   const report = db.collection("marketReports").doc(listingId);
@@ -226,7 +226,7 @@ export async function deleteMarketAccount(deps: Store, uid: string): Promise<voi
   const subs = await db.collection("submissions").where("uid", "==", uid).get();
   for (const s of subs.docs) {
     const id = s.get("listingId");
-    if (typeof id !== "string" || id.length < 1 || id.length > MAX_ID || id.includes("/") || ids.has(id)) continue;
+    if (!isId(id) || ids.has(id)) continue;
     if (!(await db.collection("listings").doc(id).get()).exists) ids.add(id);
   }
   for (const id of ids) await deleteListingData(deps, id);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { creatorId, parseMarketConfig, reservedHandle } from "../market";
+import { isId } from "../marketIds";
 
 test("an empty config takes the defaults", () => {
   assert.deepEqual(parseMarketConfig({}), { collections: [], termsVersion: 0, maxWaiting: 3, maxPerDay: 10 });
@@ -39,4 +40,11 @@ test("handles with a reserved word are reserved, whatever the dots and underscor
     assert.equal(reservedHandle(h), true, h);
   }
   for (const h of ["moth.ball", "nadia", "doom", "pet.doom", "tame"]) assert.equal(reservedHandle(h), false, h);
+});
+
+test("a market id is a lowercase UUID and nothing else", () => {
+  assert.equal(isId("5c00c0e0-274b-4468-bac3-62d0cbc8f374"), true);
+  for (const bad of ["", "..", "__x__", "a/b", "-".repeat(36), "5C00C0E0-274B-4468-BAC3-62D0CBC8F374", "L-5c00c0e0-274b-4468-bac3-62d0cbc8f374", "5c00c0e0274b4468bac362d0cbc8f374", 5, null, undefined]) {
+    assert.equal(isId(bad), false, String(bad));
+  }
 });

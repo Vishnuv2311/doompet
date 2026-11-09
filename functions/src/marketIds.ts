@@ -4,7 +4,9 @@
 import { createHash } from "node:crypto";
 
 export const BATCH = 500;
-export const MAX_ID = 128;
+// Every id the market takes from a caller or a document is a lowercase UUID (listings and submissions are made with
+// randomUUID, jobs by the app), which also keeps ".", ".." and "__x__" out of document paths
+export const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 
 // What a listing says about its maker instead of a uid
 export function creatorId(uid: string): string {

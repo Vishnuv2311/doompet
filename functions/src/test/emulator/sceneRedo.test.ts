@@ -49,7 +49,7 @@ test("a second redo while one runs is refused", async () => {
 
 test("empty, duplicate, out-of-range and non-integer frames, and a note over 200 characters, are refused", async () => {
   const { fake, uid, jobId, credits } = await madeScene();
-  for (const bad of [{ frames: [] }, { frames: [1, 1] }, { frames: [8] }, { frames: [-1] }, { frames: [1.5] }, { frames: "1" }, { note: "x".repeat(201) }, { note: 3 }, { redoId: "nope" }, { credits: 1.5 }]) {
+  for (const bad of [{ frames: [] }, { frames: [1, 1] }, { frames: [8] }, { frames: [-1] }, { frames: [1.5] }, { frames: "1" }, { note: "x".repeat(201) }, { note: 3 }, { redoId: "nope" }, { redoId: "-".repeat(36) }, { credits: 1.5 }]) {
     await rejects(startRedo(fake.deps, uid, ask(jobId, bad)), "invalid-argument");
   }
   assert.equal((await userOf(uid)).credits, credits);

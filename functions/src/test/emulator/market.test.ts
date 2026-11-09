@@ -456,7 +456,7 @@ test("bad fields are refused", async () => {
   const { uid } = await maker({ upload: false });
   const bad: Record<string, unknown>[] = [
     { name: "" }, { name: "  " }, { name: "x".repeat(41) }, { idea: "x".repeat(501) }, { idea: 5 },
-    { style: "WATERCOLOUR" }, { madeWith: "magic" }, { submissionId: "not-a-uuid" }, { jobId: 5 }, { replaces: 5 },
+    { style: "WATERCOLOUR" }, { madeWith: "magic" }, { submissionId: "not-a-uuid" }, { jobId: 5 }, { replaces: 5 }, { replaces: "-".repeat(36) }, { madeWith: "our_ai", jobId: "a".repeat(36) },
   ];
   for (const over of bad) assert.equal(await code(submitScene(market().d, uid, fields(over))), "invalid-argument", JSON.stringify(over));
   assert.equal(await code(submitScene(market().d, uid, null)), "invalid-argument");
@@ -1215,7 +1215,7 @@ const ago = (days: number) => Timestamp.fromMillis(CLEAN_NOW - days * DAY);
 const cleanDeps = (): MarketDeps => ({ ...deps(), now: () => CLEAN_NOW });
 
 const liveListing = async (status = "live") => {
-  const id = `L-${randomUUID()}`;
+  const id = randomUUID();
   await db.collection("listings").doc(id).set({ status, creator: "c", revision: 1 });
   return id;
 };
@@ -1267,12 +1267,12 @@ test("signed-out reports stop at the cap and never move lastAt, so a loop can't 
 test("a report needs a live listing and a good reason", async () => {
   const d = { db, now: () => CLEAN_NOW };
   const id = await liveListing();
-  for (const missing of [`L-${randomUUID()}`, await liveListing("removed"), await liveListing("withdrawn")]) {
+  for (const missing of [randomUUID(), await liveListing("removed"), await liveListing("withdrawn")]) {
     assert.equal(await code(reportListing(d, { listingId: missing, reason: "other" }, "u-a")), "not-found");
     assert.equal(await code(reportListing(d, { listingId: missing, reason: "other" })), "not-found");
     assert.equal((await db.collection("marketReports").doc(missing).get()).exists, false);
   }
-  for (const bad of [{ listingId: id, reason: "rude" }, { listingId: id }, { listingId: "", reason: "other" }, { listingId: "a/b", reason: "other" }, { listingId: 5, reason: "other" }, null]) {
+  for (const bad of [{ listingId: id, reason: "rude" }, { listingId: id }, { listingId: "", reason: "other" }, { listingId: "a/b", reason: "other" }, { listingId: "..", reason: "other" }, { listingId: "__x__", reason: "other" }, { listingId: `L-${randomUUID()}`, reason: "other" }, { listingId: randomUUID().toUpperCase(), reason: "other" }, { listingId: 5, reason: "other" }, null]) {
     assert.equal(await code(reportListing(d, bad)), "invalid-argument", JSON.stringify(bad));
   }
 });

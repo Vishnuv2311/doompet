@@ -64,7 +64,6 @@ const TRIES = 3;
 const BORDER_REMAKES = 2;
 const PLAN_REPAIRS = 2;
 const MAX_RATE_WAIT_MS = 10 * 60_000;
-const JOB_ID = /^[0-9a-f-]{36}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export type Status = "queued" | "running" | "done" | "failed";
@@ -127,7 +126,7 @@ export interface QuoteRequest {
 
 // The price of a redo depends on the scene, which may have a free fix left
 async function redoQuote(deps: Deps, uid: string, jobId: unknown, frames: number, pricing: Pricing): Promise<number> {
-  if (typeof jobId !== "string" || !JOB_ID.test(jobId)) throw new HttpsError("invalid-argument", "Bad job id");
+  if (typeof jobId !== "string" || !UUID.test(jobId)) throw new HttpsError("invalid-argument", "Bad job id");
   const snap = await jobRef(deps, jobId).get();
   if (!snap.exists) throw new HttpsError("not-found", "No such scene");
   if (snap.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your scene");
@@ -175,7 +174,7 @@ function parseStart(raw: unknown): StartScene {
   const r = (raw ?? {}) as Record<string, unknown>;
   const bad = (what: string) => new HttpsError("invalid-argument", `Bad ${what}`);
   const jobId = String(r.jobId ?? "");
-  if (!JOB_ID.test(jobId)) throw bad("job id");
+  if (!UUID.test(jobId)) throw bad("job id");
   if (typeof r.hasPhoto !== "boolean") throw bad("photo flag");
   const description = typeof r.description === "string" ? r.description.trim() : null;
   if (description === null || description.length > MAX_DESCRIPTION || (!r.hasPhoto && !enoughWords(description))) throw bad("description");
@@ -663,7 +662,7 @@ function parseRedo(raw: unknown): StartRedo {
   const bad = (what: string) => new HttpsError("invalid-argument", `Bad ${what}`);
   const jobId = String(r.jobId ?? "");
   const redoId = String(r.redoId ?? "");
-  if (!JOB_ID.test(jobId) || !JOB_ID.test(redoId)) throw bad("id");
+  if (!UUID.test(jobId) || !UUID.test(redoId)) throw bad("id");
   const frames = r.frames;
   if (!Array.isArray(frames) || frames.length === 0 || !frames.every((f) => Number.isInteger(f) && f >= 0) || new Set(frames).size !== frames.length) throw bad("frames");
   if (r.note !== undefined && (typeof r.note !== "string" || r.note.length > MAX_NOTE)) throw bad("note");

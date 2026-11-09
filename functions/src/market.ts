@@ -6,7 +6,7 @@ import { DocumentData, DocumentReference, FieldValue, Timestamp } from "firebase
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { refuseDeleted } from "./account";
-import { BATCH, checkedFolder, creatorId, MAX_ID, uploadFile } from "./marketIds";
+import { BATCH, checkedFolder, creatorId, isId, uploadFile } from "./marketIds";
 import { cleanScene, cleanUpload, DecodeError, frameHashes, readUpload } from "./marketPack";
 import { buildPack } from "./scenePack";
 import { STYLE_WORDS } from "./prompts";
@@ -170,7 +170,7 @@ function parseSubmission(raw: unknown): Submission {
   if ((d.jobId !== undefined) !== (d.madeWith === "our_ai")) throw bad("Only Our AI scenes have a job");
   for (const key of ["jobId", "replaces"] as const) {
     const v = d[key];
-    if (v !== undefined && (typeof v !== "string" || v.length < 1 || v.length > MAX_ID || v.includes("/"))) throw bad(`Bad ${key}`);
+    if (v !== undefined && !isId(v)) throw bad(`Bad ${key}`);
   }
   return {
     submissionId: d.submissionId.toLowerCase(),
@@ -671,7 +671,7 @@ export async function onListingChanged(deps: MarketDeps, id: string, before: Doc
 export async function withdrawListing(deps: MarketDeps, uid: string, raw: unknown): Promise<{ withdrawn: true }> {
   const data = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const id = data.listingId;
-  if (typeof id !== "string" || id.length < 1 || id.length > MAX_ID || id.includes("/")) throw new HttpsError("invalid-argument", "Bad listing");
+  if (!isId(id)) throw new HttpsError("invalid-argument", "Bad listing");
   const { db } = deps;
   const ref = db.collection("listings").doc(id);
   await db.runTransaction(async (tx) => {
