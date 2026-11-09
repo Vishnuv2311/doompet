@@ -149,5 +149,6 @@ fun feedLabel(packageName: String): String = when (packageName) {
     "com.instagram.android" -> str(R.string.record_instagram_reels)
     "com.google.android.youtube" -> str(R.string.record_youtube_shorts)
     "com.snapchat.android" -> str(R.string.record_snapchat_spotlight)
+    "com.facebook.katana" -> str(R.string.record_facebook_reels)
     else -> appLabel(packageName)
 }

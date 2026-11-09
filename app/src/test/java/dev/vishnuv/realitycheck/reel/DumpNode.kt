@@ -11,6 +11,13 @@ class DumpNode(
     override val bounds: Box,
     private val children: List<DumpNode>,
 ) : ReelNode {
+    override var parent: DumpNode? = null
+        private set
+
+    init {
+        children.forEach { it.parent = this }
+    }
+
     override val childCount: Int get() = children.size
     override fun child(index: Int): ReelNode = children[index]
 

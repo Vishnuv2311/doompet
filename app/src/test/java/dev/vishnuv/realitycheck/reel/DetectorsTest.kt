@@ -11,6 +11,8 @@ class DetectorsTest {
     private fun instagram(dump: String) = InstagramDetector.read(DumpNode.load(dump), DumpNode.PHONE)
     private fun youtube(dump: String) = YouTubeShortsDetector.read(DumpNode.load(dump), DumpNode.PHONE)
     private fun snapchat(dump: String) = SnapchatSpotlightDetector.read(DumpNode.load(dump), DumpNode.PHONE)
+    private fun facebook(dump: String, rewrite: (String) -> String = { it }) =
+        FacebookReelsDetector.read(DumpNode.load(dump, rewrite), DumpNode.PHONE)
 
     @Test fun `instagram reel is identified`() {
         assertNotNull(instagram("instagram_reel_1")?.fingerprint)
@@ -69,6 +71,88 @@ class DetectorsTest {
         assertEquals(before, after)
     }
 
+    @Test fun `facebook reel is identified by its author and caption`() {
+        // The caption is whole, from the viewer's description, not the line cut at "... more"
+        val fingerprint = facebook("facebook_reel_1")?.fingerprint!!
+        assertTrue(fingerprint.startsWith("Test Author|✅FullPart👉 https://www.google.com/share.google?q=nkRPfBr3M0jNVp09z"))
+        assertTrue(fingerprint.endsWith("#crimepatroldial100"))
+        // Counters and the Follow button are left out
+        assertTrue("reactions" !in fingerprint && "Follow" !in fingerprint)
+    }
+
+    @Test fun `different facebook reels get different fingerprints`() {
+        assertNotNull(facebook("facebook_reel_2")?.fingerprint)
+        assertNotEquals(facebook("facebook_reel_1"), facebook("facebook_reel_2"))
+    }
+
+    @Test fun `a facebook reel opened from the feed is identified too`() {
+        assertEquals("Test Author", facebook("facebook_feed_reel_1")?.fingerprint?.substringBefore('|'))
+        assertNotEquals(facebook("facebook_feed_reel_1"), facebook("facebook_feed_reel_2"))
+        assertNotNull(facebook("facebook_feed_reel_2")?.fingerprint)
+    }
+
+    @Test fun `facebook counters and the follow button changing keep the fingerprint`() {
+        val later = facebook("facebook_reel_1") {
+            it.replace("95 reactions", "96 reactions").replace("3 comments", "4 comments").replace("Follow Test Author", "Following")
+        }
+        assertEquals(facebook("facebook_reel_1"), later)
+    }
+
+    @Test fun `facebook home, its feed reels and the comments sheet are not the reel viewer`() {
+        // The home tab keeps the reels page in the tree at zero width, and plays reels inline in the feed
+        assertNull(facebook("facebook_home"))
+        assertNull(facebook("facebook_comments"))
+        // A friend-suggestion card in the reels tab: no reel on screen
+        assertNull(facebook("facebook_suggestions"))
+    }
+
+    @Test fun `facebook in hindi is identified, the name before the label`() {
+        val one = facebook("facebook_hindi_reel_1")?.fingerprint!!
+        assertTrue(one.startsWith("Test Author|"))
+        assertTrue("रील्स" !in one)
+        assertEquals("Test Author", facebook("facebook_hindi_reel_2")?.fingerprint?.substringBefore('|'))
+        assertNotEquals(facebook("facebook_hindi_reel_1"), facebook("facebook_hindi_reel_2"))
+        assertEquals(ReelScreen("Test Author|Test Author"), facebook("facebook_hindi_feed_reel"))
+    }
+
+    // One real Facebook per language (dumps/facebook_languages): the Reels tab, and a reel opened from that reel's
+    // author's profile. The author's name was replaced with "Test Author" in both, so each label must read exactly it.
+    @Test fun `facebook is read in every built-in language`() {
+        val dir = java.io.File(DumpNode::class.java.getResource("/dumps/facebook_languages")!!.toURI())
+        val languages = dir.list()!!.filter { it.endsWith("_tab.xml") }.map { it.removeSuffix("_tab.xml") }.sorted()
+        assertTrue(languages.size >= 70)
+        for (language in languages) {
+            val tab = facebook("facebook_languages/${language}_tab")?.fingerprint
+            val feed = facebook("facebook_languages/${language}_feed")?.fingerprint
+            assertNotNull("$language: Reels tab", tab)
+            assertNotNull("$language: reel opened from a profile", feed)
+            // A reel without a caption is its author alone
+            assertEquals("$language: author", "Test Author", tab!!.substringBefore('|'))
+            assertEquals("$language: author", "Test Author", feed!!.substringBefore('|'))
+        }
+    }
+
+    @Test fun `finding the facebook viewer reads only the nodes that cover most of the screen`() {
+        fun nodesRead(dump: String): Int {
+            var count = 0
+            class Counting(val node: ReelNode) : ReelNode by node {
+                override fun child(index: Int): ReelNode? = node.child(index)?.let { count++; Counting(it) }
+            }
+            FacebookReelsDetector.read(Counting(DumpNode.load(dump)), DumpNode.PHONE)
+            return count
+        }
+        // The home feed is the biggest tree and has no viewer: only the full-screen path is opened
+        assertTrue(nodesRead("facebook_home") < 60)
+        // On a reel, the viewer's path plus the author's subtree
+        assertTrue(nodesRead("facebook_reel_1") < 120)
+    }
+
+    @Test fun `facebook detector only finds facebook`() {
+        assertNull(facebook("instagram_reel_1"))
+        assertNull(facebook("youtube_shorts_1"))
+        assertNull(instagram("facebook_reel_1"))
+    }
+
     // The reel apps in Spanish and Hindi: no label is listed for them, and they are still counted
     private val spanish: (String) -> String = {
         it.replace("Reel by ", "Reel de ").replace("Double tap to play or pause.", "Toca dos veces para reproducir o pausar.")
@@ -120,6 +204,7 @@ class DetectorsTest {
         assertEquals(InstagramDetector, Detectors.forPackage("com.instagram.android"))
         assertEquals(YouTubeShortsDetector, Detectors.forPackage("com.google.android.youtube"))
         assertEquals(SnapchatSpotlightDetector, Detectors.forPackage("com.snapchat.android"))
+        assertEquals(FacebookReelsDetector, Detectors.forPackage("com.facebook.katana"))
         assertNull(Detectors.forPackage("com.example.notes"))
     }
 }
@@ -134,6 +219,7 @@ private class FakeNode(
 ) : ReelNode {
     override val childCount: Int get() = children.size
     override fun child(index: Int): ReelNode = children[index]
+    override val parent: ReelNode? = null
     override fun findByViewId(id: String): List<ReelNode> =
         (listOf(this).filter { it.viewId == id } + children.flatMap { it.findByViewId(id) })
 }

@@ -77,8 +77,27 @@ class DetectorConfigTest {
         assertEquals(listOf("com.instagram.android:id/clips_viewer_view_pager"), calls)
     }
 
+    @Test fun `facebook labels from the server are added to the built-in ones`() {
+        val c = DetectorConfig.parse(
+            mapOf("facebook" to mapOf("viewer" to listOf("Server viewer label"), "author" to listOf("Server label for %s's reels"))),
+        )
+        assertEquals(FacebookLabels().viewer + "Server viewer label", c.facebook.viewer)
+        assertEquals(FacebookLabels().author + "Server label for %s's reels", c.facebook.author)
+        val renamed = DumpNode.load("facebook_reel_1") {
+            it.replace("Reels tab details", "Server viewer label").replace("View Test Author's reels", "Server label for Test Author's reels")
+        }
+        assertNull(FacebookReels(FacebookLabels()).read(renamed, DumpNode.PHONE))
+        assertEquals(FacebookReels(FacebookLabels()).read(DumpNode.load("facebook_reel_1"), DumpNode.PHONE), FacebookReels(c.facebook).read(renamed, DumpNode.PHONE))
+    }
+
+    @Test fun `a facebook author label needs one name slot and words around it`() {
+        val c = DetectorConfig.parse(mapOf("facebook" to mapOf("author" to listOf("%s", "%s %s", "no slot", "%s রিল দেখুন"))))
+        assertEquals(FacebookLabels().author + "%s রিল দেখুন", c.facebook.author)
+    }
+
     @Test fun `statistics name reel apps without their package`() {
         assertEquals("instagram", Detectors.shortName(Detectors.INSTAGRAM))
+        assertEquals("facebook", Detectors.shortName(Detectors.FACEBOOK))
         assertNull(Detectors.shortName("com.example.notes"))
     }
 }

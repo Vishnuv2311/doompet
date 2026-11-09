@@ -7,7 +7,8 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
 }
 
 // The part of an accessibility node the detectors read. On a device every call is a binder round trip
-// into the reel app, so detectors look nodes up by view ID and walk only small subtrees.
+// into the reel app, so detectors look nodes up by view ID and walk only small subtrees (or, where an app strips its
+// ids, only the nodes that cover most of the screen).
 interface ReelNode {
     val viewId: String?
     val text: String?
@@ -15,6 +16,7 @@ interface ReelNode {
     val bounds: Box
     val childCount: Int
     fun child(index: Int): ReelNode?
+    val parent: ReelNode?
     fun findByViewId(id: String): List<ReelNode>
 }
 

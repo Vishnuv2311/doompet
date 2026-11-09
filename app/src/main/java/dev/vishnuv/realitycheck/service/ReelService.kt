@@ -116,8 +116,12 @@ class ReelService : AccessibilityService() {
     private val readNow = Runnable { reader.post(::read) }
     private var screenSize = 0 to 0 // main thread only
 
+    // Debug builds only: tree dumps for the detector tests (DebugDump)
+    private var debugDump: DebugDump? = null
+
     override fun onServiceConnected() {
         dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide.onAccessibilityConnected(this)
+        if (BuildConfig.DEBUG) debugDump = DebugDump(this, reader) { rootInActiveWindow }.also { it.start() }
         listenForReels(false)
         markWatching()
         // Once per install: for install ads (a no-op until the Meta app id is set) and our own statistics
@@ -441,6 +445,7 @@ class ReelService : AccessibilityService() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        debugDump?.stop()
         closingNotice.dismiss()
         overlay?.release()
         if (::limitWatch.isInitialized) limitWatch.release()
@@ -469,5 +474,6 @@ private class AndroidNode(private val info: AccessibilityNodeInfo) : ReelNode {
     override val bounds: Box by lazy { Rect().also(info::getBoundsInScreen).let { Box(it.left, it.top, it.right, it.bottom) } }
     override val childCount: Int get() = info.childCount
     override fun child(index: Int): ReelNode? = info.getChild(index)?.let(::AndroidNode)
+    override val parent: ReelNode? get() = info.parent?.let(::AndroidNode)
     override fun findByViewId(id: String): List<ReelNode> = info.findAccessibilityNodeInfosByViewId(id).map(::AndroidNode)
 }

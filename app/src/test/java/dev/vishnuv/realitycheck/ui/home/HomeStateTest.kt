@@ -13,7 +13,7 @@ class HomeStateTest {
     private val hour = 60 * minute
 
     @Test fun watchingStatus() =
-        assertEquals("Watching Instagram, YouTube and Snapchat", watchingLabel(Today(18, 30, "Cat", true)))
+        assertEquals("Watching Instagram, Facebook, YouTube and Snapchat", watchingLabel(Today(18, 30, "Cat", true)))
 
     // The count is real, so the status keeps the pet's voice; the pill carries the warning
     @Test fun notWatchingStatus() {

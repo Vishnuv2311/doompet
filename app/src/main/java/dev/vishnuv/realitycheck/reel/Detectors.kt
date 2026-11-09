@@ -7,6 +7,7 @@ object Detectors {
     const val INSTAGRAM = "com.instagram.android"
     const val YOUTUBE = "com.google.android.youtube"
     const val SNAPCHAT = "com.snapchat.android"
+    const val FACEBOOK = "com.facebook.katana"
 
     @Volatile private var byPackage: Map<String, ReelDetector> = build(DetectorConfig())
 
@@ -21,6 +22,7 @@ object Detectors {
         INSTAGRAM to InstagramReels(c.instagram),
         YOUTUBE to YouTubeShorts(c.youtube),
         SNAPCHAT to SnapchatSpotlight(c.snapchat),
+        FACEBOOK to FacebookReels(c.facebook),
     )
 
     // Apps whose reel pager sends no scroll events: moving to the next snap shows only as content changes
@@ -31,6 +33,7 @@ object Detectors {
         INSTAGRAM -> "instagram"
         YOUTUBE -> "youtube"
         SNAPCHAT -> "snapchat"
+        FACEBOOK -> "facebook"
         else -> null
     }
 }
@@ -38,6 +41,7 @@ object Detectors {
 val InstagramDetector: ReelDetector = InstagramReels(InstagramIds())
 val YouTubeShortsDetector: ReelDetector = YouTubeShorts(YouTubeIds())
 val SnapchatSpotlightDetector: ReelDetector = SnapchatSpotlight(SnapchatIds())
+val FacebookReelsDetector: ReelDetector = FacebookReels(FacebookLabels())
 
 // Reels viewer: a pager of clips_video_container pages, each described "Reel by <author>. ...".
 // The caption sits under clips_caption_component and stays put when the comments sheet opens.
@@ -96,6 +100,63 @@ data class SnapchatSpotlight(val ids: SnapchatIds) : ReelDetector {
 
     private companion object {
         const val COUNTER_CHARS = "0123456789kKmM.,+ "
+    }
+}
+
+// Facebook strips its view ids. Its reel viewer is the full-screen button described "Reels tab details" on the Reels
+// tab, or "Reel details" for a reel opened from the feed or a profile, in Facebook's own language (an in-app setting,
+// apart from the phone's). It's found by layout, then its description is looked up in the labels of every listed
+// language: the walk opens only nodes that cover half the screen or more (the path down to the viewer, about 25
+// nodes), so a read costs the same however many languages are listed. The Home tab keeps the Reels page in the tree
+// at zero width, and a reel playing in the feed is smaller, so neither counts. A reel is its author's button
+// ("View <name>'s reels") and its caption, the description of the viewer's parent. Counters, the friends who liked
+// it and the Follow button change while a reel plays, so they are left out. The comments sheet is a window of its
+// own: nothing is counted under it.
+data class FacebookReels(val labels: FacebookLabels) : ReelDetector {
+    private val viewerLabels = labels.viewer.toHashSet()
+
+    override fun read(root: ReelNode, screen: Box): ReelScreen? {
+        val viewer = viewer(root, screen) ?: return null
+        val author = viewer.firstLabel(AUTHOR_NODES) { node -> node.description?.let { d -> labels.author.firstNotNullOfOrNull { fill(it, d) } } }
+        val caption = viewer.parent?.description?.trim()?.ifEmpty { null }
+        return ReelScreen(listOfNotNull(author, caption).ifEmpty { null }?.joinToString("|"))
+    }
+
+    private fun viewer(root: ReelNode, screen: Box): ReelNode? {
+        val half = screen.area / 2
+        val queue = ArrayDeque(listOf(root))
+        var found: ReelNode? = null
+        var foundArea = 0L
+        var seen = 0
+        while (queue.isNotEmpty() && seen++ < MAX_WALK) {
+            val node = queue.removeFirst()
+            val area = node.bounds.intersect(screen).area
+            if (node.description in viewerLabels) {
+                if (area > foundArea) {
+                    found = node
+                    foundArea = area
+                }
+                continue
+            }
+            for (i in 0 until node.childCount) node.child(i)?.takeIf { it.bounds.intersect(screen).area >= half }?.let(queue::addLast)
+        }
+        return found
+    }
+
+    private companion object {
+        // The name in a description made from a template such as "View %s's reels", or null. Spaces next to the name
+        // don't count: some names end in one, and Facebook doubles the space after them in some languages.
+        fun fill(template: String, description: String): String? {
+            val before = template.substringBefore("%s").trimEnd()
+            val after = template.substringAfter("%s").trimStart()
+            if (!description.startsWith(before) || !description.endsWith(after) || description.length <= before.length + after.length) return null
+            return description.substring(before.length, description.length - after.length).trim().ifEmpty { null }
+        }
+
+        // Full-screen nodes only; the viewer is about 25 deep
+        const val MAX_WALK = 80
+        // The viewer's subtree is about 50 nodes; the author's button sits about halfway through
+        const val AUTHOR_NODES = 120
     }
 }
 

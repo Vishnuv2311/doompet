@@ -18,7 +18,7 @@ Event: `update_asked` with `kind` `required` or `nudge`.
 
 ## `config/detectors`
 
-What the reel detectors (`reel/Detectors.kt`) look for. When Instagram, YouTube or Snapchat renames a view in an update, or a language's label isn't covered, counting stops silently. Fix it here, then fix the built-in default in `reel/DetectorConfig.kt` in the next release.
+What the reel detectors (`reel/Detectors.kt`) look for. When Instagram, YouTube, Snapchat or Facebook renames a view in an update, or a language's label isn't covered, counting stops silently. Fix it here, then fix the built-in default in `reel/DetectorConfig.kt` in the next release.
 
 View ids are the part after `:id/` (letters, digits, `_`, up to 100).
 
@@ -46,23 +46,31 @@ Labels are lists of strings (up to 60 characters, up to 30 of them), and every l
     "viewer": ["opera_viewer"],
     "page": ["opera_content_index"],
     "survey": ["spotlight_cta_survey"]
+  },
+  "facebook": {
+    "viewer": ["Reels tab details", "Reel details"],
+    "author": ["View %s's reels"]
   }
 }
 ```
 
-The values above are the built-in ones.
+The values above are the built-in ones, except Facebook's, which are only the English ones of its 73 built-in languages (`FacebookLabels` in `reel/DetectorConfig.kt`).
 
 - `instagram.reelBy`: how a reel's video describes itself ("Reel by name. ...").
 - `youtube.channel`: the channel button's description ("Go to channel @name").
 - `youtube.of`: the time bar's separator ("0:05 of 0:31").
+- `facebook.viewer`: the full-screen reel's description: "Reels tab details" on the Reels tab, "Reel details" for a reel opened from the feed or a profile. Facebook strips its view ids, so the viewer is found by layout (the full-screen nodes) and this label confirms it. Facebook's language is its own in-app setting, apart from the phone's.
+- `facebook.author`: the author's button, with `%s` for the name ("View %s's reels", "%s की रील्स देखें"). Exactly one `%s`, with words around it. Spaces next to `%s` don't matter.
 
-These three are translated by the apps. A phone in a language with no listed label is still counted: Instagram by the first sentence of the reel's description ("Reel de name"), YouTube by the `@handle` in the channel button. Without a listed `youtube.of`, two shorts in a row from one channel count once, because the duration can't be read. Listing a language's labels makes its counting exact again. To add one, take a `uiautomator dump` with the phone in that language, on the reel, and add the label.
+**Facebook's lists are added to the built-in ones, not instead of them.** The built-in lists cover English, Hindi, Malayalam, Tamil, Urdu, Bengali, Telugu, Marathi, Gujarati, Punjabi, Assamese, Nepali (Reels tab only), Spanish, Portuguese, Arabic, French, Vietnamese and Thai, so send only a new language's labels. Adding labels costs nothing per read: the viewer's label is looked up in a set.
+
+These are translated by the apps. A phone in a language with no listed label is still counted: Instagram by the first sentence of the reel's description ("Reel de name"), YouTube by the `@handle` in the channel button. Without a listed `youtube.of`, two shorts in a row from one channel count once, because the duration can't be read. Facebook has no such fallback: in a language whose `facebook.viewer` label isn't listed, nothing is counted and `detect_check` shows `not_found`, so list the language's viewer label (and its author labels, or two reels in a row with no caption from one author count once). Listing a language's labels makes its counting exact again. To add one, take a dump with the phone in that language, on the reel, and add the label. `uiautomator dump` fails while a video plays; a debug build can dump the tree itself (`service/DebugDump.kt`).
 
 ### Knowing when a detector broke
 
 Each day, every reel app that was used logs one `detect_check` event (`health/DetectHealth`) with these parameters:
 
-- `app`: `instagram`, `youtube` or `snapchat`.
+- `app`: `instagram`, `youtube`, `snapchat` or `facebook`.
 - `app_version`: that app's version name.
 - `result`:
   - `counted`: at least one reel was counted.

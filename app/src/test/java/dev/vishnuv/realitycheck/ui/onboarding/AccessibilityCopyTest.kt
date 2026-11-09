@@ -17,7 +17,7 @@ class AccessibilityCopyTest {
     fun readsSaysWhatTheServiceDoes() {
         assertEquals(
             listOf(
-                "Reads what's on screen in Instagram, YouTube and Snapchat, only to spot reels and count them.",
+                "Reads what's on screen in Instagram, Facebook, YouTube and Snapchat, only to spot reels and count them.",
                 "Never reads what you type. In other apps it only notices which app is open, for app limits.",
                 "Counts stay on this phone. Nothing gets blocked unless you set an app limit.",
             ),
@@ -28,7 +28,7 @@ class AccessibilityCopyTest {
     @Test
     fun boldPartsAreTheClaims() {
         assertEquals(
-            listOf("Reads what's on screen in Instagram, YouTube and Snapchat", "Never reads what you type.", "Counts stay on this phone."),
+            listOf("Reads what's on screen in Instagram, Facebook, YouTube and Snapchat", "Never reads what you type.", "Counts stay on this phone."),
             READS.map { it.bold },
         )
     }

@@ -8,6 +8,7 @@ fun appLabel(packageName: String): String = when (packageName) {
     "com.instagram.android" -> "Instagram"
     "com.google.android.youtube" -> "YouTube"
     "com.snapchat.android" -> "Snapchat"
+    "com.facebook.katana" -> "Facebook"
     else -> packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
 }
 
