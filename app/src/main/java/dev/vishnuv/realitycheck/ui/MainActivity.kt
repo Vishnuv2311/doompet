@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui
 
+import dev.vishnuv.realitycheck.util.isSharedByAnotherApp
 import dev.vishnuv.realitycheck.util.str
 import android.Manifest
 import android.content.pm.PackageManager
@@ -16,7 +17,6 @@ import dev.vishnuv.realitycheck.ui.home.HomeCardView
 import dev.vishnuv.realitycheck.ui.home.homeCard
 import dev.vishnuv.realitycheck.ui.home.endingOf
 import dev.vishnuv.realitycheck.ui.settings.PermissionRow
-import android.content.ContentResolver
 import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
@@ -1290,7 +1290,7 @@ class MainActivity : ComponentActivity() {
     private fun handleOpenedFile(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority == "$packageName.files") return
+        if (!isSharedByAnotherApp(uri.scheme, uri.authority, packageName)) return
         importLeavesBuilder = false
         model.importPack(uri)
     }

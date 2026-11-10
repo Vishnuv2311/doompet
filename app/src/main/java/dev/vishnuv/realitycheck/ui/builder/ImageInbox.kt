@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.annotation.WorkerThread
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.pack.ZipImages
+import dev.vishnuv.realitycheck.util.isSharedByAnotherApp
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -117,7 +118,7 @@ class ImageInbox @Inject constructor(@ApplicationContext private val context: Co
     @WorkerThread
     private fun copy(resolver: ContentResolver, uri: Uri, file: File, maxBytes: Long): Boolean {
         // Only what another app shares with us: never a file path, never our own FileProvider
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority == "${context.packageName}.files") return false
+        if (!isSharedByAnotherApp(uri.scheme, uri.authority, context.packageName)) return false
         return resolver.openInputStream(uri)?.use { input ->
             file.outputStream().use { out ->
                 val buffer = ByteArray(64 * 1024)

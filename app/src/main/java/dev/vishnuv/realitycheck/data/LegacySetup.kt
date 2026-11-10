@@ -28,10 +28,16 @@ data class LegacyImport(val limit: Int?, val scene: SceneRef?, val theme: ThemeM
 
 // The first release had four pets, named like the rebuild's built-in scenes
 private val LEGACY_ANIMALS = setOf("CAT", "DOG", "BUNNY", "PANDA")
+private const val LEGACY_DEFAULT_ANIMAL = "CAT"
 
 fun LegacySetup.toImport(): LegacyImport = LegacyImport(
     limit = dailyLimit?.coerceIn(SettingsRepository.MIN_LIMIT, SettingsRepository.MAX_LIMIT),
-    scene = animal?.takeIf { it in LEGACY_ANIMALS }?.let { SceneRef.BuiltIn(it) },
+    // The first release wrote its pet only when the user changed it; its default was the cat
+    scene = when {
+        animal != null -> animal.takeIf { it in LEGACY_ANIMALS }?.let { SceneRef.BuiltIn(it) }
+        completed -> SceneRef.BuiltIn(LEGACY_DEFAULT_ANIMAL)
+        else -> null
+    },
     // No SYSTEM fallback: an unknown value must not overwrite what the rebuild already has
     theme = ThemeMode.entries.firstOrNull { it.name == themeMode },
 )

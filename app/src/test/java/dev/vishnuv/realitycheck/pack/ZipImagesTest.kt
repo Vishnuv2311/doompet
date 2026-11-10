@@ -60,6 +60,22 @@ class ZipImagesTest {
         assertNull(read("PK\u0003\u0004 not really".toByteArray()))
     }
 
+    // Every picture is held in memory until the zip is read, so the total must stay well under a phone's heap
+    // (256 MiB on a Pixel 8). A zip bomb of PNG-looking zeros under the old 256 MiB total ran the app out of memory.
+    @Test fun `the pictures together stay well under a phone's heap`() {
+        assertTrue(ZipImages.Limits().maxTotalBytes <= 96L * 1024 * 1024)
+        val two = zip("01.png" to pic(1) + ByteArray(3000), "02.png" to pic(2) + ByteArray(3000))
+        assertNull(read(two, ZipImages.Limits(maxTotalBytes = 5000)))
+    }
+
+    @Test fun `running out of memory reads as nothing, never a crash`() {
+        val starved = object : java.io.InputStream() {
+            override fun read(): Int = throw OutOfMemoryError("test")
+            override fun read(b: ByteArray, off: Int, len: Int): Int = throw OutOfMemoryError("test")
+        }
+        assertNull(ZipImages.read(starved))
+    }
+
     @Test fun `a zip is told from a picture by its first bytes`() {
         assertTrue(ZipImages.isZip(zip("01.png" to pic(1))))
         assertFalse(ZipImages.isZip(pic(1)))

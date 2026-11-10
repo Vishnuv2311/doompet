@@ -448,6 +448,8 @@ class ReelService : AccessibilityService() {
         debugDump?.stop()
         closingNotice.dismiss()
         overlay?.release()
+        // Android's binder wrapper can keep a destroyed service reachable for a while; it shouldn't keep the scene too
+        overlay = null
         if (::limitWatch.isInitialized) limitWatch.release()
         limitScope.cancel()
         scope.cancel()

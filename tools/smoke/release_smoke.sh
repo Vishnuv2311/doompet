@@ -42,7 +42,9 @@ step "reel service on"
 adb shell settings put secure enabled_accessibility_services "$SERVICE"
 adb shell settings put secure accessibility_enabled 1
 sleep 6; check "the reel service starting"
-adb shell dumpsys accessibility | grep -q "$PKG" || { echo "FAILED: the reel service didn't bind"; exit 1; }
+# Android 8 lists the service by its label in dumpsys accessibility, not its package; the binding shows on every version
+bound() { adb shell dumpsys accessibility | grep -q "$PKG" || adb shell dumpsys activity services "$SERVICE" | grep -q ConnectionRecord; }
+bound || { echo "FAILED: the reel service didn't bind"; exit 1; }
 
 step "back to the app, then home"
 adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null; sleep 4

@@ -45,6 +45,12 @@ class LegacySetupTest {
         assertNull(readLegacySetup(file))
     }
 
+    // The first release kept the cat without writing it (DoomScrollSettings.animal defaults to CAT), so a finished
+    // setup with no pet stored is a cat, not the rebuild's new default
+    @Test fun aFinishedSetupWithNoPetStoredKeepsTheCat() {
+        assertEquals(SceneRef.BuiltIn("CAT"), LegacySetup(true, null, null, null).toImport().scene)
+    }
+
     @Test fun importMapsPetLimitTheme() {
         assertEquals(
             LegacyImport(45, SceneRef.BuiltIn("PANDA"), ThemeMode.DARK),
@@ -58,7 +64,8 @@ class LegacySetupTest {
             LegacySetup(true, 9000, "FOX", "PURPLE").toImport(),
         )
         assertEquals(LegacyImport(null, null, null), LegacySetup(false, null, null, null).toImport())
-        assertEquals(LegacyImport(1, null, ThemeMode.SYSTEM), LegacySetup(true, -5, null, "SYSTEM").toImport())
+        // No pet stored on a finished setup is the first release's default cat
+        assertEquals(LegacyImport(1, SceneRef.BuiltIn("CAT"), ThemeMode.SYSTEM), LegacySetup(true, -5, null, "SYSTEM").toImport())
     }
 
     @Test fun legacySetupFileIsInDatastoreDir() {

@@ -1,5 +1,7 @@
 package dev.vishnuv.realitycheck.ui.home
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.captureToImage
@@ -19,6 +21,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PetSizeSheetTest {
     @get:Rule val rule = createComposeRule()
+
+    private fun sizeIs(percent: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, percent)
 
     @Test fun cancelDoesNotWriteDraft() {
         var saved: Int? = null
@@ -45,9 +49,10 @@ class PetSizeSheetTest {
         rule.onNodeWithContentDescription("Pause preview").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Play preview").assertExists()
         rule.onNodeWithContentDescription("Increase pet size").performScrollTo().performClick()
-        rule.onNodeWithText("105%").assertExists()
+        // The percent under the preview is hidden from TalkBack; the slider says the size instead
+        rule.onNode(sizeIs("105%")).assertExists()
         rule.onNodeWithContentDescription("Decrease pet size").performClick()
-        rule.onNodeWithText("100%").assertExists()
+        rule.onNode(sizeIs("100%")).assertExists()
         rule.onNodeWithContentDescription("Play preview").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Pause preview").assertExists()
     }
@@ -82,7 +87,7 @@ class PetSizeSheetTest {
         var dismissed = false
         rule.setContent { DoomPetTheme { PetSizeSheet(140, Today(0, 30, "Cat", true), { null }, { throw java.io.IOException("test") }, { dismissed = true }) } }
         rule.onNodeWithContentDescription("Save size").performScrollTo().performClick()
-        rule.onNodeWithText("Could not save the size. Try again.").assertExists()
+        rule.onNodeWithText("Couldn't save the size. Try again.").assertExists()
         rule.runOnIdle { assertFalse(dismissed) }
     }
 }

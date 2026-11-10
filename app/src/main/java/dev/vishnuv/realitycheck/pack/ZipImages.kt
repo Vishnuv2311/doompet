@@ -15,7 +15,9 @@ object ZipImages {
         val maxEntries: Int = 500,
         val maxImageBytes: Int = 25 * 1024 * 1024,
         val maxPlanBytes: Int = 256 * 1024,
-        val maxTotalBytes: Long = 256L * 1024 * 1024,
+        // Every picture is held in memory until the whole zip is read, so this stays well under the heap (256 MiB on a
+        // Pixel 8) with room for the entry being read and the app itself
+        val maxTotalBytes: Long = 96L * 1024 * 1024,
     )
 
     fun isZip(head: ByteArray): Boolean =
@@ -53,6 +55,9 @@ object ZipImages {
         if (found.isEmpty() && plan == null) null
         else ZipContents(found.sortedWith { a, b -> naturalCompare(a.first, b.first) }.map { it.second }, plan)
     } catch (_: Exception) {
+        null
+    } catch (_: OutOfMemoryError) {
+        // The pictures read so far are garbage now; a phone with a smaller heap gets nothing rather than a crash
         null
     }
 
