@@ -1,6 +1,9 @@
 package dev.vishnuv.realitycheck.ui.builder
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcClickable
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -231,7 +234,9 @@ fun OurAiTab(
                 )
             }
             RcAccentButton(
-                makeButtonText(state),
+                // Starting keeps the price on the button, with a spinner after it
+                makeButtonText(if (state.starting) state.copy(starting = false) else state),
+                busy = state.starting,
                 onClick = {
                     when (action) {
                         MakeAction.SIGN_IN -> model.signIn(context)
@@ -478,12 +483,14 @@ private fun Suggestions(ideas: List<SceneIdea>, onPick: (String) -> Unit, onMore
 @Composable
 private fun MoreIdeasChip(onClick: () -> Unit) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Row(
         Modifier
+            .rcPressScale(press)
             .height(48.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(c.ink)
-            .clickable(role = Role.Button, onClick = onClick)
+            .rcClickable(press, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -501,13 +508,15 @@ private fun PhotoRow(state: MakeState, onAdd: () -> Unit, onRemove: () -> Unit, 
     val remix = state.fromListing != null
     val title = if (hasPhoto) stringResource(R.string.our_ai_tab_photo_added) else if (remix) stringResource(R.string.our_ai_tab_add_your_photo) else stringResource(R.string.our_ai_tab_add_a_photo)
     val line = if (remix) stringResource(R.string.our_ai_tab_needed_your_photo_becomes_the) else stringResource(R.string.our_ai_tab_optional_the_scene_is_drawn)
+    val press = rememberRcPress()
     Row(
         modifier
+            .rcPressScale(press)
             .fillMaxWidth()
             .clip(FIELD_RADIUS)
             .background(c.card)
             // With no photo the whole row is the button; with one, only the X is (no button inside a button)
-            .then(if (hasPhoto) Modifier else Modifier.rcButton("$title. $line", onClick = onAdd))
+            .then(if (hasPhoto) Modifier else Modifier.rcButton("$title. $line", press = press, onClick = onAdd))
             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -530,12 +539,14 @@ private fun PhotoRow(state: MakeState, onAdd: () -> Unit, onRemove: () -> Unit, 
         }
         if (hasPhoto) {
             // 44 dp to look at, 48 dp to touch
+            val press = rememberRcPress()
             Box(
                 Modifier
+                    .rcPressScale(press)
                     .minimumInteractiveComponentSize()
                     .size(44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .rcButton(stringResource(R.string.our_ai_tab_remove_photo), onClick = onRemove),
+                    .rcButton(stringResource(R.string.our_ai_tab_remove_photo), press = press, onClick = onRemove),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.Close, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))

@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.settings
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -124,12 +126,14 @@ private fun DialogButton(
     content: Color,
     busy: Boolean = false,
 ) {
+    val press = rememberRcPress()
     Row(
         modifier = modifier
+            .rcPressScale(press)
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
             .background(if (enabled || busy) container else container.copy(alpha = 0.4f))
-            .rcButton(text, enabled = enabled, onClick = onClick)
+            .rcButton(text, enabled = enabled, press = press, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

@@ -52,7 +52,17 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.HoldStepButton
+import dev.vishnuv.realitycheck.ui.components.LimitRuler
+import dev.vishnuv.realitycheck.ui.components.PresetRow
+import dev.vishnuv.realitycheck.ui.components.RollingNumber
 import dev.vishnuv.realitycheck.ui.components.rcButton
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberBoundNudge
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
+import dev.vishnuv.realitycheck.data.SettingsRepository
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlinx.coroutines.launch
 
@@ -85,11 +95,19 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                 color = c.textPrimary,
             )
             Spacer(Modifier.height(22.dp))
+            // One step, if it moves: never below the floor (dead) or past what the settings store
+            fun step(direction: Int): Boolean {
+                val next = stepLimit(value, direction, floor)
+                if (next == value) return false
+                value = next
+                return true
+            }
+            val nudge = rememberBoundNudge()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StepButton(Icons.Rounded.Remove, stringResource(R.string.limit_fewer), well) { value = stepLimit(value, -1, floor) }
+                HoldStepButton(Icons.Rounded.Remove, stringResource(R.string.limit_fewer), well, onStep = { step(-1) }, onBound = { nudge.push(-1) })
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "$value",
+                    RollingNumber(
+                        value,
                         style = MaterialTheme.typography.displaySmall.copy(
                             fontSize = 72.sp,
                             lineHeight = 76.sp,
@@ -97,40 +115,25 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                             fontFeatureSettings = "tnum",
                         ),
                         color = c.textPrimary,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        modifier = nudge.modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     Text(stringResource(R.string.limit_reels_a_day), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 }
-                StepButton(Icons.Rounded.Add, stringResource(R.string.limit_more), well) { value = stepLimit(value, +1, floor) }
+                HoldStepButton(Icons.Rounded.Add, stringResource(R.string.limit_more), well, onStep = { step(+1) }, onBound = { nudge.push(+1) })
             }
-            Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LIMIT_PRESETS.forEach { preset ->
-                    val on = preset == value
-                    // Dead, a preset at or under today's count would leave the pet dead
-                    val enabled = presetEnabled(today, preset)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (on) c.selected else well)
-                            .selectable(selected = on, enabled = enabled, role = Role.RadioButton) { value = preset }
-                            .then(if (enabled) Modifier else Modifier.semantics { stateDescription = "not available" }),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "$preset",
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            color = when {
-                                on -> c.onSelected
-                                enabled -> c.textPrimary
-                                else -> c.textTertiary
-                            },
-                        )
-                    }
-                }
-            }
+            Spacer(Modifier.height(10.dp))
+            LimitRuler(value, max = SettingsRepository.MAX_LIMIT, tickEvery = 5, longEvery = 25, dpPerUnit = 6.dp)
+            Spacer(Modifier.height(14.dp))
+            // Dead, a preset at or under today's count would leave the pet dead
+            PresetRow(
+                LIMIT_PRESETS,
+                selected = value,
+                well = well,
+                label = { "$it" },
+                onPick = { value = it },
+                enabled = { presetEnabled(today, it) },
+                unavailable = "not available",
+            )
             Spacer(Modifier.height(16.dp))
             val bold = SpanStyle(color = c.textPrimary, fontWeight = FontWeight.Bold)
             Text(
@@ -149,16 +152,20 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                 color = c.textSecondary,
             )
             Spacer(Modifier.height(20.dp))
+            val savePress = rememberRcPress()
+            val haptics = LocalHapticFeedback.current
             Box(
                 Modifier
+                    .rcPressScale(savePress)
                     .fillMaxWidth()
                     .height(RcDimens.ButtonHeight)
                     .clip(RoundedCornerShape(RcDimens.ButtonRadius))
                     .background(c.accent)
-                    .rcButton(stringResource(R.string.block_editor_save)) {
+                    .rcButton(stringResource(R.string.block_editor_save), press = savePress) {
                         // One save per opening, however fast the taps
                         if (!saving) {
                             saving = true
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                             scope.launch { state.hide() }.invokeOnCompletion { onSet(value) }
                         }
                     },
@@ -167,19 +174,5 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                 Text(stringResource(R.string.block_editor_save), style = MaterialTheme.typography.labelLarge, color = c.onAccent)
             }
         }
-    }
-}
-
-@Composable
-private fun StepButton(icon: ImageVector, description: String, fill: Color, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(64.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .rcButton(description, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(28.dp))
     }
 }

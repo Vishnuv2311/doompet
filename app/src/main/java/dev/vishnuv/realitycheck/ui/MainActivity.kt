@@ -55,6 +55,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
+import dev.vishnuv.realitycheck.ui.scenes.ScenesViewModel
+import dev.vishnuv.realitycheck.ui.scenes.CARD_PET_SIZE
+import dev.vishnuv.realitycheck.ui.home.StageMotion
+import dev.vishnuv.realitycheck.ui.components.rememberMotionOn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedContent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -700,10 +712,17 @@ class MainActivity : ComponentActivity() {
                 }
                 return@setContent
             }
+            // The pet's flight between Home and Scenes, and Home's stage it starts from (PetFlight)
+            val petFlight = remember { PetFlight() }
+            val homeStage = remember { StageMotion().also { stage -> stage.hide = { petFlight.hidesHome } } }
             DoomPetTheme(darkTheme = dark) {
                 // Quick failures on any screen show in the pill at the bottom (ui/components/Problems.kt)
-                CompositionLocalProvider(LocalProblemPill provides pill) {
+                CompositionLocalProvider(LocalProblemPill provides pill, LocalPetFlight provides petFlight) {
                 Surface(Modifier.fillMaxSize()) {
+                    val motionOn = rememberMotionOn()
+                    // Activity-wide, the same one Scenes uses: its stills are what the pet lands as
+                    val scenesModel = hiltViewModel<ScenesViewModel>()
+                    val cardPx = with(LocalDensity.current) { CARD_PET_SIZE.roundToPx() }
                     val stack = rememberSaveable(
                         saver = listSaver(
                             save = { it.map { route -> route.encode() } },
@@ -725,6 +744,10 @@ class MainActivity : ComponentActivity() {
                     // Back pops; from Home it falls through and leaves the app
                     fun pop() {
                         if (stack.size > 1) {
+                            // Back from Scenes to Home: the pet flies home from its card
+                            if (stack.last() == Route.Scenes && stack[stack.lastIndex - 1] == Route.Home) {
+                                model.picked.value?.ref?.let { ref -> petFlight.toHome(ref, homeStage, scenesModel.peekStill(ref, cardPx), motionOn) }
+                            }
                             val left = stack.removeAt(stack.lastIndex)
                             if (left == Route.Scenes) scenesFocus = null
                             // A scene may have been made, fixed or deleted there
@@ -764,7 +787,19 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(top, resumed) {
                         if (top == Route.Home) happyMoments.happened(HappyMoment.SURVIVED_DAY)
                     }
-                    when (val current = stack.last()) {
+                    // Each screen fades in over the one it replaces (owner's pick C, 2026-11-10). Keyed by depth and
+                    // kind, so a route changed in place (Limits opening an app, Make to Redo keeps its depth but not
+                    // its kind) keeps its screen when only its arguments change.
+                    AnimatedContent(
+                        targetState = stack.size to stack.last(),
+                        contentKey = { (depth, route) -> depth to route::class },
+                        transitionSpec = {
+                            if (motionOn) fadeIn(tween(SCREEN_IN_MS, delayMillis = SCREEN_IN_DELAY_MS)) togetherWith fadeOut(tween(SCREEN_OUT_MS))
+                            else EnterTransition.None togetherWith ExitTransition.None
+                        },
+                        label = "screens",
+                    ) { (_, route) ->
+                    when (val current = route) {
                         is Route.Make -> BuilderScreen(
                             onDone = { localId ->
                                 pop()
@@ -811,14 +846,14 @@ class MainActivity : ComponentActivity() {
                             val name = picked?.let { sceneName(it.ref, packs, packsLoaded, labScenes) } ?: SceneChoice.DEFAULT.label
                             // Turning the service off needs no disclosure; turning it on always goes through it
                             val openAccessibility: () -> Unit = {
-                                if (trackingOn.value) PermissionUtils.launchAccessibilitySettings(this) else stack.add(Route.Accessibility(false))
+                                if (trackingOn.value) PermissionUtils.launchAccessibilitySettings(this@MainActivity) else stack.add(Route.Accessibility(false))
                             }
                             var usageSheet by rememberSaveable { mutableStateOf(false) }
                             // Read again on every return, like the other rows (both change in Android's settings or the launcher)
                             val back = resumes.intValue
                             val feedbackChat by feedback.chat.collectAsStateWithLifecycle()
-                            val notesOn = remember(back) { PetNotes.allowed(this) }
-                            val widgetOn = remember(back) { PetWidgets.hasWidgets(this) }
+                            val notesOn = remember(back) { PetNotes.allowed(this@MainActivity) }
+                            val widgetOn = remember(back) { PetWidgets.hasWidgets(this@MainActivity) }
                             SettingsScreen(
                                 themeMode = mode,
                                 onThemeMode = model::setThemeMode,
@@ -826,22 +861,22 @@ class MainActivity : ComponentActivity() {
                                     accessibilityRow(trackingOn.value, name, openAccessibility),
                                     // Off: the explanation first. On: straight to the guide, to check or turn it off
                                     usageAccessRow(usageOn.value) {
-                                        if (usageOn.value) PermissionGuide.open(this, GuideKind.USAGE, showCard = false) else usageSheet = true
+                                        if (usageOn.value) PermissionGuide.open(this@MainActivity, GuideKind.USAGE, showCard = false) else usageSheet = true
                                     },
                                     // Android's page for the app's notifications, where each kind (channel) can be turned off
-                                    PermissionRow(str(R.string.settings_notifications), str(R.string.main_activity_morning_report_heads_up_tracking), notesOn) { startActivity(PetNotes.settingsIntent(this)) },
+                                    PermissionRow(str(R.string.settings_notifications), str(R.string.main_activity_morning_report_heads_up_tracking), notesOn) { startActivity(PetNotes.settingsIntent(this@MainActivity)) },
                                 ) + listOfNotNull(
                                     // On once Android lets DoomPet use the battery without restrictions; the maker's own
                                     // switches (autostart, Recents lock) can't be read, so the row opens the steps either way
                                     PermissionRow(
                                         getString(R.string.keep_row_title),
                                         getString(R.string.keep_row_subtitle),
-                                        remember(back) { batteryUnrestricted(this) },
+                                        remember(back) { batteryUnrestricted(this@MainActivity) },
                                     ) { stack.add(Route.KeepRunning) },
                                     // Only where the launcher can place it; with one there, the row just says so
                                     PermissionRow(str(R.string.main_activity_home_screen_widget), str(R.string.main_activity_on_your_home_screen, name), widgetOn) {
-                                        if (!widgetOn) PetWidgets.requestPin(this)
-                                    }.takeIf { PetWidgets.canPin(this) },
+                                        if (!widgetOn) PetWidgets.requestPin(this@MainActivity)
+                                    }.takeIf { PetWidgets.canPin(this@MainActivity) },
                                 ),
                                 onBack = ::pop,
                                 unreadReplies = feedbackChat.unread(),
@@ -855,7 +890,7 @@ class MainActivity : ComponentActivity() {
                                     app = "your apps",
                                     onGo = {
                                         usageSheet = false
-                                        PermissionGuide.open(this, GuideKind.USAGE, showCard = false)
+                                        PermissionGuide.open(this@MainActivity, GuideKind.USAGE, showCard = false)
                                     },
                                     onDismiss = { usageSheet = false },
                                 )
@@ -904,7 +939,7 @@ class MainActivity : ComponentActivity() {
                             openApp = current.open,
                             askAccess = current.askAccess,
                             onOpenAppConsumed = { replaceTop(Route.Limits()) },
-                            onOpenUsageAccess = { PermissionGuide.open(this, GuideKind.USAGE, showCard = false) },
+                            onOpenUsageAccess = { PermissionGuide.open(this@MainActivity, GuideKind.USAGE, showCard = false) },
                             // The Accessibility route is the Play disclosure, so it is never opened straight from here
                             onTurnOnAccessibility = { stack.add(Route.Accessibility(firstRun = false)) },
                             onOpenEditor = { pkg, limitToSave, shared -> stack.add(Route.BlockEditor(pkg, limitToSave, shared)) },
@@ -1030,13 +1065,22 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                                // The card's still of the scene in use, drawn ahead (it's what the pet lands as when it flies to Scenes)
+                                LaunchedEffect(pick.ref, pick.edition) {
+                                    delay(STILL_WARM_MS)
+                                    scenesModel.still(pick.ref, 0, dailyLimit, cardPx)
+                                }
                                 NightHome(
                                     today = today,
                                     perApp = rows,
                                     untilMidnight = untilMidnight,
                                     prepare = prepare,
                                     onTurnOn = { stack.add(Route.Accessibility(false)) },
-                                    onScenes = { stack.add(Route.Scenes) },
+                                    onScenes = {
+                                        petFlight.toScenes(pick.ref, homeStage, scenesModel.peekStill(pick.ref, cardPx), motionOn)
+                                        stack.add(Route.Scenes)
+                                    },
+                                    stageMotion = homeStage,
                                     onMake = { stack.add(Route.Make()) },
                                     onStats = { stack.add(Route.Record) },
                                     onLimits = { stack.add(Route.Limits()) },
@@ -1082,7 +1126,7 @@ class MainActivity : ComponentActivity() {
                             fun leave(openGuide: Boolean) {
                                 if (leaving) return
                                 leaving = true
-                                // The guide opens first: a rotation while the write below runs ends this scope, and the
+                                // The guide opens first: a rotation while the write below runs ends this@MainActivity scope, and the
                                 // guide would be lost (the restored stack is stripped to Home, since onboarding is done)
                                 if (openGuide) PermissionGuide.open(this@MainActivity, GuideKind.ACCESSIBILITY, showCard = false)
                                 lifecycleScope.launch {
@@ -1101,18 +1145,24 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                    }
+                    // Over every screen: the pet between Home and Scenes
+                    PetFlightLayer(petFlight) { homeStage.shown }
                     // Only over the screens it was offered on: it isn't about the screen that comes next
                     val undo by model.undoablePick.collectAsStateWithLifecycle()
                     val undoNow = undo
-                    if (undoNow != null) {
-                        if (top == Route.Scenes || top is Route.SceneDetail) {
-                            val packs by model.packs.collectAsStateWithLifecycle()
-                            val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
-                            val labScenes by model.labScenes.collectAsStateWithLifecycle()
-                            PickUndoBar(undoNow, sceneName(undoNow.picked, packs, packsLoaded, labScenes), model::undoPick, model::dismissPickUndo)
-                        } else {
-                            LaunchedEffect(undoNow) { model.dismissPickUndo() }
-                        }
+                    val undoHere = top == Route.Scenes || top is Route.SceneDetail
+                    if (undoNow != null && !undoHere) LaunchedEffect(undoNow) { model.dismissPickUndo() }
+                    run {
+                        val packs by model.packs.collectAsStateWithLifecycle()
+                        val packsLoaded by model.packsLoaded.collectAsStateWithLifecycle()
+                        val labScenes by model.labScenes.collectAsStateWithLifecycle()
+                        PickUndoBar(
+                            undoNow?.takeIf { undoHere },
+                            undoNow?.let { sceneName(it.picked, packs, packsLoaded, labScenes) } ?: "",
+                            model::undoPick,
+                            model::dismissPickUndo,
+                        )
                     }
                     // A pack opened from another app or picked in the builder is confirmed here, whatever screen is showing
                     val pending by model.pending.collectAsStateWithLifecycle()
@@ -1294,6 +1344,12 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val MIDNIGHT_TICK_MS = 60_000L
+// How a screen fades in over the last one (it waits a little, so the old one is mostly gone), and how the old one goes
+private const val SCREEN_IN_MS = 260
+private const val SCREEN_IN_DELAY_MS = 80
+private const val SCREEN_OUT_MS = 200
+// Home waits this long before drawing the Scenes card's still, so the stage starts first
+private const val STILL_WARM_MS = 1_500L
 // How long a shared pack's provider gets to hand over the file
 private const val IMPORT_TIMEOUT_MS = 60_000L
 // A happy moment's screen change and animation finish before Play's review sheet comes up

@@ -3,7 +3,19 @@ package dev.vishnuv.realitycheck.ui.components
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.ripple
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,13 +98,19 @@ val RcRowShape = RoundedCornerShape(RcDimens.RowRadius)
 
 // A button made of other composables, as one node that says what it does. Compose reports Role.Button as a
 // button (android.widget.Button) only on a node with no children, so the children's own semantics are
-// replaced by the label.
-fun Modifier.rcButton(label: String, enabled: Boolean = true, onClick: () -> Unit): Modifier =
-    clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+// replaced by the label. With [press], the ripple shares the control's press, so rcPressScale (first in the
+// chain) shrinks the whole control.
+fun Modifier.rcButton(label: String, enabled: Boolean = true, press: RcPress? = null, onClick: () -> Unit): Modifier =
+    (if (press != null) clickable(press.source, ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
+    else clickable(enabled = enabled, role = Role.Button, onClick = onClick))
         .clearAndSetSemantics {
             contentDescription = label
             if (!enabled) disabled()
         }
+
+/** A plain clickable that shrinks with [press] (put [rcPressScale] first in the chain). */
+fun Modifier.rcClickable(press: RcPress, enabled: Boolean = true, role: Role? = Role.Button, onClickLabel: String? = null, onClick: () -> Unit): Modifier =
+    clickable(press.source, ripple(), enabled = enabled, onClickLabel = onClickLabel, role = role, onClick = onClick)
 
 /**
  * Dark's card edge: a warm hairline and a faint light across the top. Nothing in light, where a card is a tint of
@@ -123,14 +141,16 @@ fun RcIconButton(
     container: Color = RcTheme.colors.background,
 ) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .rcPressScale(press)
             .size(RcDimens.IconButtonSize)
             .clip(RoundedCornerShape(RcDimens.IconButtonRadius))
             .background(container)
             .border(1.dp, c.border, RoundedCornerShape(RcDimens.IconButtonRadius))
-            .then(if (contentDescription != null) Modifier.rcButton(contentDescription, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick)),
+            .then(if (contentDescription != null) Modifier.rcButton(contentDescription, press = press, onClick = onClick) else Modifier.rcClickable(press, onClick = onClick)),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription, tint = c.textPrimary, modifier = Modifier.size(20.dp))
@@ -210,12 +230,14 @@ fun RcCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Column(
         modifier = modifier
+            .then(if (onClick != null) Modifier.rcPressScale(press) else Modifier)
             .clip(RcCardShape)
             .background(c.card)
             .rcEdge(c, RcCardShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.rcClickable(press, role = null, onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content
     )
@@ -230,12 +252,14 @@ fun RcInkCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Column(
         modifier = modifier
+            .then(if (onClick != null) Modifier.rcPressScale(press) else Modifier)
             .clip(RcCardShape)
             .background(c.ink)
             .rcLine(c.inkLine, RcCardShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.rcClickable(press, role = null, onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content
     )
@@ -276,17 +300,23 @@ fun RcListRow(
     onClick: (() -> Unit)? = null,
 ) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.rcPressScale(press) else Modifier)
             .clip(RcRowShape)
             .background(c.card)
             .rcEdge(c, RcRowShape)
             .then(
                 when {
                     onClick == null -> Modifier
-                    checked != null -> Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = { onClick() })
-                    else -> Modifier.clickable(onClick = onClick)
+                    checked != null -> Modifier.toggleable(value = checked, interactionSource = press.source, indication = ripple(), role = Role.Switch, onValueChange = { on ->
+                        haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                        onClick()
+                    })
+                    else -> Modifier.rcClickable(press, role = null, onClick = onClick)
                 }
             )
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -366,13 +396,15 @@ private fun RcButtonBase(
     content: Color,
     line: Color,
 ) {
+    val press = rememberRcPress()
     Row(
         modifier = modifier
+            .rcPressScale(press)
             .height(RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
             .background(if (enabled) container else container.copy(alpha = 0.4f))
             .rcLine(line, RoundedCornerShape(RcDimens.ButtonRadius))
-            .rcButton(text, enabled = enabled, onClick = onClick)
+            .rcButton(text, enabled = enabled, press = press, onClick = onClick)
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -394,11 +426,13 @@ fun RcPill(
     onClick: (() -> Unit)? = null,
 ) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Box(
         modifier = modifier
+            .then(if (onClick != null) Modifier.rcPressScale(press) else Modifier)
             .clip(CircleShape)
             .then(if (selected) Modifier.border(1.dp, c.textTertiary, CircleShape) else Modifier)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.rcClickable(press, role = null, onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 5.dp)
     ) {
         Text(
@@ -410,8 +444,10 @@ fun RcPill(
 }
 
 /**
- * Pill switch from the reference: a dark track with a white knob when on, a light
- * track with an outlined knob when off. [onInk] flips colors for use on charcoal cards.
+ * Pill switch from the reference: the on colour fills the track from the knob's side as the knob springs across,
+ * and the knob carries a check or a cross that swaps with a small bounce (owner's pick, 2026-11-10). [onInk] flips
+ * colours for use on charcoal cards. A tap here plays Android's toggle haptic; a row that drives a display-only
+ * switch plays it itself (RcListRow).
  */
 @Composable
 fun RcSwitch(
@@ -421,16 +457,23 @@ fun RcSwitch(
     onInk: Boolean = false,
 ) {
     val c = RcTheme.colors
+    val haptics = LocalHapticFeedback.current
     val trackOn = if (onInk) c.onInk else c.switchOn
+    val trackOff = if (onInk) c.inkRaised else c.switchTrackOff
     val knobOn = if (onInk) c.ink else c.switchKnobOn
-    val track by animateColorAsState(if (checked) trackOn else if (onInk) c.inkRaised else c.switchTrackOff, label = "track")
     val knob by animateColorAsState(if (checked) knobOn else if (onInk) c.cardRaised else c.switchKnobOff, label = "knob")
-    val offset by animateDpAsState(if (checked) 20.dp else 0.dp, label = "knobOffset")
+    val offset by animateDpAsState(if (checked) 20.dp else 0.dp, RcMotion.bouncy(), label = "knobOffset")
+    val fill by animateFloatAsState(if (checked) 1f else 0f, RcMotion.settle(), label = "fill")
     Box(
         modifier = modifier
             .size(width = 48.dp, height = 28.dp)
             .clip(CircleShape)
-            .background(track)
+            .drawBehind {
+                drawRect(trackOff)
+                // Grows from the left, where the knob starts; its ends stay round
+                val w = size.width * fill.coerceIn(0f, 1f)
+                if (w > 0f) drawRoundRect(trackOn, size = Size(w, size.height), cornerRadius = CornerRadius(minOf(size.height, w) / 2f))
+            }
             .then(
                 if (onCheckedChange != null) {
                     Modifier.toggleable(
@@ -438,7 +481,10 @@ fun RcSwitch(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         role = Role.Switch,
-                        onValueChange = onCheckedChange
+                        onValueChange = { on ->
+                            haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                            onCheckedChange(on)
+                        }
                     )
                 } else Modifier
             )
@@ -449,8 +495,22 @@ fun RcSwitch(
                 .offset(x = offset)
                 .size(22.dp)
                 .shadow(if (checked) 0.dp else 1.dp, CircleShape)
-                .background(knob, CircleShape)
-        )
+                .background(knob, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedContent(
+                targetState = checked,
+                transitionSpec = { (scaleIn(RcMotion.bouncy<Float>(), initialScale = 0.4f) + fadeIn(tween(120))) togetherWith fadeOut(tween(90)) },
+                label = "knobIcon",
+            ) { on ->
+                Icon(
+                    if (on) Icons.Rounded.Check else Icons.Rounded.Close,
+                    contentDescription = null,
+                    tint = if (on) trackOn else c.textSecondary,
+                    modifier = Modifier.size(if (on) 14.dp else 12.dp),
+                )
+            }
+        }
     }
 }
 

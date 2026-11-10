@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.home
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -67,6 +69,27 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.data.AppCount
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import dev.vishnuv.realitycheck.ui.components.RcMotion
+import dev.vishnuv.realitycheck.ui.components.RollingNumber
+import dev.vishnuv.realitycheck.ui.components.rememberMotionOn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.ui.components.RcCardShape
 import dev.vishnuv.realitycheck.ui.components.RcDimens
@@ -104,12 +127,26 @@ fun NightHome(
     sharing: Boolean = false,
     // One card under the count (HomeCards): the notification ask or the widget offer
     card: (@Composable () -> Unit)? = null,
+    // The stage's hop, squash and hiding; MainActivity keeps it, for the pet's flight to Scenes and back
+    stageMotion: StageMotion = remember { StageMotion() },
     modifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
+    val motionOn = rememberMotionOn()
     var sizeOpen by rememberSaveable { mutableStateOf(false) }
     var limitOpen by rememberSaveable { mutableStateOf(false) }
+    // A saved limit: the pet hops and says the new number (owner's pick, 2026-11-10)
+    var deal by remember { mutableStateOf<Deal?>(null) }
+    var dealShown by remember { mutableStateOf(false) }
+    LaunchedEffect(deal) {
+        if (deal == null) return@LaunchedEffect
+        delay(DEAL_DELAY_MS)
+        if (motionOn) launch { stageMotion.hop() }
+        dealShown = true
+        delay(DEAL_SHOWN_MS)
+        dealShown = false
+    }
     val openLimit = { limitOpen = true }
     // Where the pet goes, from the stage slot's place once it is laid out
     var spot by remember { mutableStateOf<PetSpot?>(null) }
@@ -128,6 +165,7 @@ fun NightHome(
                         petY = (s.centerY - lift).toDp(), petSize = s.size.toDp(),
                         modifier = Modifier.matchParentSize(),
                         floorY = if (today.dead) (floor + OBITUARY_TOP_DP.dp.toPx()).toDp() else null,
+                        motion = stageMotion,
                     )
                 }
             }
@@ -152,10 +190,11 @@ fun NightHome(
                         if (today.dead) Obituary(today, perApp, untilMidnight, openLimit, onShareObituary, sharing) else Count(today, openLimit)
                         if (victimSize != null) {
                             val sizeLabel = stringResource(R.string.pet_size_home, victimSize)
+                            val press = rememberRcPress()
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp)
+                                Modifier.rcPressScale(press).fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp)
                                     .clip(RoundedCornerShape(16.dp)).background(c.card).rcEdge(c, RoundedCornerShape(16.dp))
-                                    .rcButton(sizeLabel) { sizeOpen = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    .rcButton(sizeLabel, press = press) { sizeOpen = true }.padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(stringResource(R.string.pet_size_title), color = c.textPrimary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
@@ -184,6 +223,11 @@ fun NightHome(
                     }
                 },
             )
+            // Over the page, so no text covers it
+            spot?.let { s ->
+                val lift = if (today.dead) s.size * DEAD_LIFT else 0f
+                DealBubble(deal?.limit, dealShown, petTop = s.centerY - lift - s.size / 2, petSize = s.size, modifier = Modifier.matchParentSize())
+            }
         }
     }
     if (sizeOpen && victimSize != null) {
@@ -195,6 +239,7 @@ fun NightHome(
             onSet = {
                 onSetLimit(it)
                 limitOpen = false
+                deal = Deal(it, (deal?.id ?: 0) + 1)
             },
             onDismiss = { limitOpen = false },
         )
@@ -250,23 +295,27 @@ private fun TopBlock(today: Today, onTurnOn: () -> Unit, onSettings: () -> Unit)
         ) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
             // A bare icon, as in the mockup: the stage is the only thing with a fill up here
+            val press = rememberRcPress()
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).rcButton(stringResource(R.string.home_settings), onClick = onSettings),
+                Modifier.rcPressScale(press).size(48.dp).clip(RoundedCornerShape(14.dp)).rcButton(stringResource(R.string.home_settings), press = press, onClick = onSettings),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Outlined.Settings, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(24.dp))
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text(
-            if (today.dead) today.title else today.status,
-            style = MaterialTheme.typography.headlineSmall,
-            color = c.textPrimary,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = RcDimens.ScreenPadding),
-        )
+        // A new line fades in over the old one as the day changes
+        Crossfade(if (today.dead) today.title else today.status, animationSpec = tween(250), label = "status") { line ->
+            Text(
+                line,
+                style = MaterialTheme.typography.headlineSmall,
+                color = c.textPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding),
+            )
+        }
         Spacer(Modifier.height(6.dp))
         WatchingPill(today, onTurnOn)
     }
@@ -276,11 +325,13 @@ private fun TopBlock(today: Today, onTurnOn: () -> Unit, onSettings: () -> Unit)
 @Composable
 private fun WatchingPill(today: Today, onTurnOn: () -> Unit) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Box(
         Modifier
+            .rcPressScale(press)
             .height(48.dp)
             .clip(CircleShape)
-            .then(if (today.watching) Modifier else Modifier.rcButton(watchingLabel(today), onClick = onTurnOn)),
+            .then(if (today.watching) Modifier else Modifier.rcButton(watchingLabel(today), press = press, onClick = onTurnOn)),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -315,8 +366,9 @@ private fun WatchingPill(today: Today, onTurnOn: () -> Unit) {
 @Composable
 private fun Count(today: Today, onOpenLimit: () -> Unit) {
     val c = RcTheme.colors
-    Text(
-        "${today.count}",
+    // Each place rolls as a reel lands while Home is open
+    RollingNumber(
+        today.count,
         style = MaterialTheme.typography.displaySmall.copy(
             fontSize = 80.sp,
             lineHeight = 80.sp,
@@ -328,28 +380,38 @@ private fun Count(today: Today, onOpenLimit: () -> Unit) {
         modifier = Modifier.semantics { contentDescription = str(R.string.home_reels_today, today.count) },
     )
     Spacer(Modifier.height(2.dp))
+    val press = rememberRcPress()
     Box(
         Modifier
+            .rcPressScale(press)
             .height(48.dp)
             .clip(CircleShape)
-            .rcButton(stringResource(R.string.home_daily_limit_reels_change, today.limit), onClick = onOpenLimit),
+            .rcButton(stringResource(R.string.home_daily_limit_reels_change, today.limit), press = press, onClick = onOpenLimit),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier.height(36.dp).border(1.dp, c.textTertiary, CircleShape).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.home_of_reels, today.limit),
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = c.textPrimary,
-            )
+            // Only the number rolls
+            val words = stringResource(R.string.home_of_reels, today.limit)
+            val number = today.limit.toString()
+            val at = words.indexOf(number)
+            val style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+            if (at < 0) {
+                Text(words, style = style, color = c.textPrimary)
+            } else {
+                Text(words.substring(0, at), style = style, color = c.textPrimary)
+                RollingNumber(today.limit, style = style, color = c.textPrimary)
+                Text(words.substring(at + number.length), style = style, color = c.textPrimary)
+            }
             Spacer(Modifier.width(6.dp))
             Icon(Icons.Outlined.Edit, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(15.dp))
         }
     }
     Spacer(Modifier.height(12.dp))
     val health = today.left.toFloat() / today.limit.coerceAtLeast(1)
+    val bar by animateFloatAsState(health.coerceIn(0f, 1f), RcMotion.settle(), label = "health")
     Box(
         Modifier
             .width(160.dp)
@@ -358,7 +420,7 @@ private fun Count(today: Today, onOpenLimit: () -> Unit) {
             .background(c.switchTrackOff)
             .progressSemantics(health),
     ) {
-        Box(Modifier.fillMaxWidth(health.coerceIn(0f, 1f)).fillMaxHeight().background(c.accent))
+        Box(Modifier.fillMaxWidth(bar.coerceIn(0f, 1f)).fillMaxHeight().background(c.accent))
     }
     Spacer(Modifier.height(8.dp))
     Text(
@@ -408,12 +470,14 @@ private fun Obituary(
             Spacer(Modifier.height(14.dp))
             ShareObituaryButton(busy = sharing, onClick = onShare)
         }
+        val press = rememberRcPress()
         Box(
             Modifier
+                .rcPressScale(press)
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .rcButton(stringResource(R.string.home_raise_the_limit_to_bring, today.name), onClick = onOpenLimit),
+                .rcButton(stringResource(R.string.home_raise_the_limit_to_bring, today.name), press = press, onClick = onOpenLimit),
             contentAlignment = Alignment.Center,
         ) {
             // A long scene name wraps once, then ends in an ellipsis
@@ -430,17 +494,61 @@ private fun Obituary(
     }
 }
 
+// What a save leaves for the pet to say; id makes the same limit saved twice say it twice
+private class Deal(val limit: Int, val id: Int)
+
+// The pet's bubble, by its top right: "30 reels. Deal." Kept on screen at the right edge.
+@Composable
+private fun DealBubble(limit: Int?, visible: Boolean, petTop: Float, petSize: Float, modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    val motion = rememberMotionOn()
+    val edge = with(LocalDensity.current) { RcDimens.ScreenPadding.roundToPx() }
+    Box(
+        modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                val x = (constraints.maxWidth / 2f + petSize * 0.12f).roundToInt().coerceAtMost(constraints.maxWidth - placeable.width - edge)
+                val y = (petTop - placeable.height * 0.2f).roundToInt().coerceAtLeast(0)
+                placeable.place(x, y)
+            }
+        },
+    ) {
+        AnimatedVisibility(
+            visible = visible && limit != null,
+            enter = if (motion) scaleIn(RcMotion.bouncy(), initialScale = 0.6f, transformOrigin = TransformOrigin(0f, 1f)) + fadeIn(tween(140)) else EnterTransition.None,
+            exit = if (motion) fadeOut(tween(200)) else ExitTransition.None,
+        ) {
+            val n = limit ?: 0
+            val shape = RoundedCornerShape(18.dp)
+            Text(
+                if (n == 1) stringResource(R.string.home_deal_one) else stringResource(R.string.home_deal, n),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                color = c.textPrimary,
+                modifier = Modifier
+                    .then(if (c.isDark) Modifier else Modifier.shadow(8.dp, shape, ambientColor = BUBBLE_SHADOW, spotColor = BUBBLE_SHADOW))
+                    .clip(shape)
+                    .background(c.cardRaised)
+                    .rcEdge(c, shape)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
 // A door off the home: icon over label
 @Composable
 private fun Door(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Column(
         modifier
+            .rcPressScale(press)
             .height(64.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.card)
             .rcEdge(c, RoundedCornerShape(16.dp))
-            .rcButton(label, onClick = onClick),
+            .rcButton(label, press = press, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -451,6 +559,10 @@ private fun Door(icon: ImageVector, label: String, onClick: () -> Unit, modifier
 }
 
 private val previewApps = listOf(AppCount("com.instagram.android", 23), AppCount("com.google.android.youtube", 11))
+// The bubble waits for the sheet to go, then stays this long
+private const val DEAL_DELAY_MS = 260L
+private const val DEAL_SHOWN_MS = 2_100L
+private val BUBBLE_SHADOW = Color(0x26000000)
 // The least room between the count or obituary and the doors
 private const val BELOW_GAP_DP = 16
 // The room above the obituary card

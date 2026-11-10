@@ -1,6 +1,9 @@
 package dev.vishnuv.realitycheck.ui.limits
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.ui.components.rcClickable
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -626,12 +629,14 @@ private fun OpenPill(label: String, ready: Boolean, overDesign: Boolean, still: 
     val text by animateColorAsState(textTarget, spec, label = "open text")
     val edge by animateColorAsState(edgeTarget, spec, label = "open edge")
     val shape = if (overDesign) CircleShape else RoundedCornerShape(RcDimens.ButtonRadius)
+    val press = rememberRcPress()
     Box(
         modifier
+            .rcPressScale(press)
             .clip(shape)
             .background(if (overDesign) ComposeColor.Black.copy(alpha = 0.22f) else ComposeColor.Transparent)
             .border(1.5.dp, edge, shape)
-            .clickable(enabled = ready, role = Role.Button, onClick = onClick)
+            .rcClickable(press, enabled = ready, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = label
                 liveRegion = LiveRegionMode.Polite

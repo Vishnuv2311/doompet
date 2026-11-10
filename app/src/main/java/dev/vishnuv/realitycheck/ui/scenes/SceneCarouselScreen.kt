@@ -1,6 +1,14 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
+import dev.vishnuv.realitycheck.ui.LocalPetFlight
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.DisposableEffect
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcClickable
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -201,6 +209,8 @@ private fun CarouselContent(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val petFlight = LocalPetFlight.current
+    val density = LocalDensity.current
     // A scene put in use from elsewhere (an import) or by Undo: the row goes to it
     val inUseRef = cards.firstOrNull { it.inUse }?.ref
     var followed by remember { mutableStateOf(inUseRef) }
@@ -244,6 +254,7 @@ private fun CarouselContent(
                             // decoding. The card's still is always there, over the live scene, and steps aside only
                             // once the live scene has drawn, so a card never flashes empty while the row moves.
                             val settled = page == pager.settledPage
+                            if (card.inUse) DisposableEffect(card.ref) { onDispose { petFlight.cardGone(card.ref) } }
                             var ready by remember(settled) { mutableStateOf(false) }
                             var liveDrawn by remember(settled) { mutableStateOf(false) }
                             LaunchedEffect(ready) {
@@ -276,6 +287,22 @@ private fun CarouselContent(
                             }
                             StillArt(card.ref, revision, resumes, stillOf, peekStill, hidden = settled && liveDrawn)
                         },
+                        // The scene in use, centred: where Home's pet flies to and from (PetFlight). Its art waits
+                        // while the pet is in the air.
+                        artModifier = Modifier
+                            .graphicsLayer { alpha = if (petFlight.hidesCard(card.ref)) 0f else 1f }
+                            .then(
+                                if (!card.inUse) Modifier
+                                else Modifier.onGloballyPositioned { coords ->
+                                    if (card.inUse && page == pager.currentPage) {
+                                        val at = coords.positionInRoot()
+                                        val pet = with(density) { PET_SIZE.toPx() }
+                                        val left = at.x + (coords.size.width - pet) / 2f
+                                        val top = at.y + coords.size.height - with(density) { 6.dp.toPx() } - pet
+                                        petFlight.cardAt(card.ref, Rect(left, top, left + pet, top + pet))
+                                    } else petFlight.cardGone(card.ref)
+                                },
+                            ),
                         onTap = {
                             when (cardTap(page, pager.currentPage)) {
                                 CardTap.OPEN -> onOpenScene(card.ref)
@@ -333,12 +360,15 @@ private fun SceneCardView(
     tapLabel: String,
     art: @Composable () -> Unit,
     onTap: () -> Unit,
+    artModifier: Modifier = Modifier,
 ) {
     val c = RcTheme.colors
     val shape = RoundedCornerShape(30.dp)
     val label = "${card.name}, ${card.kind}" + if (card.inUse) stringResource(R.string.market_tiles_in_use) else ""
+    val press = rememberRcPress()
     Box(
         Modifier
+            .rcPressScale(press)
             .width(CARD_W)
             .height(CARD_H)
             .then(if (c.isDark) Modifier else Modifier.shadow(6.dp, shape, clip = false, ambientColor = SOFT_SHADOW, spotColor = SOFT_SHADOW))
@@ -350,13 +380,13 @@ private fun SceneCardView(
         Column(
             Modifier
                 .fillMaxSize()
-                .clickable(onClickLabel = tapLabel, role = Role.Button, onClick = onTap)
+                .rcClickable(press, onClickLabel = tapLabel, onClick = onTap)
                 .clearAndSetSemantics {
                     contentDescription = label
                     if (card.inUse) selected = true
                 },
         ) {
-            Box(Modifier.fillMaxWidth().height(STAGE_H)) { art() }
+            Box(Modifier.fillMaxWidth().height(STAGE_H).then(artModifier)) { art() }
             Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 Text(
                     card.name,
@@ -486,12 +516,14 @@ private fun Dot(on: Boolean) {
 @Composable
 private fun MakeCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Column(
         modifier
+            .rcPressScale(press)
             .heightIn(min = 150.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(c.card)
-            .clickable(role = Role.Button, onClick = onClick)
+            .rcClickable(press, onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -523,12 +555,14 @@ private fun MarketCard(count: Int?, compact: Boolean, onClick: () -> Unit, modif
         count == 1 -> stringResource(R.string.scene_carousel_1_scene_checked_by_a)
         else -> stringResource(R.string.scene_carousel_scenes_each_checked_by_a_2, count)
     }
+    val press = rememberRcPress()
     Column(
         modifier
+            .rcPressScale(press)
             .heightIn(min = 150.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(c.card)
-            .clickable(role = Role.Button, onClick = onClick)
+            .rcClickable(press, onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -576,12 +610,14 @@ private const val PILE_WIDTH_IN_PICTURES = 1f + 2 * PILE_STEP
 @Composable
 private fun JobCardView(job: JobCard, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Column(
         modifier
+            .rcPressScale(press)
             .heightIn(min = 150.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(c.card)
-            .clickable(role = Role.Button, onClick = onClick)
+            .rcClickable(press, onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -633,7 +669,9 @@ private class DrawnStill(val px: Int, val image: ImageBitmap)
 private val CARD_W: Dp = 236.dp
 private val CARD_H: Dp = 392.dp
 private val STAGE_H: Dp = 300.dp
-private val PET_SIZE: Dp = 228.dp
+/** How big a card draws its scene; Home warms the in-use scene's still at this size, for the pet's flight. */
+val CARD_PET_SIZE: Dp = 228.dp
+private val PET_SIZE: Dp = CARD_PET_SIZE
 // The pet's middle: its bottom sits 6 dp above the stage's floor
 private val PET_Y: Dp = STAGE_H - 6.dp - PET_SIZE / 2
 private val SOFT_SHADOW = Color(0x0F141418)

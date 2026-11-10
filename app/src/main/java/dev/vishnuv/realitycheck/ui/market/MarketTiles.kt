@@ -1,5 +1,9 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.ui.components.rcShimmer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ExitTransition
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Spring
@@ -90,12 +94,45 @@ internal fun rememberStill(
     load: suspend (Listing, Int, Int) -> ImageBitmap?,
     // A picture already in memory, of any size, drawn at once while the right size comes (no empty first frame)
     peek: (Listing, Int) -> ImageBitmap? = { _, _ -> null },
+    // Set false once the first answer came, picture or not: the tile's placeholder goes then
+    waiting: MutableState<Boolean>? = null,
 ): MutableState<ImageBitmap?> {
     val image = remember(listing.id, listing.revision) { mutableStateOf(peek(listing, stage)) }
     LaunchedEffect(listing.id, listing.revision, stage, px) {
         load(listing, stage, px)?.let { image.value = it }
+        waiting?.value = false
     }
     return image
+}
+
+// The tile's picture before it comes: a soft shape where the victim stands, with a light sweeping across it
+@Composable
+internal fun TilePlaceholder(modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    Box(
+        modifier
+            .size(TILE_VICTIM * 0.62f)
+            .clip(RoundedCornerShape(28.dp))
+            .rcShimmer(c.textPrimary.copy(alpha = if (c.isDark) 0.07f else 0.05f), c.textPrimary.copy(alpha = if (c.isDark) 0.08f else 0.06f)),
+    )
+}
+
+// A tile while the market loads: its frame, the placeholder and two short lines where the name goes
+@Composable
+internal fun SkeletonTile(modifier: Modifier = Modifier) {
+    val c = RcTheme.colors
+    val shape = RoundedCornerShape(18.dp)
+    val line = c.textPrimary.copy(alpha = if (c.isDark) 0.07f else 0.05f)
+    val light = c.textPrimary.copy(alpha = if (c.isDark) 0.08f else 0.06f)
+    Column(modifier.clip(shape).background(c.background).border(1.dp, c.tileLine, shape).clearAndSetSemantics { }) {
+        Box(Modifier.fillMaxWidth().height(TILE_PREVIEW_H), contentAlignment = Alignment.BottomCenter) {
+            TilePlaceholder(Modifier.padding(bottom = TILE_VICTIM_BOTTOM + 8.dp))
+        }
+        Column(Modifier.padding(start = 8.dp, top = 7.dp, end = 8.dp, bottom = 10.dp)) {
+            Box(Modifier.fillMaxWidth(0.8f).height(10.dp).clip(RoundedCornerShape(5.dp)).rcShimmer(line, light))
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.5f).height(10.dp).clip(RoundedCornerShape(5.dp)).rcShimmer(line, light))
+        }
+    }
 }
 
 // One listing in the tray. The orange edge marks the one on the stage, the ink edge with a check the one in use.
@@ -120,7 +157,8 @@ internal fun MarketTile(
     val picture = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val dead = count >= limit.coerceAtLeast(1)
     val px = with(density) { TILE_VICTIM.roundToPx() }
-    val image by rememberStill(listing, listing.stageAt(count, limit), px, load, peek)
+    val waiting = remember(listing.id, listing.revision) { mutableStateOf(true) }
+    val image by rememberStill(listing, listing.stageAt(count, limit), px, load, peek, waiting)
     val stops = remember(c, dead) { spotlight(if (dead) c.stageCold else c.stagePool, c.background, c.isDark) }
     val petPx = with(density) { TILE_VICTIM.toPx() }
     val petYPx = with(density) { (TILE_PREVIEW_H - TILE_VICTIM_BOTTOM - TILE_VICTIM / 2).toPx() }
@@ -168,13 +206,20 @@ internal fun MarketTile(
                         drawRect(Brush.radialGradient(colorStops = stops, center = centre, radius = spotRadius(petPx, size.width, c.isDark)))
                     },
             ) {
-                image?.let {
+                // A placeholder until the first answer; the picture fades in over 260 ms
+                if (image == null && waiting.value) TilePlaceholder(Modifier.align(Alignment.BottomCenter).padding(bottom = TILE_VICTIM_BOTTOM + 8.dp))
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = image != null,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = fadeIn(tween(260)),
+                    exit = ExitTransition.None,
+                ) {
+                    val im = image ?: return@AnimatedVisibility
                     Image(
-                        it,
+                        im,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
                             .padding(bottom = TILE_VICTIM_BOTTOM)
                             .size(TILE_VICTIM)
                             .onPlaced { picture[0] = it },

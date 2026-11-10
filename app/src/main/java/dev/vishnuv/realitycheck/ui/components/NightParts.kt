@@ -1,6 +1,21 @@
 package dev.vishnuv.realitycheck.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.ripple
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,9 +98,11 @@ fun RcAccentButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     maxLines: Int = 1,
+    // Waiting on what it started: the label stays, a small spinner follows it, and taps do nothing
+    busy: Boolean = false,
 ) {
     val c = RcTheme.colors
-    NightButton(text, onClick, modifier, enabled, icon, container = c.accent, content = c.onAccent, maxLines = maxLines)
+    NightButton(text, onClick, modifier, enabled, icon, container = c.accent, content = c.onAccent, maxLines = maxLines, busy = busy)
 }
 
 // The shape of RcPrimaryButton and RcSecondaryButton with the colours given; the label may wrap to two lines.
@@ -100,14 +117,19 @@ private fun NightButton(
     content: Color,
     maxLines: Int = 1,
     line: Color = Color.Transparent,
+    busy: Boolean = false,
 ) {
+    val press = rememberRcPress()
+    val busyWord = stringResource(R.string.rc_busy)
     Row(
         modifier = modifier
+            .rcPressScale(press)
             .heightIn(min = RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
-            .background(if (enabled) container else container.copy(alpha = 0.4f))
+            .background(if (enabled || busy) container else container.copy(alpha = 0.4f))
             .rcLine(line, RoundedCornerShape(RcDimens.ButtonRadius))
-            .rcButton(text, enabled = enabled, onClick = onClick)
+            .rcButton(text, enabled = enabled && !busy, press = press, onClick = onClick)
+            .then(if (busy) Modifier.semantics { stateDescription = busyWord } else Modifier)
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -116,7 +138,11 @@ private fun NightButton(
             Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = content, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = content, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+        if (busy) {
+            Spacer(Modifier.width(10.dp))
+            CircularProgressIndicator(Modifier.size(16.dp), color = content, trackColor = content.copy(alpha = 0.25f), strokeWidth = 2.dp)
+        }
     }
 }
 
@@ -124,56 +150,77 @@ private fun NightButton(
 @Composable
 fun RcChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
+    val haptics = LocalHapticFeedback.current
+    val fill by animateColorAsState(if (selected) c.selected else c.card, tween(150), label = "chip")
+    val ink by animateColorAsState(if (selected) c.onSelected else c.textPrimary, tween(150), label = "chipText")
     Box(
         modifier = modifier
+            .rcPressScale(press)
             .height(48.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (selected) c.selected else c.card)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .background(fill)
+            .selectable(selected = selected, interactionSource = press.source, indication = ripple(), role = Role.RadioButton, onClick = {
+                if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                onClick()
+            })
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) c.onSelected else c.textPrimary,
+            color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** Equal segments on a card track, the chosen one raised: the shape of Settings' theme control. */
+/**
+ * Equal segments on a card track, the chosen one raised: the shape of Settings' theme control. The raised thumb
+ * slides to a new choice on a spring, with a tick.
+ */
 @Composable
 fun RcSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
-    Row(
+    val haptics = LocalHapticFeedback.current
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(c.card)
-            .selectableGroup(),
+            .background(c.card),
     ) {
-        options.forEachIndexed { i, label ->
-            val on = i == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (on) c.segment else Color.Transparent)
-                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) })
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (on) c.onSegment else c.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        val each = maxWidth / options.size.coerceAtLeast(1)
+        val x by animateDpAsState(each * selected.coerceAtLeast(0), spring(dampingRatio = 0.8f, stiffness = 500f), label = "thumb")
+        if (selected in options.indices) {
+            Box(Modifier.offset(x = x).width(each).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(c.segment))
+        }
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            options.forEachIndexed { i, label ->
+                val on = i == selected
+                val ink by animateColorAsState(if (on) c.onSegment else c.textSecondary, tween(150), label = "segText")
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .selectable(selected = on, role = Role.Tab, onClick = {
+                            if (!on) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onSelect(i)
+                        })
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -248,13 +295,15 @@ fun FrameTile(
 ) {
     val c = RcTheme.colors
     val shape = RoundedCornerShape(14.dp)
+    val press = rememberRcPress()
     Box(
         modifier = modifier
+            .then(if (onClick != null) Modifier.rcPressScale(press) else Modifier)
             .aspectRatio(1f)
             .clip(shape)
             .background(c.tile)
             .border(BorderStroke(1.dp, c.tileLine), shape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.rcClickable(press, onClick = onClick) else Modifier)
             .clearAndSetSemantics {
                 contentDescription = description
                 this.selected = selected
@@ -301,11 +350,13 @@ fun RcTextAction(
     enabled: Boolean = true,
 ) {
     val tint = if (enabled) color else color.copy(alpha = 0.4f)
+    val press = rememberRcPress()
     Row(
         modifier = modifier
+            .rcPressScale(press)
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .rcClickable(press, enabled = enabled, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = text
                 if (!enabled) disabled()

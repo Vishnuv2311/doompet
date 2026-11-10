@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.settings
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,12 +87,15 @@ fun GroupRow(
     val pad = with(LocalDensity.current) { GroupPad.toPx() }
     // The row draws the line above itself unless it is the group's first, which sits at the group's padding
     var first by remember { mutableStateOf(true) }
+    val press = rememberRcPress()
     Row(
         Modifier
             .fillMaxWidth()
             .onPlaced { first = it.positionInParent().y <= pad + 0.5f }
             .drawBehind { if (!first) drawRect(line, size = Size(size.width, 1.dp.toPx())) }
-            .then(if (onClick != null) Modifier.rcButton(label, onClick = onClick) else Modifier.semantics(mergeDescendants = true) {})
+            // After the line, so only the row's content shrinks
+            .rcPressScale(press)
+            .then(if (onClick != null) Modifier.rcButton(label, press = press, onClick = onClick) else Modifier.semantics(mergeDescendants = true) {})
             .heightIn(min = 64.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -145,7 +150,8 @@ fun OnState() {
 fun PillButton(text: String, ink: Boolean, onClick: () -> Unit) {
     val c = RcTheme.colors
     val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.sizeIn(minHeight = 48.dp).rcButton(text, onClick = onClick), contentAlignment = Alignment.Center) {
+    val press = rememberRcPress()
+    Box(Modifier.rcPressScale(press).sizeIn(minHeight = 48.dp).rcButton(text, press = press, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .height(36.dp)

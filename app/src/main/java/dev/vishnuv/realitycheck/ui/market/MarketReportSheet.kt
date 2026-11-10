@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -154,13 +156,15 @@ fun MarketReportContent(
 @Composable
 private fun ReasonRow(label: String, working: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Row(
         Modifier
+            .rcPressScale(press)
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(c.card)
-            .rcButton(label, enabled = enabled, onClick = onClick)
+            .rcButton(label, enabled = enabled, press = press, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

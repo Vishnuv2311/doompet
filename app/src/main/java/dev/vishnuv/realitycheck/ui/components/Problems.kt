@@ -1,7 +1,13 @@
 package dev.vishnuv.realitycheck.ui.components
 
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
@@ -89,8 +95,8 @@ import kotlinx.coroutines.launch
 /** False when the phone has animations turned off in system settings. */
 @Composable
 fun rememberMotionOn(): Boolean {
-    val resolver = LocalContext.current.contentResolver
-    return remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
+    val context = LocalContext.current
+    return remember { motionOn(context) }
 }
 
 enum class ProblemIcon(val vector: ImageVector) {
@@ -219,23 +225,38 @@ private fun ProblemBody(shown: Shown, boxed: Boolean) {
     }
 }
 
-/** Shakes sideways three times (4 dp, 300 ms) each time [key] changes to something other than null. */
+/**
+ * Each time [key] changes to something other than null: one Reject tick (at most once per 2 s, [RejectTick]), and a
+ * decaying shake sideways, 8 dp at first, about 420 ms (owner's pick, 2026-11-10). With animations off only the tick.
+ * Pair it with a marked field ([problemField]) and a [ProblemLine] under it.
+ */
 fun Modifier.problemShake(key: Any?): Modifier = composed {
     val motion = rememberMotionOn()
+    val haptics = LocalHapticFeedback.current
     val x = remember { Animatable(0f) }
     LaunchedEffect(key) {
-        if (key == null || !motion) return@LaunchedEffect
-        delay(80)
+        if (key == null) return@LaunchedEffect
+        RejectTick.play(haptics)
+        if (!motion) return@LaunchedEffect
         x.animateTo(0f, keyframes {
-            durationMillis = 300
-            -4f at 50
-            4f at 100
-            -4f at 150
-            4f at 200
-            -2f at 250
+            durationMillis = SHAKE_MS
+            -8f at SHAKE_MS * 20 / 100 using FastOutSlowInEasing
+            6.4f at SHAKE_MS * 40 / 100 using FastOutSlowInEasing
+            -4f at SHAKE_MS * 60 / 100 using FastOutSlowInEasing
+            2f at SHAKE_MS * 80 / 100 using FastOutSlowInEasing
         })
     }
     graphicsLayer { translationX = x.value * density }
+}
+
+private const val SHAKE_MS = 420
+
+/** A field that was wrong: a danger edge and a pale wash of it over [fill], faded in. Put it where the field's background goes. */
+fun Modifier.problemField(wrong: Boolean, fill: Color, shape: Shape): Modifier = composed {
+    val c = RcTheme.colors
+    val wash by animateColorAsState(if (wrong) lerp(fill, c.danger, 0.08f) else fill, tween(200), label = "fieldWash")
+    val edge by animateColorAsState(if (wrong) c.danger else c.danger.copy(alpha = 0f), tween(200), label = "fieldEdge")
+    background(wash, shape).border(1.5.dp, edge, shape)
 }
 
 /**

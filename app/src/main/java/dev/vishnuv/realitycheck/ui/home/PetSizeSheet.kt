@@ -111,7 +111,8 @@ fun PetSizeSheet(
             Text(stringResource(R.string.pet_size_hint), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             if (failed) Text(stringResource(R.string.pet_size_failed), color = c.danger, style = MaterialTheme.typography.bodyMedium)
             RcAccentButton(
-                stringResource(if (saving) R.string.pet_size_saving else R.string.pet_size_save),
+                stringResource(R.string.pet_size_save),
+                busy = saving,
                 onClick = {
                     if (!saving) {
                         saving = true

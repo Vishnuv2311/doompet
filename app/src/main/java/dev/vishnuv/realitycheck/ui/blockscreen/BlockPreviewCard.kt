@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.blockscreen
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -74,8 +76,10 @@ fun BlockPreviewPhone(onClick: () -> Unit, modifier: Modifier = Modifier, screen
     val c = RcTheme.colors
     val system = LocalDensity.current
     val density = remember(system.density) { Density(system.density, 1f) }
+    val press = rememberRcPress()
     Box(
         modifier
+            .rcPressScale(press)
             .size(PREVIEW_W_DP.dp, PREVIEW_H_DP.dp)
             .clip(PhoneShape)
             .background(c.background),
@@ -107,7 +111,7 @@ fun BlockPreviewPhone(onClick: () -> Unit, modifier: Modifier = Modifier, screen
             Icon(Icons.Rounded.OpenInFull, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
         }
         // On top, so the block screen's own buttons never take the tap
-        Box(Modifier.matchParentSize().rcButton(stringResource(R.string.block_preview_card_see_the_block_screen_full), onClick = onClick))
+        Box(Modifier.matchParentSize().rcButton(stringResource(R.string.block_preview_card_see_the_block_screen_full), press = press, onClick = onClick))
     }
 }
 

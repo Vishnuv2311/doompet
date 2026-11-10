@@ -319,8 +319,7 @@ private fun CheckPage(state: YourAiState, actions: CheckActions) {
         }
         Spacer(Modifier.size(4.dp))
         RcSecondaryButton(stringResource(R.string.your_ai_play), actions.play, Modifier.fillMaxWidth(), enabled = state.canSave)
-        if (state.saving) SavingButton()
-        else RcAccentButton(stringResource(R.string.your_ai_tab_save_to_my_scenes), actions.save, Modifier.fillMaxWidth(), enabled = state.canSave)
+        RcAccentButton(stringResource(R.string.your_ai_tab_save_to_my_scenes), actions.save, Modifier.fillMaxWidth(), enabled = state.canSave, busy = state.saving)
         val error = state.error
         ProblemLine(error?.text, action = error?.action?.label(), onAction = error?.action?.let { a -> { actions.onProblem(a) } })
         RcTextAction(stringResource(R.string.your_ai_remove_all), actions.startAgain)
@@ -362,23 +361,6 @@ private fun PageHead(step: Int, title: String) {
 @Composable
 private fun Note(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = RcTheme.colors.textSecondary)
-}
-
-@Composable
-private fun SavingButton() {
-    val c = RcTheme.colors
-    val saving = stringResource(R.string.your_ai_saving)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = RcDimens.ButtonHeight)
-            .clip(RoundedCornerShape(RcDimens.ButtonRadius))
-            .background(c.accent.copy(alpha = 0.4f))
-            .semantics { contentDescription = saving },
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.onAccent)
-    }
 }
 
 @Composable

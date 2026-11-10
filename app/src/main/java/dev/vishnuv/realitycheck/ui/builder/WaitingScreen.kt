@@ -1,5 +1,17 @@
 package dev.vishnuv.realitycheck.ui.builder
 
+import dev.vishnuv.realitycheck.ui.components.rcEdge
+import dev.vishnuv.realitycheck.ui.components.RollingNumber
+import dev.vishnuv.realitycheck.ui.components.RcCheckBadge
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
 import dev.vishnuv.realitycheck.util.str
 import androidx.compose.ui.res.stringResource
 import android.Manifest
@@ -152,6 +164,8 @@ fun WaitingScreen(
                     progress,
                     Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f) },
                 )
+                Spacer(Modifier.height(16.dp))
+                JobSteps(done, total, arriving)
                 Spacer(Modifier.height(12.dp))
                 Status(arriving, waitLine, onRetryFetch)
                 Spacer(Modifier.height(24.dp))
@@ -201,8 +215,8 @@ private fun WaitingStage(done: Int, total: Int) {
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    "$done",
+                RollingNumber(
+                    done,
                     style = MaterialTheme.typography.displaySmall.copy(
                         fontSize = 80.sp,
                         lineHeight = 80.sp,
@@ -224,6 +238,73 @@ private fun WaitingStage(done: Int, total: Int) {
             }
             Spacer(Modifier.height(6.dp))
         }
+    }
+}
+
+private enum class StepState { DONE, NOW, NEXT }
+
+// Where the job is, by name (owner's pick, 2026-11-10): planning, drawing (its count rolls), then on its way to the
+// phone. Done steps are ticked, the current one spins. Made: one Confirm tick.
+@Composable
+private fun JobSteps(done: Int, total: Int, arriving: MakePhase.Arriving?) {
+    val c = RcTheme.colors
+    val haptics = LocalHapticFeedback.current
+    val made = arriving != null && !arriving.failed
+    LaunchedEffect(made) { if (made) haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    val drawn = arriving != null || (total > 0 && done >= total)
+    val plan = if (done > 0 || drawn) StepState.DONE else StepState.NOW
+    val draw = when {
+        drawn -> StepState.DONE
+        done > 0 -> StepState.NOW
+        else -> StepState.NEXT
+    }
+    val pack = when {
+        arriving?.failed == true -> StepState.NEXT
+        drawn -> StepState.NOW
+        else -> StepState.NEXT
+    }
+    val body = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(c.card)
+            .rcEdge(c, RoundedCornerShape(18.dp))
+            .clearAndSetSemantics { }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        StepRow(plan) { Text(stringResource(R.string.waiting_step_plan), style = body, color = stepInk(plan)) }
+        StepRow(draw) {
+            Text(stringResource(R.string.waiting_step_draw), style = body, color = stepInk(draw))
+            if (total > 0) {
+                Text(" · ", style = body, color = c.textSecondary)
+                RollingNumber(done.coerceAtMost(total), style = body, color = stepInk(draw))
+                Text(stringResource(R.string.waiting_step_of, total), style = body, color = stepInk(draw))
+            }
+        }
+        StepRow(pack) { Text(stringResource(R.string.waiting_step_pack), style = body, color = stepInk(pack)) }
+    }
+}
+
+@Composable
+private fun stepInk(state: StepState): Color = if (state == StepState.NEXT) RcTheme.colors.textSecondary else RcTheme.colors.textPrimary
+
+@Composable
+private fun StepRow(state: StepState, text: @Composable () -> Unit) {
+    val c = RcTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            Crossfade(state, animationSpec = tween(200), label = "step") { s ->
+                when (s) {
+                    StepState.DONE -> RcCheckBadge(size = 20.dp)
+                    StepState.NOW -> CircularProgressIndicator(Modifier.size(16.dp), color = c.textPrimary, trackColor = c.textTertiary, strokeWidth = 2.dp)
+                    StepState.NEXT -> Box(Modifier.size(16.dp).border(1.5.dp, c.textTertiary, CircleShape))
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) { text() }
     }
 }
 

@@ -59,6 +59,7 @@ import dev.vishnuv.realitycheck.ui.components.RcAccentButton
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.ProblemLine
 import dev.vishnuv.realitycheck.ui.components.problemShake
+import dev.vishnuv.realitycheck.ui.components.problemField
 import dev.vishnuv.realitycheck.ui.update.Updates
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
@@ -131,10 +132,10 @@ private fun SignInStep(state: JoinUi, onSignIn: () -> Unit) {
     Heading(stringResource(R.string.join_steps_sign_in_to_share), stringResource(R.string.join_steps_sharing_a_scene_needs_a))
     MarketProblem(state.error)
     RcAccentButton(
-        if (state.busy) stringResource(R.string.join_steps_signing_in) else stringResource(R.string.join_steps_sign_in_with_google),
+        stringResource(R.string.join_steps_sign_in_with_google),
         onSignIn,
         Modifier.fillMaxWidth().padding(top = 16.dp),
-        enabled = !state.busy,
+        busy = state.busy,
     )
 }
 
@@ -147,6 +148,7 @@ private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -
     )
     MarketField(
         modifier = Modifier.problemShake(state.error),
+        wrong = state.error != null,
         label = stringResource(R.string.join_steps_handle),
         value = state.text,
         onChange = onText,
@@ -206,10 +208,11 @@ private fun RulesStep(state: JoinUi, onAgree: (Boolean) -> Unit, onJoin: () -> U
     AgreeRow(state.agreed, onAgree)
     MarketProblem(state.error)
     RcAccentButton(
-        if (state.busy) stringResource(R.string.join_steps_joining) else stringResource(R.string.join_steps_agree_and_join),
+        stringResource(R.string.join_steps_agree_and_join),
         onJoin,
         Modifier.fillMaxWidth().padding(top = 12.dp),
         enabled = canAgree(state.rules, state.agreed, state.busy, state.rulesOutdated),
+        busy = state.busy,
     )
 }
 
@@ -251,6 +254,8 @@ internal fun MarketField(
     minLines: Int = 1,
     maxLines: Int = 1,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    // What was typed was refused: the field is marked until it changes
+    wrong: Boolean = false,
 ) {
     val c = RcTheme.colors
     val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = c.textPrimary)
@@ -258,7 +263,7 @@ internal fun MarketField(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(c.card)
+            .problemField(wrong, c.card, RoundedCornerShape(20.dp))
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = c.textSecondary)

@@ -110,6 +110,7 @@ internal fun SubmitContent(
         )
         MarketField(
             modifier = Modifier.problemShake(nameLine),
+            wrong = nameLine != null,
             label = stringResource(R.string.submit_name),
             value = name,
             onChange = { name = it.take(MAX_NAME_LENGTH) },
@@ -119,6 +120,7 @@ internal fun SubmitContent(
         Spacer(Modifier.height(12.dp))
         MarketField(
             modifier = Modifier.problemShake(ideaLine),
+            wrong = ideaLine != null,
             label = stringResource(R.string.submit_idea),
             value = idea,
             onChange = { idea = it.take(MAX_IDEA_LENGTH) },
@@ -152,10 +154,11 @@ internal fun SubmitContent(
         val (action, onAction) = lineAction
         MarketProblem(sendLine, onRetry = onAction?.takeIf { !sending }, action = action)
         RcAccentButton(
-            if (sending) stringResource(R.string.submit_sending) else stringResource(R.string.submit_send),
+            stringResource(R.string.submit_send),
             { onSend(name, idea, style) },
             Modifier.fillMaxWidth().padding(top = 16.dp),
             enabled = !sending && submitFieldsOk(name, idea),
+            busy = sending,
         )
     }
 }

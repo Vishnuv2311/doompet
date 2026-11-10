@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.onboarding
 
 import androidx.compose.ui.res.stringResource
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -178,11 +180,13 @@ internal fun PinnedButton(text: String, onClick: () -> Unit, modifier: Modifier 
 @Composable
 private fun ThrowPill(copy: WelcomeCopy, enabled: Boolean, onClick: () -> Unit) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Box(
         Modifier
+            .rcPressScale(press)
             .height(48.dp)
             .clip(CircleShape)
-            .rcButton(copy.pill, enabled = enabled, onClick = onClick),
+            .rcButton(copy.pill, enabled = enabled, press = press, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(

@@ -1,6 +1,17 @@
 package dev.vishnuv.realitycheck.ui.settings
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -110,12 +121,14 @@ fun SettingsContent(
             .rcContentWidth(),
     ) {
         // The 44 dp bordered square is the look; the 48 dp box around it is the button
+        val press = rememberRcPress()
         Box(
             Modifier
+                .rcPressScale(press)
                 .padding(horizontal = 18.dp, vertical = 4.dp)
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(RoundedCornerShape(RcDimens.IconButtonRadius))
-                .rcButton(stringResource(R.string.action_back), onClick = onBack),
+                .rcButton(stringResource(R.string.action_back), press = press, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             // Drawn only: the 48 dp box above is the one button TalkBack finds
@@ -269,46 +282,62 @@ private fun UnreadCount(count: Int) {
     )
 }
 
-// System, Light, Dark: three equal segments with an icon each, the chosen one filled with ink
+// System, Light, Dark: three equal segments with an icon each. One ink pill slides to the chosen one, with a tick.
 @Composable
 private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
     val c = RcTheme.colors
-    Row(
+    val haptics = LocalHapticFeedback.current
+    val motion = rememberMotionOn()
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(52.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.card)
-            .padding(horizontal = 2.dp)
-            .selectableGroup(),
+            .padding(horizontal = 2.dp),
     ) {
-        ThemeMode.entries.forEach { mode ->
-            val on = mode == selected
-            val (icon, name) = when (mode) {
-                ThemeMode.SYSTEM -> Icons.Outlined.Contrast to stringResource(R.string.settings_system)
-                ThemeMode.LIGHT -> Icons.Outlined.LightMode to stringResource(R.string.settings_light)
-                ThemeMode.DARK -> Icons.Outlined.DarkMode to stringResource(R.string.settings_dark)
-            }
-            val tint = if (on) c.onSegment else c.textSecondary
-            // The segment fills the bar's height so the whole 52 dp is the target; the pill is inset inside it
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(mode) })
-                    .padding(horizontal = 2.dp, vertical = 4.dp),
-            ) {
-                Row(
+        val each = maxWidth / ThemeMode.entries.size
+        val x by animateDpAsState(each * selected.ordinal, if (motion) spring(dampingRatio = 0.8f, stiffness = 500f) else snap(), label = "themeThumb")
+        // The pill, inset as each segment insets it
+        Box(
+            Modifier
+                .offset(x = x)
+                .width(each)
+                .fillMaxHeight()
+                .padding(horizontal = 2.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(c.segment),
+        )
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            ThemeMode.entries.forEach { mode ->
+                val on = mode == selected
+                val (icon, name) = when (mode) {
+                    ThemeMode.SYSTEM -> Icons.Outlined.Contrast to stringResource(R.string.settings_system)
+                    ThemeMode.LIGHT -> Icons.Outlined.LightMode to stringResource(R.string.settings_light)
+                    ThemeMode.DARK -> Icons.Outlined.DarkMode to stringResource(R.string.settings_dark)
+                }
+                val tint by animateColorAsState(if (on) c.onSegment else c.textSecondary, tween(150), label = "themeTint")
+                // The segment fills the bar's height so the whole 52 dp is the target; the pill is inset inside it
+                Box(
                     Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (on) c.segment else c.card)
-                        .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .selectable(selected = on, role = Role.RadioButton, onClick = {
+                            if (!on) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onSelect(mode)
+                        })
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
                 ) {
-                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-                    Text(name, style = MaterialTheme.typography.titleSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Row(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                        Text(name, style = MaterialTheme.typography.titleSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    }
                 }
             }
         }

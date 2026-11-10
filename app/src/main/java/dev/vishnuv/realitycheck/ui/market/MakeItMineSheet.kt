@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
@@ -194,13 +196,15 @@ private fun Theirs(name: String, still: ImageBitmap?, modifier: Modifier = Modif
 @Composable
 private fun AddPhoto(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Column(
         modifier
+            .rcPressScale(press)
             .height(BOX_H)
             .clip(BOX_SHAPE)
             .background(c.tile)
             .border(BorderStroke(1.5.dp, c.textTertiary), BOX_SHAPE)
-            .rcButton(stringResource(R.string.our_ai_tab_add_your_photo), enabled = enabled, onClick = onClick),
+            .rcButton(stringResource(R.string.our_ai_tab_add_your_photo), enabled = enabled, press = press, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
@@ -231,13 +235,15 @@ private fun Tag(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun WayRow(title: String, line: String, end: String?, onClick: () -> Unit, enabled: Boolean = true) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Row(
         Modifier
+            .rcPressScale(press)
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.card)
-            .rcButton(listOfNotNull(title, line, end).joinToString(". ") { it.trimEnd('.') }, enabled = enabled, onClick = onClick)
+            .rcButton(listOfNotNull(title, line, end).joinToString(". ") { it.trimEnd('.') }, enabled = enabled, press = press, onClick = onClick)
             .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

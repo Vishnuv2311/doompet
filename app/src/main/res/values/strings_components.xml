@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rc_components_clear_search">Clear search</string>
+    <!-- Said by TalkBack on a button that is waiting for what it started -->
+    <string name="rc_busy">Working on it</string>
 </resources>

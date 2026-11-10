@@ -1,6 +1,10 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -380,11 +384,15 @@ internal fun SceneDetailContent(
                     Spacer(Modifier.height(8.dp))
                 }
                 Spacer(Modifier.height(4.dp))
+                val haptics = LocalHapticFeedback.current
                 RcCard(Modifier.fillMaxWidth()) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .toggleable(value = livingAlwaysOn, role = Role.Switch, onValueChange = onLivingAlwaysOn),
+                            .toggleable(value = livingAlwaysOn, role = Role.Switch, onValueChange = { on ->
+                                haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                                onLivingAlwaysOn(on)
+                            }),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -450,12 +458,14 @@ internal fun SceneDetailContent(
 @Composable
 private fun ActionTile(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Column(
         modifier = modifier
+            .rcPressScale(press)
             .height(76.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(c.card)
-            .rcButton(label, onClick = onClick),
+            .rcButton(label, press = press, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {

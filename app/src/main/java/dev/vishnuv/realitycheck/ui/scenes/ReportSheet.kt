@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.scenes
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -147,11 +149,13 @@ private fun Reasons(report: ReportState, onReason: (ReportReason) -> Unit, onRet
     )
     ReportReason.entries.forEachIndexed { i, reason ->
         if (i > 0) HorizontalDivider(color = c.border)
+        val press = rememberRcPress()
         Row(
             Modifier
+                .rcPressScale(press)
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .rcButton(reason.label, enabled = sending == null) { onReason(reason) }
+                .rcButton(reason.label, enabled = sending == null, press = press) { onReason(reason) }
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

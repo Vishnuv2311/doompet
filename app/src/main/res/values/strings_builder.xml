@@ -229,5 +229,9 @@
     <string name="redo_fetch">Your fixed frames didn\'t reach your phone.</string>
     <string name="redo_copy_remake_frames">Remake %1$s</string>
     <string name="scene_preview_won_t_play">This scene won\'t play right now.</string>
-    <string name="your_ai_saving">Saving…</string>
+    <!-- The steps of a scene being made, on the waiting screen -->
+    <string name="waiting_step_plan">Planning the scene</string>
+    <string name="waiting_step_draw">Drawing frames</string>
+    <string name="waiting_step_of">\u0020of %1$d</string>
+    <string name="waiting_step_pack">Sending it to your phone</string>
 </resources>

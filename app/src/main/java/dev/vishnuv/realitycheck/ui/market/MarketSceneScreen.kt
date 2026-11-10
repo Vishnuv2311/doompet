@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
@@ -582,14 +584,16 @@ internal fun ReelStage(
                     .padding(horizontal = 6.dp, vertical = 2.dp)
                     .clearAndSetSemantics { },
             )
+            val press = rememberRcPress()
             Box(
                 Modifier
+                    .rcPressScale(press)
                     .align(Alignment.BottomEnd)
                     .padding(end = 56.dp, bottom = 16.dp)
                     .height(40.dp)
                     .clip(RoundedCornerShape(13.dp))
                     .background(c.accent)
-                    .rcButton(stringResource(R.string.market_scene_scroll_a_reel)) {
+                    .rcButton(stringResource(R.string.market_scene_scroll_a_reel), press = press) {
                         // Only ever forward: the page's tint comes round again (reelTint), the reel never rewinds
                         reelPage += 1
                         onScroll()

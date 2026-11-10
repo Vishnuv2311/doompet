@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.limits
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -67,6 +69,13 @@ import dev.vishnuv.realitycheck.blockscreen.Shown
 import dev.vishnuv.realitycheck.blockscreen.TextLayer
 import dev.vishnuv.realitycheck.limits.DEFAULT_LIMIT_MIN
 import dev.vishnuv.realitycheck.limits.LIMIT_PRESETS_MIN
+import dev.vishnuv.realitycheck.limits.MAX_LIMIT_MIN
+import dev.vishnuv.realitycheck.ui.components.HoldStepButton
+import dev.vishnuv.realitycheck.ui.components.LimitRuler
+import dev.vishnuv.realitycheck.ui.components.PresetRow
+import dev.vishnuv.realitycheck.ui.components.RollingNumber
+import dev.vishnuv.realitycheck.ui.components.rememberBoundNudge
+import androidx.compose.runtime.rememberUpdatedState
 import dev.vishnuv.realitycheck.limits.stepMinutes
 import dev.vishnuv.realitycheck.ui.blockscreen.BlockPreviewPhone
 import dev.vishnuv.realitycheck.ui.blockscreen.BlockPreviewScreen
@@ -201,8 +210,17 @@ internal fun AppLimitSheetBody(
             )
         }
         Spacer(Modifier.height(22.dp))
+        // One step, if it moves (5 to 720 minutes)
+        val latest by rememberUpdatedState(value)
+        fun step(direction: Int): Boolean {
+            val next = stepMinutes(latest, direction)
+            if (next == latest) return false
+            onValue(next)
+            return true
+        }
+        val nudge = rememberBoundNudge()
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(Icons.Rounded.Remove, stringResource(R.string.app_limit_shorter), well) { onValue(stepMinutes(value, -1)) }
+            HoldStepButton(Icons.Rounded.Remove, stringResource(R.string.app_limit_shorter), well, onStep = { step(-1) }, onBound = { nudge.push(-1) })
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 val text = formatMinutes(value)
                 // Sized in dp, not sp: a big font setting would push "1h 15m" past the room between the
@@ -213,8 +231,9 @@ internal fun AppLimitSheetBody(
                     else -> 38.dp
                 }
                 Box(Modifier.height(80.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        text,
+                    RollingNumber(
+                        value,
+                        format = ::formatMinutes,
                         style = MaterialTheme.typography.displaySmall.copy(
                             fontSize = with(LocalDensity.current) { size.toSp() },
                             lineHeight = with(LocalDensity.current) { (size + 4.dp).toSp() },
@@ -222,39 +241,18 @@ internal fun AppLimitSheetBody(
                             fontFeatureSettings = "tnum",
                         ),
                         color = c.textPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        modifier = nudge.modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
                 Text(stringResource(R.string.app_limit_a_day), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             }
-            StepButton(Icons.Rounded.Add, stringResource(R.string.app_limit_longer), well) { onValue(stepMinutes(value, +1)) }
+            HoldStepButton(Icons.Rounded.Add, stringResource(R.string.app_limit_longer), well, onStep = { step(+1) }, onBound = { nudge.push(+1) })
         }
-        Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LIMIT_PRESETS_MIN.forEach { preset ->
-                val on = preset == value
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (on) c.selected else well)
-                        .selectable(selected = on, role = Role.RadioButton) { onValue(preset) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Grey on the dark well is under 4.5:1, so the unchosen presets are full-strength text
-                    Text(
-                        formatMinutes(preset),
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                        color = if (on) c.onSelected else c.textPrimary,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
+        Spacer(Modifier.height(10.dp))
+        LimitRuler(value, max = MAX_LIMIT_MIN, tickEvery = 5, longEvery = 30, dpPerUnit = 3.dp)
+        Spacer(Modifier.height(14.dp))
+        // Grey on the dark well is under 4.5:1, so the unchosen presets are full-strength text
+        PresetRow(LIMIT_PRESETS_MIN, selected = value, well = well, label = ::formatMinutes, onPick = onValue)
         Spacer(Modifier.height(16.dp))
         Text(
             limitHelper(app, value, usedMs),
@@ -397,14 +395,16 @@ private fun DefaultTag() {
 private fun SmallButton(icon: ImageVector, text: String, onClick: () -> Unit) {
     val c = RcTheme.colors
     val shape = RoundedCornerShape(16.dp)
+    val press = rememberRcPress()
     Row(
         Modifier
+            .rcPressScale(press)
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(if (c.isDark) RaisedDark else Color.White)
             .then(if (c.isDark) Modifier else Modifier.border(1.dp, c.tileLine, shape))
-            .rcButton(text, onClick = onClick)
+            .rcButton(text, press = press, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -452,19 +452,6 @@ private const val STACK_FONT_SCALE = 1.5f
 // at the card's own colour the buttons vanished into it
 private val RaisedDark = Color(0xFF4A423C)
 
-@Composable
-private fun StepButton(icon: ImageVector, description: String, fill: Color, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(64.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .rcButton(description, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = RcTheme.colors.textPrimary, modifier = Modifier.size(28.dp))
-    }
-}
 
 // ---- Previews: the sheet in each block screen state, light and dark, and at a large font ----
 

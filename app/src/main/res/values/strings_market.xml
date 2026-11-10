@@ -2,13 +2,11 @@
 <resources>
     <string name="join_steps_sign_in_to_share">Sign in to share</string>
     <string name="join_steps_sharing_a_scene_needs_a">Sharing a scene needs a DoomPet account. Sign in with Google.</string>
-    <string name="join_steps_signing_in">Signing in…</string>
     <string name="join_steps_sign_in_with_google">Sign in with Google</string>
     <string name="join_steps_your_handle_shows_on_every">Your handle shows on every scene you share.</string>
     <string name="join_steps_continue">Continue</string>
     <string name="join_steps_market_rules">Market rules</string>
     <string name="join_steps_couldn_t_load_the_rules">Couldn\'t load the rules.</string>
-    <string name="join_steps_joining">Joining…</string>
     <string name="join_steps_agree_and_join">Agree and join</string>
     <string name="make_it_mine_keep_the_idea_change_the">Keep the idea. Change the pet.</string>
     <string name="make_it_mine_same_throws_and_same_stages">Same throws and same stages as %1$s, with your photo as the pet.</string>
@@ -32,7 +30,6 @@
     <string name="market_scene_its_day">Its day</string>
     <string name="market_scene_of_reels">%1$s of %2$s reels</string>
     <string name="market_use_it">Use it</string>
-    <string name="market_getting_it">Getting it</string>
     <string name="market_in_use">In use</string>
     <string name="market_stage_open_its_page">%1$s, open its page</string>
     <string name="market_stage_market">Market</string>
@@ -53,7 +50,6 @@
     <string name="scene_market_section_put_in_the_market">Put in the market</string>
     <string name="scene_market_section_take_it_out_of_the_2">Take it out of the market</string>
     <string name="submit_what_happens_people_see_this">What happens. People see this, and Make it mine uses it.</string>
-    <string name="submit_sending">Sending…</string>
     <string name="submit_send">Send</string>
     <string name="join_update_doompet_to_read_the">Update DoomPet to read the new rules.</string>
     <string name="join_change_your_handle">Change your handle</string>

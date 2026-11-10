@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.builder
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -339,13 +341,15 @@ private fun ClipRowView(
 @Composable
 private fun PlayPill(playing: Boolean, label: String, onClick: () -> Unit) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Row(
         Modifier
+            .rcPressScale(press)
             .minimumInteractiveComponentSize()
             .heightIn(min = 32.dp)
             .clip(CircleShape)
             .background(c.card)
-            .rcButton(label, onClick = onClick)
+            .rcButton(label, press = press, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -287,12 +289,14 @@ internal fun MarketStage(
 @Composable
 internal fun ThrowOneButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Row(
         modifier
+            .rcPressScale(press)
             .height(40.dp)
             .clip(RoundedCornerShape(13.dp))
             .background(c.inverse.copy(alpha = 0.12f))
-            .rcButton(stringResource(R.string.market_stage_throw_one), onClick = onClick)
+            .rcButton(stringResource(R.string.market_stage_throw_one), press = press, onClick = onClick)
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

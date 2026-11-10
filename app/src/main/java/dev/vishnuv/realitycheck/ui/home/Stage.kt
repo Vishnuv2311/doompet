@@ -1,6 +1,26 @@
 package dev.vishnuv.realitycheck.ui.home
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import dev.vishnuv.realitycheck.ui.components.RcMotion
+import dev.vishnuv.realitycheck.ui.components.rememberMotionOn
+import kotlinx.coroutines.launch
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
@@ -61,6 +81,8 @@ fun Stage(
     // The market and a scene's page set it: their count starts known and only Throw one moves it, so nothing has to
     // catch up. Their throws aren't spaced out as over reels, so every tap throws (as the builder's Throw does).
     everyRiseHits: Boolean = false,
+    // Home's: hops, squashes when a throw lands, hides while the pet flies to another screen, and hands over a picture
+    motion: StageMotion? = null,
 ) {
     val c = RcTheme.colors
     val pool = if (dead) c.stageCold else c.stagePool
@@ -72,6 +94,15 @@ fun Stage(
     val floorFadePx = with(density) { FLOOR_FADE_DP.dp.toPx() }
     BoxWithConstraints(
         modifier
+            .then(
+                if (motion == null) Modifier
+                else Modifier.onGloballyPositioned { coords ->
+                    val at = coords.positionInRoot()
+                    val left = at.x + (coords.size.width - petPx) / 2f
+                    val top = at.y + petYPx - petPx / 2f
+                    motion.bounds = Rect(left, top, left + petPx, top + petPx)
+                },
+            )
             .drawBehind {
                 if (!light) return@drawBehind
                 val centre = Offset(size.width / 2, petYPx + spotDrop(petPx, dead))
@@ -92,7 +123,7 @@ fun Stage(
     ) {
         val sizePx = with(density) { petSize.roundToPx() }.coerceAtLeast(1)
         if (!LocalInspectionMode.current) {
-            StagePlayerView(prepare, count, limit, petYPx, sizePx, constraints.maxWidth, constraints.maxHeight, still, everyRiseHits)
+            StagePlayerView(prepare, count, limit, petYPx, sizePx, constraints.maxWidth, constraints.maxHeight, still, everyRiseHits, motion)
         }
         // TalkBack finds the pet where it stands, not as the whole screen. It comes after the player's view,
         // which would otherwise cover it and hide it from accessibility.
@@ -121,9 +152,27 @@ private fun StagePlayerView(
     stageH: Int,
     still: Boolean,
     everyRiseHits: Boolean,
+    motion: StageMotion?,
 ) {
-    val host = hostRect(stageW, stageH, petYPx, sizePx, SceneOverlay.MARGIN_DP * LocalDensity.current.density)
+    val marginPx = SceneOverlay.MARGIN_DP * LocalDensity.current.density
+    val host = hostRect(stageW, stageH, petYPx, sizePx, marginPx)
     val player = remember { StagePlayer(still, everyRiseHits) }
+    val scope = rememberCoroutineScope()
+    val motionOn = rememberMotionOn()
+    val hostNow by rememberUpdatedState(host)
+    val sizeNow by rememberUpdatedState(sizePx)
+    DisposableEffect(motion) {
+        if (motion != null) {
+            // The pet's square in the host: MARGIN_DP in from its left, at TARGET_Y of its height
+            motion.capture = { player.capture(marginPx.roundToInt(), (hostNow.height * SceneOverlay.TARGET_Y).roundToInt(), sizeNow) }
+            player.onLand = { if (motionOn) scope.launch { motion.squash() } }
+            player.onShown = { motion.shown = true }
+        }
+        onDispose {
+            motion?.capture = null
+            motion?.shown = false
+        }
+    }
     DisposableEffect(Unit) { onDispose(player::release) }
     // A new prepare (another scene was picked) or a new size builds the scene again. Scenes.prepare already
     // falls back to the cat for a missing or broken pack; if even that failed, the light shows alone.
@@ -136,13 +185,66 @@ private fun StagePlayerView(
         onStopOrDispose { player.pause() }
     }
     SideEffect { player.update(count, limit) }
+    // Squash and hop pivot on the pet's feet
+    val pivot = TransformOrigin(
+        (marginPx + sizePx / 2f) / host.width.coerceAtLeast(1),
+        (host.height * SceneOverlay.TARGET_Y + sizePx) / host.height.coerceAtLeast(1),
+    )
     AndroidView(
         factory = player::attach,
-        modifier = Modifier.layout { measurable, constraints ->
-            val placeable = measurable.measure(Constraints.fixed(host.width, host.height))
-            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(host.left, host.top) }
-        },
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(Constraints.fixed(host.width, host.height))
+                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(host.left, host.top) }
+            }
+            .then(
+                if (motion == null) Modifier
+                else Modifier.graphicsLayer {
+                    val q = motion.squashValue
+                    transformOrigin = pivot
+                    scaleX = 1f - SQUASH_X * q
+                    scaleY = 1f - SQUASH_Y * q
+                    translationY = (SQUASH_DROP_DP * q - motion.hopValue) * density
+                    alpha = if (motion.hidden || motion.hide()) 0f else 1f
+                },
+            ),
     )
+}
+
+/**
+ * Home's stage, beyond the scene itself (owner's picks, 2026-11-10): the pet hops after a saved limit, squashes and
+ * springs back when a throw lands, and hides while it flies to Scenes and back. [bounds] is where the pet stands, in
+ * root pixels; [snapshot] draws it as it is now.
+ */
+@Stable
+class StageMotion {
+    private val hop = Animatable(0f)
+    private val squashing = Animatable(0f)
+    internal val hopValue: Float get() = hop.value
+    internal val squashValue: Float get() = squashing.value
+    var hidden by mutableStateOf(false)
+    // Read while drawing, so a flight can hide the pet without recomposing Home
+    var hide: () -> Boolean = { false }
+    var bounds: Rect? by mutableStateOf(null)
+        internal set
+    // The player has shown the scene since the stage came on screen
+    var shown by mutableStateOf(false)
+        internal set
+    internal var capture: (() -> Bitmap?)? = null
+
+    fun snapshot(): Bitmap? = capture?.invoke()
+
+    // One small hop: up 12 dp, then down on a bouncy spring
+    suspend fun hop() {
+        hop.animateTo(HOP_DP, tween(180, easing = FastOutSlowInEasing))
+        hop.animateTo(0f, RcMotion.bouncy())
+    }
+
+    // Squashes into the hit and springs back past still, like jelly
+    internal suspend fun squash() {
+        squashing.animateTo(1f, tween(110, easing = FastOutSlowInEasing))
+        squashing.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = 500f))
+    }
 }
 
 // Where the overlay's host goes so the pet lands centred at petY. The overlay puts its widget MARGIN_DP in
@@ -199,6 +301,9 @@ internal fun spotlight(pool: Color, edge: Color, dark: Boolean): Array<Pair<Floa
 // on screen only shows (a cold start reads 0 before today's count arrives; reels counted in the reel apps
 // played there).
 private class StagePlayer(private val still: Boolean, private val everyRiseHits: Boolean) {
+    // A throw landed on the pet; the scene was shown (Home's flight waits for it)
+    var onLand: (() -> Unit)? = null
+    var onShown: (() -> Unit)? = null
     private var layout: FrameLayout? = null
     private var laidOut = false
     private var scene: PreparedScene? = null
@@ -280,7 +385,26 @@ private class StagePlayer(private val still: Boolean, private val everyRiseHits:
         if (!laidOut) return
         overlay?.release()
         overlay = scene.player(layout.context, LayoutHost(layout), sizePx, motion = { if (still) Motion.OFF else Motion.FULL }, alwaysOn = false)
-            .also { if (visible) show(it) }
+            .also {
+                it.onCount = { _, _, animated -> if (animated) onLand?.invoke() }
+                if (visible) show(it)
+            }
+        // Drawn on the next frame
+        layout.post { onShown?.invoke() }
+    }
+
+    // The pet's square as it is drawn now, with nothing behind it. The scenes draw software bitmaps, so a plain
+    // canvas can take them.
+    fun capture(x: Int, y: Int, size: Int): Bitmap? {
+        val layout = layout ?: return null
+        if (overlay == null || layout.width == 0 || size <= 0) return null
+        return runCatching {
+            Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
+                val canvas = Canvas(bitmap)
+                canvas.translate(-x.toFloat(), -y.toFloat())
+                layout.draw(canvas)
+            }
+        }.getOrNull()
     }
 
     // Shown alive, and dead now
@@ -309,3 +433,8 @@ private const val LIGHT_FLAT = 0.5f
 private const val SPOT_STEPS = 8
 // How far above the floor the light fades out
 private const val FLOOR_FADE_DP = 56
+// The squash as a throw lands: 6% narrower, 3% shorter, 5 dp down at its deepest; the hop's height
+private const val SQUASH_X = 0.06f
+private const val SQUASH_Y = 0.03f
+private const val SQUASH_DROP_DP = 5f
+private const val HOP_DP = 12f

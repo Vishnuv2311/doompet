@@ -1,6 +1,9 @@
 package dev.vishnuv.realitycheck.ui.limits
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcClickable
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
@@ -388,12 +391,14 @@ private fun PausedBanner(reason: Access, onFix: (Access) -> Unit) {
     ) {
         Text(pausedLine(reason), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, modifier = Modifier.weight(1f))
         val label = if (reason == Access.USAGE) stringResource(R.string.limits_turn_on_usage_access) else stringResource(R.string.limits_turn_on_accessibility)
+        val press = rememberRcPress()
         Box(
             Modifier
+                .rcPressScale(press)
                 .height(48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(c.ink)
-                .rcButton(label) { onFix(reason) }
+                .rcButton(label, press = press) { onFix(reason) }
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -412,12 +417,14 @@ private fun LimitCard(app: AppRow, icon: ImageBitmap?, modifier: Modifier, onCli
     val line = if (c.isDark) c.textSecondary else c.onInkSecondary
     val circle = if (c.isDark) c.cardRaised else c.inkRaised
     val progress = app.usedMs?.let { (it.toDouble() / (limit * 60_000.0)).toFloat() } ?: 0f
+    val press = rememberRcPress()
     Column(
         modifier
+            .rcPressScale(press)
             .clip(CardRadius)
             .background(fill)
             .rcEdge(c, CardRadius)
-            .clickable(onClickLabel = stringResource(R.string.block_editor_change_the_limit), role = Role.Button, onClick = onClick)
+            .rcClickable(press, onClickLabel = stringResource(R.string.block_editor_change_the_limit), onClick = onClick)
             .heightIn(min = 168.dp)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,

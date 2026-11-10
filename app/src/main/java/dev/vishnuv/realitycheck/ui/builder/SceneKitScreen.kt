@@ -1,6 +1,9 @@
 package dev.vishnuv.realitycheck.ui.builder
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcClickable
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import android.content.Intent
@@ -153,11 +156,13 @@ private val KIT_STEPS = listOf(
 @Composable
 private fun KitStepRow(number: Int, title: String, text: String, now: Boolean, onClick: () -> Unit) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Row(
         Modifier
+            .rcPressScale(press)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .rcClickable(press, onClick = onClick)
             .semantics { selected = now }
             .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,

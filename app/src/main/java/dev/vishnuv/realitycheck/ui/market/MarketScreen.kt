@@ -1,6 +1,9 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import androidx.compose.ui.semantics.semantics
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -323,13 +326,16 @@ internal fun MarketContent(
                         boxed = true,
                     )
                     when {
-                        state.feed is MarketFeed.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp).clearAndSetSemantics { contentDescription = str(R.string.market_loading_the_market) },
-                                color = c.textPrimary,
-                                trackColor = c.textTertiary,
-                                strokeWidth = 2.dp,
-                            )
+                        // Tiles in their final shape while the list comes, so nothing jumps when it lands
+                        state.feed is MarketFeed.Loading -> LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxSize().semantics { contentDescription = str(R.string.market_loading_the_market) },
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = BAR_HEIGHT + barPad + 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            userScrollEnabled = false,
+                        ) {
+                            items(SKELETON_TILES) { SkeletonTile() }
                         }
                         else -> LazyVerticalGrid(
                             columns = GridCells.Fixed(3),
@@ -424,6 +430,9 @@ internal fun useLook(state: MarketUiState, listing: Listing, broken: Boolean): U
     else -> UseLook.USE
 }
 
+// Tiles shown while the market loads: three rows
+private const val SKELETON_TILES = 9
+
 private val BAR_HEIGHT = RcDimens.ButtonHeight + 18.dp + 12.dp
 
 // Use it (orange) and Make it mine, pinned over the tray
@@ -458,12 +467,19 @@ internal fun UseButton(look: UseLook, progress: () -> Float, onClick: () -> Unit
     val c = RcTheme.colors
     val filled by animateFloatAsState(if (look == UseLook.GETTING) progress() else 0f, tween(120), label = "useFill")
     val done = look == UseLook.IN_USE
+    // Got it and put in use while the button was watched: one Confirm tick
+    val haptics = LocalHapticFeedback.current
+    val before = remember { arrayOf(look) }
+    LaunchedEffect(look) {
+        if (before[0] == UseLook.GETTING && look == UseLook.IN_USE) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        before[0] = look
+    }
     BarButton(
         label = when (look) {
-            UseLook.USE, UseLook.OFF -> stringResource(R.string.market_use_it)
-            UseLook.GETTING -> stringResource(R.string.market_getting_it)
+            UseLook.USE, UseLook.OFF, UseLook.GETTING -> stringResource(R.string.market_use_it)
             UseLook.IN_USE -> stringResource(R.string.market_in_use)
         },
+        busy = look == UseLook.GETTING,
         container = if (done) c.cardRaised else c.accent,
         content = if (done) c.textSecondary else c.onAccent,
         enabled = look == UseLook.USE,
@@ -488,10 +504,14 @@ internal fun BarButton(
     icon: ImageVector? = null,
     dim: Boolean = false,
     fill: () -> Float = { 0f },
+    // Waiting: a small spinner after the label
+    busy: Boolean = false,
 ) {
     val c = RcTheme.colors
+    val press = rememberRcPress()
     Row(
         modifier
+            .rcPressScale(press)
             .height(RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
             .background(if (dim) container.copy(alpha = 0.4f) else container)
@@ -499,7 +519,7 @@ internal fun BarButton(
                 val f = fill()
                 if (f > 0f) drawRect(c.onAccent.copy(alpha = 0.24f), size = Size(size.width * f.coerceAtMost(1f), size.height))
             }
-            .rcButton(label, enabled = enabled, onClick = onClick)
+            .rcButton(label, enabled = enabled, press = press, onClick = onClick)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -514,6 +534,10 @@ internal fun BarButton(
             color = if (dim) content.copy(alpha = 0.6f) else content,
             maxLines = 1,
         )
+        if (busy) {
+            Spacer(Modifier.width(8.dp))
+            CircularProgressIndicator(Modifier.size(16.dp), color = content, trackColor = content.copy(alpha = 0.25f), strokeWidth = 2.dp)
+        }
     }
 }
 

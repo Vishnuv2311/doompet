@@ -10,7 +10,6 @@
     <string name="pet_size_default">Default</string>
     <string name="pet_size_large">Large</string>
     <string name="pet_size_save">Save size</string>
-    <string name="pet_size_saving">Saving…</string>
     <string name="pet_size_cancel">Cancel</string>
     <string name="pet_size_failed">Couldn\'t save the size. Try again.</string>
     <string name="pet_size_preview_failed">The preview didn\'t load. You can still save.</string>

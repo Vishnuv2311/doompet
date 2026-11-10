@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.onboarding.guide
 
 import android.app.AppOpsManager
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.res.Configuration
@@ -237,13 +239,15 @@ private fun GuideCard(titleRes: Int, steps: List<GuideStep>, onGotIt: () -> Unit
             }
             Spacer(Modifier.height(18.dp))
             val gotIt = stringResource(R.string.guide_got_it)
+            val press = rememberRcPress()
             Row(
                 Modifier
+                    .rcPressScale(press)
                     .fillMaxWidth()
                     .height(RcDimens.ButtonHeight)
                     .clip(RoundedCornerShape(RcDimens.ButtonRadius))
                     .background(c.accent)
-                    .rcButton(gotIt, onClick = onGotIt),
+                    .rcButton(gotIt, press = press, onClick = onGotIt),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

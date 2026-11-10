@@ -12,6 +12,9 @@
     <string name="home_settings">Settings</string>
     <string name="home_daily_limit_reels_change">Daily limit %1$s reels, change</string>
     <string name="home_of_reels">of %1$s reels</string>
+    <!-- Pet's bubble after the limit is saved -->
+    <string name="home_deal">%1$d reels. Deal.</string>
+    <string name="home_deal_one">1 reel. Deal.</string>
     <string name="home_obituary">Obituary</string>
     <string name="home_raise_the_limit_to_bring">Raise the limit to bring %1$s back</string>
     <string name="limit_bring_back">Bring %1$s back?</string>

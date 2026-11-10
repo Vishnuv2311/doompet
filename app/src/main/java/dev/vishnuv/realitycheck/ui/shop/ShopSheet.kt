@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.shop
 
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.util.text
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
@@ -263,15 +265,17 @@ private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
                 }
             }
         }
+        val press = rememberRcPress()
         Box(
             // 44 dp to look at; minimumInteractiveComponentSize makes the touch target 48 dp
             Modifier
                 .minimumInteractiveComponentSize()
+                .rcPressScale(press)
                 .heightIn(min = 44.dp)
                 .defaultMinSize(minWidth = 92.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(c.ink)
-                .rcButton(stringResource(R.string.shop_buy_credits_for, line.credits, line.price)) { onBuy(line) }
+                .rcButton(stringResource(R.string.shop_buy_credits_for, line.credits, line.price), press = press) { onBuy(line) }
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -287,11 +291,13 @@ private fun RouteRow(route: FreeRoute, onRoute: (FreeRoute) -> Unit) {
     val title = text(titleTxt)
     val sub = text(subTxt)
     val icon: ImageVector = if (route is FreeRoute.YourAi) Icons.Rounded.AutoFixHigh else Icons.Rounded.Layers
+    val press = rememberRcPress()
     Row(
         Modifier
+            .rcPressScale(press)
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .rcButton("$title. $sub") { onRoute(route) }
+            .rcButton("$title. $sub", press = press) { onRoute(route) }
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
