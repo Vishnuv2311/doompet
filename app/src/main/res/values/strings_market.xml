@@ -122,4 +122,9 @@
     <string name="submit_problem_handle">Pick a handle first.</string>
     <string name="submit_problem_too_big">This scene is too big to share.</string>
     <string name="submit_read_rules">Read rules</string>
+    <!-- Field labels (JoinSteps, SubmitSheet) and the remake sheet's picture for TalkBack -->
+    <string name="join_steps_handle">Handle</string>
+    <string name="submit_name">Name</string>
+    <string name="submit_idea">What\'s the idea?</string>
+    <string name="make_it_mine_theirs_name">Theirs: %1$s</string>
 </resources>

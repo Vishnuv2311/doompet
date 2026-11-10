@@ -105,7 +105,7 @@ fun SceneKitScreen(onBack: () -> Unit, onImport: () -> Unit, model: YourAiViewMo
             RcSegmented(KitTool.entries.map { it.label }, selected = tool.ordinal, onSelect = { tool = KitTool.entries[it] })
             Spacer(Modifier.size(12.dp))
             StepField(
-                label = "What gets hit, and with what?",
+                label = stringResource(R.string.your_ai_words_label),
                 value = state.description,
                 onChange = model::setDescription,
                 placeholder = stringResource(R.string.scene_kit_my_red_car_people_throw),

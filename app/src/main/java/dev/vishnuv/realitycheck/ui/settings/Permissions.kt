@@ -19,4 +19,4 @@ data class PermissionRow(
 }
 
 fun accessibilityRow(on: Boolean, name: String, onOpen: () -> Unit): PermissionRow =
-    PermissionRow("Accessibility", str(R.string.permissions_counts_reels_for, name), on, onOpen)
+    PermissionRow(str(R.string.permissions_accessibility), str(R.string.permissions_counts_reels_for, name), on, onOpen)

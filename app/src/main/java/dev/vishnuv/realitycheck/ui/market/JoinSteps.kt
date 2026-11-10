@@ -147,7 +147,7 @@ private fun HandleStep(state: JoinUi, onText: (String) -> Unit, onContinue: () -
     )
     MarketField(
         modifier = Modifier.problemShake(state.error),
-        label = "Handle",
+        label = stringResource(R.string.join_steps_handle),
         value = state.text,
         onChange = onText,
         placeholder = "moth.ball",

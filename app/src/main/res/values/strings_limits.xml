@@ -19,7 +19,7 @@
     <string name="app_limit_your_design">Your design</string>
     <string name="app_limit_shared_by_all_limited_apps">Shared by all limited apps</string>
     <string name="app_limit_at_today_s_stage_with">%1$s at today\'s stage, with a button that closes %2$s.</string>
-    <string name="app_limit_only_shows_it_tap_it">Only %1$s shows it. Tap it to see it full size.</string>
+    <string name="app_limit_only_shows_it_tap_it">Only %1$s shows it.</string>
     <string name="app_limit_every_limited_app_without_its">Every limited app without its own design shows this.</string>
     <string name="app_limit_make_your_own">Make your own</string>
     <string name="app_limit_edit">Edit</string>

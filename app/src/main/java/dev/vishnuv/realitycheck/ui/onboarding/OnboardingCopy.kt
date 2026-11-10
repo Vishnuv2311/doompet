@@ -24,7 +24,7 @@ data class WelcomeCopy(val title: String, val line: String, val pill: String, va
 
 fun welcomeCopy(ref: SceneRef, limit: Int): WelcomeCopy =
     if (ref == SceneChoice.BABY.ref) {
-        WelcomeCopy(str(R.string.onboarding_copy_meet_your_baby), str(R.string.onboarding_copy_each_reel_you_scroll_sends, limit), str(R.string.onboarding_copy_send_a_mosquito), "Next", bites = true)
+        WelcomeCopy(str(R.string.onboarding_copy_meet_your_baby), str(R.string.onboarding_copy_each_reel_you_scroll_sends, limit), str(R.string.onboarding_copy_send_a_mosquito), str(R.string.pick_next), bites = true)
     } else {
         WelcomeCopy(str(R.string.onboarding_copy_meet_your_pet), welcomeLine(limit), str(R.string.onboarding_copy_tap_to_throw), str(R.string.onboarding_copy_pick_your_pet), bites = false)
     }

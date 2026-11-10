@@ -94,8 +94,6 @@ internal fun PetSizeReel(today: Today, prepare: suspend (Int) -> PreparedScene?,
             modifier = Modifier.padding(12.dp).clip(CircleShape).background(Color(0x6617281D))
                 .border(1.dp, Color.White.copy(alpha = .2f), CircleShape).padding(horizontal = 8.dp, vertical = 5.dp),
         )
-        Text(stringResource(R.string.pet_size_live), color = Color.White.copy(alpha = .85f),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), modifier = Modifier.padding(start = 12.dp, top = 45.dp, end = 50.dp))
         IconButton(onClick = { paused = !paused }, modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp)) {
             Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                 stringResource(if (paused) R.string.pet_size_play else R.string.pet_size_pause), tint = Color.White, modifier = Modifier.size(20.dp))

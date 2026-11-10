@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -30,7 +31,6 @@ import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.scene.VictimSize
 import dev.vishnuv.realitycheck.ui.components.RcAccentButton
-import dev.vishnuv.realitycheck.ui.components.RcTextAction
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -62,12 +62,14 @@ fun PetSizeSheet(
                     Icon(Icons.Rounded.Close, stringResource(R.string.pet_size_cancel), tint = c.textSecondary)
                 }
             }
-            Text(stringResource(R.string.pet_size_subtitle), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             PetSizeReel(today, prepare, draft)
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(R.string.pet_size_title), color = c.textPrimary)
-                Text(stringResource(R.string.pet_size_percent, draft), color = c.accent, style = MaterialTheme.typography.titleMedium)
-            }
+            // The sheet's title names the setting; only the value shows here
+            Text(
+                stringResource(R.string.pet_size_percent, draft),
+                color = c.accent,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).clearAndSetSemantics { },
+            )
             val sliderLabel = stringResource(R.string.pet_size_title)
             // TalkBack would otherwise read the slider's share of its range (25% at 100%), not the size
             val sliderValue = stringResource(R.string.pet_size_percent, draft)
@@ -132,7 +134,6 @@ fun PetSizeSheet(
                 enabled = !saving,
                 modifier = Modifier.fillMaxWidth(),
             )
-            RcTextAction(stringResource(R.string.pet_size_reset), { draft = VictimSize.DEFAULT }, Modifier.align(Alignment.CenterHorizontally), enabled = !saving)
         }
     }
 }

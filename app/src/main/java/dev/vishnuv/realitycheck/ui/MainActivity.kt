@@ -829,7 +829,7 @@ class MainActivity : ComponentActivity() {
                                         if (usageOn.value) PermissionGuide.open(this, GuideKind.USAGE, showCard = false) else usageSheet = true
                                     },
                                     // Android's page for the app's notifications, where each kind (channel) can be turned off
-                                    PermissionRow("Notifications", str(R.string.main_activity_morning_report_heads_up_tracking), notesOn) { startActivity(PetNotes.settingsIntent(this)) },
+                                    PermissionRow(str(R.string.settings_notifications), str(R.string.main_activity_morning_report_heads_up_tracking), notesOn) { startActivity(PetNotes.settingsIntent(this)) },
                                 ) + listOfNotNull(
                                     // On once Android lets DoomPet use the battery without restrictions; the maker's own
                                     // switches (autostart, Recents lock) can't be read, so the row opens the steps either way

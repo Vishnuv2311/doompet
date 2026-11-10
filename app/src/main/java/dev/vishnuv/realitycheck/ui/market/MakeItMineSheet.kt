@@ -176,7 +176,7 @@ private fun Theirs(name: String, still: ImageBitmap?, modifier: Modifier = Modif
                 val centre = Offset(size.width / 2, petYPx + spotDrop(petPx, dead = false))
                 drawRect(Brush.radialGradient(colorStops = stops, center = centre, radius = spotRadius(petPx, size.width, c.isDark)))
             }
-            .clearAndSetSemantics { contentDescription = "Theirs: $name" },
+            .clearAndSetSemantics { contentDescription = str(R.string.make_it_mine_theirs_name, name) },
     ) {
         still?.let {
             Image(

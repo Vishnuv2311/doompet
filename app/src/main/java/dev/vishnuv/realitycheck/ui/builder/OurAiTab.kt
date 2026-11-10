@@ -286,7 +286,7 @@ fun OurAiTab(
         RcDialog(
             title = stringResource(R.string.our_ai_tab_ultra_thinking),
             onDismissRequest = { ultraInfo = false },
-            confirmText = "OK",
+            confirmText = stringResource(R.string.problem_ok),
             onConfirm = { ultraInfo = false },
         ) {
             Text(

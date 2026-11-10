@@ -215,7 +215,7 @@ fun SettingsContent(
                     subtitle = stringResource(R.string.settings_and_what_it_never_reads),
                     leading = { RowIcon(Icons.Outlined.Visibility) },
                     trailing = { RcChevron() },
-                    label = "What DoomPet reads. And what it never reads",
+                    label = "${stringResource(R.string.reads_what_doompet_reads)}. ${stringResource(R.string.settings_and_what_it_never_reads)}",
                     onClick = { showReads = true },
                 )
                 GroupRow(

@@ -110,7 +110,7 @@ internal fun SubmitContent(
         )
         MarketField(
             modifier = Modifier.problemShake(nameLine),
-            label = "Name",
+            label = stringResource(R.string.submit_name),
             value = name,
             onChange = { name = it.take(MAX_NAME_LENGTH) },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -119,7 +119,7 @@ internal fun SubmitContent(
         Spacer(Modifier.height(12.dp))
         MarketField(
             modifier = Modifier.problemShake(ideaLine),
-            label = "What's the idea?",
+            label = stringResource(R.string.submit_idea),
             value = idea,
             onChange = { idea = it.take(MAX_IDEA_LENGTH) },
             placeholder = stringResource(R.string.submit_what_happens_people_see_this),

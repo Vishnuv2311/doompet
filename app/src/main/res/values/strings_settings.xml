@@ -47,4 +47,5 @@
     <!-- Sign-in from Settings or the shop failed (closing the account picker shows nothing) -->
     <string name="account_couldnt_sign_in">Couldn\'t sign in.</string>
     <string name="link_no_app">No app here opens that link.</string>
+    <string name="permissions_accessibility">Accessibility</string>
 </resources>

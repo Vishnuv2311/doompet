@@ -440,15 +440,15 @@ private class LayerA11y(
         val modifier = Modifier.semantics {
             role = Role.Button
             // Said, not "checked": a button's selected state reads as checked
-            if (isSelected) stateDescription = "Selected"
-            onClick(label = if (isSelected) "Edit" else "Select") {
+            if (isSelected) stateDescription = str(R.string.block_editor_layer_selected)
+            onClick(label = if (isSelected) str(R.string.block_editor_layer_edit) else str(R.string.block_editor_layer_select)) {
                 if (!live()) return@onClick false
                 if (selectedId() == id) act().edit(id) else act().select(id)
                 true
             }
             customActions = listOf(
-                CustomAccessibilityAction("Edit") { live().also { if (it) act().edit(id) } },
-                CustomAccessibilityAction("Delete") { live().also { if (it) act().delete(id) } },
+                CustomAccessibilityAction(str(R.string.block_editor_layer_edit)) { live().also { if (it) act().edit(id) } },
+                CustomAccessibilityAction(str(R.string.block_editor_layer_delete)) { live().also { if (it) act().delete(id) } },
             )
         }
         made[id] = isSelected to modifier
@@ -733,7 +733,7 @@ private fun Check(onClick: () -> Unit) {
             .background(c.accent)
             .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
-                contentDescription = "Save"
+                contentDescription = str(R.string.block_editor_save)
                 role = Role.Button
             },
         contentAlignment = Alignment.Center,

@@ -2,26 +2,23 @@
     <!-- Pet size (ui/home/PetSizeSheet, PetSizeReel): the victim's size over the reel apps, set from Home -->
     <string name="pet_size_title">Pet size</string>
     <string name="pet_size_home">Pet size · %1$d%%</string>
-    <string name="pet_size_subtitle">See how your pet looks while you scroll.</string>
     <string name="pet_size_percent">%1$d%%</string>
     <string name="pet_size_preview">Reel preview</string>
     <string name="pet_size_caption">A little less scrolling. A little more here.</string>
-    <string name="pet_size_hint">Changes the pet overlay in your reels.</string>
+    <string name="pet_size_hint">Sets the pet\'s size over your reels.</string>
     <string name="pet_size_small">Small</string>
     <string name="pet_size_default">Default</string>
     <string name="pet_size_large">Large</string>
     <string name="pet_size_save">Save size</string>
     <string name="pet_size_saving">Saving…</string>
     <string name="pet_size_cancel">Cancel</string>
-    <string name="pet_size_reset">Reset to default</string>
-    <string name="pet_size_failed">Could not save the size. Try again.</string>
-    <string name="pet_size_preview_failed">Preview unavailable. You can still save your size.</string>
+    <string name="pet_size_failed">Couldn\'t save the size. Try again.</string>
+    <string name="pet_size_preview_failed">The preview didn\'t load. You can still save.</string>
     <string name="pet_size_loading">Loading preview</string>
     <string name="pet_size_decrease">Decrease pet size</string>
     <string name="pet_size_increase">Increase pet size</string>
     <string name="pet_size_pause">Pause preview</string>
     <string name="pet_size_play">Play preview</string>
-    <string name="pet_size_live">Sample reel · live size preview</string>
     <string name="pet_size_creator">@the.slow.trail</string>
     <string name="pet_size_music">Somewhere outside</string>
     <!-- The sample reel's like and comment counts: decoration, hidden from TalkBack -->

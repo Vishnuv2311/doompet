@@ -56,7 +56,7 @@
     <string name="scene_kit_paste_in_a_terminal">Paste in a terminal</string>
     <string name="scene_kit_copy">Copy</string>
     <string name="scene_preview_preview_over_a_reel">Preview over a reel</string>
-    <string name="scene_preview_real_size_as_it_sits">Real size, as it sits over a reel. Hits run to %1$s here so you see every stage.</string>
+    <string name="scene_preview_real_size_as_it_sits">Real size. Hits run to %1$s here, so you see every stage.</string>
     <string name="scene_preview_hit_of_final">Hit %1$s of %2$s: final</string>
     <string name="scene_preview_hit_of">Hit %1$s of %2$s</string>
     <string name="scene_preview_throw">Throw</string>
@@ -70,8 +70,8 @@
     <string name="waiting_we_ll_tell_you_when">We\'ll tell you when it\'s ready.</string>
     <string name="waiting_turn_on_notifications">Turn on notifications</string>
     <string name="waiting_notify_me_when_it_s">Notify me when it\'s ready</string>
-    <string name="your_ai_tab_free_your_ai_draws_the">Free. Your AI draws the pictures, DoomPet turns them into a scene.</string>
-    <string name="your_ai_tab_or_import_a_doompet_file">Or import a .doompet file</string>
+    <string name="your_ai_tab_free_your_ai_draws_the">Your AI draws the pictures. DoomPet turns them into a scene.</string>
+    <string name="your_ai_tab_or_import_a_doompet_file">Or import a scene file</string>
     <string name="your_ai_tab_paste">Paste</string>
     <string name="your_ai_tab_from_gallery">From gallery</string>
     <string name="your_ai_tab_save_to_my_scenes">Save to my scenes</string>
@@ -127,7 +127,7 @@
     <string name="waiting_usually_4_to_6_minutes">Usually 4 to 6 minutes. You can leave: it keeps going without you.</string>
     <string name="scene_words_a_few_more">A few more words, so the AI knows what to draw.</string>
     <string name="your_ai_step">Step %1$s of 3</string>
-    <string name="your_ai_what_gets_hit">What gets hit?</string>
+    <string name="your_ai_what_gets_hit">Describe your scene</string>
     <string name="your_ai_words_label">What gets hit, and with what?</string>
     <string name="your_ai_style">Style</string>
     <string name="your_ai_see_all">See all %1$s</string>
@@ -144,7 +144,7 @@
     <string name="your_ai_one_picture">One picture</string>
     <string name="your_ai_a_zip">A zip file</string>
     <string name="your_ai_one_picture_note">Works with any AI that draws, free plans too.</string>
-    <string name="your_ai_a_zip_note">Only for AIs that can make files. It still asks for each picture.</string>
+    <string name="your_ai_a_zip_note">Only for AIs that can make files. Your AI draws each picture on its own.</string>
     <string name="your_ai_send">Send to my AI</string>
     <string name="your_ai_send_title">Send to your AI</string>
     <string name="your_ai_sent_toast">Also copied. If the message box is empty, paste it.</string>
@@ -158,7 +158,7 @@
     <string name="your_ai_cutting">Cutting it up…</string>
     <string name="your_ai_see_frames">See the frames</string>
     <string name="your_ai_check_title">Check the frames</string>
-    <string name="your_ai_check_body">Tap two to swap them. Play it through, then save it.</string>
+    <string name="your_ai_check_body">Tap two to swap them.</string>
     <string name="your_ai_custom_note">These follow the plan your AI put in the zip.</string>
     <string name="your_ai_play">Play it</string>
     <string name="your_ai_my_scene">My scene</string>
@@ -229,4 +229,5 @@
     <string name="redo_fetch">Your fixed frames didn\'t reach your phone.</string>
     <string name="redo_copy_remake_frames">Remake %1$s</string>
     <string name="scene_preview_won_t_play">This scene won\'t play right now.</string>
+    <string name="your_ai_saving">Saving…</string>
 </resources>

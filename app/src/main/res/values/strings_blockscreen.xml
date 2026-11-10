@@ -42,4 +42,9 @@
     <string name="text_tool_instrument_serif">Instrument Serif</string>
     <string name="text_tool_dancing_script">Dancing Script</string>
     <string name="text_tool_courier_prime">Courier Prime</string>
+    <!-- TalkBack, on a text layer in the block screen editor -->
+    <string name="block_editor_layer_selected">Selected</string>
+    <string name="block_editor_layer_edit">Edit</string>
+    <string name="block_editor_layer_select">Select</string>
+    <string name="block_editor_layer_delete">Delete</string>
 </resources>

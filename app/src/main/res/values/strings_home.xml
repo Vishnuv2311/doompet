@@ -25,7 +25,7 @@
     <string name="limit_at">"At "</string>
     <string name="limit_is_done_for_the_day">" %1$s is done for the day. It\'s back at midnight, and nothing gets blocked."</string>
     <string name="home_reels_today">%1$s reels today</string>
-    <string name="home_state_watching_reel_apps">Watching Instagram, Facebook, YouTube and Snapchat</string>
+    <string name="home_state_watching_reel_apps">Watching your reels</string>
     <string name="home_state_not_watching_turn_on_in">Not watching. Turn on in Accessibility</string>
     <string name="home_state_back_at_midnight_in">Back at midnight, in %1$s</string>
     <string name="home_state_health_of">Health %1$s of %2$s</string>

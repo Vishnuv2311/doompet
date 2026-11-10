@@ -367,13 +367,14 @@ private fun Note(text: String) {
 @Composable
 private fun SavingButton() {
     val c = RcTheme.colors
+    val saving = stringResource(R.string.your_ai_saving)
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
             .background(c.accent.copy(alpha = 0.4f))
-            .semantics { contentDescription = "Saving" },
+            .semantics { contentDescription = saving },
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.onAccent)

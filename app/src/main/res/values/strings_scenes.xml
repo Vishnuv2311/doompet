@@ -2,7 +2,7 @@
 <resources>
     <!-- Scene page: a copy of the scene outside the app (Downloads, Drive), which an uninstall can't delete -->
     <string name="scene_save_to_phone">Save to phone</string>
-    <string name="scene_only_on_phone">Scenes are kept only in DoomPet. Uninstalling it deletes them, so save a copy to keep this one.</string>
+    <string name="scene_only_on_phone">Uninstalling DoomPet deletes this scene. Save a copy to keep it.</string>
     <string name="scene_saved">Scene saved</string>
     <string name="scene_not_saved">Couldn\'t save the scene. Try again.</string>
     <string name="import_dialogs_add">Add “%1$s”?</string>
