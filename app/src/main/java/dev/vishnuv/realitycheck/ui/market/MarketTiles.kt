@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -73,6 +74,7 @@ import dev.vishnuv.realitycheck.ui.home.spotRadius
 import dev.vishnuv.realitycheck.ui.home.spotlight
 import dev.vishnuv.realitycheck.ui.components.ProblemIcon
 import dev.vishnuv.realitycheck.ui.components.ProblemLine
+import dev.vishnuv.realitycheck.ui.theme.RcColors
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
 // The tray's parts: tiles, chips, the notices. Every tile is a still from Market.still (never a playing scene).
@@ -105,6 +107,11 @@ internal fun rememberStill(
     return image
 }
 
+// A waiting shape's colour and the light that sweeps across it. On a phone 7% (5% in light) over the tile's light
+// read as an empty tile and the sweep didn't show at all. In light the sweep is white, as skeletons there usually are.
+internal fun waitingShape(c: RcColors): Color = c.textPrimary.copy(alpha = if (c.isDark) 0.30f else 0.20f)
+internal fun waitingSweep(c: RcColors): Color = if (c.isDark) c.textPrimary.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.95f)
+
 // The tile's picture before it comes: a soft shape where the victim stands, with a light sweeping across it
 @Composable
 internal fun TilePlaceholder(modifier: Modifier = Modifier) {
@@ -113,7 +120,7 @@ internal fun TilePlaceholder(modifier: Modifier = Modifier) {
         modifier
             .size(TILE_VICTIM * 0.62f)
             .clip(RoundedCornerShape(28.dp))
-            .rcShimmer(c.textPrimary.copy(alpha = if (c.isDark) 0.07f else 0.05f), c.textPrimary.copy(alpha = if (c.isDark) 0.08f else 0.06f)),
+            .rcShimmer(waitingShape(c), waitingSweep(c)),
     )
 }
 
@@ -122,8 +129,8 @@ internal fun TilePlaceholder(modifier: Modifier = Modifier) {
 internal fun SkeletonTile(modifier: Modifier = Modifier) {
     val c = RcTheme.colors
     val shape = RoundedCornerShape(18.dp)
-    val line = c.textPrimary.copy(alpha = if (c.isDark) 0.07f else 0.05f)
-    val light = c.textPrimary.copy(alpha = if (c.isDark) 0.08f else 0.06f)
+    val line = waitingShape(c)
+    val light = waitingSweep(c)
     Column(modifier.clip(shape).background(c.background).border(1.dp, c.tileLine, shape).clearAndSetSemantics { }) {
         Box(Modifier.fillMaxWidth().height(TILE_PREVIEW_H), contentAlignment = Alignment.BottomCenter) {
             TilePlaceholder(Modifier.padding(bottom = TILE_VICTIM_BOTTOM + 8.dp))

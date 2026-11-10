@@ -207,7 +207,9 @@ fun Modifier.rcShimmer(base: Color, light: Color): Modifier = composed {
     drawBehind {
         drawRect(base)
         val w = size.width
-        drawRect(Brush.linearGradient(listOf(Color.Transparent, light, Color.Transparent), start = Offset(w * (x - 0.5f), 0f), end = Offset(w * x, size.height)))
+        // The band fades to its own colour, not to transparent black, so a white sweep has no grey edge
+        val clear = light.copy(alpha = 0f)
+        drawRect(Brush.linearGradient(listOf(clear, light, clear), start = Offset(w * (x - 0.5f), 0f), end = Offset(w * x, size.height)))
     }
 }
 
