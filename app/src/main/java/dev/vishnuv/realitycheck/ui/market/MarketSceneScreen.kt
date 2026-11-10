@@ -149,8 +149,9 @@ fun MarketSceneScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { paused = true }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { paused = false }
 
-    // The page's own count, 0 to the limit: Its day, Throw one and the pretend reel move it. It starts healthy;
-    // today's count is never changed.
+    // The page's own count, 0 to its day's limit (the user's, but at most 30): Its day, Throw one and the pretend
+    // reel move it. It starts healthy; today's count is never changed.
+    val dayLimit = previewLimit(limit)
     var pageCount by rememberSaveable { mutableIntStateOf(0) }
     var reel by rememberSaveable { mutableStateOf(false) }
 
@@ -178,7 +179,7 @@ fun MarketSceneScreen(
     MarketSceneContent(
         state = state,
         count = pageCount,
-        limit = limit,
+        limit = dayLimit,
         reel = reel,
         paused = paused,
         animate = animate,
@@ -186,14 +187,14 @@ fun MarketSceneScreen(
         load = load,
         peek = peek,
         prepare = prepare,
-        onCount = { pageCount = it.coerceIn(0, limit.coerceAtLeast(1)) },
+        onCount = { pageCount = it.coerceIn(0, dayLimit) },
         onReel = { reel = it },
         onThrow = {
-            pageCount = stageCountAfterThrow(pageCount, limit)
+            pageCount = stageCountAfterThrow(pageCount, dayLimit)
             model.wake()
         },
         onScroll = {
-            pageCount = countAfterScroll(pageCount, limit)
+            pageCount = countAfterScroll(pageCount, dayLimit)
             model.wake()
         },
         onUse = model::use,

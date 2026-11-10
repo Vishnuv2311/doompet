@@ -106,7 +106,9 @@ internal fun MarketStage(
     val c = RcTheme.colors
     val density = LocalDensity.current
     val topInset = WindowInsets.statusBars.getTop(density)
-    val dead = state.stageCount >= limit.coerceAtLeast(1)
+    // The stage runs a try-out day (at most 30 reels); the top bar keeps today's real count and limit
+    val stageLimit = previewLimit(limit)
+    val dead = state.stageCount >= stageLimit
     // Throw one leaves the tree once it has faded out, so neither a tap nor TalkBack can reach it
     val canThrow by remember(fraction) { derivedStateOf { fraction() < 0.3f } }
     val localId = state.stageLocalId
@@ -154,7 +156,7 @@ internal fun MarketStage(
                     Stage(
                         prepare = prepareScene,
                         count = state.stageCount,
-                        limit = limit,
+                        limit = stageLimit,
                         dead = dead,
                         description = "",
                         petY = (STAGE_FULL_DP - VICTIM_BOTTOM_DP - VICTIM_DP / 2).dp,
@@ -170,7 +172,7 @@ internal fun MarketStage(
             }
             WalkOnVictim(
                 listing = listing,
-                stage = listing?.stageAt(state.stageCount, limit) ?: 0,
+                stage = listing?.stageAt(state.stageCount, stageLimit) ?: 0,
                 shownLive = liveReady && !paused,
                 animate = animate,
                 load = load,

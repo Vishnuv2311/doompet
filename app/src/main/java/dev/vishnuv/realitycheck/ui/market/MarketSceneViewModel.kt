@@ -39,6 +39,13 @@ import dev.vishnuv.realitycheck.stats.Stats
 // The reels one swipe on the page's pretend reel counts for
 private const val SCROLL_STEP = 1
 
+// The most reels a try-out day (a scene's page, the market's stage) runs to
+const val PREVIEW_LIMIT = 30
+
+// A try-out day's limit: the user's own, but at most PREVIEW_LIMIT, so a limit of 470 doesn't take 470 taps to
+// reach the end (owner's decision, 2026-11-10). A limit below 1 counts as 1.
+fun previewLimit(limit: Int): Int = limit.coerceIn(1, PREVIEW_LIMIT)
+
 // "Scroll a reel": one more on the page's count, stopping at the limit; one more there starts over at 0, healthy
 // (owner's decision, 2026-11-06). A limit below 1 counts as 1.
 fun countAfterScroll(count: Int, limit: Int): Int {

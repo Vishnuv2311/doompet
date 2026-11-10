@@ -125,8 +125,9 @@ fun MarketScreen(
     val haptics = LocalHapticFeedback.current
     // With animations off in system settings: stills only, no flights, and no scene is fetched for the stage
     val animate = rememberAnimationsOn()
-    LaunchedEffect(Unit) { model.open(limit, animate) }
-    LaunchedEffect(limit) { model.bind(limit) }
+    // The stage's Throw one runs a try-out day, at most 30 reels long
+    LaunchedEffect(Unit) { model.open(previewLimit(limit), animate) }
+    LaunchedEffect(limit) { model.bind(previewLimit(limit)) }
     LaunchedEffect(inUse, state.feed) { model.markInUse(inUse) }
     // The stage stops and lets go of its scene whenever the screen is not in front
     var paused by remember { mutableStateOf(false) }

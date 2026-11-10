@@ -16,6 +16,14 @@ class MarketSceneTest {
         assertEquals(1, countAfterScroll(0, 0))
     }
 
+    @Test fun `a try-out day runs to 30 at most, so a big limit doesn't take hundreds of taps`() {
+        assertEquals(30, previewLimit(470))
+        assertEquals(30, previewLimit(30))
+        // A smaller limit stays the user's own
+        assertEquals(12, previewLimit(12))
+        assertEquals(1, previewLimit(0))
+    }
+
     @Test fun `use reads getting while it downloads, then in use, and is off for a broken pack`() {
         assertEquals(UseLook.USE, pageUseLook(using = false, inUse = false, broken = false))
         assertEquals(UseLook.GETTING, pageUseLook(using = true, inUse = false, broken = false))

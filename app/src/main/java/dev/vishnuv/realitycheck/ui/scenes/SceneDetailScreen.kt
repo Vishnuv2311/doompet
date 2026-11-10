@@ -95,6 +95,7 @@ import dev.vishnuv.realitycheck.ui.market.STAGE_VICTIM_Y_DP
 import dev.vishnuv.realitycheck.ui.market.SceneMarketSection
 import dev.vishnuv.realitycheck.ui.market.VICTIM_DP
 import dev.vishnuv.realitycheck.ui.market.countAfterScroll
+import dev.vishnuv.realitycheck.ui.market.previewLimit
 import dev.vishnuv.realitycheck.ui.market.rememberAnimationsOn
 import dev.vishnuv.realitycheck.ui.market.stageCountAfterThrow
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
@@ -181,7 +182,8 @@ fun SceneDetailScreen(
         framesLoaded = true
     }
 
-    // The page's own count, 0 to the limit
+    // The page's own count, 0 to its day's limit: the user's, but at most 30, so the end is a few taps away
+    val dayLimit = previewLimit(limit)
     var tried by rememberSaveable(ref.encode()) { mutableIntStateOf(0) }
     var reel by rememberSaveable(ref.encode()) { mutableStateOf(false) }
     // Goes up when Frames shown has been saved, so the stage is built again with it
@@ -222,7 +224,7 @@ fun SceneDetailScreen(
         ending = endingOf(ref),
         kind = detailKind(card, fact),
         count = tried,
-        limit = limit,
+        limit = dayLimit,
         reel = reel,
         stages = stages,
         inUse = inUse,
@@ -238,8 +240,8 @@ fun SceneDetailScreen(
         onUse = onUse,
         onCount = { tried = it },
         onReel = { reel = it },
-        onThrow = { tried = stageCountAfterThrow(tried, limit) },
-        onScroll = { tried = countAfterScroll(tried, limit) },
+        onThrow = { tried = stageCountAfterThrow(tried, dayLimit) },
+        onScroll = { tried = countAfterScroll(tried, dayLimit) },
         onShare = { localId?.let(onShare) },
         onSave = { localId?.let(onSave) },
         onFix = { localId?.let(onFix) },
