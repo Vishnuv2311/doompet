@@ -6,6 +6,7 @@ service firebase.storage {
     match /uploads/{uid}/{jobId} {
       allow create: if request.auth != null && request.auth.uid == uid
         && jobId.matches('^[0-9a-f-]{36}$')
+        && resource == null
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
     }

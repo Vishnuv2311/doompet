@@ -58,6 +58,9 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_DESCRIPTION = 500;
 const MAX_NOTE = 200;
 const KEEP_PHOTO_MS = 7 * 24 * 3600_000;
+// A photo with no job after this long was never started (or the start was refused)
+const ORPHAN_PHOTO_MS = 24 * 3600_000;
+const ORPHAN_BATCH = 100;
 const KEEP_RESULT_MS = 30 * 24 * 3600_000;
 const FRAMES_AT_ONCE = 4;
 const TRIES = 3;
@@ -900,5 +903,37 @@ export async function cleanUpScenes(deps: Deps): Promise<number> {
       removed++;
     }
   });
+  await cleanOrphanPhotos(deps);
   return removed;
+}
+
+// A photo whose start never came, or was refused (no credits, a changed price, a paused account), has no job, so
+// the steps above never find it. Anything under a day old may still be on its way to startSceneJob.
+async function cleanOrphanPhotos(deps: Deps): Promise<number> {
+  const limit = deps.now() - ORPHAN_PHOTO_MS;
+  type Page = [{ name: string; metadata: { updated?: string; timeCreated?: string } }[], { pageToken?: string } | null];
+  let count = 0;
+  let token: string | undefined;
+  do {
+    const [files, next] = (await deps.bucket.getFiles({ prefix: "uploads/", autoPaginate: false, maxResults: 1000, pageToken: token })) as unknown as Page;
+    const old = files.flatMap((f) => {
+      const m = /^uploads\/[^/]+\/([^/]+)$/.exec(f.name);
+      const when = Date.parse(f.metadata.timeCreated ?? f.metadata.updated ?? "");
+      return m && Number.isFinite(when) && when <= limit ? [{ name: f.name, id: m[1] }] : [];
+    });
+    for (let i = 0; i < old.length; i += ORPHAN_BATCH) {
+      const chunk = old.slice(i, i + ORPHAN_BATCH);
+      const jobs = await deps.db.getAll(...chunk.map((u) => deps.db.collection("sceneJobs").doc(u.id)));
+      // The stage-still path's own clean-up (cleanUp in index.ts) still owns photos of jobs in `jobs`
+      const oldJobs = await deps.db.getAll(...chunk.map((u) => deps.db.collection("jobs").doc(u.id)));
+      for (const [n, job] of jobs.entries()) {
+        if (job.exists || oldJobs[n].exists) continue;
+        await deps.bucket.file(chunk[n].name).delete({ ignoreNotFound: true });
+        count++;
+      }
+    }
+    token = next?.pageToken;
+  } while (token);
+  if (count > 0) logger.info("Removed photos with no job", { count });
+  return count;
 }
