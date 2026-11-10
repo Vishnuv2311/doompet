@@ -43,6 +43,17 @@ fun faceKindOf(d: RecordDay): FaceKind = when {
     else -> FaceKind.ALIVE
 }
 
+// The day's count in a pill on its tile: none on a day that says nothing, red once the limit was reached,
+// dark for today while it can still go either way
+enum class CountBadge { NONE, PLAIN, TODAY, OVER }
+
+fun countBadgeOf(d: RecordDay): CountBadge = when {
+    !d.tracked || d.notWatching -> CountBadge.NONE
+    d.dead -> CountBadge.OVER
+    d.isToday -> CountBadge.TODAY
+    else -> CountBadge.PLAIN
+}
+
 // `days` is oldest first and ends today; `perApp` is the last 7 days, most reels first
 data class Record(val days: List<RecordDay>, val perApp: List<AppCount>, val todayLimit: Int) {
     val week: List<RecordDay> get() = days.takeLast(WEEK_DAYS)

@@ -16,4 +16,13 @@ object RecordColors {
 
     // Past days' bars are faint on purpose; today's bar is ink
     fun barPast(c: RcColors): Color = if (c.isDark) Color(0xFF3A3A3D) else Color(0xFFDCDCE0)
+
+    // A day's count pill: nearly opaque, so the number reads over any part of the art
+    fun pill(c: RcColors): Color = if (c.isDark) Color(0xD10E0E0F) else Color(0xE6FFFFFF)
+
+    // The number on a red pill: dark's danger red is light, so it takes dark text
+    fun onOver(c: RcColors): Color = if (c.isDark) Color(0xFF1C1C1E) else Color.White
+
+    // The day of the month in a tile's corner
+    fun date(c: RcColors): Color = c.textPrimary.copy(alpha = 0.7f)
 }

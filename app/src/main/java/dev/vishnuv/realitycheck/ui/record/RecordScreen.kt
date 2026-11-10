@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -84,11 +86,13 @@ import java.time.LocalDate
 import java.time.format.TextStyle as DayStyle
 import kotlin.math.roundToInt
 
-// The record: 28 days of the pet's faces, the longest run, the worst app and this week against the limit.
-// Option C's `stats` in the mockup.
+// The record: 28 days of the pet's faces, each with its date and reel count, the longest run, the worst app and
+// this week against the limit. Option C's `stats` in the mockup; the date and count pill are option B with E2 of
+// .agent/record/site (owner's pick, 2026-11-10).
 
 private val CellGap = 6.dp
 private val CellShape = RoundedCornerShape(12.dp)
+private val PillShape = RoundedCornerShape(percent = 50)
 
 @Composable
 fun RecordScreen(onBack: () -> Unit, model: RecordViewModel = hiltViewModel()) {
@@ -263,6 +267,33 @@ private fun DayGrid(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit) {
 
 private val GreyFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
+private val DateStyle = TextStyle(
+    fontFamily = Manrope,
+    fontWeight = FontWeight.Bold,
+    fontSize = 9.5.sp,
+    lineHeight = 12.sp,
+    fontFeatureSettings = "tnum",
+)
+
+private val PillStyle = TextStyle(
+    fontFamily = Manrope,
+    fontWeight = FontWeight.ExtraBold,
+    fontSize = 10.5.sp,
+    lineHeight = 14.sp,
+    letterSpacing = (-0.2).sp,
+    fontFeatureSettings = "tnum",
+)
+
+// A tile is a seventh of the card, so its date and count stop growing at this font scale; TalkBack reads both
+private const val TILE_FONT_SCALE = 1.2f
+
+@Composable
+private fun CappedFontScale(max: Float, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    if (density.fontScale <= max) content()
+    else CompositionLocalProvider(LocalDensity provides Density(density.density, max), content = content)
+}
+
 @Composable
 private fun DayCell(day: RecordDay, faces: DayFaces?, modifier: Modifier) {
     val c = RcTheme.colors
@@ -300,6 +331,37 @@ private fun DayCell(day: RecordDay, faces: DayFaces?, modifier: Modifier) {
                     alpha = if (kind == FaceKind.NOT_WATCHING) 0.4f else 1f,
                     colorFilter = if (kind == FaceKind.NOT_WATCHING) GreyFilter else null,
                     filterQuality = FilterQuality.Medium,
+                )
+            }
+        }
+        CappedFontScale(TILE_FONT_SCALE) {
+            Text(
+                day.date.dayOfMonth.toString(),
+                Modifier.align(Alignment.TopStart).padding(start = 5.dp, top = 3.dp),
+                style = DateStyle,
+                color = RecordColors.date(c),
+                maxLines = 1,
+                softWrap = false,
+            )
+            val badge = countBadgeOf(day)
+            if (badge != CountBadge.NONE) {
+                val (pill, number) = when (badge) {
+                    CountBadge.OVER -> c.danger to RecordColors.onOver(c)
+                    CountBadge.TODAY -> c.ink to c.onInk
+                    else -> RecordColors.pill(c) to c.textPrimary
+                }
+                Text(
+                    day.count.toString(),
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 3.dp)
+                        .clip(PillShape)
+                        .background(pill)
+                        .padding(horizontal = 5.dp),
+                    style = PillStyle,
+                    color = number,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -364,6 +426,9 @@ private fun mockupRecord(away: Boolean = false): Record {
 
 private fun firstDayRecord() = record(PREVIEW_TODAY, emptyList(), emptySet(), null, limitOn = { 30 })
 
+// Three-digit counts on the narrowest tiles
+private fun heavyRecord() = record(PREVIEW_TODAY, mockupRows().map { it.copy(count = it.count * 5) }, emptySet(), "2026-10-07", limitOn = { 120 })
+
 @Composable
 private fun PreviewRecord(record: Record, dark: Boolean) = DoomPetTheme(darkTheme = dark) {
     RecordContent(record, previewFaces(), onCellPx = {}, onBack = {})
@@ -396,6 +461,10 @@ private fun NotWatchingDark() = PreviewRecord(mockupRecord(away = true), dark = 
 @Preview(name = "Small, big font", widthDp = 360, heightDp = 640, fontScale = 1.3f)
 @Composable
 private fun SmallBigFont() = PreviewRecord(mockupRecord(away = true), dark = false)
+
+@Preview(name = "Heavy, small", widthDp = 360, heightDp = 900)
+@Composable
+private fun HeavySmall() = PreviewRecord(heavyRecord(), dark = false)
 
 @Preview(name = "Landscape", widthDp = 800, heightDp = 360)
 @Composable

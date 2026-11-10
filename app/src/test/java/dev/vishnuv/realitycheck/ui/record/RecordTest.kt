@@ -205,6 +205,23 @@ class RecordTest {
         assertEquals("Greyed days: not watching", notWatchingLegend(fresh))
     }
 
+    @Test fun countBadges() {
+        val r = rec(
+            rows = listOf(row("2026-10-30", 45), row("2026-10-31", 12), row("2026-11-03", 7)),
+            watch = setOf("2026-11-02"),
+            firstDay = "2026-10-20",
+        )
+        fun b(iso: String) = countBadgeOf(r.day(iso))
+        assertEquals(CountBadge.NONE, b("2026-10-10")) // before tracking began
+        assertEquals(CountBadge.NONE, b("2026-11-01")) // not watching
+        assertEquals(CountBadge.OVER, b("2026-10-30"))
+        assertEquals(CountBadge.PLAIN, b("2026-10-31"))
+        assertEquals(CountBadge.PLAIN, b("2026-11-02")) // watched, no reels: a 0
+        assertEquals(CountBadge.TODAY, b("2026-11-03"))
+        val lost = rec(listOf(row("2026-11-03", 30)))
+        assertEquals(CountBadge.OVER, countBadgeOf(lost.days.last()))
+    }
+
     @Test fun futureRowsIgnored() {
         val base = rec(listOf(row("2026-11-02", 12)), watch = setOf("2026-11-01"))
         val with = rec(
