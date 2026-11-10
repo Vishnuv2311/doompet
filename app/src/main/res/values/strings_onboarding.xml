@@ -3,8 +3,20 @@
     <string name="accessibility_then_android_shows_its_own">Then Android shows its own warning, the same for every Accessibility app:</string>
     <string name="accessibility_next_in_settings_find">"Next: in Settings, find "</string>
     <string name="accessibility_and_switch_it_on">" and switch it on."</string>
-    <string name="pick_who_s_taking_the_hits">Who\'s taking the hits?</string>
+    <string name="pick_every_reel_you_scroll_hits_it">Every reel you scroll hits it.</string>
     <string name="pick_next">Next</string>
+    <string name="pick_switch_pet">Pet</string>
+    <string name="pick_switch_on_a_reel">On a reel</string>
+    <!-- The pretend reel on Pick: sample chrome, not real accounts or numbers -->
+    <string name="pick_reel_likes">12k</string>
+    <string name="pick_reel_comments">318</string>
+    <string-array name="pick_reel_handles">
+        <item>@cooking.hacks</item>
+        <item>@daily.dose</item>
+        <item>@goal.clips</item>
+        <item>@travelwithme</item>
+        <item>@street.food</item>
+    </string-array>
     <string name="system_warning_allow_doompet_to_have_full">Allow DoomPet to have full control of your device?</string>
     <string name="system_warning_full_control_is_appropriate_for">Full control is appropriate for apps that help you with accessibility needs, but not for most apps.</string>
     <string name="system_warning_view_and_control_screen">View and control screen</string>
@@ -16,8 +28,6 @@
     <string name="accessibility_never_reads_what_you_type">Never reads what you type.</string>
     <string name="accessibility_counts_stay_on_this_phone">Counts stay on this phone.</string>
     <string name="onboarding_copy_each_reel_you_scroll_throws">Each reel you scroll throws one of these. It survives %1$s a day.</string>
-    <string name="onboarding_copy_bites_a_day_makes_it">%1$s bites a day makes it very sick. You can swap it later in Scenes.</string>
-    <string name="onboarding_copy_it_survives_a_day_you">It survives %1$s a day. You can swap it later in Scenes.</string>
     <string name="onboarding_copy_meet_your_baby">Meet your baby.</string>
     <string name="onboarding_copy_each_reel_you_scroll_sends">Each reel you scroll sends a mosquito. By %1$s bites, it\'s very sick.</string>
     <string name="onboarding_copy_send_a_mosquito">Send a mosquito</string>

@@ -11,18 +11,12 @@ class OnboardingCopyTest {
     }
 
     @Test
-    fun pickLineNamesTheLimitAndTheWayBack() {
-        assertEquals("It survives 45 a day. You can swap it later in Scenes.", pickLine(45))
-    }
-
-    @Test
     fun theBabyIsBittenAndGetsSickNeverThrownAtOrDead() {
         val baby = welcomeCopy(SceneChoice.BABY.ref, 30)
         assertEquals(
             WelcomeCopy("Meet your baby.", "Each reel you scroll sends a mosquito. By 30 bites, it's very sick.", "Send a mosquito", "Next", bites = true),
             baby,
         )
-        assertEquals("30 bites a day makes it very sick. You can swap it later in Scenes.", pickLine(30, SceneChoice.BABY))
     }
 
     @Test
@@ -32,12 +26,11 @@ class OnboardingCopyTest {
                 WelcomeCopy("Meet your pet.", welcomeLine(30), "Tap to throw", "Pick your pet", bites = false),
                 welcomeCopy(choice.ref, 30),
             )
-            assertEquals(pickLine(30), pickLine(30, choice))
         }
     }
 
     @Test
     fun pickOffersSixVictimsBabyFirst() {
-        assertEquals(listOf("Baby", "Cat", "Dog", "Bunny", "Panda", "Car"), PICK_CHOICES.map { it.label })
+        assertEquals(listOf("Baby", "Kitten", "Puppy", "Snow bunny", "Messy panda", "Car"), PICK_CHOICES.map { it.label })
     }
 }
