@@ -489,8 +489,8 @@ private fun FramesShownCard(range: FrameRange, framesShown: Int?, onFramesShown:
             steps = (range.frames - range.fewest - 1).coerceAtLeast(0),
             onValueChangeFinished = { onFramesShown(if (shown >= range.frames) null else shown) },
             colors = SliderDefaults.colors(
-                thumbColor = c.ink,
-                activeTrackColor = c.ink,
+                thumbColor = c.slider,
+                activeTrackColor = c.slider,
                 inactiveTrackColor = c.switchTrackOff,
                 activeTickColor = Color.Transparent,
                 inactiveTickColor = Color.Transparent,

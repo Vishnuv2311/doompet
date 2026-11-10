@@ -76,6 +76,10 @@ import dev.vishnuv.realitycheck.ui.share.obituaryDate
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import java.time.LocalDate
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import dev.vishnuv.realitycheck.ui.components.rcEdge
 
 // The home: the live pet on a full-bleed stage, today's count under it, and the doors to the rest of the
 // app on the floor. Dead, the count gives way to the obituary and the stage goes cold.
@@ -150,7 +154,7 @@ fun NightHome(
                             val sizeLabel = stringResource(R.string.pet_size_home, victimSize)
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp)
-                                    .clip(RoundedCornerShape(16.dp)).background(c.card)
+                                    .clip(RoundedCornerShape(16.dp)).background(c.card).rcEdge(c, RoundedCornerShape(16.dp))
                                     .rcButton(sizeLabel) { sizeOpen = true }.padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -382,7 +386,10 @@ private fun Obituary(
             Modifier
                 .fillMaxWidth()
                 .clip(RcCardShape)
-                .background(if (c.isDark) c.sheet else c.card)
+                .background(c.card)
+                // Dark: the card carries the moonlight of the gone stage above it (transparent in light)
+                .drawBehind { drawRect(Brush.verticalGradient(0f to c.obituaryWash, 0.7f to Color.Transparent)) }
+                .rcEdge(c, RcCardShape)
                 .padding(18.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -432,6 +439,7 @@ private fun Door(icon: ImageVector, label: String, onClick: () -> Unit, modifier
             .height(64.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.card)
+            .rcEdge(c, RoundedCornerShape(16.dp))
             .rcButton(label, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

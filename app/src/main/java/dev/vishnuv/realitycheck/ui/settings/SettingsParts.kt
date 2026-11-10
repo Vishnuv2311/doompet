@@ -43,6 +43,7 @@ import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcIconCircle
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import dev.vishnuv.realitycheck.ui.components.rcEdge
 
 // The pieces Settings' groups are built from. Values follow the mockup's c.css (.c-group, .gr, .c-state,
 // .c-pillbtn).
@@ -52,11 +53,13 @@ private val GroupPad = 4.dp
 /** A card with a 24 dp radius whose rows are told apart by a 1 dp line. */
 @Composable
 fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    val c = RcTheme.colors
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(RcDimens.CardRadius))
-            .background(RcTheme.colors.card)
+            .background(c.card)
+            .rcEdge(c, RoundedCornerShape(RcDimens.CardRadius))
             .padding(vertical = GroupPad),
         content = content,
     )

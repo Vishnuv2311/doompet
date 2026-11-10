@@ -114,7 +114,7 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                             .weight(1f)
                             .height(48.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (on) c.ink else well)
+                            .background(if (on) c.selected else well)
                             .selectable(selected = on, enabled = enabled, role = Role.RadioButton) { value = preset }
                             .then(if (enabled) Modifier else Modifier.semantics { stateDescription = "not available" }),
                         contentAlignment = Alignment.Center,
@@ -123,7 +123,7 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                             "$preset",
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             color = when {
-                                on -> c.onInk
+                                on -> c.onSelected
                                 enabled -> c.textPrimary
                                 else -> c.textTertiary
                             },

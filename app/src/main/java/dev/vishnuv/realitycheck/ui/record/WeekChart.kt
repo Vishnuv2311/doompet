@@ -55,7 +55,7 @@ private val BottomRadius = 4.dp
 
 /**
  * Seven bars, one per day, oldest first and today last, against a dashed line at each day's own limit.
- * Today's bar is [ink][dev.vishnuv.realitycheck.ui.theme.RcColors.ink] and the rest are [barPast].
+ * Today's bar is [selected][dev.vishnuv.realitycheck.ui.theme.RcColors.selected] and the rest are [barPast].
  * A day that isn't tracked or isn't watched has no bar. The limit shows in the gutter, today's.
  */
 @Composable
@@ -107,7 +107,7 @@ fun WeekChart(
                     topY = plotBottom - height,
                     width = barWidth,
                     height = height,
-                    color = if (d.isToday) c.ink else barPast,
+                    color = if (d.isToday) c.selected else barPast,
                     path = path,
                 )
             }

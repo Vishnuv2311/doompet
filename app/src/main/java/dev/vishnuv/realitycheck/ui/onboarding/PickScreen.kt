@@ -197,7 +197,7 @@ private fun Tile(choice: SceneChoice, selected: Boolean, onClick: () -> Unit) {
             .size(TILE_SIZE)
             .clip(shape)
             .background(c.card)
-            .then(if (selected) Modifier.border(2.dp, c.textPrimary, shape) else Modifier)
+            .then(if (selected) Modifier.border(2.dp, c.ring, shape) else Modifier)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = choice.label },
         contentAlignment = Alignment.Center,

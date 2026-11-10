@@ -142,7 +142,7 @@ private fun Ringed(on: Boolean, label: String, onClick: () -> Unit, content: @Co
         Modifier
             .size(SWATCH + RING_GAP * 2)
             .clip(CircleShape)
-            .then(if (on) Modifier.border(2.5.dp, c.textPrimary, CircleShape) else Modifier)
+            .then(if (on) Modifier.border(2.5.dp, c.ring, CircleShape) else Modifier)
             .selectable(selected = on, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = label

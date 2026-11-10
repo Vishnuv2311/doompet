@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
@@ -65,13 +66,13 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 // tile, the text action and the footer. Screens build on these instead of styling their own.
 
 /** Cards that hold art: white in light, a step above the background in dark. */
-val RcColors.tile: Color get() = if (isDark) Color(0xFF161618) else Color(0xFFFFFFFF)
+val RcColors.tile: Color get() = if (isDark) Color(0xFF171412) else Color(0xFFFFFFFF)
 
 /** The edge of a [tile]. */
-val RcColors.tileLine: Color get() = if (isDark) Color(0xFF232326) else Color(0xFFE6E6E9)
+val RcColors.tileLine: Color get() = if (isDark) Color(0xFF332D29) else Color(0xFFE6E6E9)
 
 /** The label on a [RcColors.danger] fill. */
-val RcColors.onDanger: Color get() = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+val RcColors.onDanger: Color get() = if (isDark) Color(0xFF160C04) else Color(0xFFFFFFFF)
 
 /** The one orange action on a screen. Same shape as [RcPrimaryButton]. */
 @Composable
@@ -98,12 +99,14 @@ private fun NightButton(
     container: Color,
     content: Color,
     maxLines: Int = 1,
+    line: Color = Color.Transparent,
 ) {
     Row(
         modifier = modifier
             .heightIn(min = RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
             .background(if (enabled) container else container.copy(alpha = 0.4f))
+            .rcLine(line, RoundedCornerShape(RcDimens.ButtonRadius))
             .rcButton(text, enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
@@ -117,7 +120,7 @@ private fun NightButton(
     }
 }
 
-/** A pill to pick one of a few: ink when chosen, a card otherwise. */
+/** A pill to pick one of a few: the chosen colour (ink in light, orange in dark), a card otherwise. */
 @Composable
 fun RcChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
@@ -125,7 +128,7 @@ fun RcChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (selected) c.ink else c.card)
+            .background(if (selected) c.selected else c.card)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
@@ -133,14 +136,14 @@ fun RcChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) c.onInk else c.textPrimary,
+            color = if (selected) c.onSelected else c.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** Equal segments on a card track, the chosen one in ink: the shape of Settings' theme control. */
+/** Equal segments on a card track, the chosen one raised: the shape of Settings' theme control. */
 @Composable
 fun RcSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
@@ -159,7 +162,7 @@ fun RcSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, m
                     .weight(1f)
                     .fillMaxSize()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (on) c.ink else Color.Transparent)
+                    .background(if (on) c.segment else Color.Transparent)
                     .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) })
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -167,7 +170,7 @@ fun RcSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, m
                 Text(
                     label,
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (on) c.onInk else c.textSecondary,
+                    color = if (on) c.onSegment else c.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -209,6 +212,7 @@ private fun ConfirmCard(
             .fillMaxWidth()
             .clip(shape)
             .background(c.sheet)
+            .then(if (danger) Modifier.drawBehind { drawRect(Brush.verticalGradient(0f to c.dangerWash, 0.55f to Color.Transparent)) } else Modifier)
             .border(BorderStroke(1.dp, c.border), shape)
             .padding(24.dp),
     ) {
@@ -217,12 +221,13 @@ private fun ConfirmCard(
         Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NightButton(keepText, onKeep, Modifier.weight(1f), true, null, container = c.card, content = c.textPrimary, maxLines = 2)
+            NightButton(keepText, onKeep, Modifier.weight(1f), true, null, container = c.card, content = c.textPrimary, maxLines = 2, line = c.cardLine)
             NightButton(
                 goText, onGo, Modifier.weight(1f), true, null,
                 container = if (danger) c.danger else c.ink,
                 content = if (danger) c.onDanger else c.onInk,
                 maxLines = 2,
+                line = if (danger) Color.Transparent else c.inkLine,
             )
         }
     }
@@ -279,7 +284,7 @@ fun FrameTile(
             )
         }
         if (selected) {
-            Box(Modifier.fillMaxSize().border(BorderStroke(2.5.dp, c.textPrimary), shape))
+            Box(Modifier.fillMaxSize().border(BorderStroke(2.5.dp, c.ring), shape))
             RcCheckBadge(Modifier.align(Alignment.TopEnd).padding(6.dp), size = 22.dp)
         }
     }

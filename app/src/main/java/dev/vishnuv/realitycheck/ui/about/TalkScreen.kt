@@ -350,11 +350,11 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     Text(
         label,
         style = MaterialTheme.typography.labelLarge,
-        color = if (on) c.onInk else c.textPrimary,
+        color = if (on) c.onSelected else c.textPrimary,
         modifier = Modifier
             .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(99.dp))
-            .background(if (on) c.ink else c.card)
+            .background(if (on) c.selected else c.card)
             .clickable(role = Role.Checkbox, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )

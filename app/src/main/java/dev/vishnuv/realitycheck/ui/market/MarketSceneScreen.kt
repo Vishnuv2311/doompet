@@ -573,12 +573,12 @@ internal fun ReelStage(
             Text(
                 stringResource(R.string.market_scene_real_size),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold),
-                color = c.onInk,
+                color = c.onInverse,
                 modifier = Modifier
                     .offset(x = REEL_VICTIM_LEFT_DP.dp, y = (REEL_VICTIM_TOP_DP + REEL_VICTIM_DP + 2).dp)
                     .graphicsLayer { alpha = reelNow() }
                     .clip(RoundedCornerShape(5.dp))
-                    .background(c.ink.copy(alpha = 0.6f))
+                    .background(c.inverse.copy(alpha = 0.6f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
                     .clearAndSetSemantics { },
             )
@@ -615,7 +615,7 @@ private fun ViewSwitch(reel: Boolean, onReel: (Boolean) -> Unit, modifier: Modif
     Row(
         modifier
             .clip(RoundedCornerShape(13.dp))
-            .background(if (reel) c.ink.copy(alpha = 0.55f) else c.ink.copy(alpha = 0.12f))
+            .background(if (reel) c.inverse.copy(alpha = 0.55f) else c.inverse.copy(alpha = 0.12f))
             .padding(3.dp)
             .selectableGroup(),
     ) {
@@ -633,7 +633,7 @@ private fun ViewSwitch(reel: Boolean, onReel: (Boolean) -> Unit, modifier: Modif
                 Text(
                     label,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (on) c.textPrimary else if (reel) c.onInk else c.textSecondary,
+                    color = if (on) c.textPrimary else if (reel) c.onInverse else c.textSecondary,
                     maxLines = 1,
                 )
             }
@@ -654,7 +654,7 @@ private fun ReelBackdrop(amount: () -> Float, page: Int, animate: Boolean) {
     // Changes only when a page has gone by, so the slide itself is drawing work, not composition
     val first by remember { derivedStateOf { floor(offset.value).toInt() } }
     val tints = listOf(c.accent, c.stagePool, c.stageCold, c.textSecondary, c.danger)
-    Box(Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp).graphicsLayer { alpha = amount() }.background(c.ink).clipToBounds()) {
+    Box(Modifier.fillMaxWidth().height(STAGE_PAGE_DP.dp).graphicsLayer { alpha = amount() }.background(c.inverse).clipToBounds()) {
         for (index in first..first + 1) {
             key(index) {
                 val tint = tints[reelTint(index)]
@@ -663,7 +663,7 @@ private fun ReelBackdrop(amount: () -> Float, page: Int, animate: Boolean) {
                         .fillMaxWidth()
                         .height(STAGE_PAGE_DP.dp)
                         .graphicsLayer { translationY = (index - offset.value) * STAGE_PAGE_DP.dp.toPx() }
-                        .background(Brush.verticalGradient(listOf(lerp(c.ink, tint, 0.14f), lerp(c.ink, tint, 0.5f)))),
+                        .background(Brush.verticalGradient(listOf(lerp(c.inverse, tint, 0.14f), lerp(c.inverse, tint, 0.5f)))),
                 ) {
                     Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Bar(150)
@@ -677,7 +677,7 @@ private fun ReelBackdrop(amount: () -> Float, page: Int, animate: Boolean) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             listOf(Icons.Rounded.Visibility, Icons.Rounded.Share, Icons.Rounded.MoreVert).forEach {
-                Icon(it, contentDescription = null, tint = c.onInk.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                Icon(it, contentDescription = null, tint = c.onInverse.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -739,13 +739,13 @@ internal fun ItsDay(stages: List<Float>, stageAt: (Int) -> Int, count: Int, limi
                             scaleY = pop.value
                         }
                         .clip(CircleShape)
-                        .background(c.ink)
+                        .background(c.slider)
                         .border(3.dp, c.background, CircleShape),
                 )
             },
             track = { slider ->
                 val fraction = { (slider.value / max).coerceIn(0f, 1f) }
-                DayTrack(fraction, stages, c.ink, c.switchTrackOff, c.textSecondary)
+                DayTrack(fraction, stages, c.slider, c.switchTrackOff, c.textSecondary)
             },
             modifier = Modifier.semantics { stateDescription = str(R.string.market_scene_of_reels, count, limit) },
         )

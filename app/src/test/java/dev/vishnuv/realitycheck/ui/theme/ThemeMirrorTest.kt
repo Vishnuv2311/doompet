@@ -13,7 +13,7 @@ class ThemeMirrorTest {
     }
 
     @Test fun windowColourFollowsForcedMode() {
-        assertEquals(0xFF0E0E0F.toInt(), windowBackground(ThemeMode.DARK.darkFor(systemDark = false)))
+        assertEquals(0xFF0F0D0C.toInt(), windowBackground(ThemeMode.DARK.darkFor(systemDark = false)))
         assertEquals(0xFFFFFFFF.toInt(), windowBackground(ThemeMode.LIGHT.darkFor(systemDark = true)))
     }
 }

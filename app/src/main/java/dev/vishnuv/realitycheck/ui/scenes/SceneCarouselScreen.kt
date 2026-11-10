@@ -344,7 +344,7 @@ private fun SceneCardView(
             .then(if (c.isDark) Modifier else Modifier.shadow(6.dp, shape, clip = false, ambientColor = SOFT_SHADOW, spotColor = SOFT_SHADOW))
             .clip(shape)
             .background(c.tile)
-            .border(if (card.inUse) 2.5.dp else 1.dp, if (card.inUse) c.textPrimary else c.tileLine, shape),
+            .border(if (card.inUse) 2.5.dp else 1.dp, if (card.inUse) c.ring else c.tileLine, shape),
     ) {
         // The whole card is one button. The chip sits beside this, not inside it.
         Column(
@@ -381,14 +381,14 @@ private fun SceneCardView(
                     .padding(start = 14.dp, top = 14.dp)
                     .height(30.dp)
                     .clip(CircleShape)
-                    .background(c.ink)
+                    .background(c.selected)
                     .padding(start = 9.dp, end = 12.dp)
                     .clearAndSetSemantics { },
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onInk, modifier = Modifier.size(14.dp))
-                Text(stringResource(R.string.market_in_use), style = MaterialTheme.typography.labelMedium, color = c.onInk)
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onSelected, modifier = Modifier.size(14.dp))
+                Text(stringResource(R.string.market_in_use), style = MaterialTheme.typography.labelMedium, color = c.onSelected)
             }
         }
     }
@@ -495,8 +495,8 @@ private fun MakeCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(Modifier.size(44.dp).background(c.ink, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Add, contentDescription = null, tint = c.onInk, modifier = Modifier.size(24.dp))
+        Box(Modifier.size(44.dp).background(c.badge, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, contentDescription = null, tint = c.onBadge, modifier = Modifier.size(24.dp))
         }
         Column {
             Text(stringResource(R.string.app_limit_make_your_own), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -594,11 +594,11 @@ private fun JobCardView(job: JobCard, onClick: () -> Unit, modifier: Modifier = 
                     modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
                 )
             } else {
-                Box(Modifier.size(44.dp).background(c.ink, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp).background(c.badge, CircleShape), contentAlignment = Alignment.Center) {
                     Text(
                         job.words.trim().take(1).uppercase().ifEmpty { "•" },
                         style = MaterialTheme.typography.titleMedium,
-                        color = c.onInk,
+                        color = c.onBadge,
                     )
                 }
             }

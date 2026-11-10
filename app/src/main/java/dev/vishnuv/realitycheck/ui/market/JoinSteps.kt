@@ -230,11 +230,11 @@ private fun AgreeRow(checked: Boolean, onChange: (Boolean) -> Unit) {
         Box(
             Modifier
                 .size(24.dp)
-                .background(if (checked) c.ink else c.card, box)
-                .border(1.5.dp, if (checked) c.ink else c.textTertiary, box),
+                .background(if (checked) c.badge else c.card, box)
+                .border(1.5.dp, if (checked) c.badge else c.textTertiary, box),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onInk, modifier = Modifier.size(16.dp))
+            if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onBadge, modifier = Modifier.size(16.dp))
         }
         Text(AGREE_LINE, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, modifier = Modifier.weight(1f))
     }

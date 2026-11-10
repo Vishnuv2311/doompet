@@ -107,7 +107,7 @@ private fun LookTile(look: YourAiLook, selected: Boolean, onClick: () -> Unit, m
                 .aspectRatio(1f)
                 .clip(shape)
                 .background(c.tile)
-                .border(BorderStroke(if (selected) 2.5.dp else 1.dp, if (selected) c.textPrimary else c.tileLine), shape),
+                .border(BorderStroke(if (selected) 2.5.dp else 1.dp, if (selected) c.ring else c.tileLine), shape),
             contentAlignment = Alignment.Center,
         ) {
             val sample = look.sample

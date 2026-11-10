@@ -577,7 +577,7 @@ private fun FrameCountTile(frames: Int, selected: Boolean, onPick: (Int) -> Unit
             .heightIn(min = 52.dp)
             .clip(shape)
             .background(c.card)
-            .then(if (selected) Modifier.border(BorderStroke(2.5.dp, c.textPrimary), shape) else Modifier)
+            .then(if (selected) Modifier.border(BorderStroke(2.5.dp, c.ring), shape) else Modifier)
             .selectable(selected = selected, role = Role.RadioButton, onClick = { onPick(frames) }),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

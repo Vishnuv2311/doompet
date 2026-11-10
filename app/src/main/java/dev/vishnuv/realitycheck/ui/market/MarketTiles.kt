@@ -232,14 +232,14 @@ internal fun MarketChips(chips: List<MarketChip>, selected: String, onSelect: (S
                     Modifier
                         .height(36.dp)
                         .clip(CircleShape)
-                        .background(if (on) c.ink else c.cardRaised)
+                        .background(if (on) c.selected else c.cardRaised)
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         chip.label,
                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                        color = if (on) c.onInk else c.textSecondary,
+                        color = if (on) c.onSelected else c.textSecondary,
                         maxLines = 1,
                     )
                 }

@@ -289,7 +289,7 @@ private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
                 ThemeMode.LIGHT -> Icons.Outlined.LightMode to stringResource(R.string.settings_light)
                 ThemeMode.DARK -> Icons.Outlined.DarkMode to stringResource(R.string.settings_dark)
             }
-            val tint = if (on) c.onInk else c.textSecondary
+            val tint = if (on) c.onSegment else c.textSecondary
             // The segment fills the bar's height so the whole 52 dp is the target; the pill is inset inside it
             Box(
                 Modifier
@@ -302,7 +302,7 @@ private fun ThemeSegments(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
                     Modifier
                         .fillMaxSize()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (on) c.ink else c.card)
+                        .background(if (on) c.segment else c.card)
                         .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,

@@ -8,8 +8,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Monochrome palette sampled from the first design mockup.
- * Dark mode inverts it: the "ink" cards turn light so they still stand out.
+ * Monochrome palette sampled from the first design mockup, with one orange.
+ * Dark is "Ember Stage" (owner's pick, 10 Nov; options in design-preview/): greys tinted warm toward the orange,
+ * ink as a raised warm grey instead of near-white, and the orange as the colour of anything chosen or on.
+ * Light keeps its 3 Nov values; every state token below is light's ink, onInk or cardRaised there.
  */
 @Immutable
 data class RcColors(
@@ -43,6 +45,33 @@ data class RcColors(
     val stageFloorRim: Color,
     // Sheets, dialogs and, in dark, big ink surfaces
     val sheet: Color,
+    // Anything chosen: chips, presets, the in-use chip, today's count pill and bar, the active page dot
+    val selected: Color,
+    val onSelected: Color,
+    // The chosen part of a segmented control
+    val segment: Color,
+    val onSegment: Color,
+    // RcSwitch: the track when on and the knob in each state (the off track is switchTrackOff)
+    val switchOn: Color,
+    val switchKnobOn: Color,
+    val switchKnobOff: Color,
+    // Check badges, ticked boxes and the round "make" button
+    val badge: Color,
+    val onBadge: Color,
+    // Slider thumbs and fills, limit bars
+    val slider: Color,
+    // Ink that flips with the theme (charcoal in light, near-white in dark): the reel mock and glass over a stage
+    val inverse: Color,
+    val onInverse: Color,
+    // The ring around a chosen card, swatch or today's cell
+    val ring: Color,
+    // Dark only (transparent in light): the hairline around cards and ink buttons, the faint light on a card's top,
+    // and the wash a sheet carries for what it means (cold on the obituary, red on a destructive confirm)
+    val cardLine: Color,
+    val inkLine: Color,
+    val cardGlow: Color,
+    val obituaryWash: Color,
+    val dangerWash: Color,
     val isDark: Boolean,
 )
 
@@ -68,31 +97,69 @@ val LightRcColors = RcColors(
     stageFloor = Color(0x161C1C1E),
     stageFloorRim = Color(0x091C1C1E),
     sheet = Color(0xFFFFFFFF),
+    selected = Color(0xFF2A2A2C),
+    onSelected = Color(0xFFFFFFFF),
+    segment = Color(0xFF2A2A2C),
+    onSegment = Color(0xFFFFFFFF),
+    switchOn = Color(0xFF2A2A2C),
+    switchKnobOn = Color(0xFFFFFFFF),
+    switchKnobOff = Color(0xFFFFFFFF),
+    badge = Color(0xFF2A2A2C),
+    onBadge = Color(0xFFFFFFFF),
+    slider = Color(0xFF2A2A2C),
+    inverse = Color(0xFF2A2A2C),
+    onInverse = Color(0xFFFFFFFF),
+    ring = Color(0xFF1C1C1E),
+    cardLine = Color.Transparent,
+    inkLine = Color.Transparent,
+    cardGlow = Color.Transparent,
+    obituaryWash = Color.Transparent,
+    dangerWash = Color.Transparent,
     isDark = false,
 )
 
 val DarkRcColors = RcColors(
-    background = Color(0xFF0E0E0F),
-    card = Color(0xFF1B1B1D),
-    cardRaised = Color(0xFF2A2A2D),
-    border = Color(0xFF2A2A2D),
-    textPrimary = Color(0xFFF2F2F3),
-    textSecondary = Color(0xFF8E8E93),
-    textTertiary = Color(0xFF5A5A5F),
-    ink = Color(0xFFF2F2F3),
-    onInk = Color(0xFF1C1C1E),
-    onInkSecondary = Color(0xFF6C6C70),
-    inkRaised = Color(0xFFE0E0E2),
-    switchTrackOff = Color(0xFF3A3A3D),
-    danger = Color(0xFFFF6B6B),
+    background = Color(0xFF0F0D0C),
+    card = Color(0xFF1E1A17),
+    cardRaised = Color(0xFF342E2A),
+    border = Color(0xFF332D29),
+    textPrimary = Color(0xFFF4EEE8),
+    textSecondary = Color(0xFFA89F97),
+    textTertiary = Color(0xFF7D746C),
+    ink = Color(0xFF3A332E),
+    onInk = Color(0xFFF4EEE8),
+    onInkSecondary = Color(0xFFA89F97),
+    inkRaised = Color(0xFF4A423C),
+    switchTrackOff = Color(0xFF3D3631),
+    danger = Color(0xFFFF6B5E),
     accent = Color(0xFFFE7A02),
-    onAccent = Color(0xFF1C1C1E),
-    stagePool = Color(0xFF74726F),
-    stageEdge = Color(0xFF0E0E0F),
-    stageCold = Color(0xFF4A5563),
+    onAccent = Color(0xFF160C04),
+    // Warm, but as bright as the old grey pool: cream fur and the dark outline both stay 3:1 off it
+    stagePool = Color(0xFF84705E),
+    stageEdge = Color(0xFF0F0D0C),
+    // Moonlight once the pet is gone
+    stageCold = Color(0xFF4A5568),
     stageFloor = Color(0x1CFFBE82),
     stageFloorRim = Color(0x0BFFBE82),
-    sheet = Color(0xFF252527),
+    sheet = Color(0xFF2A2522),
+    selected = Color(0xFFFE7A02),
+    onSelected = Color(0xFF160C04),
+    segment = Color(0xFF433B35),
+    onSegment = Color(0xFFF4EEE8),
+    switchOn = Color(0xFFFE7A02),
+    switchKnobOn = Color(0xFF160C04),
+    switchKnobOff = Color(0xFF8C827A),
+    badge = Color(0xFFFE7A02),
+    onBadge = Color(0xFF160C04),
+    slider = Color(0xFFFE7A02),
+    inverse = Color(0xFFF4EEE8),
+    onInverse = Color(0xFF1A1512),
+    ring = Color(0xFFFE7A02),
+    cardLine = Color(0xFF332D29),
+    inkLine = Color(0xFF51483F),
+    cardGlow = Color(0x0DFFECDC),
+    obituaryWash = Color(0x1F7896BE),
+    dangerWash = Color(0x24FF6B5E),
     isDark = true,
 )
 

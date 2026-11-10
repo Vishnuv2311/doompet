@@ -291,7 +291,7 @@ internal fun ThrowOneButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
         modifier
             .height(40.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(c.ink.copy(alpha = 0.12f))
+            .background(c.inverse.copy(alpha = 0.12f))
             .rcButton(stringResource(R.string.market_stage_throw_one), onClick = onClick)
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),

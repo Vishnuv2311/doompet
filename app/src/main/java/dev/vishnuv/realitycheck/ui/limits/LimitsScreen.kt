@@ -84,6 +84,7 @@ import dev.vishnuv.realitycheck.ui.components.RcSectionLabel
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
+import dev.vishnuv.realitycheck.ui.components.rcEdge
 
 private fun Boolean?.orFalse(): Boolean = this ?: false
 
@@ -401,20 +402,21 @@ private fun PausedBanner(reason: Access, onFix: (Access) -> Unit) {
     }
 }
 
-// Ink in light, the sheet's grey in dark (never the dark theme's near-white ink)
+// Ink in light; in dark a card with the warm hairline, an orange bar and badge
 @Composable
 private fun LimitCard(app: AppRow, icon: ImageBitmap?, modifier: Modifier, onClick: () -> Unit) {
     val c = RcTheme.colors
     val limit = app.limitMinutes ?: return
-    val fill = if (c.isDark) c.sheet else c.ink
+    val fill = if (c.isDark) c.card else c.ink
     val title = if (c.isDark) c.textPrimary else c.onInk
     val line = if (c.isDark) c.textSecondary else c.onInkSecondary
-    val circle = if (c.isDark) Color(0xFF3A3A3D) else c.inkRaised
+    val circle = if (c.isDark) c.cardRaised else c.inkRaised
     val progress = app.usedMs?.let { (it.toDouble() / (limit * 60_000.0)).toFloat() } ?: 0f
     Column(
         modifier
             .clip(CardRadius)
             .background(fill)
+            .rcEdge(c, CardRadius)
             .clickable(onClickLabel = stringResource(R.string.block_editor_change_the_limit), role = Role.Button, onClick = onClick)
             .heightIn(min = 168.dp)
             .padding(16.dp),
@@ -436,12 +438,12 @@ private fun LimitCard(app: AppRow, icon: ImageBitmap?, modifier: Modifier, onCli
             )
             Text(cardLine(app.usedMs, limit), style = MaterialTheme.typography.bodySmall, color = line, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
-            LimitBar(progress, if (c.isDark) Color(0xFF3E3E42) else Color.White.copy(alpha = 0.16f), if (c.isDark) c.textPrimary else c.onInk)
+            LimitBar(progress, if (c.isDark) c.switchTrackOff else Color.White.copy(alpha = 0.16f), if (c.isDark) c.slider else c.onInk)
         }
     }
 }
 
-// The set mark: the dark theme's RcCheckBadge already reads on the grey card; on the light ink card it flips
+// The set mark: dark's orange RcCheckBadge reads on the card; on the light ink card it flips
 @Composable
 private fun LimitBadge() {
     val c = RcTheme.colors

@@ -13,10 +13,11 @@ import androidx.compose.ui.unit.dp
 import dev.vishnuv.realitycheck.data.ThemeMode
 
 // Material components that are still used (dialogs, text fields, pickers) read these,
-// so they are mapped onto the monochrome palette instead of Material's tonal colors
+// so they are mapped onto the monochrome palette instead of Material's tonal colors.
+// Primary is the chosen colour: ink in light, the orange in dark.
 private fun materialScheme(c: RcColors) = if (c.isDark) {
     darkColorScheme(
-        primary = c.ink, onPrimary = c.onInk,
+        primary = c.selected, onPrimary = c.onSelected,
         primaryContainer = c.cardRaised, onPrimaryContainer = c.textPrimary,
         secondary = c.textSecondary, onSecondary = c.background,
         secondaryContainer = c.card, onSecondaryContainer = c.textPrimary,
@@ -31,7 +32,7 @@ private fun materialScheme(c: RcColors) = if (c.isDark) {
     )
 } else {
     lightColorScheme(
-        primary = c.ink, onPrimary = c.onInk,
+        primary = c.selected, onPrimary = c.onSelected,
         primaryContainer = c.card, onPrimaryContainer = c.textPrimary,
         secondary = c.textSecondary, onSecondary = c.background,
         secondaryContainer = c.card, onSecondaryContainer = c.textPrimary,

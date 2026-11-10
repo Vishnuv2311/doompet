@@ -224,7 +224,7 @@ private fun GuideCard(titleRes: Int, steps: List<GuideStep>, onGotIt: () -> Unit
                 steps.forEachIndexed { index, step ->
                     val active = index == current
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (active) c.ink else c.border))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (active) c.selected else c.border))
                         Spacer(Modifier.width(10.dp))
                         Text(
                             stringResource(step.text),

@@ -347,7 +347,7 @@ private fun DayCell(day: RecordDay, faces: DayFaces?, modifier: Modifier) {
             if (badge != CountBadge.NONE) {
                 val (pill, number) = when (badge) {
                     CountBadge.OVER -> c.danger to RecordColors.onOver(c)
-                    CountBadge.TODAY -> c.ink to c.onInk
+                    CountBadge.TODAY -> c.selected to c.onSelected
                     else -> RecordColors.pill(c) to c.textPrimary
                 }
                 Text(
@@ -369,7 +369,7 @@ private fun DayCell(day: RecordDay, faces: DayFaces?, modifier: Modifier) {
             Canvas(Modifier.fillMaxSize()) {
                 val ring = 2.dp.toPx()
                 drawRoundRect(
-                    color = c.textPrimary,
+                    color = c.ring,
                     topLeft = Offset(ring / 2, ring / 2),
                     size = Size(size.width - ring, size.height - ring),
                     cornerRadius = CornerRadius(12.dp.toPx() - ring / 2),

@@ -163,10 +163,10 @@ private fun KitStepRow(number: Int, title: String, text: String, now: Boolean, o
         verticalAlignment = Alignment.Top,
     ) {
         Box(
-            Modifier.size(26.dp).clip(CircleShape).background(if (now) c.ink else c.card),
+            Modifier.size(26.dp).clip(CircleShape).background(if (now) c.selected else c.card),
             contentAlignment = Alignment.Center,
         ) {
-            Text("$number", style = MaterialTheme.typography.labelMedium, color = if (now) c.onInk else c.textSecondary)
+            Text("$number", style = MaterialTheme.typography.labelMedium, color = if (now) c.onSelected else c.textSecondary)
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = if (now) c.textPrimary else c.textSecondary)

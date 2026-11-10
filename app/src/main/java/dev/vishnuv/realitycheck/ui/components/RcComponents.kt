@@ -45,7 +45,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.vishnuv.realitycheck.ui.theme.RcColors
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
 // Geometry measured off the first design mockup (phone width ≈ 390dp)
@@ -89,6 +93,19 @@ fun Modifier.rcButton(label: String, enabled: Boolean = true, onClick: () -> Uni
             contentDescription = label
             if (!enabled) disabled()
         }
+
+/**
+ * Dark's card edge: a warm hairline and a faint light across the top. Nothing in light, where a card is a tint of
+ * the page. Put it right after the card's background.
+ */
+fun Modifier.rcEdge(c: RcColors, shape: Shape): Modifier =
+    if (c.cardLine.alpha == 0f) this
+    else this
+        .drawBehind { drawRect(Brush.verticalGradient(0f to c.cardGlow, 0.4f to Color.Transparent)) }
+        .border(1.dp, c.cardLine, shape)
+
+/** A 1 dp line in [line], or nothing when it is transparent (light's buttons have none). */
+fun Modifier.rcLine(line: Color, shape: Shape): Modifier = if (line.alpha == 0f) this else border(1.dp, line, shape)
 
 /** Centers content no wider than [RcDimens.MaxContentWidth]. Put it after any scroll modifier so the margins still scroll. */
 fun Modifier.rcContentWidth(): Modifier = fillMaxWidth()
@@ -192,10 +209,12 @@ fun RcCard(
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val c = RcTheme.colors
     Column(
         modifier = modifier
             .clip(RcCardShape)
-            .background(RcTheme.colors.card)
+            .background(c.card)
+            .rcEdge(c, RcCardShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content
@@ -210,10 +229,12 @@ fun RcInkCard(
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val c = RcTheme.colors
     Column(
         modifier = modifier
             .clip(RcCardShape)
-            .background(RcTheme.colors.ink)
+            .background(c.ink)
+            .rcLine(c.inkLine, RcCardShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content
@@ -260,6 +281,7 @@ fun RcListRow(
             .fillMaxWidth()
             .clip(RcRowShape)
             .background(c.card)
+            .rcEdge(c, RcRowShape)
             .then(
                 when {
                     onClick == null -> Modifier
@@ -316,7 +338,7 @@ fun RcPrimaryButton(
     icon: ImageVector? = null,
 ) {
     val c = RcTheme.colors
-    RcButtonBase(text, onClick, modifier, enabled, icon, container = c.ink, content = c.onInk)
+    RcButtonBase(text, onClick, modifier, enabled, icon, container = c.ink, content = c.onInk, line = c.inkLine)
 }
 
 /** Light-gray button ("Delete photo", "Make photo"). */
@@ -329,7 +351,8 @@ fun RcSecondaryButton(
     icon: ImageVector? = null,
     contentColor: Color = RcTheme.colors.textPrimary,
 ) {
-    RcButtonBase(text, onClick, modifier, enabled, icon, container = RcTheme.colors.card, content = contentColor)
+    val c = RcTheme.colors
+    RcButtonBase(text, onClick, modifier, enabled, icon, container = c.card, content = contentColor, line = c.cardLine)
 }
 
 @Composable
@@ -341,12 +364,14 @@ private fun RcButtonBase(
     icon: ImageVector?,
     container: Color,
     content: Color,
+    line: Color,
 ) {
     Row(
         modifier = modifier
             .height(RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
             .background(if (enabled) container else container.copy(alpha = 0.4f))
+            .rcLine(line, RoundedCornerShape(RcDimens.ButtonRadius))
             .rcButton(text, enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
@@ -396,10 +421,10 @@ fun RcSwitch(
     onInk: Boolean = false,
 ) {
     val c = RcTheme.colors
-    val trackOn = if (onInk) c.onInk else c.ink
-    val knobOn = if (onInk) c.ink else c.onInk
+    val trackOn = if (onInk) c.onInk else c.switchOn
+    val knobOn = if (onInk) c.ink else c.switchKnobOn
     val track by animateColorAsState(if (checked) trackOn else if (onInk) c.inkRaised else c.switchTrackOff, label = "track")
-    val knob by animateColorAsState(if (checked) knobOn else c.cardRaised, label = "knob")
+    val knob by animateColorAsState(if (checked) knobOn else if (onInk) c.cardRaised else c.switchKnobOff, label = "knob")
     val offset by animateDpAsState(if (checked) 20.dp else 0.dp, label = "knobOffset")
     Box(
         modifier = modifier
@@ -429,17 +454,17 @@ fun RcSwitch(
     }
 }
 
-/** Round black check badge that marks the chosen avatar / list item. */
+/** Round check badge that marks the chosen avatar / list item: ink in light, the orange in dark. */
 @Composable
 fun RcCheckBadge(modifier: Modifier = Modifier, size: Dp = 24.dp) {
     val c = RcTheme.colors
     Box(
         modifier = modifier
             .size(size)
-            .background(c.ink, CircleShape),
+            .background(c.badge, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onInk, modifier = Modifier.size(size * 0.6f))
+        Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onBadge, modifier = Modifier.size(size * 0.6f))
     }
 }
 
@@ -468,6 +493,7 @@ fun RcSearchField(
             .height(48.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.card)
+            .rcEdge(c, RoundedCornerShape(16.dp))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -504,7 +530,7 @@ fun RcSearchField(
 @Composable
 fun RcProgressBar(progress: Float, modifier: Modifier = Modifier, onInk: Boolean = false) {
     val c = RcTheme.colors
-    val fill = if (onInk) c.onInk else c.ink
+    val fill = if (onInk) c.onInk else c.slider
     val track = if (onInk) c.inkRaised else c.switchTrackOff
     Box(
         modifier

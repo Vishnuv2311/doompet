@@ -241,7 +241,7 @@ internal fun AppLimitSheetBody(
                         .weight(1f)
                         .height(48.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (on) c.ink else well)
+                        .background(if (on) c.selected else well)
                         .selectable(selected = on, role = Role.RadioButton) { onValue(preset) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -249,7 +249,7 @@ internal fun AppLimitSheetBody(
                     Text(
                         formatMinutes(preset),
                         style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                        color = if (on) c.onInk else c.textPrimary,
+                        color = if (on) c.onSelected else c.textPrimary,
                         maxLines = 1,
                     )
                 }
@@ -450,7 +450,7 @@ internal fun useThePetQuestion(shown: Shown, sharedExists: Boolean, app: String,
 private const val STACK_FONT_SCALE = 1.5f
 // A step above the dark card (sheetWell, 0xFF3A3A3D), as the mockup's buttons are a step above its card;
 // at the card's own colour the buttons vanished into it
-private val RaisedDark = Color(0xFF4A4A4E)
+private val RaisedDark = Color(0xFF4A423C)
 
 @Composable
 private fun StepButton(icon: ImageVector, description: String, fill: Color, onClick: () -> Unit) {
