@@ -32,6 +32,8 @@ data class RcColors(
     val inkRaised: Color,
     val switchTrackOff: Color,
     val danger: Color,
+    // The dot that says something is on and working
+    val live: Color,
     // The one orange: the main action and health
     val accent: Color,
     val onAccent: Color,
@@ -89,6 +91,7 @@ val LightRcColors = RcColors(
     inkRaised = Color(0xFF3A3A3D),
     switchTrackOff = Color(0xFFE6E6E9),
     danger = Color(0xFFCF3E3E),
+    live = Color(0xFF2E9E4F),
     accent = Color(0xFFFE7A02),
     onAccent = Color(0xFF1C1C1E),
     stagePool = Color(0xFFFFE4CC),
@@ -132,6 +135,7 @@ val DarkRcColors = RcColors(
     inkRaised = Color(0xFF4A423C),
     switchTrackOff = Color(0xFF3D3631),
     danger = Color(0xFFFF6B5E),
+    live = Color(0xFF4CC872),
     accent = Color(0xFFFE7A02),
     onAccent = Color(0xFF160C04),
     // Warm, but as bright as the old grey pool: cream fur and the dark outline both stay 3:1 off it

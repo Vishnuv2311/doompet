@@ -388,7 +388,7 @@ private fun WatchingPill(today: Today, onTurnOn: () -> Unit) {
                 .padding(start = 12.dp, end = if (today.watching) 14.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(7.dp).background(if (today.watching) c.textPrimary else c.danger, CircleShape))
+            Box(Modifier.size(7.dp).background(if (today.watching) c.live else c.danger, CircleShape))
             Spacer(Modifier.width(8.dp))
             Text(
                 watchingLabel(today),
