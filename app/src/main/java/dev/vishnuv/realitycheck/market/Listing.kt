@@ -169,9 +169,15 @@ data class MarketSection(val id: String, val label: String?, val listings: List<
 
 // The tray, top to bottom: each collection with listings (in collection order), then the listings in none of
 // them. With no collection holding anything, one plain group of everything.
-fun sectionsOf(listings: List<Listing>, collections: List<MarketCollection>): List<MarketSection> {
+// Shelves keep the admin's order (rank, then newest: `curated`, the query's order), as curated shelves in app stores do;
+// the sort orders the rest
+fun sectionsOf(
+    listings: List<Listing>,
+    collections: List<MarketCollection>,
+    curated: List<Listing> = listings,
+): List<MarketSection> {
     val shelves = collections.mapNotNull { c ->
-        listings.filter { c.id in it.sets }.takeIf { it.isNotEmpty() }?.let { MarketSection(c.id, c.label, it) }
+        curated.filter { c.id in it.sets }.takeIf { it.isNotEmpty() }?.let { MarketSection(c.id, c.label, it) }
     }
     if (shelves.isEmpty()) return if (listings.isEmpty()) emptyList() else listOf(MarketSection(REST, null, listings))
     val shown = shelves.flatMapTo(HashSet()) { section -> section.listings.map { it.id } }

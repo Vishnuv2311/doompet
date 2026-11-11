@@ -5,6 +5,7 @@ import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.util.str
 import java.text.Collator
 import java.util.Locale
+import kotlin.math.pow
 
 // How the market orders its scenes. HOT is where it opens.
 enum class MarketSort(@StringRes val label: Int, @StringRes val line: Int) {
@@ -23,13 +24,21 @@ fun sortForVisit(lastVisit: Int?, visit: Int, current: MarketSort): MarketSort =
 // This week's uses against last week's, each plus 10 so a scene with a handful of uses can't jump to the top
 fun Listing.trend(): Double = (week + 10).toDouble() / (lastWeek + 10)
 
+// A new scene starts on Hot as if it had NEW_HOT uses just now, halving every two days as the server's hot does, so
+// people see it before anyone has used it (as Reddit's and Product Hunt's front pages do)
+private const val NEW_HOT = 10.0
+private const val HOT_HALF_LIFE_MS = 2.0 * 24 * 60 * 60 * 1000
+
+fun Listing.hotNow(now: Long): Double = hot + NEW_HOT * 0.5.pow((now - publishedAt).coerceAtLeast(0) / HOT_HALF_LIFE_MS)
+
 // The sort is stable, so a tie keeps the order the query gave (rank, then newest first).
 fun sortListings(
     listings: List<Listing>,
     sort: MarketSort,
     collator: Collator = Collator.getInstance().apply { strength = Collator.PRIMARY },
+    now: Long = System.currentTimeMillis(),
 ): List<Listing> = when (sort) {
-    MarketSort.HOT -> listings.sortedByDescending { it.hot }
+    MarketSort.HOT -> listings.sortedByDescending { it.hotNow(now) }
     MarketSort.TRENDING -> listings.sortedWith(compareByDescending<Listing> { it.trend() }.thenByDescending { it.week })
     MarketSort.POPULAR -> listings.sortedByDescending { it.uses }
     MarketSort.NAME -> listings.sortedWith { a, b -> collator.compare(a.name, b.name) }

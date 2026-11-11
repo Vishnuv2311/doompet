@@ -247,7 +247,7 @@ internal fun MarketContent(
     var sorting by rememberSaveable { mutableStateOf(false) }
     // Across: the styles the market holds. Down: the admin's collections as titled sections (Trending, Animals...).
     val chips = remember(state.feed, state.hidden) { chipsFor(state.styles()) }
-    val sections = remember(visible, state.collections) { sectionsOf(visible, state.collections) }
+    val sections = remember(visible, state.collections) { sectionsOf(visible, state.collections, state.curated()) }
     val tray = if (c.isDark) c.tile else c.card
     val trayShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val barPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

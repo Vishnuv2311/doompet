@@ -84,5 +84,7 @@
   { "name": "lab_panda", "title": "Panda and Bamboo", "style": "CARTOON", "frames": 4,
     "idea": "A happy little panda. Every reel, a stick of bamboo." },
   { "name": "lab_pebblepigeon", "title": "City Pigeon", "style": "CARTOON", "frames": 64,
-    "idea": "A city pigeon on the pavement. Every reel, a pebble." }
+    "idea": "A city pigeon on the pavement. Every reel, a pebble." },
+  { "name": "sports_car", "title": "Red Sports Car", "style": "FILM_3D", "frames": 20,
+    "idea": "A shiny red sports car. Every reel, a rock." }
 ]

@@ -140,7 +140,7 @@
     <string name="market_tip_ok">Got it</string>
     <string name="market_sort_title">Sort scenes</string>
     <string name="market_sort_hot">Hot</string>
-    <string name="market_sort_hot_line">Used most in the last few days</string>
+    <string name="market_sort_hot_line">New, and used most in the last few days</string>
     <string name="market_sort_trending">Trending</string>
     <string name="market_sort_trending_line">Climbing fastest this week</string>
     <string name="market_sort_popular">Popular</string>

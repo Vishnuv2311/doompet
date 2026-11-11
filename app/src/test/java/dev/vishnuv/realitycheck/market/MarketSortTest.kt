@@ -44,6 +44,17 @@ class MarketSortTest {
         assertEquals(listOf("b", "a", "c"), ids(out))
     }
 
+    @Test fun `a new scene starts on hot with a head start that halves every two days`() {
+        val day = 24L * 60 * 60 * 1000
+        val old = listing("old", publishedAt = now - 30 * day, hot = 6.0)
+        val fresh = listing("fresh", publishedAt = now - day / 2, hot = 0.0)
+        assertEquals(listOf("fresh", "old"), ids(sortListings(listOf(old, fresh), MarketSort.HOT, now = now)))
+        // After six days the head start is 10 / 8 = 1.25, under a scene people use
+        val week = listing("week", publishedAt = now - 6 * day, hot = 0.0)
+        assertEquals(listOf("old", "week"), ids(sortListings(listOf(week, old), MarketSort.HOT, now = now)))
+        assertEquals(1.25, week.hotNow(now), 1e-9)
+    }
+
     @Test fun `trending ranks by smoothed growth, then this week`() {
         val x = listing("x", week = 30, lastWeek = 10)
         val y = listing("y", week = 100, lastWeek = 90)

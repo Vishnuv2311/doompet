@@ -94,8 +94,10 @@ data class MarketUiState(
     // A pull on the tray is fetching the list again
     val refreshing: Boolean = false,
 ) {
-    fun visible(): List<Listing> =
-        (feed as? MarketFeed.Ready)?.let { sortListings(filterListings(it.listings, chip, hidden), sort) }.orEmpty()
+    fun visible(): List<Listing> = sortListings(curated(), sort)
+
+    // The shown listings in the query's order (rank, then newest), which the admin's shelves keep
+    fun curated(): List<Listing> = (feed as? MarketFeed.Ready)?.let { filterListings(it.listings, chip, hidden) }.orEmpty()
 
     // The styles some shown listing has, for the chips
     fun styles(): List<KitStyle> =

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dayKey, sameStats, staleDays, statsOf } from "../marketUses";
+import { DAY_FLOOR, dayKey, excessOf, sameStats, SPIKE, staleDays, statsOf } from "../marketUses";
 
 test("dayKey is the UTC date", () => {
   assert.equal(dayKey(Date.UTC(2026, 10, 10, 23, 59)), "2026-11-10");
@@ -22,4 +22,22 @@ test("staleDays lists what falls out of 14 days and junk keys", () => {
 test("sameStats ignores hot's noise below 0.001", () => {
   assert.ok(sameStats({ uses: 1, week: 1, lastWeek: 0, hot: 1.0004 }, { uses: 1, week: 1, lastWeek: 0, hot: 1 }));
   assert.ok(!sameStats(undefined, { uses: 0, week: 0, lastWeek: 0, hot: 0 }));
+});
+test("a day counts at most DAY_FLOOR uses while the listing has no usual day", () => {
+  assert.deepEqual(excessOf({ "2026-11-10": DAY_FLOOR + 40 }, "2026-11-10"), { "2026-11-10": 40 });
+  const s = statsOf(DAY_FLOOR + 40, { "2026-11-10": DAY_FLOOR + 40 }, "2026-11-10");
+  assert.deepEqual([s.uses, s.week, s.hot], [DAY_FLOOR, DAY_FLOOR, DAY_FLOOR]);
+});
+test("a day counts at most SPIKE times the listing's usual day", () => {
+  const days = { "2026-11-10": 5000, "2026-11-09": 40, "2026-11-08": 60 };
+  assert.deepEqual(excessOf(days, "2026-11-10"), { "2026-11-10": 5000 - SPIKE * 50 });
+  const s = statsOf(5100, days, "2026-11-10");
+  assert.deepEqual([s.uses, s.week], [600, 600]);
+});
+test("ordinary growth isn't capped", () => {
+  assert.deepEqual(excessOf({ "2026-11-10": 90, "2026-11-09": 30, "2026-11-08": 3 }, "2026-11-10"), {});
+});
+test("the excess of days already dropped stays off the total", () => {
+  assert.equal(statsOf(700, { "2026-11-10": 10 }, "2026-11-10", 400).uses, 300);
+  assert.equal(statsOf(5, {}, "2026-11-10", 400).uses, 0);
 });

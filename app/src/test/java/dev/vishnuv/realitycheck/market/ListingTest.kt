@@ -185,6 +185,16 @@ class ListingTest {
     }
 
     @Test
+    fun `shelves keep the admin's order while the rest follows the sort`() {
+        val a = listing(sets = listOf("pets")).copy(id = "a")
+        val b = listing(sets = listOf("pets")).copy(id = "b")
+        val c = listing().copy(id = "c")
+        val d = listing().copy(id = "d")
+        val sections = sectionsOf(listOf(d, b, c, a), listOf(MarketCollection("pets", "Animals", 0)), curated = listOf(a, b, c, d))
+        assertEquals(listOf(listOf("a", "b"), listOf("d", "c")), sections.map { s -> s.listings.map { it.id } })
+    }
+
+    @Test
     fun `with no collection in use the tray is one plain group`() {
         val a = listing().copy(id = "a")
         assertEquals(listOf(MarketSection(REST, null, listOf(a))), sectionsOf(listOf(a), listOf(MarketCollection("cars", "Vehicles", 0))))
