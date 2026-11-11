@@ -1,0 +1,41 @@
+Stop doomscrolling with a pet that takes a hit for every reel you scroll.
+
+DoomPet puts a small pet on top of your reels and shorts. Each time you scroll to the next one, something hits it: a mosquito bites the baby, a water balloon soaks the kitten. You pick a daily reel limit, and your pet looks worse the closer you get to it. Stay under your limit and it stays fine. At midnight it is back to full health.
+
+Most screen time apps show you a chart after the day is gone. DoomPet is a reel counter with a face: you see what each swipe costs while you are still scrolling.
+
+HOW IT WORKS
+• Pick a pet and a daily limit.
+• Open your feed as usual. Your pet sits on top and counts each reel.
+• Every swipe to a new video is one hit. Reach your limit and your pet is done for the day.
+• A new day starts at midnight.
+
+Works on Instagram Reels, YouTube Shorts, Facebook Reels and Snapchat Spotlight.
+
+APP LIMITS WITH YOUR OWN STOP SCREEN
+• Limit screen time app by app. Set an app timer on social media, games, or anything that eats your day.
+• When the time is up, the app closes until midnight, like an app blocker you set yourself.
+• Design the block screen with your own photo and your own words, like "Go study."
+• Need a little longer? "Open in 5s" gives 15 more minutes, at most 3 times a day for each app.
+
+PICK YOUR PET
+• Baby and mosquitoes, kitten and water balloons, duckling and a tiny phone, puppy and bees, or a brain that goes darker with every swipe. Brain rot you can see.
+• Get more scenes from the market. A person checks every scene before it goes live.
+• Make your own scene from a few words or a photo, with our AI or yours.
+
+WATCH THE HABIT CHANGE
+• The record keeps 28 days of your pet's face, each with that day's count.
+• A home screen widget shows today's count at a glance.
+• A morning report tells you how yesterday went, and a heads-up comes before your last one.
+
+PRIVATE BY DESIGN
+• Your counts, limits and scenes stay on your phone.
+• No ads. We don't sell your data.
+• DoomPet never sends what you watch anywhere.
+
+ABOUT ACCESSIBILITY
+DoomPet uses Android's Accessibility service, which you turn on yourself, to know when you move to a new short video. It reads a few labels on the video on screen so it can count each one once. It never reads what you type.
+
+If you care about digital wellbeing, want to quit scrolling short videos at 2 am, or are tired of phone addiction advice that never sticks, give your doomscrolling a face.
+
+DoomPet is free to use. Making a scene with our AI uses credits you can buy in the app.

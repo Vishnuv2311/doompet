@@ -20,6 +20,10 @@ local.properties
 firestore-debug.log
 firebase-debug.log
 
+# fastlane run output
+fastlane/report.xml
+fastlane/test_output/
+
 # Scene source art and generation logs (large, kept out of git)
 /tools/scenes/*/art/
 /tools/scenes/*/logs/

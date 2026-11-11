@@ -1,0 +1,4 @@
+# The Play service-account key is never in the repo. Point PLAY_JSON_KEY at your local copy:
+#   export PLAY_JSON_KEY=~/path/to/play-service-account.json
+json_key_file(ENV["PLAY_JSON_KEY"])
+package_name("dev.vishnuv.realitycheck")

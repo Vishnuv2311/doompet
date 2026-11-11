@@ -1,0 +1,49 @@
+# Store listing only (text, screenshots, feature graphic). App bundles still go out through
+# .github/workflows/release.yml on a v* tag; nothing here uploads an APK or AAB.
+#
+#   fastlane android pull_listing     download the live listing into fastlane/metadata/android.
+#                                     It OVERWRITES the local text and images, so use it only to see what is live.
+#   fastlane android check_listing    send the local listing to Play as a dry run (validate only, changes nothing)
+#   fastlane android listing          publish the local listing to Play
+#
+# Screenshots and the feature graphic come from the studio:
+#   (cd play-store-studio && npm run export-assets && npm run to-fastlane -- <brainrot|premium|gamified>)
+
+default_platform(:android)
+
+METADATA = File.expand_path("metadata/android", __dir__)
+
+platform :android do
+  before_all do
+    UI.user_error!("Set PLAY_JSON_KEY to the path of the Play service-account JSON key") unless ENV["PLAY_JSON_KEY"] && File.exist?(File.expand_path(ENV["PLAY_JSON_KEY"]))
+  end
+
+  desc "Download the live Play listing (text and images) into fastlane/metadata/android"
+  lane :pull_listing do
+    download_from_play_store(metadata_path: METADATA)
+  end
+
+  desc "Dry run: Play checks the local listing but nothing changes"
+  lane :check_listing do
+    push_listing(validate_only: true)
+  end
+
+  desc "Publish the local listing (text, screenshots, feature graphic) to Play"
+  lane :listing do
+    push_listing(validate_only: false)
+  end
+
+  private_lane :push_listing do |options|
+    # Without local text, an upload would blank the live title and descriptions.
+    titles = Dir[File.join(METADATA, "*", "title.txt")]
+    UI.user_error!("No listing text in #{METADATA} (title.txt, short_description.txt, full_description.txt).") if titles.empty?
+    upload_to_play_store(
+      metadata_path: METADATA,
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_changelogs: true,
+      sync_image_upload: true,
+      validate_only: options[:validate_only]
+    )
+  end
+end
