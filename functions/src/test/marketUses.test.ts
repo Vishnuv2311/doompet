@@ -30,14 +30,33 @@ test("a day counts at most DAY_FLOOR uses while the listing has no earlier days"
   const s = statsOf(DAY_FLOOR + 40, { "2026-11-10": DAY_FLOOR + 40 }, "2026-11-10");
   assert.deepEqual([s.uses, s.week, s.hot], [DAY_FLOOR, DAY_FLOOR, DAY_FLOOR]);
 });
-test("a day counts at most SPIKE times the median of the days before it", () => {
-  const days = { "2026-11-10": 5000, "2026-11-09": 40, "2026-11-08": 60 };
+test("a day counts at most SPIKE times the median of the 7 days before it, a day with no uses at 0", () => {
+  const days: Record<string, number> = { "2026-11-10": 5000 };
+  for (let d = 3; d <= 9; d++) days[`2026-11-0${d}`] = 50;
   assert.deepEqual(over(excessOf(days, "2026-11-10")), { "2026-11-10": 5000 - SPIKE * 50 });
-  const s = statsOf(5100, days, "2026-11-10");
-  assert.deepEqual([s.uses, s.week], [600, 600]);
+  // Only two earlier days: the median of 40, 60 and five empty days is 0, so the floor holds
+  assert.deepEqual(over(excessOf({ "2026-11-10": 5000, "2026-11-09": 40, "2026-11-08": 60 }, "2026-11-10")), { "2026-11-10": 5000 - DAY_FLOOR });
 });
 test("ordinary growth isn't capped", () => {
-  assert.deepEqual(over(excessOf({ "2026-11-10": 90, "2026-11-09": 30, "2026-11-08": 3 }, "2026-11-10")), {});
+  const days: Record<string, number> = { "2026-11-10": 300 };
+  for (let d = 3; d <= 9; d++) days[`2026-11-0${d}`] = 30 + d;
+  assert.deepEqual(over(excessOf(days, "2026-11-10")), {});
+});
+test("a new listing's burst days stay at the floor", () => {
+  const days = { "2026-11-10": 5000, "2026-11-09": 5000, "2026-11-08": 5000 };
+  assert.deepEqual(excessOf(days, "2026-11-10"), { "2026-11-08": 4900, "2026-11-09": 4900, "2026-11-10": 4900 });
+  assert.equal(statsOf(15000, days, "2026-11-10").uses, 3 * DAY_FLOOR);
+});
+test("a burst kept up every day only lets the cap grow tenfold every four days or so", () => {
+  const days: Record<string, number> = {};
+  for (let d = 1; d <= 9; d++) days[`2026-11-0${d}`] = 100_000;
+  days["2026-11-10"] = 100_000;
+  // Capped counts: 100 for four days, then 1000 once most of the week is at 100, then 10000 the same way
+  const e = excessOf(days, "2026-11-10");
+  assert.equal(e["2026-11-04"], 100_000 - DAY_FLOOR);
+  assert.equal(e["2026-11-05"], 100_000 - SPIKE * DAY_FLOOR);
+  assert.equal(e["2026-11-10"], 100_000 - SPIKE * SPIKE * DAY_FLOOR);
+  assert.ok(statsOf(1_000_000, days, "2026-11-10").uses < 30_000);
 });
 test("later days can't lift an earlier day's cap", () => {
   // Two made-up days in a row: the first is judged by the quiet days before it only

@@ -14,8 +14,9 @@ export type UseStats = { uses: number; week: number; lastWeek: number; hot: numb
 
 // A day counts at most SPIKE times the listing's usual day, and never less than DAY_FLOOR, so a burst of made-up uses
 // (from a script, say) can't lift a scene up Hot, Trending or Popular. The usual day is the median of the USUAL_DAYS
-// days before it, so neither later days nor one earlier burst can raise it. A finished day's excess is frozen in the
-// usage document (`excess`), so it doesn't change as older days drop out.
+// days before it, each at its capped count and a day with no uses at 0, so neither later days, nor capped bursts,
+// nor a new listing's first days can raise it. A finished day's excess is frozen in the usage document (`excess`),
+// so it doesn't change as older days drop out.
 export const SPIKE = 10;
 export const DAY_FLOOR = 100;
 export const USUAL_DAYS = 7;
@@ -58,18 +59,21 @@ export function excessOf(days: Record<string, number>, today: string, frozen: Re
     keyAt.set(age, key);
   }
   const out: Record<string, number> = {};
-  for (const [age, n] of good) {
+  // Oldest first, so each day's usual level is built from the capped counts of the days before it
+  const capped = new Map<number, number>();
+  for (const age of [...good.keys()].sort((a, b) => b - a)) {
+    const n = good.get(age)!;
     const key = keyAt.get(age)!;
+    let over: number;
     if (goodCount(frozen[key])) {
-      out[key] = Math.min(frozen[key], n);
-      continue;
+      over = Math.min(frozen[key], n);
+    } else {
+      const before: number[] = [];
+      for (let back = 1; back <= USUAL_DAYS; back++) before.push(capped.get(age + back) ?? 0);
+      over = Math.max(0, n - Math.max(DAY_FLOOR, SPIKE * median(before)));
     }
-    const before: number[] = [];
-    for (let back = 1; back <= USUAL_DAYS; back++) {
-      const m = good.get(age + back);
-      if (m !== undefined) before.push(m);
-    }
-    out[key] = Math.max(0, n - Math.max(DAY_FLOOR, SPIKE * median(before)));
+    out[key] = over;
+    capped.set(age, n - over);
   }
   return out;
 }
