@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { SceneFile, sceneProblems } from "../../sceneCheck";
 import { cleanUpMarket, deleteMarketAccount, reportListing } from "../../marketCleanUp";
 import { MAX_ANON_REPORTS } from "../../reports";
+import { dayKey, rollUp, statsOf } from "../../marketUses";
 import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
 
 const deps = (flagged: MarketDeps["flagged"] = async () => false): MarketDeps => ({
@@ -827,6 +828,25 @@ test("approving a replacement makes a new revision of the same listing", async (
   assert.ok(await fileExists(`market/${l1}/r2/s0.webp`));
   assert.equal((await sub(first.f.submissionId))!.status, "removed");
   assert.equal((await sub(second.f.submissionId))!.status, "live");
+});
+
+test("a new revision keeps the listing's use counts", async () => {
+  const first = await waiting();
+  await decide(first, { status: "approved" });
+  const l1 = (await sub(first.f.submissionId))!.listingId;
+  const now = Date.parse("2026-11-10T12:00:00Z");
+  const days = { [dayKey(now)]: 12, [dayKey(now - 8 * 86_400_000)]: 3 };
+  await db.collection("listingUses").doc(l1).set({ total: 60, days });
+  await rollUp({ db, now: () => now });
+  const want = statsOf(60, days, dayKey(now));
+  const counts = (l: Record<string, unknown>) => ({ uses: l.uses, week: l.week, lastWeek: l.lastWeek, hot: l.hot });
+  assert.deepEqual(counts(await listingOf(l1)), want);
+  const second = await waiting({ again: { uid: first.uid, replaces: l1 } });
+  await decide(second, { status: "approved" });
+  assert.equal((await listingOf(l1)).revision, 2);
+  assert.deepEqual(counts(await listingOf(l1)), want);
+  await rollUp({ db, now: () => now });
+  assert.deepEqual(counts(await listingOf(l1)), want);
 });
 
 test("refusing notifies the creator", async () => {

@@ -82,7 +82,7 @@ test("a roll-up drops days 14 or more old", async () => {
   assert.deepEqual(Object.keys(days).sort(), [daysAgo(13), today].sort());
 });
 
-test("a listing that isn't live, or isn't there, gets nothing written", async () => {
+test("a listing that isn't live gets nothing written, and one that isn't there loses its counts", async () => {
   await clearUses();
   const removed = await listing("removed");
   const missing = randomUUID();
@@ -90,5 +90,7 @@ test("a listing that isn't live, or isn't there, gets nothing written", async ()
   await uses(missing).set({ total: 7, days: { [today]: 7 } });
   await rollUp(deps);
   assert.equal((await db.collection("listings").doc(removed).get()).get("uses"), 0);
+  assert.equal((await uses(removed).get()).exists, true);
   assert.equal((await db.collection("listings").doc(missing).get()).exists, false);
+  assert.equal((await uses(missing).get()).exists, false);
 });

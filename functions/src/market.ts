@@ -603,7 +603,12 @@ async function publish(deps: MarketDeps, id: string): Promise<void> {
     const setsFrom = Array.isArray(now.get("sets")) ? now.get("sets") : listing.get("sets");
     const sets = (Array.isArray(setsFrom) ? setsFrom : []).filter((s: unknown): s is string => typeof s === "string").slice(0, MAX_SETS);
     const rankFrom = typeof now.get("rank") === "number" ? now.get("rank") : listing.get("rank");
+    // A new revision keeps the counts the roll-up wrote: it rewrites only numbers that changed. `set` refuses undefined.
+    const counts = replacing
+      ? Object.fromEntries((["uses", "week", "lastWeek", "hot"] as const).flatMap((k) => (listing.get(k) === undefined ? [] : [[k, listing.get(k)]])))
+      : {};
     tx.set(listingRef, {
+      ...counts,
       status: "live",
       name,
       idea,

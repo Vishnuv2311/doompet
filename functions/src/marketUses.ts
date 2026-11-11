@@ -78,7 +78,8 @@ export async function countUse(deps: Deps, raw: unknown): Promise<{ counted: tru
 }
 
 // Copies each listing's use stats onto the listing (the market sorts on them) and drops days past KEEP_DAYS. A
-// listing whose numbers haven't changed isn't written. Returns how many listings were written.
+// listing whose numbers haven't changed isn't written; counts whose listing document is missing are deleted. Returns
+// how many listings were written.
 export async function rollUp(deps: Deps): Promise<number> {
   const { db } = deps;
   const today = dayKey(deps.now());
@@ -101,7 +102,12 @@ export async function rollUp(deps: Deps): Promise<number> {
       const listings = await db.getAll(...changed.map((c) => db.collection("listings").doc(c.doc.id)));
       const batch = db.batch();
       changed.forEach(({ doc, stats, stale }, i) => {
-        if (listings[i].exists && listings[i].get("status") === "live") {
+        // Listing documents are kept as records, so a missing one was deleted and its counts go too
+        if (!listings[i].exists) {
+          batch.delete(doc.ref);
+          return;
+        }
+        if (listings[i].get("status") === "live") {
           batch.update(listings[i].ref, { ...stats });
           written++;
         }
