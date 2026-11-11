@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.ui.market
 
 import androidx.compose.ui.semantics.semantics
+import dev.vishnuv.realitycheck.util.Strings
 import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.ui.components.rcPressScale
 import dev.vishnuv.realitycheck.ui.components.rememberRcPress
@@ -44,7 +45,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -53,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -93,8 +97,10 @@ import dev.vishnuv.realitycheck.market.Listing
 import dev.vishnuv.realitycheck.market.MarketCollection
 import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.market.MarketFeed
+import dev.vishnuv.realitycheck.market.MarketSort
 import dev.vishnuv.realitycheck.market.OFFLINE_COPY
 import dev.vishnuv.realitycheck.market.sectionsOf
+import dev.vishnuv.realitycheck.market.tileLabels
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
@@ -148,6 +154,7 @@ fun MarketScreen(
     val prepare: suspend (String, Int) -> PreparedScene? = remember(model) { { id, px -> model.prepareScene(id, px) } }
     val onSelect = remember(model) { { id: String -> model.select(id) } }
     val onChip = remember(model) { { id: String -> model.setChip(id) } }
+    val onSort = remember(model) { { sort: MarketSort -> model.setSort(sort) } }
     val onThrow = remember(model) { { model.throwOne() } }
     val onReady = remember(model) { { model.stageReady() } }
     val onUse = remember(model) { { model.use() } }
@@ -156,6 +163,20 @@ fun MarketScreen(
     // The download's progress is read only where it is drawn (the Use button), never here
     val progress = model.useProgress.collectAsStateWithLifecycle()
     val useProgress = remember(progress) { { progress.value } }
+    // Back leaves the market (the stage's back and the phone's go the same way). Once the screen is gone, after its
+    // fade so nothing reorders on the way out, the sort goes back to Hot for the next visit. A rotation, or a page
+    // opened from here and closed again, keeps it.
+    var leaving by remember { mutableStateOf(false) }
+    val back by rememberUpdatedState(onBack)
+    val leave = remember {
+        {
+            leaving = true
+            back()
+        }
+    }
+    BackHandler(enabled = !leaving, onBack = leave)
+    val currentLeaving by rememberUpdatedState(leaving)
+    DisposableEffect(model) { onDispose { if (currentLeaving) model.left() } }
     // The sheet's listing, kept by id so the sheet stays open through a rotation
     var mineId by rememberSaveable { mutableStateOf<String?>(null) }
     val mine = mineId?.let { id -> (state.feed as? MarketFeed.Ready)?.listings?.firstOrNull { it.id == id } }
@@ -171,6 +192,7 @@ fun MarketScreen(
         prepare = prepare,
         onSelect = onSelect,
         onChip = onChip,
+        onSort = onSort,
         onThrow = onThrow,
         onReady = onReady,
         onUse = onUse,
@@ -179,7 +201,7 @@ fun MarketScreen(
         onOpen = onOpen,
         onMakeItMine = { mineId = it.id },
         onMake = onMake,
-        onBack = onBack,
+        onBack = leave,
     )
     mine?.let { listing ->
         MakeItMineSheet(
@@ -219,13 +241,19 @@ internal fun MarketContent(
     onBack: () -> Unit,
     onRefresh: () -> Unit = {},
     initialCollapse: Float = 0f,
+    onSort: (MarketSort) -> Unit = {},
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
     val collapse = remember { StageCollapse(with(density) { COLLAPSE_DP.dp.toPx() }, initialCollapse) }
     val fraction = remember(collapse) { collapse::fraction }
-    val visible = remember(state.feed, state.chip, state.hidden) { state.visible() }
+    val visible = remember(state.feed, state.chip, state.hidden, state.sort) { state.visible() }
     val listing = visible.firstOrNull { it.id == state.selected }
+    // The tiles' pills, once per list and sort. The clock is read with the feed, so New doesn't flip while it shows.
+    val now = remember(state.feed) { System.currentTimeMillis() }
+    val labels = remember(visible, state.sort, now) { tileLabels(visible, state.sort, now) }
+    // The sort sheet is open; kept through a rotation, as the sort itself is (the model holds that)
+    var sorting by rememberSaveable { mutableStateOf(false) }
     // Across: the styles the market holds. Down: the admin's collections as titled sections (Trending, Animals...).
     val chips = remember(state.feed, state.hidden) { chipsFor(state.styles()) }
     val sections = remember(visible, state.collections) { sectionsOf(visible, state.collections) }
@@ -236,6 +264,14 @@ internal fun MarketContent(
     val notice = notice(state, selectedBroken)
     val pull = rememberPullToRefreshState()
     val grid = rememberLazyGridState()
+    // A new sort takes the tray back to its top while the tiles slide to their places. The first composition, and
+    // the one after a rotation, stays where it was.
+    val shownSort = remember { arrayOf(state.sort) }
+    LaunchedEffect(state.sort) {
+        if (shownSort[0] == state.sort) return@LaunchedEffect
+        shownSort[0] = state.sort
+        if (animate) grid.animateScrollToItem(0) else grid.scrollToItem(0)
+    }
     val scope = rememberCoroutineScope()
     val flight = remember { VictimFlight() }
     // The tapped tile's picture flies to the stage; the one already there stays put
@@ -318,7 +354,15 @@ internal fun MarketContent(
                         .background(c.textTertiary),
                 )
                 Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
-                    MarketChips(chips, state.chip, onChip, Modifier.padding(top = 10.dp, bottom = 2.dp))
+                    MarketChips(
+                        chips,
+                        state.chip,
+                        onChip,
+                        sort = state.sort,
+                        sorting = sorting,
+                        onSort = { sorting = true },
+                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                    )
                     // At the top of the list, over what is loaded (an offline refresh keeps the list)
                     MarketProblem(
                         notice,
@@ -367,6 +411,7 @@ internal fun MarketContent(
                                         onClick = { pick(key, item.id) },
                                         onLaunch = { image, at -> fly(item.id, image, at) },
                                         modifier = Modifier.animateItem(),
+                                        label = labels[item.id],
                                     )
                                 }
                             }
@@ -401,6 +446,7 @@ internal fun MarketContent(
         // Over everything, so the picture passes over the tray's edge and the buttons
         FlightLayer(flight)
     }
+    if (sorting) MarketSortSheet(state.sort, onPick = onSort, onDismiss = { sorting = false })
 }
 
 // The market's lines for no network (shown under "You're offline"), a scene that left, and one that won't play
@@ -580,7 +626,7 @@ internal class StageCollapse(private val maxPx: Float, initial: Float = 0f) {
 
 // ---- Previews ----
 
-private fun sample(i: Int, name: String, frames: Int, sets: List<String> = emptyList()) = Listing(
+private fun sample(i: Int, name: String, frames: Int, sets: List<String> = emptyList(), publishedAt: Long = 0) = Listing(
     id = "listing-$i",
     name = name,
     idea = "",
@@ -595,7 +641,7 @@ private fun sample(i: Int, name: String, frames: Int, sets: List<String> = empty
     creator = "0123456789abcdef",
     sets = sets,
     rank = 0,
-    publishedAt = 0,
+    publishedAt = publishedAt,
 )
 
 private val SAMPLES = listOf(
@@ -610,6 +656,29 @@ private val SAMPLES = listOf(
 
 private val COLLECTIONS = listOf(MarketCollection("bugs", "Bugs", 1), MarketCollection("classics", "Classics", 2))
 
+private const val DAY_MS = 24L * 60 * 60 * 1000
+
+// Listings with use counts, so every pill shows somewhere: Hot gives three Hot and two New, Popular gives 12K, 2.4K,
+// 999 and 51, Trending gives 2.5×, 2.2× and 1.3×. Toaster and Cactus are days old, so they read New where nothing else
+// fits.
+private val COUNTED = listOf(
+    sample(0, "Moth vs Lamp", 24).copy(uses = 2_431, week = 40, lastWeek = 10, hot = 31.0),
+    sample(1, "Tin robot", 12).copy(uses = 12_480, week = 30, lastWeek = 20, hot = 22.5),
+    sample(2, "The vase that wouldn't stop", 40).copy(uses = 999, week = 12, lastWeek = 0, hot = 9.0),
+    sample(3, "Bee dog", 18).copy(uses = 51, week = 5, lastWeek = 4, hot = 2.0),
+    sample(4, "Toaster", 30, publishedAt = System.currentTimeMillis() - 2 * DAY_MS).copy(uses = 3, week = 3),
+    sample(5, "Cactus", 8, publishedAt = System.currentTimeMillis() - DAY_MS),
+    sample(6, "A very long name that does not fit on two lines at all", 20).copy(uses = 20, week = 2, lastWeek = 6, hot = 0.4),
+)
+
+// No shelves, so the sort's order reads straight across the grid
+private fun countedState(sort: MarketSort) = MarketUiState(
+    feed = MarketFeed.Ready(COUNTED, offline = false),
+    sort = sort,
+    selected = "listing-0",
+    inUseListing = "listing-3",
+)
+
 @Composable
 private fun PreviewMarket(
     dark: Boolean,
@@ -620,6 +689,8 @@ private fun PreviewMarket(
     useProgress: Float = 0f,
 ) {
     val picture = ImageBitmap.imageResource(R.drawable.style_clay)
+    // The app installs str's strings when it starts, which a preview never does; the pills and shelf names need them
+    Strings.install(LocalContext.current)
     DoomPetTheme(darkTheme = dark) {
         MarketContent(
             state = state,
@@ -697,3 +768,27 @@ private fun MarketBrokenPreview() =
 @Preview(name = "Market, getting it, light", widthDp = 411, heightDp = 891)
 @Composable
 private fun MarketUsingPreview() = PreviewMarket(dark = false, state = readyState().copy(usingId = "listing-1"), useProgress = 0.45f)
+
+@Preview(name = "Market, Hot, light", widthDp = 411, heightDp = 891)
+@Composable
+private fun MarketHotLightPreview() = PreviewMarket(dark = false, state = countedState(MarketSort.HOT))
+
+@Preview(name = "Market, Hot, dark", widthDp = 411, heightDp = 891)
+@Composable
+private fun MarketHotDarkPreview() = PreviewMarket(dark = true, state = countedState(MarketSort.HOT))
+
+@Preview(name = "Market, Popular, light", widthDp = 411, heightDp = 891)
+@Composable
+private fun MarketPopularLightPreview() = PreviewMarket(dark = false, state = countedState(MarketSort.POPULAR))
+
+@Preview(name = "Market, Popular, dark", widthDp = 411, heightDp = 891)
+@Composable
+private fun MarketPopularDarkPreview() = PreviewMarket(dark = true, state = countedState(MarketSort.POPULAR))
+
+@Preview(name = "Market, Trending, light", widthDp = 411, heightDp = 891)
+@Composable
+private fun MarketTrendingLightPreview() = PreviewMarket(dark = false, state = countedState(MarketSort.TRENDING))
+
+@Preview(name = "Market, Trending, dark", widthDp = 411, heightDp = 891)
+@Composable
+private fun MarketTrendingDarkPreview() = PreviewMarket(dark = true, state = countedState(MarketSort.TRENDING))

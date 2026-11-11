@@ -1,8 +1,17 @@
 package dev.vishnuv.realitycheck.ui.market
 
 import dev.vishnuv.realitycheck.ui.components.rcShimmer
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.ExitTransition
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
@@ -12,7 +21,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -30,8 +41,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -47,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -60,14 +79,21 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vishnuv.realitycheck.market.Listing
+import dev.vishnuv.realitycheck.market.MarketSort
 import dev.vishnuv.realitycheck.market.OFFLINE_COPY
+import dev.vishnuv.realitycheck.market.TileLabel
 import dev.vishnuv.realitycheck.market.stageAt
 import dev.vishnuv.realitycheck.ui.components.RcCheckBadge
 import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.RcMotion
 import dev.vishnuv.realitycheck.ui.components.RcTextAction
+import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberMotionOn
+import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.ui.components.tileLine
 import dev.vishnuv.realitycheck.ui.home.spotDrop
 import dev.vishnuv.realitycheck.ui.home.spotRadius
@@ -156,6 +182,8 @@ internal fun MarketTile(
     peek: (Listing, Int) -> ImageBitmap? = { _, _ -> null },
     // Before onClick: the tile's picture and where it is drawn, so it can fly to the stage
     onLaunch: (ImageBitmap, LayoutCoordinates) -> Unit = { _, _ -> },
+    // The pill at the top right (Hot, a trend, a count or New), from tileLabels
+    label: TileLabel? = null,
 ) {
     val c = RcTheme.colors
     val density = LocalDensity.current
@@ -182,7 +210,9 @@ internal fun MarketTile(
         inUse -> c.textPrimary
         else -> c.tileLine
     }
-    val label = "${listing.name}, by @${listing.handle}" + if (inUse) stringResource(R.string.market_tiles_in_use) else ""
+    // TalkBack hears the pill last: "Moth vs Lamp, by @x, 2.4K"
+    val description = "${listing.name}, by @${listing.handle}" + (if (inUse) stringResource(R.string.market_tiles_in_use) else "") +
+        (label?.let { ", ${it.text}" } ?: "")
     Box(
         modifier
             .graphicsLayer {
@@ -199,7 +229,7 @@ internal fun MarketTile(
                 onClick()
             }
             .clearAndSetSemantics {
-                contentDescription = label
+                contentDescription = description
                 this.selected = selected
             },
     ) {
@@ -244,10 +274,135 @@ internal fun MarketTile(
             )
         }
         if (inUse) RcCheckBadge(Modifier.align(Alignment.TopStart).padding(6.dp), size = 22.dp)
+        TilePill(label, Modifier.align(Alignment.TopEnd).padding(6.dp))
+    }
+}
+
+// How long a tile's pill takes to fade and scale in when its label changes (a new sort)
+private const val PILL_MS = 220
+
+// The pill's mark: a flame for Hot, an arrow for a trend, people for a count. New has none.
+private val TileLabel.Kind.icon: ImageVector?
+    get() = when (this) {
+        TileLabel.Kind.HOT -> Icons.Rounded.LocalFireDepartment
+        TileLabel.Kind.TREND -> Icons.Rounded.ArrowUpward
+        TileLabel.Kind.COUNT -> Icons.Rounded.Group
+        TileLabel.Kind.NEW -> null
+    }
+
+// The small pill at a tile's top right. A new label fades and scales in; the first one shown just appears, and with
+// animations off every change is in place. The tile's own description says it, so the pill is silent.
+@Composable
+private fun TilePill(label: TileLabel?, modifier: Modifier = Modifier) {
+    val motion = rememberMotionOn()
+    AnimatedContent(
+        targetState = label,
+        modifier = modifier,
+        contentAlignment = Alignment.TopEnd,
+        transitionSpec = {
+            if (!motion) {
+                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+            } else {
+                (fadeIn(tween(PILL_MS)) + scaleIn(tween(PILL_MS), initialScale = 0.6f)) togetherWith
+                    (fadeOut(tween(PILL_MS)) + scaleOut(tween(PILL_MS), targetScale = 0.6f)) using null
+            }
+        },
+        label = "tilePill",
+    ) { shown ->
+        if (shown != null) Pill(shown)
+    }
+}
+
+// Glass over the tile's picture with a hairline edge; New stands out in the badge's colours
+@Composable
+private fun Pill(label: TileLabel) {
+    val c = RcTheme.colors
+    val new = label.kind == TileLabel.Kind.NEW
+    Row(
+        Modifier
+            .height(20.dp)
+            .clip(CircleShape)
+            .background(if (new) c.badge else c.background.copy(alpha = 0.82f))
+            .then(if (new) Modifier else Modifier.border(1.dp, c.tileLine, CircleShape))
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        label.kind.icon?.let { Icon(it, contentDescription = null, tint = c.accent, modifier = Modifier.size(12.dp)) }
+        Text(
+            label.text,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold),
+            color = if (new) c.onBadge else c.textPrimary,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
 internal class MarketChip(val id: String, val label: String)
+
+// What the tray is sorted by, and the way to the sheet: an outline chip with the sort mark, the sort's name and a
+// caret that turns up while the sheet is open. A new name slides up into place. TalkBack hears "Sort: Hot".
+@Composable
+private fun SortChip(sort: MarketSort, open: Boolean, onClick: () -> Unit) {
+    val c = RcTheme.colors
+    val motion = rememberMotionOn()
+    val press = rememberRcPress()
+    val name = stringResource(sort.label)
+    val description = stringResource(R.string.market_sort_chip, name)
+    // Read only where it is drawn
+    val turn = animateFloatAsState(if (open) 180f else 0f, if (motion) tween(250) else snap(), label = "sortCaret")
+    // 44 dp to touch, 36 dp to see, as the style chips; the ripple keeps to the pill. One node that says what it
+    // does, as rcButton makes.
+    Box(
+        Modifier
+            .rcPressScale(press)
+            .height(44.dp)
+            .clickable(press.source, indication = null, role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .height(36.dp)
+                .clip(CircleShape)
+                .border(1.5.dp, c.tileLine, CircleShape)
+                .indication(press.source, ripple())
+                .padding(start = 11.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = c.accent, modifier = Modifier.size(16.dp))
+            // The whole name rolls, as the mockup's chip does: the old one slides up and out, the new one up from below
+            AnimatedContent(
+                targetState = name,
+                transitionSpec = {
+                    if (!motion) {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    } else {
+                        (slideInVertically(RcMotion.settle<IntOffset>()) { it } + fadeIn(tween(160))) togetherWith
+                            (slideOutVertically(RcMotion.settle<IntOffset>()) { -it } + fadeOut(tween(120)))
+                    }
+                },
+                label = "sortName",
+            ) { text ->
+                Text(
+                    text,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            Icon(
+                Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = c.textSecondary,
+                modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn.value },
+            )
+        }
+    }
+}
 
 // A collection's name over its tiles in the tray
 @Composable
@@ -261,16 +416,28 @@ internal fun SectionTitle(label: String, modifier: Modifier = Modifier) {
     )
 }
 
-// All, then the styles. The chosen one is ink; the rest sit raised on the tray.
+// The sort's chip and a thin rule, then All and the styles. The chosen style is filled; the rest sit raised on the tray.
+// sorting: the sort sheet is open, so the sort chip's caret points up.
 @Composable
-internal fun MarketChips(chips: List<MarketChip>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun MarketChips(
+    chips: List<MarketChip>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    sort: MarketSort,
+    sorting: Boolean,
+    onSort: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val c = RcTheme.colors
     Row(
         modifier
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = RcDimens.ScreenPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        SortChip(sort, sorting, onSort)
+        Box(Modifier.size(width = 1.dp, height = 22.dp).background(c.tileLine))
         chips.forEach { chip ->
             val on = chip.id == selected
             // 44 dp to touch, 36 dp to see

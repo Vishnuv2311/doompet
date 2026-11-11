@@ -14,7 +14,9 @@ import dev.vishnuv.realitycheck.market.Listing
 import dev.vishnuv.realitycheck.market.MarketCollection
 import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.market.MarketFeed
+import dev.vishnuv.realitycheck.market.MarketSort
 import dev.vishnuv.realitycheck.market.filterListings
+import dev.vishnuv.realitycheck.market.sortListings
 import dev.vishnuv.realitycheck.market.stylesIn
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import dev.vishnuv.realitycheck.market.marketError
@@ -65,6 +67,8 @@ fun stageCountAfterThrow(stageCount: Int, limit: Int): Int {
 data class MarketUiState(
     val feed: MarketFeed = MarketFeed.Loading,
     val chip: String = ALL,
+    // How the tray orders its scenes. Kept here so a rotation keeps it; leaving the market puts it back to Hot (left).
+    val sort: MarketSort = MarketSort.HOT,
     val collections: List<MarketCollection> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val selected: String? = null,
@@ -88,7 +92,7 @@ data class MarketUiState(
     val refreshing: Boolean = false,
 ) {
     fun visible(): List<Listing> =
-        (feed as? MarketFeed.Ready)?.let { filterListings(it.listings, chip, hidden) }.orEmpty()
+        (feed as? MarketFeed.Ready)?.let { sortListings(filterListings(it.listings, chip, hidden), sort) }.orEmpty()
 
     // The styles some shown listing has, for the chips
     fun styles(): List<KitStyle> =
@@ -149,6 +153,15 @@ class MarketViewModel @Inject constructor(
     fun setChip(id: String) {
         _state.update { reselect(it.copy(chip = id)) }
     }
+
+    // A sort from the sheet: the same scenes in another order, so the selection stays
+    fun setSort(sort: MarketSort) {
+        _state.update { reselect(it.copy(sort = sort)) }
+    }
+
+    // The market was left by going back. This model belongs to the activity and outlives the screen, so this is what
+    // makes a sort last one visit: the next one opens on Hot.
+    fun left() = setSort(MarketSort.HOT)
 
     // A tap on a tile. The pack downloads now (and not before), while the still stands in. The same tile again does
     // nothing while its stage is playing or coming.

@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.ui.market
 
 import dev.vishnuv.realitycheck.market.Listing
 import dev.vishnuv.realitycheck.market.MarketFeed
+import dev.vishnuv.realitycheck.market.MarketSort
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -52,6 +53,15 @@ class MarketViewModelTest {
     @Test fun `a broken listing cannot be used and the one in use reads In use`() {
         assertEquals(UseLook.OFF, useLook(MarketUiState(), a, broken = true))
         assertEquals(UseLook.IN_USE, useLook(MarketUiState(inUseListing = "a"), a, broken = false))
+    }
+
+    @Test fun `the state sorts what it shows`() {
+        val few = listing("a").copy(uses = 1)
+        val many = listing("b").copy(uses = 9)
+        val state = MarketUiState(feed = MarketFeed.Ready(listOf(few, many), offline = false), sort = MarketSort.POPULAR)
+        assertEquals(listOf(many, few), state.visible())
+        // The market opens on Hot
+        assertEquals(MarketSort.HOT, MarketUiState().sort)
     }
 
     @Test fun `the door counts the list without hidden creators`() {
