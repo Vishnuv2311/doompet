@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -313,14 +314,15 @@ private fun TilePill(label: TileLabel?, modifier: Modifier = Modifier) {
     }
 }
 
-// Glass over the tile's picture with a hairline edge; New stands out in the badge's colours
+// Glass over the tile's picture with a hairline edge; New stands out in the badge's colours. At least 20 dp tall, so
+// the text can grow with a large font scale.
 @Composable
 private fun Pill(label: TileLabel) {
     val c = RcTheme.colors
     val new = label.kind == TileLabel.Kind.NEW
     Row(
         Modifier
-            .height(20.dp)
+            .heightIn(min = 20.dp)
             .clip(CircleShape)
             .background(if (new) c.badge else c.background.copy(alpha = 0.82f))
             .then(if (new) Modifier else Modifier.border(1.dp, c.tileLine, CircleShape))

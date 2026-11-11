@@ -135,5 +135,8 @@
     <string name="market_label_hot">Hot</string>
     <string name="market_label_new">New</string>
     <string name="market_label_trend">%1$s×</string>
+    <!-- A use count on a tile under Popular: "2.4K", "12K", "1.2M" (the number is already cut to one decimal) -->
+    <string name="market_count_thousands">%1$sK</string>
+    <string name="market_count_millions">%1$sM</string>
     <string name="market_sort_chip">Sort: %1$s</string>
 </resources>

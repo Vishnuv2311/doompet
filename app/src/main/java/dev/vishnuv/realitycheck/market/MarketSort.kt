@@ -66,14 +66,15 @@ fun tileLabels(sorted: List<Listing>, sort: MarketSort, now: Long): Map<String, 
     return out
 }
 
-// 999, 1K, 2.4K, 12K, 1.2M. Cut, never rounded up, so a count is never more than it is.
+// 999, 1K, 2.4K, 12K, 1.2M. Cut, never rounded up, so a count is never more than it is. The K and M are in
+// strings_market.xml.
 fun compactCount(n: Long): String = when {
     n < 1_000 -> n.toString()
-    n < 10_000 -> oneDecimal(n / 100, "K")
-    n < 1_000_000 -> "${n / 1_000}K"
-    else -> oneDecimal(n / 100_000, "M")
+    n < 10_000 -> str(R.string.market_count_thousands, oneDecimal(n / 100))
+    n < 1_000_000 -> str(R.string.market_count_thousands, (n / 1_000).toString())
+    else -> str(R.string.market_count_millions, oneDecimal(n / 100_000))
 }
 
 // tenths: the number in tenths of its unit, so 24 is "2.4" and 10 is "1"
-private fun oneDecimal(tenths: Long, unit: String) =
-    if (tenths % 10 == 0L) "${tenths / 10}$unit" else "${tenths / 10}.${tenths % 10}$unit"
+private fun oneDecimal(tenths: Long) =
+    if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"

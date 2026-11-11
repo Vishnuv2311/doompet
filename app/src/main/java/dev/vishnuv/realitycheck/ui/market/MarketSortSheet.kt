@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -105,8 +107,15 @@ internal fun MarketSortContent(current: MarketSort, onPick: (MarketSort) -> Unit
             color = c.textPrimary,
             modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 8.dp).semantics { heading() },
         )
+        val haptics = LocalHapticFeedback.current
         Column(Modifier.selectableGroup()) {
-            MarketSort.entries.forEach { sort -> SortRow(sort, on = sort == current) { onPick(sort) } }
+            MarketSort.entries.forEach { sort ->
+                SortRow(sort, on = sort == current) {
+                    // A new sort is a step; picking the one in use only closes the sheet
+                    if (sort != current) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    onPick(sort)
+                }
+            }
         }
     }
 }
