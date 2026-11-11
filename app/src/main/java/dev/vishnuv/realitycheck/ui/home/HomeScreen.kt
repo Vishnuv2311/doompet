@@ -103,6 +103,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import dev.vishnuv.realitycheck.ui.components.rcEdge
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.flow.MutableSharedFlow
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 // The home: the live pet on a full-bleed stage, today's count under it, and the doors to the rest of the
 // app on the floor. Dead, the count gives way to the obituary and the stage goes cold.
@@ -127,6 +138,9 @@ fun NightHome(
     sharing: Boolean = false,
     // One card under the count (HomeCards): the notification ask or the widget offer
     card: (@Composable () -> Unit)? = null,
+    // The first Home after a day the pet survived (goodMorningDue): it hops and says so; onGreeted once the bubble has gone
+    greet: Boolean = false,
+    onGreeted: () -> Unit = {},
     // The stage's hop, squash and hiding; MainActivity keeps it, for the pet's flight to Scenes and back
     stageMotion: StageMotion = remember { StageMotion() },
     modifier: Modifier = Modifier,
@@ -147,12 +161,43 @@ fun NightHome(
         delay(DEAL_SHOWN_MS)
         dealShown = false
     }
+    // The morning after a good day: the pet hops and says so, then the bubble leaves by itself or at a touch
+    // anywhere (owner's pick B, 2026-11-11)
+    var greetShown by remember { mutableStateOf(false) }
+    val touches = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    val haptics = LocalHapticFeedback.current
+    val greeted by rememberUpdatedState(onGreeted)
+    LaunchedEffect(greet) {
+        if (!greet) {
+            greetShown = false
+            return@LaunchedEffect
+        }
+        // Not before the pet is on the stage (a cold start draws it late), then a beat after Home has faded in
+        withTimeoutOrNull(GREET_WAIT_MS) { snapshotFlow { stageMotion.shown }.first { it } }
+        delay(GREET_DELAY_MS)
+        if (motionOn) launch { stageMotion.hop() }
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        greetShown = true
+        withTimeoutOrNull(GREET_SHOWN_MS) { touches.first() }
+        greetShown = false
+        delay(GREET_OUT_MS)
+        greeted()
+    }
     val openLimit = { limitOpen = true }
     // Where the pet goes, from the stage slot's place once it is laid out
     var spot by remember { mutableStateOf<PetSpot?>(null) }
     // Where the obituary card starts, so the light is gone by then
     var floor by remember { mutableFloatStateOf(0f) }
-    BoxWithConstraints(modifier.fillMaxSize().background(c.stageEdge)) {
+    BoxWithConstraints(
+        modifier.fillMaxSize().background(c.stageEdge)
+            // Seen on the way down and never consumed, so whatever was touched still gets it
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    touches.tryEmit(Unit)
+                }
+            },
+    ) {
         val viewport = constraints.maxHeight
         // Scrolls only when even the smallest stage doesn't fit (landscape, very large fonts)
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -226,7 +271,9 @@ fun NightHome(
             // Over the page, so no text covers it
             spot?.let { s ->
                 val lift = if (today.dead) s.size * DEAD_LIFT else 0f
-                DealBubble(deal?.limit, dealShown, petTop = s.centerY - lift - s.size / 2, petSize = s.size, modifier = Modifier.matchParentSize())
+                val dealText = deal?.limit?.let { if (it == 1) stringResource(R.string.home_deal_one) else stringResource(R.string.home_deal, it) }
+                StageBubble(dealText, dealShown, petTop = s.centerY - lift - s.size / 2, petSize = s.size, modifier = Modifier.matchParentSize())
+                StageBubble(stringResource(R.string.home_good_morning), greetShown && !today.dead, petTop = s.centerY - lift - s.size / 2, petSize = s.size, modifier = Modifier.matchParentSize())
             }
         }
     }
@@ -499,7 +546,7 @@ private class Deal(val limit: Int, val id: Int)
 
 // The pet's bubble, by its top right: "30 reels. Deal." Kept on screen at the right edge.
 @Composable
-private fun DealBubble(limit: Int?, visible: Boolean, petTop: Float, petSize: Float, modifier: Modifier = Modifier) {
+private fun StageBubble(text: String?, visible: Boolean, petTop: Float, petSize: Float, modifier: Modifier = Modifier) {
     val c = RcTheme.colors
     val motion = rememberMotionOn()
     val edge = with(LocalDensity.current) { RcDimens.ScreenPadding.roundToPx() }
@@ -514,14 +561,13 @@ private fun DealBubble(limit: Int?, visible: Boolean, petTop: Float, petSize: Fl
         },
     ) {
         AnimatedVisibility(
-            visible = visible && limit != null,
+            visible = visible && text != null,
             enter = if (motion) scaleIn(RcMotion.bouncy(), initialScale = 0.6f, transformOrigin = TransformOrigin(0f, 1f)) + fadeIn(tween(140)) else EnterTransition.None,
             exit = if (motion) fadeOut(tween(200)) else ExitTransition.None,
         ) {
-            val n = limit ?: 0
             val shape = RoundedCornerShape(18.dp)
             Text(
-                if (n == 1) stringResource(R.string.home_deal_one) else stringResource(R.string.home_deal, n),
+                text.orEmpty(),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
                 color = c.textPrimary,
                 modifier = Modifier
@@ -562,6 +608,11 @@ private val previewApps = listOf(AppCount("com.instagram.android", 23), AppCount
 // The bubble waits for the sheet to go, then stays this long
 private const val DEAL_DELAY_MS = 260L
 private const val DEAL_SHOWN_MS = 2_100L
+// The good-morning bubble: after Home has faded in, long enough to read, and gone before anything else is asked
+private const val GREET_WAIT_MS = 3_000L
+private const val GREET_DELAY_MS = 500L
+private const val GREET_SHOWN_MS = 2_600L
+private const val GREET_OUT_MS = 200L
 private val BUBBLE_SHADOW = Color(0x26000000)
 // The least room between the count or obituary and the doors
 private const val BELOW_GAP_DP = 16

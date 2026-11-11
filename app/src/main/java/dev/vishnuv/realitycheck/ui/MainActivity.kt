@@ -15,6 +15,8 @@ import dev.vishnuv.realitycheck.ui.home.CardFacts
 import dev.vishnuv.realitycheck.ui.home.HomeCard
 import dev.vishnuv.realitycheck.ui.home.HomeCardView
 import dev.vishnuv.realitycheck.ui.home.homeCard
+import dev.vishnuv.realitycheck.ui.home.goodMorningDue
+import dev.vishnuv.realitycheck.ui.home.holdsReview
 import dev.vishnuv.realitycheck.ui.home.endingOf
 import dev.vishnuv.realitycheck.ui.settings.PermissionRow
 import android.content.Context
@@ -353,9 +355,15 @@ class MainViewModel @Inject constructor(
         val yesterday = now.minusDays(1).toString()
         val limit = settings.dailyLimit.first()
         val count = reelDays.totalNow(todayIso)
+        val first = settings.firstLaunch.first()
+        val deadNow = Today(count, limit, "", true).dead
+        val yesterdayCount = reelDays.totalNow(yesterday)
+        val yesterdayLimit = limitOn(yesterday, limitDays.all().first(), limit, todayIso)
+        val watching = PermissionUtils.isReelServiceEnabled(context)
+        val (asks, lastAsk) = settings.reviewAsks()
         return CardFacts(
-            onboarded = settings.firstLaunch.first().done,
-            deadNow = Today(count, limit, "", true).dead,
+            onboarded = first.done,
+            deadNow = deadNow,
             hitToday = count >= 1,
             notesNeedAsking = Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED,
@@ -363,12 +371,39 @@ class MainViewModel @Inject constructor(
             canPinWidget = PetWidgets.canPin(context),
             hasWidget = PetWidgets.hasWidgets(context),
             widgetOffered = cardPrefs.getBoolean(WIDGET_OFFERED, false),
-            yesterdayCount = reelDays.totalNow(yesterday),
-            yesterdayLimit = limitOn(yesterday, limitDays.all().first(), limit, todayIso),
-            watching = PermissionUtils.isReelServiceEnabled(context),
+            yesterdayCount = yesterdayCount,
+            yesterdayLimit = yesterdayLimit,
+            watching = watching,
             keepNeeded = stopsServices(brandOf(Build.MANUFACTURER)),
             keepAsked = cardPrefs.getBoolean(KEEP_ASKED, false),
+            reviewDue = first.done && reviewDue(
+                moment = HappyMoment.SURVIVED_DAY,
+                firstDay = first.firstDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                today = now,
+                history = ReviewHistory(asks, lastAsk?.let { runCatching { LocalDate.parse(it) }.getOrNull() }),
+                yesterdayCount = yesterdayCount,
+                limit = yesterdayLimit,
+                deadNow = deadNow,
+                watching = watching,
+            ),
+            reviewAskedToday = lastAsk == todayIso,
         )
+    }
+
+    // Whether the pet says "Made it through yesterday." on this Home (goodMorningDue); a yes is recorded as today's
+    // in the same edit. Yesterday is judged by its own limit, as the review ask is.
+    suspend fun claimGoodMorning(): Boolean {
+        val now = LocalDate.now()
+        val todayIso = now.toString()
+        val yesterday = now.minusDays(1).toString()
+        val limit = settings.dailyLimit.first()
+        val onboarded = settings.firstLaunch.first().done
+        val yesterdayCount = reelDays.totalNow(yesterday)
+        val yesterdayLimit = limitOn(yesterday, limitDays.all().first(), limit, todayIso)
+        val deadNow = Today(reelDays.totalNow(todayIso), limit, "", true).dead
+        return settings.claimGoodMorning(todayIso) { lastDay ->
+            goodMorningDue(onboarded, now, lastDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, yesterdayCount, yesterdayLimit, deadNow)
+        }
     }
 
     // Either answer is final: the card never comes back. A yes to the widget asks the launcher to place it.
@@ -671,13 +706,19 @@ class MainActivity : ComponentActivity() {
             }
         }
         // Play's review, after a happy moment: once the screen has settled, and only if the app is still in front.
-        // One at a time, so two moments at once ask once.
+        // One at a time, so two moments at once ask once. One ask per visit: it waits while Home shows a card that
+        // keeps the app working (holdsReview); the moment is dropped, not counted.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 happyMoments.moments.collect { moment ->
                     delay(REVIEW_SETTLE_MS)
                     if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@collect
-                    if (model.reviewDueNow(moment, trackingOn.value)) requestReview(this@MainActivity)
+                    if (holdsReview(model.card.value)) return@collect
+                    if (model.reviewDueNow(moment, trackingOn.value)) {
+                        // The widget card waits for the rest of a day a review was asked for
+                        model.refreshCard()
+                        requestReview(this@MainActivity)
+                    }
                 }
             }
         }
@@ -787,8 +828,16 @@ class MainActivity : ComponentActivity() {
                     // A pill's action belongs to the screen that showed it (its launchers, its callbacks): leaving
                     // that screen takes the pill too
                     LaunchedEffect(top) { pill.hide() }
+                    var greet by remember { mutableStateOf(false) }
+                    // The first Home of a good morning, the pet says so first (NightHome's greet), and the moment
+                    // follows its bubble: nothing is asked while it is up.
                     LaunchedEffect(top, resumed) {
-                        if (top == Route.Home) happyMoments.happened(HappyMoment.SURVIVED_DAY)
+                        if (top != Route.Home) {
+                            greet = false
+                            return@LaunchedEffect
+                        }
+                        if (greet) return@LaunchedEffect
+                        if (model.claimGoodMorning()) greet = true else happyMoments.happened(HappyMoment.SURVIVED_DAY)
                     }
                     // Each screen fades in over the one it replaces (owner's pick C, 2026-11-10). Keyed by depth and
                     // kind, so a route changed in place (Limits opening an app, Make to Redo keeps its depth but not
@@ -1097,6 +1146,11 @@ class MainActivity : ComponentActivity() {
                                     onShareObituary = { shareObituary(pick.ref, today, rows) },
                                     sharing = obituaryBusy.value,
                                     card = homeCard?.let { c ->
+                                    greet = greet,
+                                    onGreeted = {
+                                        greet = false
+                                        happyMoments.happened(HappyMoment.SURVIVED_DAY)
+                                    },
                                         {
                                             HomeCardView(
                                                 c,

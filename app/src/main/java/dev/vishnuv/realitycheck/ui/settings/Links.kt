@@ -20,7 +20,7 @@ fun openLink(context: Context, url: String, pill: ProblemPill? = null) {
 }
 
 // A store link, not the in-app review API: Play says not to trigger that from a button, and its quota can
-// show nothing. The automatic review prompt belongs to onboarding.
+// show nothing. The automatic review ask follows a happy moment (ReviewRule).
 fun openStoreListing(context: Context, pill: ProblemPill? = null) {
     val id = context.packageName
     if (start(context, "market://details?id=$id")) return

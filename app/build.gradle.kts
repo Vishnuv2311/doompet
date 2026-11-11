@@ -149,7 +149,7 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.billing)
     implementation(libs.androidx.work)
-    // Play's in-app review, asked once after a few days
+    // Play's in-app review, asked after a happy moment (ReviewRule): at most 3 times, 30 days apart
     implementation(libs.play.review.ktx)
     // Play's in-app update, when config/app says this version must or should be updated
     implementation(libs.play.app.update.ktx)

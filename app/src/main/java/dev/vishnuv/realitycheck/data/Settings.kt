@@ -186,6 +186,23 @@ class SettingsRepository @Inject constructor(
         return claimed
     }
 
+    // What reviewDue judges by, read without claiming an ask (Home's widget card waits for a review ask that is due)
+    suspend fun reviewAsks(): Pair<Int, String?> {
+        val prefs = context.settings.data.first()
+        return (prefs[REVIEW_ASKS] ?: if (prefs[REVIEW_ASKED] == true) 1 else 0) to prefs[REVIEW_LAST_DAY]
+    }
+
+    // The pet's "Made it through yesterday." on Home (goodMorningDue): read and written in one edit, so it shows once a day
+    suspend fun claimGoodMorning(today: String, due: (lastDay: String?) -> Boolean): Boolean {
+        var claimed = false
+        context.settings.edit {
+            if (!due(it[GOOD_MORNING_DAY])) return@edit
+            it[GOOD_MORNING_DAY] = today
+            claimed = true
+        }
+        return claimed
+    }
+
     // Once per install, at the first process start of a build with the baby as the default: a user who finished
     // onboarding and never saved a scene was on the cat by default, so the cat is saved for them. A fresh install
     // isn't onboarded yet at that moment, so it keeps the baby.
@@ -229,6 +246,7 @@ class SettingsRepository @Inject constructor(
         private val REVIEW_ASKS = intPreferencesKey("review_asks")
         private val REVIEW_LAST_DAY = stringPreferencesKey("review_last_day")
         private val DEFAULT_KEPT = booleanPreferencesKey("default_kept")
+        private val GOOD_MORNING_DAY = stringPreferencesKey("good_morning_day")
         // The default scene before the baby
         private const val OLD_DEFAULT = "CAT"
         // DEFAULT_KEPT is written at every first start, so it mustn't make a fresh install look like a tester

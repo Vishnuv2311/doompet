@@ -21,7 +21,8 @@ nonisolated enum ReviewRule {
     }
 }
 
-/// How often the review was asked for, and when last: the app's own defaults, since no extension asks
+/// How often the review was asked for, and when last, and when Cat last said its good morning (GoodMorning):
+/// the app's own defaults, since no extension asks
 nonisolated struct ReviewAsks {
     static var standard: ReviewAsks { ReviewAsks(defaults: .standard) }
 
@@ -40,8 +41,15 @@ nonisolated struct ReviewAsks {
         defaults.set(now, forKey: Key.last)
     }
 
+    var greeted: Date? { defaults.object(forKey: Key.greeted) as? Date }
+
+    func greet(_ now: Date) {
+        defaults.set(now, forKey: Key.greeted)
+    }
+
     private enum Key {
         static let count = "reviewAsks"
         static let last = "reviewLastAsked"
+        static let greeted = "goodMorningShown"
     }
 }

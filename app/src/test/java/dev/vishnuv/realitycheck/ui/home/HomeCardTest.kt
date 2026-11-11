@@ -49,4 +49,24 @@ class HomeCardTest {
         assertNull(homeCard(base.copy(onboarded = false)))
         assertNull(homeCard(base.copy(deadNow = true)))
     }
+
+    // One ask per visit (owner's pick, 2026-11-11): Play's review goes before the widget offer
+    @Test fun `the widget waits while a review ask is due, and for the rest of a day it was asked`() {
+        val noNotes = base.copy(notesAsked = true)
+        assertNull(homeCard(noNotes.copy(reviewDue = true)))
+        assertNull(homeCard(noNotes.copy(reviewAskedToday = true)))
+        assertEquals(HomeCard.WIDGET, homeCard(noNotes))
+    }
+
+    @Test fun `cards that keep the app working don't wait for a review ask`() {
+        assertEquals(HomeCard.NOTES, homeCard(base.copy(reviewDue = true)))
+        assertEquals(HomeCard.KEEP, homeCard(base.copy(reviewDue = true, keepNeeded = true)))
+    }
+
+    @Test fun `a review ask waits while a card that keeps the app working is up`() {
+        assertEquals(true, holdsReview(HomeCard.KEEP))
+        assertEquals(true, holdsReview(HomeCard.NOTES))
+        assertEquals(false, holdsReview(HomeCard.WIDGET))
+        assertEquals(false, holdsReview(null))
+    }
 }

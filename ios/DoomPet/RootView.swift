@@ -8,11 +8,13 @@ struct RootView: View {
     @Environment(\.requestReview) private var requestReview
     /// Goes up each time DoomPet comes to the front, for the review check
     @State private var opens = 0
+    /// Cat's "Made it through yesterday." is up
+    @State private var greeting = false
 
     var body: some View {
         Group {
             if model.onboarded {
-                HomeScreen(model: model)
+                HomeScreen(model: model, greeting: $greeting)
             } else {
                 OnboardingFlow(model: model)
             }
@@ -24,8 +26,20 @@ struct RootView: View {
             }
         }
         .task(id: opens) {
-            // Once Home has settled, so the review sheet doesn't land on the opening animation
-            try? await Task.sleep(for: .seconds(1.2))
+            // Once Home has settled. Launch runs this twice (appearing, then becoming active), so nothing is
+            // claimed before the first wait has ended uncancelled.
+            try? await Task.sleep(for: .seconds(0.5))
+            guard !Task.isCancelled else { return }
+            // The first open of a good morning, Cat says so first, and nothing is asked while its line is up
+            if model.claimGoodMorning() {
+                greeting = true
+                try? await Task.sleep(for: .seconds(2.6))
+                greeting = false
+                guard !Task.isCancelled else { return }
+                try? await Task.sleep(for: .seconds(0.5))
+            }
+            // The review sheet doesn't land on the opening animation or on Cat's line
+            try? await Task.sleep(for: .seconds(0.7))
             guard !Task.isCancelled, model.claimReview() else { return }
             requestReview()
         }

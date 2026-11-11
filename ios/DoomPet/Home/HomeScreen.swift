@@ -6,12 +6,15 @@ import SwiftUI
 /// is off. The limit opens as a sheet.
 struct HomeScreen: View {
     let model: AppModel
+    /// Cat's "Made it through yesterday." is up (RootView decides when); a touch anywhere takes it down
+    var greeting: Binding<Bool> = .constant(false)
 
     @State private var editing = false
     @State private var asking = false
     /// Apple's answer about notes; until it has one, Home offers "Hear each hit"
     @State private var noteStatus = NoteStatus.on
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -34,6 +37,11 @@ struct HomeScreen: View {
         .background(.bg)
         .multilineTextAlignment(.center)
         .task(id: phase) { if phase == .active { noteStatus = await NoteAccess.live.status() } }
+        .simultaneousGesture(TapGesture().onEnded { greeting.wrappedValue = false })
+        .sensoryFeedback(trigger: greeting.wrappedValue) { _, up in up ? .success : nil }
+        .onChange(of: greeting.wrappedValue) { _, up in
+            if up { AccessibilityNotification.Announcement(HomeCopy.goodMorning).post() }
+        }
         .overlay { if asking { ContinuePointer() } }
         .animation(.easeOut(duration: 0.2), value: asking)
         .sheet(isPresented: $editing) {
@@ -53,6 +61,21 @@ struct HomeScreen: View {
             applyFailedLine
             noteAsk
             StageView(day: day, lights: .warm, size: 230).padding(.top, 4)
+                .overlay(alignment: .topTrailing) {
+                    if greeting.wrappedValue {
+                        Text(HomeCopy.goodMorning)
+                            .tSm(.t1)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(.raised, in: RoundedRectangle(cornerRadius: 18))
+                            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+                            .accessibilityHidden(true)
+                            // Clear of the Watching chip above the stage
+                            .padding(.top, 20)
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+                    }
+                }
+                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: greeting.wrappedValue)
             MinutesToday(selection: model.selection, counted: model.setupDay ? day.hits * CatDay.minutesPerHit : nil)
             Chip("of \(model.limitMinutes) minutes", trailingImage: "pencil") { editing = true }
                 .padding(.top, 8)

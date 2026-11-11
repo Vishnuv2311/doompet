@@ -28,11 +28,15 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
  * The one card Home may show under the count, in the pet's voice, each asked once ever:
  * - NOTES: notifications, once the pet has been hit (it means something by then). Android 13+ only, where the
  *   app has to ask; never while notifications are already allowed.
- * - WIDGET: the home screen widget, the first visit after a day the pet survived (the same moment as the review
- *   ask). Only where the launcher can place it, and never with one already there.
+ * - WIDGET: the home screen widget, the first visit after a day the pet survived, unless that visit is the review
+ *   ask's (see below). Only where the launcher can place it, and never with one already there.
  * - KEEP: on phones whose maker stops apps to save battery (KeepRunning), the steps that keep DoomPet on, as soon
  *   as tracking is on: without them it can go blind on the first night.
  * KEEP goes first, then NOTES: the earlier moments. None shows on a dead day or during setup.
+ *
+ * One ask per visit (owner's pick, 2026-11-11). KEEP and NOTES keep the app working, so Play's review waits while
+ * one is up (holdsReview). The widget is a favour like the review: it waits while a review ask is due, and for
+ * the rest of a day one was made.
  */
 enum class HomeCard(val stat: String) { KEEP("keep_running"), NOTES("notes"), WIDGET("widget") }
 
@@ -50,6 +54,9 @@ data class CardFacts(
     val watching: Boolean,
     val keepNeeded: Boolean = false,
     val keepAsked: Boolean = false,
+    // reviewDue's answer for Home right now, and whether Play's review was asked for today
+    val reviewDue: Boolean = false,
+    val reviewAskedToday: Boolean = false,
 )
 
 fun homeCard(f: CardFacts): HomeCard? {
@@ -57,9 +64,13 @@ fun homeCard(f: CardFacts): HomeCard? {
     if (f.keepNeeded && !f.keepAsked && f.watching) return HomeCard.KEEP
     if (f.notesNeedAsking && !f.notesAsked && f.hitToday) return HomeCard.NOTES
     val survivedYesterday = f.yesterdayCount in 1 until f.yesterdayLimit
-    if (f.canPinWidget && !f.hasWidget && !f.widgetOffered && survivedYesterday && f.watching) return HomeCard.WIDGET
+    val reviewsTurn = f.reviewDue || f.reviewAskedToday
+    if (f.canPinWidget && !f.hasWidget && !f.widgetOffered && survivedYesterday && f.watching && !reviewsTurn) return HomeCard.WIDGET
     return null
 }
+
+// Whether Play's review must wait for this card: the moment is dropped, not counted as an ask
+fun holdsReview(card: HomeCard?): Boolean = card == HomeCard.KEEP || card == HomeCard.NOTES
 
 @Composable
 fun HomeCardView(card: HomeCard, onYes: () -> Unit, onNo: () -> Unit, modifier: Modifier = Modifier) {

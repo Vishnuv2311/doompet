@@ -106,6 +106,19 @@ final class AppModel {
         return true
     }
 
+    /// Whether Cat says "Made it through yesterday." now (GoodMorning); a yes is recorded as today's
+    func claimGoodMorning(now: Date = .now) -> Bool {
+        #if DEBUG
+        if DebugFakes.current.greet { return true }
+        if DebugFakes.current.hits != nil { return false }
+        #endif
+        guard onboarded, case .alive = homeState else { return false }
+        guard GoodMorning.due(setupAt: ledger.setupAt, now: now, lastDeadDay: ledger.lastDeadDay, catAlive: true,
+                              lastShown: reviews.greeted, calendar: .current) else { return false }
+        reviews.greet(now)
+        return true
+    }
+
     func lookAround() {
         finishSetup()
     }
@@ -160,12 +173,14 @@ final class AppModel {
 /// -fakeAccess YES (access on, Apple always says yes, nothing reaches Screen Time),
 /// -fakeHits N (today's hits, straight to Home), -fakeScreen access|saidno|apps|notes|widgets (a setup step),
 /// -fakeAutoAsk YES (each "ask Apple" button asks as its screen opens, as if tapped),
+/// -fakeGreet YES (Cat says its good morning at every open),
 /// -fakeRefusal passcode|offline|icloud|restricted|other (Apple refuses by itself).
 struct DebugFakes {
     let access: Bool
     let hits: Int?
     let screen: String?
     let autoAsk: Bool
+    let greet: Bool
     let refusal: AccessProblem?
 
     static let current = DebugFakes(
@@ -173,6 +188,7 @@ struct DebugFakes {
         hits: UserDefaults.standard.string(forKey: "fakeHits").flatMap { Int($0) },
         screen: UserDefaults.standard.string(forKey: "fakeScreen"),
         autoAsk: UserDefaults.standard.bool(forKey: "fakeAutoAsk"),
+        greet: UserDefaults.standard.bool(forKey: "fakeGreet"),
         refusal: [AccessProblem.passcode, .offline, .iCloud, .restricted, .other]
             .first { $0.id == UserDefaults.standard.string(forKey: "fakeRefusal") })
 }

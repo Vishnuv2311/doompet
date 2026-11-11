@@ -20,6 +20,9 @@ nonisolated enum HomeCopy {
     /// Home offers "Hear each hit" only until Apple has an answer; after a no, only Settings can change it
     static func showsNoteAsk(_ status: NoteStatus) -> Bool { status == .notAsked }
 
+    /// Cat's line on the first Home after a day it survived (GoodMorning). A statement, never a question.
+    static let goodMorning = "Made it through yesterday."
+
     static func obituary(limitMinutes: Int) -> String { "\(limitMinutes) minutes. Back at midnight." }
 
     static func date(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
