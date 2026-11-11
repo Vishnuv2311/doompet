@@ -78,5 +78,53 @@
  "piggy": {
   "submissionId": "d6a1a125-6071-4138-8e3a-621a3fba2bcb",
   "listingId": "517a421e-6090-47f8-8617-3646ddeb1201"
+ },
+ "builtin_snow_bunny": {
+  "submissionId": "2c711954-e7ba-4fea-8023-313bcf249726",
+  "listingId": "8e549c24-6575-4c53-94f2-853f66717a03"
+ },
+ "builtin_messy_panda": {
+  "submissionId": "f65d62b7-78a4-43f6-b3b4-8ecc6fd9847b",
+  "listingId": "e19fe098-49be-4f5b-9d0f-e9b616f1505c"
+ },
+ "builtin_otter": {
+  "submissionId": "d0731e24-059d-4e31-8665-3b58c83e3a9b",
+  "listingId": "7309d6b0-c0a3-4d55-8983-a8b5897fa429"
+ },
+ "builtin_nest": {
+  "submissionId": "3444a8e1-ec62-43ad-a2d3-aa669b60884f",
+  "listingId": "717eb9d7-089b-4e60-8deb-b3ac8b8d2ade"
+ },
+ "builtin_squirrel": {
+  "submissionId": "f3f3a40e-1fa0-4bec-8fad-1e3274e5ac9c",
+  "listingId": "408eba48-7ad5-4156-8e70-212c0dd330ee"
+ },
+ "builtin_fox": {
+  "submissionId": "38bacd8c-009e-40d3-8220-42307b0c2e05",
+  "listingId": "cc938b6f-f492-4a70-bd60-9a5453f45b02"
+ },
+ "builtin_tortoise": {
+  "submissionId": "cbe2f268-8326-4098-9de2-0ec80f041ece",
+  "listingId": "ab9f0e64-fc6d-4841-b472-5d1e5d20b6d3"
+ },
+ "builtin_story_cat": {
+  "submissionId": "c09a1481-6463-45f5-98d6-945c49f7bd31",
+  "listingId": "69f6ffec-c0b5-442c-93ea-009edb9b874e"
+ },
+ "builtin_pup": {
+  "submissionId": "b623b074-67bd-49b1-bea5-84faeb64fd48",
+  "listingId": "b3a41c01-30e1-4254-aa45-d7d92ef7d579"
+ },
+ "lab_catbooks": {
+  "submissionId": "12b360b3-5a77-4b05-a80f-aabcada7f15f",
+  "listingId": "157b3c8d-f490-4d86-88fd-47d722777862"
+ },
+ "lab_panda": {
+  "submissionId": "838e309c-86e1-491e-a308-913976df60b9",
+  "listingId": "8fa93e91-cd3a-464f-84fd-ea85acf22d35"
+ },
+ "lab_pebblepigeon": {
+  "submissionId": "5fb8dd57-4ed4-4441-87ab-07123a4b2688",
+  "listingId": "bb0291f8-c1d5-4013-9d89-9a69a24b23c8"
  }
 }

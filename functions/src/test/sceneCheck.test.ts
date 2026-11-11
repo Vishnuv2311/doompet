@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { sceneProblems } from "../sceneCheck";
 
 // docs/scene-format is the format's one definition: this check and the phone's reader must agree on its examples
 const examples = resolve(__dirname, "../../../docs/scene-format/examples");
+// The scenes every build ships, and the test scenes of debug builds (often none, so the folder may be missing)
+const builtIn = resolve(__dirname, "../../../app/src/main/assets/builtin");
 const labScenes = resolve(__dirname, "../../../app/src/labScenes/assets/scenes");
 const expected: Record<string, string> = JSON.parse(readFileSync(join(examples, "broken/expected.json"), "utf8"));
 
@@ -28,8 +30,11 @@ test("every broken example is refused with its reason", () => {
   }
 });
 
-test("every bundled test scene has no problems", () => {
-  for (const dir of readdirSync(labScenes)) assert.deepEqual(sceneProblems(read(join(labScenes, dir, "scene.json"))), [], dir);
+test("every bundled scene has no problems", () => {
+  const dirs = (root: string) => (existsSync(root) ? readdirSync(root).map((d) => join(root, d)) : []);
+  const scenes = [...dirs(builtIn), ...dirs(labScenes)];
+  assert.ok(scenes.length > 0);
+  for (const dir of scenes) assert.deepEqual(sceneProblems(read(join(dir, "scene.json"))), [], dir);
 });
 
 test("a name's length counts UTF-16 units, as the phone does", () => {

@@ -44,7 +44,7 @@ class BuiltInScenesTest {
 
     @Test fun `the scenes from tools-scenes have ten stages a ninth of the limit apart`() {
         val made = SceneChoice.entries.filter { it.frames != null && it != SceneChoice.BABY }
-        assertEquals(12, made.size)
+        assertEquals(4, made.size)
         for (choice in made) {
             val scene = scene(choice.frames!!)
             assertEquals(choice.name, 10, scene.stages.size)

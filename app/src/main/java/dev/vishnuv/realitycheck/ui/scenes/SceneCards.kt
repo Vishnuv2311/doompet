@@ -45,23 +45,27 @@ data class SceneCard(
     val inUse: Boolean,
 )
 
-// The old pets and the car, then the scenes from tools/scenes: the four hit pets, then the owner's ideas in their order
+// The baby, then the old pets and the car (unlisted), then the frame scenes in the owner's order
 private val BUILT_IN_ORDER = listOf(
     SceneChoice.BABY, SceneChoice.CAT, SceneChoice.DOG, SceneChoice.BUNNY, SceneChoice.PANDA, SceneChoice.CAR,
-    SceneChoice.WET_CAT, SceneChoice.STUNG_DOG, SceneChoice.SNOW_BUNNY, SceneChoice.MESSY_PANDA,
-    SceneChoice.OTTER, SceneChoice.DUCKLING, SceneChoice.STORY_CAT, SceneChoice.NEST, SceneChoice.SQUIRREL,
-    SceneChoice.FOX, SceneChoice.TORTOISE, SceneChoice.PUP,
+    SceneChoice.WET_CAT, SceneChoice.DUCKLING, SceneChoice.STUNG_DOG, SceneChoice.BRAIN,
 )
+
+// The app lists five scenes, and the rest are in the market (owner's decision, 2026-11-10). These stay only for
+// whoever already uses one, and the cat is still the fallback.
+private val UNLISTED = setOf(SceneChoice.CAT, SceneChoice.DOG, SceneChoice.BUNNY, SceneChoice.PANDA, SceneChoice.CAR)
 
 private fun frames(n: Int) = if (n == 1) "1 frame" else "$n frames"
 
-// The user's scenes first (packs, then test scenes), then the built-in ones
+// The user's scenes first (packs, then test scenes), then the built-in ones. An unlisted built-in shows, in its old
+// place, while it is in use or is [keep] (the one in use when the row opened, so picking another doesn't move the row)
 fun sceneCards(
     current: SceneRef,
     packs: List<InstalledPack>,
     packFrames: Map<String, FrameRange>,
     labScenes: List<LabScene>,
     facts: Map<String, SceneFacts>,
+    keep: SceneRef? = null,
 ): List<SceneCard> {
     val yours = packs.map { pack ->
         val ref = SceneRef.Installed(pack.localId)
@@ -77,7 +81,7 @@ fun sceneCards(
         val ref = SceneRef.Lab(lab.id)
         SceneCard(ref, lab.name, str(R.string.scene_cards_test_scene, frames(lab.range.frames)), SceneGroup.YOURS, ref == current)
     }
-    val builtIn = BUILT_IN_ORDER.map { choice ->
+    val builtIn = BUILT_IN_ORDER.filter { it !in UNLISTED || it.ref == current || it.ref == keep }.map { choice ->
         SceneCard(choice.ref, choice.label, str(R.string.scene_carousel_built_in), SceneGroup.BUILT_IN, choice.ref == current)
     }
     return yours + builtIn

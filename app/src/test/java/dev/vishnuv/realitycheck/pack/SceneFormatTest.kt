@@ -23,6 +23,10 @@ import org.junit.Test
 class SceneFormatTest {
     private val root = File("../docs/scene-format")
     private val labScenes = File("src/labScenes/assets/scenes")
+    private val builtInScenes = File("src/main/assets/builtin")
+
+    // The scenes this repo bundles: the built-in ones and any test scenes
+    private val bundled get() = listOf(builtInScenes, labScenes).flatMap { it.listFiles().orEmpty().filter(File::isDirectory) }
     private val manifest = PackManifest(schema = PackManifest.SCHEMA_FRAMES, id = "pack-1234abcd")
     private val schema by lazy {
         JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(File(root, "scene.schema.json").readText())
@@ -99,13 +103,15 @@ class SceneFormatTest {
     }
 
     @Test fun `every bundled scene passes the schema`() {
-        for (dir in labScenes.listFiles().orEmpty()) {
+        assertTrue(bundled.isNotEmpty())
+        for (dir in bundled) {
             assertEquals(dir.name, emptySet<Any>(), schemaErrors(File(dir, "scene.json").readText()))
         }
     }
 
     @Test fun `every bundled scene reads as a pack under the caps, with its real frames`() {
-        for (dir in labScenes.listFiles().orEmpty()) {
+        assertTrue(bundled.isNotEmpty())
+        for (dir in bundled) {
             val text = File(dir, "scene.json").readText()
             val names = exampleFiles(text).keys
             val result = read(pack(names.associateWith { File(dir, it).readBytes() }))
@@ -130,8 +136,8 @@ class SceneFormatTest {
     }
 
     @Test fun `pack py makes a pack the reader accepts`() {
-        val out = File(Files.createTempDirectory("pack").toFile(), "dog.doompet")
-        assertEquals(0, packTool(File(labScenes, "dog").path, out.path))
+        val out = File(Files.createTempDirectory("pack").toFile(), "wet_cat.doompet")
+        assertEquals(0, packTool(File(builtInScenes, "wet_cat").path, out.path))
         val pack = (PackReader.read(out.inputStream()) as PackRead.Ok).pack
         assertEquals(PackManifest.SCHEMA_FRAMES, pack.manifest.schema)
         assertTrue(pack.scene!!.frames.all { it in pack.files })
@@ -139,7 +145,7 @@ class SceneFormatTest {
 
     @Test fun `pack py refuses a scene with a frame missing`() {
         val dir = Files.createTempDirectory("scene").toFile()
-        File(labScenes, "dog/scene.json").copyTo(File(dir, "scene.json"))
+        File(builtInScenes, "wet_cat/scene.json").copyTo(File(dir, "scene.json"))
         val out = File(dir, "out.doompet")
         assertTrue(packTool(dir.path, out.path) != 0)
         assertFalse(out.exists())

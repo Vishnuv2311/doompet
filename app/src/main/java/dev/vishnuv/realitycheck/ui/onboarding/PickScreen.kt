@@ -504,7 +504,7 @@ private fun ReelPage(index: Int, handle: String, modifier: Modifier = Modifier) 
     }
 }
 
-// Six tiles in a centred row; if the screen is too narrow for them the row scrolls
+// Five tiles in a centred row; if the screen is too narrow for them the row scrolls
 @Composable
 private fun TileRow(selected: SceneChoice, onPick: (SceneRef) -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -548,12 +548,12 @@ private fun PreviewPick(picked: SceneChoice, dark: Boolean) = DoomPetTheme(darkT
 
 @Preview(name = "Pick, light", widthDp = 390, heightDp = 844)
 @Composable
-private fun PickLight() = PreviewPick(SceneChoice.CAT, dark = false)
+private fun PickLight() = PreviewPick(SceneChoice.WET_CAT, dark = false)
 
-@Preview(name = "Pick, dark, panda", widthDp = 390, heightDp = 844)
+@Preview(name = "Pick, dark, duckling", widthDp = 390, heightDp = 844)
 @Composable
-private fun PickDark() = PreviewPick(SceneChoice.PANDA, dark = true)
+private fun PickDark() = PreviewPick(SceneChoice.DUCKLING, dark = true)
 
 @Preview(name = "Pick, small, big font", widthDp = 360, heightDp = 640, fontScale = 1.3f)
 @Composable
-private fun PickSmall() = PreviewPick(SceneChoice.CAR, dark = false)
+private fun PickSmall() = PreviewPick(SceneChoice.BRAIN, dark = false)

@@ -30,7 +30,7 @@ class OnboardingCopyTest {
     }
 
     @Test
-    fun pickOffersSixVictimsBabyFirst() {
-        assertEquals(listOf("Baby", "Kitten", "Puppy", "Snow bunny", "Messy panda", "Car"), PICK_CHOICES.map { it.label })
+    fun pickOffersTheFiveScenesBabyFirst() {
+        assertEquals(listOf("Baby", "Kitten", "Duckling", "Puppy", "Brain"), PICK_CHOICES.map { it.label })
     }
 }

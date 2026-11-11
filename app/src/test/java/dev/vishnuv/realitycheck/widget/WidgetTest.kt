@@ -39,7 +39,7 @@ class WidgetTest {
 
     @Test fun `the scenes from tools scenes end hurt, never dead`() {
         assertEquals("Fox isn't okay.", widgetFace(30, 30, "Fox", true, "", Ending.HURT).line)
-        assertEquals(Ending.HURT, endingOf(SceneRef.BuiltIn("FOX")))
+        assertEquals(Ending.HURT, endingOf(SceneRef.BuiltIn("DUCKLING")))
         assertEquals(Ending.HURT, endingOf(SceneRef.BuiltIn("WET_CAT")))
         assertEquals(Ending.DIES, endingOf(SceneRef.Installed("abc")))
     }

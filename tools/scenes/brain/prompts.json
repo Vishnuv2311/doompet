@@ -1,0 +1,118 @@
+{
+ "p01": {
+  "from": [
+   "ref_ad.png"
+  ],
+  "prompt": "Redraw the brain in the attached image as the first frame of a small animation: the same healthy pink brain, front view, the same shape and look (both halves, the folds, the small brainstem at the bottom), alone and centred on the canvas, filling about 80 percent of its height. It is healthy and glossy: no marks, no spots, no bumps. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "p10": {
+  "from": [
+   "art/p01.png"
+  ],
+  "prompt": "Edit the attached image into the last frame of the animation: the same brain after a whole day of scrolling reels. About 85 percent of its surface has turned dull, dark charcoal grey with a muddy brown tint, matte and dry, with no shine left; about eight flat dark-grey lumps (old deflated pimples) sit scattered over both halves; only two or three small patches of the original pink remain. It looks sick and worn out. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Change only its colour and surface. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "p02": {
+  "from": [
+   "art/p01.png",
+   "art/p10.png"
+  ],
+  "prompt": "The first attached image is stage 1 of 10 of an animation, the second is stage 10 (the ending). Draw stage 2 of 10, a step between them: one dark charcoal-grey patch about the size of a coin on the upper right half, with one flat dark lump in its middle; everything else still healthy pink and glossy. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Only change what this stage describes. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "p03": {
+  "from": [
+   "art/p01.png",
+   "art/p10.png"
+  ],
+  "prompt": "The first attached image is stage 1 of 10 of an animation, the second is stage 10 (the ending). Draw stage 3 of 10, a step between them: two dark charcoal-grey patches (upper right and upper left), each with one flat dark lump; the rest still pink and glossy. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Only change what this stage describes. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "p04": {
+  "from": [
+   "art/p01.png",
+   "art/p10.png"
+  ],
+  "prompt": "The first attached image is stage 1 of 10 of an animation, the second is stage 10 (the ending). Draw stage 4 of 10, a step between them: three dark charcoal-grey patches, each with a flat dark lump; the pink next to them is a little duller. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Only change what this stage describes. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "p05": {
+  "from": [
+   "art/p01.png",
+   "art/p10.png"
+  ],
+  "prompt": "The first attached image is stage 1 of 10 of an animation, the second is stage 10 (the ending). Draw stage 5 of 10, a step between them: four dark grey patches, a bit bigger, spreading along the folds; the pink is less glossy. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Only change what this stage describes. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "p06": {
+  "from": [
+   "art/p01.png",
+   "art/p10.png"
+  ],
+  "prompt": "The first attached image is stage 1 of 10 of an animation, the second is stage 10 (the ending). Draw stage 6 of 10, a step between them: about a third of the surface is dark charcoal grey, in patches spread over both halves and mixed with pink (never one whole half dark and the other pink), with five flat dark lumps; the pink that is left is dull. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Only change what this stage describes. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "p07": {
+  "from": [
+   "art/p01.png",
+   "art/p10.png"
+  ],
+  "prompt": "The first attached image is stage 1 of 10 of an animation, the second is stage 10 (the ending). Draw stage 7 of 10, a step between them: about half of the surface is dark grey, in patches spread over both halves and mixed with pink (never one whole half dark and the other pink), with six flat dark lumps; very little shine left. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Only change what this stage describes. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "p08": {
+  "from": [
+   "art/p01.png",
+   "art/p10.png"
+  ],
+  "prompt": "The first attached image is stage 1 of 10 of an animation, the second is stage 10 (the ending). Draw stage 8 of 10, a step between them: about two thirds of the brain is dark grey-brown, with seven flat dark lumps; the pink that is left is pale and dull. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Only change what this stage describes. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "p09": {
+  "from": [
+   "art/p01.png",
+   "art/p10.png"
+  ],
+  "prompt": "The first attached image is stage 1 of 10 of an animation, the second is stage 10 (the ending). Draw stage 9 of 10, a step between them: almost all of the brain is dark grey-brown, with eight flat dark lumps; only a few small pink patches are left; nearly as sick as the ending. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Only change what this stage describes. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "r1": {
+  "from": [
+   "art/p02.png"
+  ],
+  "prompt": "Edit the attached image into a quick reaction frame of the same moment: one big angry pimple swells out of the brain on a part that is still pink: an inflamed bright red raised base, a large round glossy yellow head, puffy red swollen skin around it and small red veins spreading from it. It is huge: about a quarter of the brain's width (about 220 pixels across on this 1024-pixel canvas), the biggest thing on the brain, easy to see even when the picture is shown tiny. It has not burst. Put it on the upper left half of the brain, on pink, not on a dark patch. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Everything else stays exactly as it is. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "s1": {
+  "from": [
+   "art/r1.png"
+  ],
+  "prompt": "Edit the attached image into the same frame a moment earlier: the pimple is only starting to swell. At the exact same spot there is a small red raised bump, about a third of the pimple's size, with a tiny yellow tip. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Everything else stays exactly as it is. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "r2": {
+  "from": [
+   "art/p05.png"
+  ],
+  "prompt": "Edit the attached image into a quick reaction frame of the same moment: one big angry pimple swells out of the brain on a part that is still pink: an inflamed bright red raised base, a large round glossy yellow head, puffy red swollen skin around it and small red veins spreading from it. It is huge: about a quarter of the brain's width (about 220 pixels across on this 1024-pixel canvas), the biggest thing on the brain, easy to see even when the picture is shown tiny. It has not burst. Put it on the left half, at the middle of the brain, on pink, not on a dark patch. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Everything else stays exactly as it is. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "s2": {
+  "from": [
+   "art/r2.png"
+  ],
+  "prompt": "Edit the attached image into the same frame a moment earlier: the pimple is only starting to swell. At the exact same spot there is a small red raised bump, about a third of the pimple's size, with a tiny yellow tip. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Everything else stays exactly as it is. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "r3": {
+  "from": [
+   "art/p08.png"
+  ],
+  "prompt": "Edit the attached image into a quick reaction frame of the same moment: one big angry pimple swells out of the brain on a part that is still pink: an inflamed bright red raised base, a large round glossy yellow head, puffy red swollen skin around it and small red veins spreading from it. It is huge: about a quarter of the brain's width (about 220 pixels across on this 1024-pixel canvas), the biggest thing on the brain, easy to see even when the picture is shown tiny. It has not burst. Put it on the upper right half of the brain, on pink, not on a dark patch. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Everything else stays exactly as it is. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "s3": {
+  "from": [
+   "art/r3.png"
+  ],
+  "prompt": "Edit the attached image into the same frame a moment earlier: the pimple is only starting to swell. At the exact same spot there is a small red raised bump, about a third of the pimple's size, with a tiny yellow tip. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Everything else stays exactly as it is. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "r4": {
+  "from": [
+   "art/p10.png"
+  ],
+  "prompt": "Edit the attached image into a quick reaction frame of the same moment: one big angry pimple swells out of the brain on a part that is still pink: an inflamed bright red raised base, a large round glossy yellow head, puffy red swollen skin around it and small red veins spreading from it. It is huge: about a quarter of the brain's width (about 220 pixels across on this 1024-pixel canvas), the biggest thing on the brain, easy to see even when the picture is shown tiny. It has not burst. Put it on the top, near the middle of the brain, on pink, not on a dark patch. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Everything else stays exactly as it is. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ },
+ "s4": {
+  "from": [
+   "art/r4.png"
+  ],
+  "prompt": "Edit the attached image into the same frame a moment earlier: the pimple is only starting to swell. At the exact same spot there is a small red raised bump, about a third of the pimple's size, with a tiny yellow tip. Keep the exact same brain: the same outline, folds, brainstem, camera, scale and position on the canvas, so the frames line up when played in sequence. No blood, no gore, no pus, nothing bursting or dripping. Everything else stays exactly as it is. Style: match the attached images exactly: a glossy, realistic 3D render of a human brain, front view, soft pink cortex, wet shiny highlights, thin red veins on the folds, soft studio light from the top left. Plain pure white background, no floor shadow, no border, no text or letters anywhere. Square canvas."
+ }
+}

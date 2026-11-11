@@ -5,11 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LabFrameScenesTest {
-    // Every bundled frame scene parses with no problems and all its frames exist
+    // Every bundled test scene parses with no problems and all its frames exist. There may be none: the last ones
+    // moved to the market on 2026-11-10.
     @Test fun `every bundled frame scene is valid`() {
         val dir = File("src/labScenes/assets/scenes")
-        val ids = dir.list()?.sorted().orEmpty()
-        assertTrue("no scenes in $dir", ids.size >= 4)
+        val ids = dir.listFiles()?.filter { it.isDirectory }?.map { it.name }?.sorted().orEmpty()
         for (id in ids) {
             val parsed = parseScene(File(dir, "$id/scene.json").readText())
             assertTrue("$id: $parsed", parsed is ParsedScene.Ok)

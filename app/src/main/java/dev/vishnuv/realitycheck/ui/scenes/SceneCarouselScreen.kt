@@ -141,7 +141,9 @@ fun SceneCarouselScreen(
 ) {
     val facts by model.facts.collectAsStateWithLifecycle()
     val making by model.making.collectAsStateWithLifecycle()
-    val cards = remember(scene, packs, packFrames, labScenes, facts) { sceneCards(scene, packs, packFrames, labScenes, facts) }
+    // An unlisted scene in use when the row opens stays on it until the row is left, so Use this scene and Undo don't shift it
+    val keep = remember { scene }
+    val cards = remember(scene, packs, packFrames, labScenes, facts) { sceneCards(scene, packs, packFrames, labScenes, facts, keep) }
     val pager = rememberPagerState(initialPage = startPage(cards, focus)) { cards.size }
     // A pack's revision changes when a remake or fix replaces it under the same local id; it keys what is drawn
     val revisions = remember(packs) { packs.associate { SceneRef.Installed(it.localId).encode() to it.manifest.revision } }

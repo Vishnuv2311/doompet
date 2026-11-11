@@ -28,20 +28,18 @@ fun welcomeCopy(ref: SceneRef, limit: Int): WelcomeCopy =
 val PICK_CHOICES: List<SceneChoice> = listOf(
     SceneChoice.BABY,
     SceneChoice.WET_CAT,
+    SceneChoice.DUCKLING,
     SceneChoice.STUNG_DOG,
-    SceneChoice.SNOW_BUNNY,
-    SceneChoice.MESSY_PANDA,
-    SceneChoice.CAR,
+    SceneChoice.BRAIN,
 )
 
-/** The picture on a tile: the pet standing up, or the car whole. Only [PICK_CHOICES] have tiles. */
+/** The picture on a tile: the scene's first frame. Only [PICK_CHOICES] have tiles. */
 @DrawableRes
 fun tileArt(choice: SceneChoice): Int = when (choice) {
     SceneChoice.BABY -> R.drawable.scene_baby_tile
     SceneChoice.WET_CAT -> R.drawable.scene_wet_cat_tile
+    SceneChoice.DUCKLING -> R.drawable.scene_duckling_tile
     SceneChoice.STUNG_DOG -> R.drawable.scene_stung_dog_tile
-    SceneChoice.SNOW_BUNNY -> R.drawable.scene_snow_bunny_tile
-    SceneChoice.MESSY_PANDA -> R.drawable.scene_messy_panda_tile
-    SceneChoice.CAR -> R.drawable.scene_car_intact
+    SceneChoice.BRAIN -> R.drawable.scene_brain_tile
     else -> R.drawable.behaviour_cat_1
 }

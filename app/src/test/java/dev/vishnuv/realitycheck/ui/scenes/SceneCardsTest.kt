@@ -49,11 +49,11 @@ class SceneCardsTest {
 
     // Back from a scene's page the row stays on the scene just looked at, used or not
     @Test fun theRowReturnsToTheSceneLookedAt() {
-        val cards = sceneCards(SceneRef.BuiltIn("PANDA"), listOf(a, b), ranges, emptyList(), emptyMap())
+        val cards = sceneCards(SceneRef.BuiltIn("DUCKLING"), listOf(a, b), ranges, emptyList(), emptyMap())
         assertEquals(1, startPage(cards, focus = SceneRef.Installed("bbbbbbbb")))
-        assertEquals(6, startPage(cards, focus = null))
+        assertEquals(4, startPage(cards, focus = null))
         // A scene deleted on its page has no card: the row opens on the scene in use
-        assertEquals(6, startPage(cards, focus = SceneRef.Installed("gone0000")))
+        assertEquals(4, startPage(cards, focus = SceneRef.Installed("gone0000")))
     }
 
     @Test fun everySceneHasAPageItsStagesMarked() {
@@ -87,18 +87,35 @@ class SceneCardsTest {
         val cards = sceneCards(SceneRef.Installed("bbbbbbbb"), listOf(a, b), ranges, listOf(lab), emptyMap())
         assertEquals(
             listOf(SceneRef.Installed("aaaaaaaa"), SceneRef.Installed("bbbbbbbb"), SceneRef.Lab("pixel")) + listOf(
-                "BABY", "CAT", "DOG", "BUNNY", "PANDA", "CAR", "WET_CAT", "STUNG_DOG", "SNOW_BUNNY", "MESSY_PANDA",
-                "OTTER", "DUCKLING", "STORY_CAT", "NEST", "SQUIRREL", "FOX", "TORTOISE", "PUP",
+                "BABY", "WET_CAT", "DUCKLING", "STUNG_DOG", "BRAIN",
             ).map { SceneRef.BuiltIn(it) },
             cards.map { it.ref },
         )
-        assertEquals(listOf("Spanners in the Works", "Second", "Pixel lab", "Baby", "Cat", "Dog", "Bunny", "Panda", "Car",
-                "Kitten", "Puppy", "Snow bunny", "Messy panda", "Otter", "Duckling", "Story cat", "Bluebird", "Squirrel",
-                "Fox", "Tortoise", "Pup"),
+        assertEquals(listOf("Spanners in the Works", "Second", "Pixel lab", "Baby", "Kitten", "Duckling", "Puppy", "Brain"),
             cards.map { it.name },
         )
-        assertEquals(List(3) { SceneGroup.YOURS } + List(18) { SceneGroup.BUILT_IN }, cards.map { it.group })
+        assertEquals(List(3) { SceneGroup.YOURS } + List(5) { SceneGroup.BUILT_IN }, cards.map { it.group })
         assertEquals(listOf(SceneRef.Installed("bbbbbbbb")), cards.filter { it.inUse }.map { it.ref })
+    }
+
+    // The app lists five; the old arrow pets and the car stay only for whoever is on one (owner's decision, 2026-11-10)
+    @Test fun theOldPetsAndTheCarAreNotListed() {
+        val refs = sceneCards(SceneRef.DEFAULT, emptyList(), emptyMap(), emptyList(), emptyMap()).map { it.ref }
+        listOf("CAT", "DOG", "BUNNY", "PANDA", "CAR").forEach { assertFalse(it, SceneRef.BuiltIn(it) in refs) }
+    }
+
+    // Someone still on one keeps it, in its old place, and it stays while they look around after picking another
+    @Test fun aHiddenSceneInUseIsListedInItsOldPlace() {
+        val cat = SceneRef.BuiltIn("CAT")
+        val inUse = sceneCards(cat, emptyList(), emptyMap(), emptyList(), emptyMap())
+        assertEquals(listOf("BABY", "CAT", "WET_CAT"), inUse.take(3).map { (it.ref as SceneRef.BuiltIn).name })
+        assertEquals(listOf(cat), inUse.filter { it.inUse }.map { it.ref })
+        val car = SceneRef.BuiltIn("CAR")
+        assertEquals(car, sceneCards(car, emptyList(), emptyMap(), emptyList(), emptyMap())[1].ref)
+
+        val after = sceneCards(SceneRef.BuiltIn("WET_CAT"), emptyList(), emptyMap(), emptyList(), emptyMap(), keep = cat)
+        assertEquals(inUse.map { it.ref }, after.map { it.ref })
+        assertEquals(listOf(SceneRef.BuiltIn("WET_CAT")), after.filter { it.inUse }.map { it.ref })
     }
 
     @Test fun kinds() {
@@ -115,7 +132,7 @@ class SceneCardsTest {
     @Test fun startPage() {
         val packs = listOf(a, b)
         assertEquals(1, startPage(sceneCards(SceneRef.Installed("bbbbbbbb"), packs, ranges, emptyList(), emptyMap())))
-        assertEquals(6, startPage(sceneCards(SceneRef.BuiltIn("PANDA"), packs, ranges, emptyList(), emptyMap())))
+        assertEquals(4, startPage(sceneCards(SceneRef.BuiltIn("DUCKLING"), packs, ranges, emptyList(), emptyMap())))
         assertEquals(2, startPage(sceneCards(SceneRef.DEFAULT, packs, ranges, emptyList(), emptyMap())))
         assertEquals(0, startPage(sceneCards(SceneRef.Installed("gone0000"), packs, ranges, emptyList(), emptyMap())))
         assertEquals(0, startPage(emptyList()))

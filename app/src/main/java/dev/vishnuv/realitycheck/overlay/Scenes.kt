@@ -25,19 +25,14 @@ enum class SceneChoice(val label: String, @RawRes val petRes: Int?, val frames: 
     PANDA("Panda", R.raw.animal_panda),
 
     // Frame scenes made in tools/scenes (build.mjs). None of them dies: each ends hurt, as the baby does.
-    // The names are stored in settings, so they never change once shipped.
+    // The names are stored in settings, so they never change once shipped. The other nine made there (snow bunny,
+    // messy panda, otter, bluebird, squirrel, fox, tortoise, story cat, pup) moved to the market on 2026-11-10,
+    // before any release had them; a stored one reads as the default.
     WET_CAT("Kitten", null, frames = "wet_cat"),
     STUNG_DOG("Puppy", null, frames = "stung_dog"),
-    SNOW_BUNNY("Snow bunny", null, frames = "snow_bunny"),
-    MESSY_PANDA("Messy panda", null, frames = "messy_panda"),
-    OTTER("Otter", null, frames = "otter"),
     DUCKLING("Duckling", null, frames = "duckling"),
-    STORY_CAT("Story cat", null, frames = "story_cat"),
-    NEST("Bluebird", null, frames = "nest"),
-    SQUIRREL("Squirrel", null, frames = "squirrel"),
-    FOX("Fox", null, frames = "fox"),
-    TORTOISE("Tortoise", null, frames = "tortoise"),
-    PUP("Pup", null, frames = "pup"),
+    // Made in tools/scenes/brain (build.mjs): a pimple per reel, never thrown at
+    BRAIN("Brain", null, frames = "brain"),
     ;
 
     val ref: SceneRef get() = SceneRef.BuiltIn(name)
