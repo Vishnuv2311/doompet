@@ -117,11 +117,14 @@ These submissions never reach the queue. Show them in a "refused" list if you wa
 | `handle`, `creator` | The maker |
 | `sets` | Collection ids |
 | `rank` | Integer, higher first |
+| `uses`, `week`, `lastWeek`, `hot` | How often the scene was put to use: all time, the last 7 days, the 7 days before, and a score that favours recent days. The server writes them every hour to live listings. Show them if you like, but never write them |
 | `publishedAt` | When this revision went live |
 | `goneAt` | Set when the listing leaves the market (removed or withdrawn). The 30 days before clean-up start here |
 | `cleanedAt` | Set after the clean-up removed its files. The document stays as a record |
 
 The website may write `rank` and `sets` on a live listing, and `status` to remove it. Nothing else.
+
+`listingUses/{listingId}` holds the counts behind `uses`, `week`, `lastWeek` and `hot` (a total and the last 14 days). It is server-only: the website doesn't read or write it, and it is deleted with the listing's other data at clean-up.
 
 ### Removing a listing
 

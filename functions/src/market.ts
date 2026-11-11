@@ -6,7 +6,7 @@ import { DocumentData, DocumentReference, FieldValue, Timestamp } from "firebase
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { refuseDeleted } from "./account";
-import { BATCH, checkedFolder, creatorId, isId, uploadFile } from "./marketIds";
+import { BATCH, checkedFolder, creatorId, isId, isRemoval, uploadFile } from "./marketIds";
 import { cleanScene, cleanUpload, DecodeError, frameHashes, readUpload } from "./marketPack";
 import { buildPack } from "./scenePack";
 import { STYLE_WORDS } from "./prompts";
@@ -650,13 +650,13 @@ export async function onSubmissionChanged(deps: MarketDeps, id: string, before: 
 // A listing the owner's website took down: its submission says so and the creator hears (at least once). The files
 // stay for review.
 export async function onListingChanged(deps: MarketDeps, id: string, before: DocumentData | undefined, after: DocumentData | undefined): Promise<void> {
-  if (before?.status !== "live" || after?.status !== "removed") return;
+  if (!isRemoval(before, after)) return;
   const { db } = deps;
   await db.runTransaction(async (tx) => {
     const subs = await tx.get(db.collection("submissions").where("listingId", "==", id).where("status", "==", "live"));
     // The 30 days before the clean-up start now (never recreating a listing that was deleted meanwhile)
     const listingRef = db.collection("listings").doc(id);
-    if (after.goneAt === undefined && (await tx.get(listingRef)).exists) tx.update(listingRef, { goneAt: Timestamp.fromMillis(deps.now()) });
+    if (after?.goneAt === undefined && (await tx.get(listingRef)).exists) tx.update(listingRef, { goneAt: Timestamp.fromMillis(deps.now()) });
     for (const s of subs.docs) tx.update(s.ref, { status: "removed", notifiedAt: FieldValue.delete(), noticeAt: FieldValue.delete() });
   });
   // Each ending is its own notice, so the live notice's marks are cleared above. Replaced versions carry a notifiedAt, so only the one taken down is left to tell

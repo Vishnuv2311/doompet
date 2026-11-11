@@ -24,8 +24,8 @@ service cloud.firestore {
     }
 
     // The market. Only live listings are shown; the app lists them with a query on status == "live".
-    // Nothing here is written by a client. handles, marketReports, listingFrames and listingRevisions
-    // have no rule at all, so they are closed.
+    // Nothing here is written by a client. handles, marketReports, listingFrames, listingRevisions and
+    // listingUses have no rule at all, so they are closed.
     match /listings/{listingId} {
       allow read: if resource.data.status == 'live';
     }

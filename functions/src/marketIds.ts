@@ -2,6 +2,7 @@
 // can reach the clean-up without loading them.
 
 import { createHash } from "node:crypto";
+import type { DocumentData } from "firebase-admin/firestore";
 
 export const BATCH = 500;
 // Every id the market takes from a caller or a document is a lowercase UUID (listings and submissions are made with
@@ -15,3 +16,8 @@ export function creatorId(uid: string): string {
 
 export const uploadFile = (uid: string, id: string) => `submissions/${uid}/${id}.doompet`;
 export const checkedFolder = (uid: string, id: string) => `submissions/${uid}/${id}/`;
+
+// The one listing change the market module has work for. A roll-up writes counts to every live listing each hour, so
+// the trigger checks this before it loads the module.
+export const isRemoval = (before: DocumentData | undefined, after: DocumentData | undefined): boolean =>
+  before?.status === "live" && after?.status === "removed";

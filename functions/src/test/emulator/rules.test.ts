@@ -51,7 +51,7 @@ test("a user reads their own submission and nobody else's", async () => {
 });
 
 test("handles, reports, frames and revisions are closed to everyone", async () => {
-  const paths = ["handles/moth", "marketReports/L1", "listingFrames/abc", "listingRevisions/L1"];
+  const paths = ["handles/moth", "marketReports/L1", "listingFrames/abc", "listingRevisions/L1", "listingUses/L1"];
   await seed(Object.fromEntries(paths.map((p) => [p, { uid: "u1", listingId: "L1" }])));
   for (const path of paths) {
     await assertFails(getDoc(doc(asUser("u1").firestore() as Any, path)));

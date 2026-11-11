@@ -54,7 +54,7 @@ async function deleteListingData(deps: Store, id: string): Promise<void> {
   const { db, bucket } = deps;
   await bucket.deleteFiles({ prefix: `market/${id}/` });
   const frames = await db.collection("listingFrames").where("listingId", "==", id).get();
-  await deleteAll(db, [...frames.docs.map((d) => d.ref), db.collection("listingRevisions").doc(id)]);
+  await deleteAll(db, [...frames.docs.map((d) => d.ref), db.collection("listingRevisions").doc(id), db.collection("listingUses").doc(id)]);
   // The report's per-user marks go with it
   await db.recursiveDelete(db.collection("marketReports").doc(id));
 }

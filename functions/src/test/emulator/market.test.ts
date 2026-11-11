@@ -1310,6 +1310,7 @@ test("clean-up keeps live listings and removes what is 30 days gone", async () =
     await db.collection("listingFrames").doc(`f-${id}`).set({ listingId: id, creator: "c" });
     await db.collection("marketReports").doc(id).set({ count: 1, reasons: { other: 1 }, lastAt: ago(1) });
     await db.collection("listingRevisions").doc(id).set({ last: 1 });
+    await db.collection("listingUses").doc(id).set({ total: 3, days: { "2026-11-10": 3 }, lastAt: ago(1), rolled: ago(1) });
   }
   await cleanUpMarket(cleanDeps());
   for (const id of [old]) {
@@ -1326,12 +1327,14 @@ test("clean-up keeps live listings and removes what is 30 days gone", async () =
     assert.equal((await db.collection("listingFrames").doc(`f-${id}`).get()).exists, false);
     assert.equal((await db.collection("marketReports").doc(id).get()).exists, false);
     assert.equal((await db.collection("listingRevisions").doc(id).get()).exists, false);
+    assert.equal((await db.collection("listingUses").doc(id).get()).exists, false);
   }
   for (const id of [live, soon]) {
     assert.equal(await fileExists(`market/${id}/r1.doompet`), true);
     assert.equal((await db.collection("listingFrames").doc(`f-${id}`).get()).exists, true);
     assert.equal((await db.collection("marketReports").doc(id).get()).exists, true);
     assert.equal((await db.collection("listingRevisions").doc(id).get()).exists, true);
+    assert.equal((await db.collection("listingUses").doc(id).get()).exists, true);
   }
 });
 

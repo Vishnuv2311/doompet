@@ -22,6 +22,7 @@ import OpenAI from "openai";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
 import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
+import { isRemoval } from "./marketIds";
 import { countUse, rollUp } from "./marketUses";
 import { openaiIdeas, openaiServices } from "./openaiDeps";
 import { eachPage } from "./pages";
@@ -349,9 +350,12 @@ export const onFeedbackMessage = onDocumentCreated({ ...WATCH, memory: "256MiB",
   ),
 );
 
-export const onListingUpdated = onDocumentUpdated({ ...WATCH, document: "listings/{id}" }, async (event) =>
-  (await market()).onListingChanged(marketDeps(), event.params.id, event.data?.before.data(), event.data?.after.data()),
-);
+export const onListingUpdated = onDocumentUpdated({ ...WATCH, document: "listings/{id}" }, async (event) => {
+  const before = event.data?.before.data(), after = event.data?.after.data();
+  // The hourly roll-up writes every live listing; only a removal needs the market module (and its image library)
+  if (!isRemoval(before, after)) return;
+  await (await market()).onListingChanged(marketDeps(), event.params.id, before, after);
+});
 
 // Hourly: a check that never finished is queued again after 30 minutes, and refused after a day
 export const sweepMarket = onSchedule({ schedule: "every 60 minutes", timeZone: "Asia/Kolkata", timeoutSeconds: 540, region: "us-central1" }, async () => {
