@@ -28,7 +28,7 @@
 
   <main id="main" class="doc">
     <h1>Privacy policy</h1>
-    <p class="effective">Effective 7 November 2026</p>
+    <p class="effective">Effective 11 November 2026</p>
 
     <p>This policy covers the DoomPet app for Android and this website. "We" means DoomPet. It says what the app reads, what stays on your phone, what leaves it, and how long we keep it.</p>
 
@@ -38,6 +38,7 @@
         <li>Your reel counts, limits and scenes stay on your phone.</li>
         <li>To spot reels, DoomPet reads a few labels on screen in Instagram, Facebook, YouTube and Snapchat. It never reads what you type. It never sends what you watch anywhere.</li>
         <li>If you use Our AI, your words and photo go to our server and to OpenAI to make your scene. We delete the photo after 7 days and the rest after 30.</li>
+        <li>Using a scene from the market needs no account. If you put your own scene in the market, anyone can see it, its name, the idea you wrote and the handle you chose. We keep the account behind it private. If you do, its words and pictures go to OpenAI to be checked.</li>
         <li>The app sends crash reports and basic usage statistics to Google's Firebase. They hold no reel counts.</li>
         <li>We advertise DoomPet on Instagram and Facebook, so the app tells Meta when it's installed and opened, when tracking is first turned on, and about credit purchases. It sends Meta no reel counts.</li>
         <li>DoomPet shows no ads. We don't sell your data.</li>
@@ -51,6 +52,7 @@
         <li><a href="#reels">How DoomPet spots reels</a></li>
         <li><a href="#app-limits">App limits</a></li>
         <li><a href="#our-ai">Our AI</a></li>
+        <li><a href="#market">The market</a></li>
         <li><a href="#sign-in">Signing in with Google</a></li>
         <li><a href="#purchases">Buying credits</a></li>
         <li><a href="#notifications">Notifications</a></li>
@@ -77,6 +79,7 @@
       <li>The scenes you installed or made.</li>
       <li>For a scene made with Our AI, a copy of the photo you used, so you can remake the scene later. It is deleted when you delete the scene.</li>
       <li>If you set app limits, your limits and how long you used each app today.</li>
+      <li>The creators you hide in the market, and which market scenes you installed. Scenes you try or use from the market are also kept in a cache on your phone, which Android can clear.</li>
     </ul>
     <p>DoomPet turns off Android's app backup, so none of this is copied to your Google backup.</p>
 
@@ -130,12 +133,48 @@
     <h3>Reporting a scene</h3>
     <p>You can report a scene Our AI made with the flag on its page. We save your reason, which scene it is and the account that made it, and we may look at the scene's words and pictures while they're still on our server. The report is deleted 30 days after you send it, or when you delete your account.</p>
 
+    <h2 id="market">The market</h2>
+    <p>The market is where people share scenes. A person checks every scene before it appears. Looking, trying and using a scene from the market is free and needs no account. Putting a scene in the market needs you to sign in with Google.</p>
+
+    <h3>Using and remaking a scene</h3>
+    <p>When you look at the market, DoomPet asks our server for the list of scenes and for a small picture of each. A scene's file downloads only when you pick it. If you use it, it installs on your phone like any other scene.</p>
+    <p>When you put a market scene to use, the app tells our server once, so the market can show which scenes are popular. We count it for the scene and the day only: nothing that names you or your phone is kept with it.</p>
+    <p>Make it mine starts an Our AI scene from the idea and style of a scene in the market and your own photo. It works as <a href="#our-ai">Our AI</a> says, and the job notes which market scene it came from.</p>
+
+    <h3>Putting a scene in the market</h3>
+    <ul>
+      <li>You choose a handle: 3 to 20 letters, numbers, dots or underscores. It is public, and it is the only name other people see. We keep it with your account, and a handle can belong to only one person.</li>
+      <li>You accept the market rules, and we note which version you accepted.</li>
+      <li>You send the scene's file, a name (up to 40 characters), an idea (up to 500 characters) and a style. If you made it with Our AI, the submission also names that job.</li>
+      <li>Our server rebuilds the scene's pictures. Your handle, the scene's name and idea, and every picture go to OpenAI to check for content that isn't allowed. We don't send OpenAI your account ID or your account details. Then a person looks at the scene, its pictures included, and approves or refuses it. We may edit the name and idea before it goes live. You see the result in the app, and get a notification if you allow them.</li>
+    </ul>
+
+    <h3>What anyone can see</h3>
+    <p>Anyone can read a listed scene: its name, the idea text, its style, its pictures, how many frames and how big it is, and your handle. They also see a creator ID, which is a scrambled form of your account ID. It is the same on all your scenes, so people can hide you. It isn't your account ID and can't be turned back into it. We never show your name, email address or profile picture. Your submissions that aren't listed can be read only by you and us.</p>
+
+    <h3>Reports</h3>
+    <p>You can report a listed scene, signed in or not. We save the scene, your reason and the time.</p>
+    <ul>
+      <li>If you are signed in, we also keep your account ID with the report, privately, only to count one report per person for each scene.</li>
+      <li>If you are signed out, the report is only added to a count and is not tied to an account.</li>
+    </ul>
+    <p>A report changes nothing by itself. A person reads the counts and decides. Reports for a scene are deleted 30 days after the last one. Hiding a creator stays on your phone.</p>
+
+    <h3>Taking a scene out</h3>
+    <ul>
+      <li>You can withdraw a scene at any time from its page. We can also take one out. Either way it stops being listed and its public files are deleted at once. Copies that people already installed stay on their phones.</li>
+      <li>The file you sent and our checked copy stay while the scene is listed. They are deleted 30 days after it is taken out. A refused submission and its files are deleted 30 days after you sent it.</li>
+      <li>We keep a record of a scene that was listed (its name, idea and handle). Nobody else can read it.</li>
+      <li>If you change your handle, your listed scenes show the new one.</li>
+    </ul>
+
     <h2 id="sign-in">Signing in with Google</h2>
-    <p>You only need to sign in for Our AI and credits. The rest of DoomPet works without an account.</p>
+    <p>You only need to sign in for Our AI, credits and putting scenes in the market. The rest of DoomPet works without an account.</p>
     <ul>
       <li>Firebase Authentication receives your Google account's name, email address and profile picture, and gives you an account ID.</li>
       <li>Our database keeps, under that ID, your credit balance, your push token (see <a href="#notifications">Notifications</a>) and your strike count.</li>
       <li>It also keeps your Our AI scenes, for as long as <a href="#our-ai">Our AI</a> says.</li>
+      <li>If you join the market, it keeps your handle and the version of the rules you accepted, and your submissions, as <a href="#market">The market</a> says.</li>
     </ul>
     <p>Signing out doesn't delete your account. See <a href="#deleting">Deleting your data</a>.</p>
 
@@ -149,7 +188,7 @@
     </ul>
 
     <h2 id="notifications">Notifications</h2>
-    <p>If you allow notifications, DoomPet tells you when your scene is ready or couldn't be made. It uses Firebase Cloud Messaging, which gives your phone a push token. If you're signed in, we save that token with your account so we know where to send the message. The message holds only the scene's ID and whether it finished. Replies in Talk to DoomPet also use a push token; the next section covers that.</p>
+    <p>If you allow notifications, DoomPet tells you when your scene is ready or couldn't be made, and when a scene you put in the market goes live, is refused or is taken out. It uses Firebase Cloud Messaging, which gives your phone a push token. If you're signed in, we save that token with your account so we know where to send the message. The message holds only the scene's ID and whether it finished or what happened to it. Replies in Talk to DoomPet also use a push token; the next section covers that.</p>
 
     <h2 id="talking">Talking to DoomPet</h2>
     <p>In Settings, Talk to DoomPet lets you write to us, and we can write back. You don't need to sign in, and we don't ask for your name or email.</p>
@@ -226,7 +265,7 @@
     <h2 id="who">Who handles your data</h2>
     <ul>
       <li>Google, through Firebase (sign-in, our database and file storage, our server, push messages, crash reports, statistics and App Check) and Google Play (purchases and Play Integrity). Our server and its storage are in the United States.</li>
-      <li>OpenAI, only for Our AI, as described above.</li>
+      <li>OpenAI, only for Our AI and for checking scenes put in the market, as described above.</li>
       <li>Meta, to measure our ads on Instagram and Facebook, as described above.</li>
     </ul>
 
@@ -238,8 +277,8 @@
     <p>Uninstalling DoomPet removes everything it stored on your phone. So does clearing its storage in Android's settings. Deleting a scene in the app removes it, and the photo kept for it.</p>
     <p>Deleting your account keeps your scenes on your phone, but Our AI scenes can't be fixed any more, and their kept photos are deleted.</p>
     <h3>On our server</h3>
-    <p>Our AI photos go by themselves after 7 days, and the rest of each scene after 30.</p>
-    <p>To delete your account, open DoomPet and go to Settings, then Account and credits, then Delete account. It deletes your sign-in, credit balance, push token, strikes, reports and any scenes still on our server at once, and signs you out. A conversation's copy of the push token stays until that conversation is deleted (90 days after its last message, or when you tap Delete this conversation). A scene still being made stops. Unused credits are lost. We keep purchase records as our record of sales.</p>
+    <p>Our AI photos go by themselves after 7 days, and the rest of each scene after 30. Market scenes follow <a href="#market">The market</a>: files go at once when a scene is taken out, its checked copy 30 days later, a refused submission after 30 days, and reports 30 days after the last one.</p>
+    <p>To delete your account, open DoomPet and go to Settings, then Account and credits, then Delete account. It deletes your sign-in, credit balance, push token, strikes, reports and any scenes still on our server at once, and signs you out. It also takes down your scenes in the market and deletes them, with your submissions, their files and your handle (which then becomes free), and the mark that tied each report you made to your account. The counts of those reports stay, without your account. Copies that people already installed stay on their phones. A conversation's copy of the push token stays until that conversation is deleted (90 days after its last message, or when you tap Delete this conversation). A scene still being made stops. Unused credits are lost. We keep purchase records as our record of sales.</p>
     <p>No longer have the app? Write to the developer email shown on DoomPet's Google Play listing. <a href="/delete">How to delete your account</a> has the details.</p>
     <p>Crash reports and usage statistics aren't linked to your name or account.</p>
 
