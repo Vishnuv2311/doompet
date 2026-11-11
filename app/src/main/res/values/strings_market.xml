@@ -123,4 +123,17 @@
     <string name="submit_name">Name</string>
     <string name="submit_idea">What\'s the idea?</string>
     <string name="make_it_mine_theirs_name">Theirs: %1$s</string>
+    <string name="market_sort_title">Sort scenes</string>
+    <string name="market_sort_hot">Hot</string>
+    <string name="market_sort_hot_line">Used most in the last few days</string>
+    <string name="market_sort_trending">Trending</string>
+    <string name="market_sort_trending_line">Climbing fastest this week</string>
+    <string name="market_sort_popular">Popular</string>
+    <string name="market_sort_popular_line">Used most of all time</string>
+    <string name="market_sort_name">Name</string>
+    <string name="market_sort_name_line">A to Z</string>
+    <string name="market_label_hot">Hot</string>
+    <string name="market_label_new">New</string>
+    <string name="market_label_trend">%1$s×</string>
+    <string name="market_sort_chip">Sort: %1$s</string>
 </resources>

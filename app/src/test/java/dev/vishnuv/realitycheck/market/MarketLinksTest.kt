@@ -195,6 +195,14 @@ class MarketLinksTest {
     }
 
     @Test
+    fun `a listing counts once`() {
+        assertFalse(links.counted("listing-1"))
+        links.recordCounted("listing-1")
+        assertTrue(links.counted("listing-1"))
+        assertFalse(links.counted("listing-2"))
+    }
+
+    @Test
     fun `a deleted account's links go and the scenes' stay`() {
         links.signedIn("uid-a")
         recordAccountAndScene()

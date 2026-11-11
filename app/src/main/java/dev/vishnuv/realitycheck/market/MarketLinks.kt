@@ -65,6 +65,11 @@ class MarketLinks(private val values: KeyValues) {
     fun recordMadeHere(localId: String) = values.put(MADE_HERE + localId, true)
     fun madeHere(localId: String) = values[MADE_HERE + localId] == true
 
+    // A use of this listing was counted by the server from this phone; it is counted once per phone per listing.
+    // Kept past a scene's delete, since a deleted scene used again is not a new use.
+    fun counted(listingId: String) = values[COUNTED + listingId] == true
+    fun recordCounted(listingId: String) = values.put(COUNTED + listingId, true)
+
     // An account is signed in. When it isn't the one the links were made under, that account's links go
     // (forgetAccount); the first account seen is only remembered.
     fun signedIn(uid: String) {
@@ -107,6 +112,7 @@ class MarketLinks(private val values: KeyValues) {
         const val JOB = "mj:"
         const val MADE_HERE = "mh:"
         const val LIVE = "mv:"
+        const val COUNTED = "mc:"
         // The uid the account links were made under
         const val ACCOUNT = "mu"
     }

@@ -242,7 +242,10 @@ class Market @Inject constructor(
     // Puts the scene in the user's own list, once per revision. An installed revision is returned without a download.
     suspend fun use(listing: Listing, progress: (Float) -> Unit): String = packLock.withLock {
         val have = withContext(Dispatchers.IO) { links.installed(listing.id, listing.revision)?.takeIf { packs.get(it) != null } }
-        if (have != null) return@withLock have
+        if (have != null) {
+            countUse(listing.id)
+            return@withLock have
+        }
         val pack = readPack(listing, progress)
         withContext(Dispatchers.IO) {
             // Kept only if its frames decode too: a pack can pass PackReader and still not play
@@ -258,7 +261,25 @@ class Market @Inject constructor(
             links.recordInstall(localId, listing.id, listing.revision)
             // Installed; the download isn't needed again
             cache.drop(listing.id, listing.revision)
+            countUse(listing.id)
             localId
+        }
+    }
+
+    // Tells the server this phone used the listing, once per phone per listing. It runs on its own scope after Use it
+    // has succeeded, so it never delays or fails it; a failed call isn't recorded, and the next Use it tries again.
+    // The log has a fixed text: no id, no message.
+    private fun countUse(listingId: String) {
+        scope.launch {
+            if (links.counted(listingId)) return@launch
+            try {
+                functions.getHttpsCallable("countListingUse", ONE_USE_TOKEN).call(mapOf("listingId" to listingId)).await()
+                links.recordCounted(listingId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "count failed")
+            }
         }
     }
 
