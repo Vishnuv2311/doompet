@@ -203,6 +203,18 @@ class MarketLinksTest {
     }
 
     @Test
+    fun `a counted use outlives the scene's delete and the account's links`() {
+        links.signedIn("uid-a")
+        links.recordInstall("local1", "listing-1", 1)
+        links.recordCounted("listing-1")
+        links.forget("local1")
+        assertNull(links.installed("listing-1", 1))
+        assertTrue(links.counted("listing-1"))
+        links.forgetAccount()
+        assertTrue(links.counted("listing-1"))
+    }
+
+    @Test
     fun `a deleted account's links go and the scenes' stay`() {
         links.signedIn("uid-a")
         recordAccountAndScene()

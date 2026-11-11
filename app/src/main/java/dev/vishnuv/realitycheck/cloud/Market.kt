@@ -45,6 +45,7 @@ import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -99,6 +100,8 @@ class Market @Inject constructor(
     // One download or install at a time: a double tap must not fetch or install a scene twice
     private val packLock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Listing ids whose use count is on its way to the server (countUse)
+    private val counting: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     init {
         // The process stays up for hours while the overlay plays over reels, so the stills go once the app's screens
@@ -268,17 +271,21 @@ class Market @Inject constructor(
 
     // Tells the server this phone used the listing, once per phone per listing. It runs on its own scope after Use it
     // has succeeded, so it never delays or fails it; a failed call isn't recorded, and the next Use it tries again.
-    // The log has a fixed text: no id, no message.
+    // A listing with a count on its way isn't sent again, so two Use it taps a second apart (the market, then the
+    // scene page) call once. The log has a fixed text: no id, no message.
     private fun countUse(listingId: String) {
+        if (!counting.add(listingId)) return
         scope.launch {
-            if (links.counted(listingId)) return@launch
             try {
+                if (links.counted(listingId)) return@launch
                 functions.getHttpsCallable("countListingUse", ONE_USE_TOKEN).call(mapOf("listingId" to listingId)).await()
                 links.recordCounted(listingId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "count failed")
+            } finally {
+                counting.remove(listingId)
             }
         }
     }
