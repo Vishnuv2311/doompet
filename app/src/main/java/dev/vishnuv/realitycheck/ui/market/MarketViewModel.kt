@@ -16,6 +16,7 @@ import dev.vishnuv.realitycheck.market.MarketError
 import dev.vishnuv.realitycheck.market.MarketFeed
 import dev.vishnuv.realitycheck.market.MarketSort
 import dev.vishnuv.realitycheck.market.filterListings
+import dev.vishnuv.realitycheck.market.sortForVisit
 import dev.vishnuv.realitycheck.market.sortListings
 import dev.vishnuv.realitycheck.market.stylesIn
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
@@ -67,8 +68,10 @@ fun stageCountAfterThrow(stageCount: Int, limit: Int): Int {
 data class MarketUiState(
     val feed: MarketFeed = MarketFeed.Loading,
     val chip: String = ALL,
-    // How the tray orders its scenes. Kept here so a rotation keeps it; leaving the market puts it back to Hot (left).
+    // How the tray orders its scenes, and the visit it belongs to (null before the first). A new visit opens on Hot;
+    // a rotation, or back from a page opened from the market, keeps it (enter, sortForVisit).
     val sort: MarketSort = MarketSort.HOT,
+    val visit: Int? = null,
     val collections: List<MarketCollection> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val selected: String? = null,
@@ -159,9 +162,11 @@ class MarketViewModel @Inject constructor(
         _state.update { reselect(it.copy(sort = sort)) }
     }
 
-    // The market was left by going back. This model belongs to the activity and outlives the screen, so this is what
-    // makes a sort last one visit: the next one opens on Hot.
-    fun left() = setSort(MarketSort.HOT)
+    // The market screen came in for a visit (MainActivity counts them). This model belongs to the activity and
+    // outlives the screen, so this is what makes a sort last one visit: a new one opens on Hot, the same one keeps it.
+    fun enter(visit: Int) {
+        _state.update { reselect(it.copy(sort = sortForVisit(it.visit, visit, it.sort), visit = visit)) }
+    }
 
     // A tap on a tile. The pack downloads now (and not before), while the still stands in. The same tile again does
     // nothing while its stage is playing or coming.

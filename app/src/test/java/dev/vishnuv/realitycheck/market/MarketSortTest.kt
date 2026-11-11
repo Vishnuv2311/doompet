@@ -26,6 +26,19 @@ class MarketSortTest {
 
     private fun ids(l: List<Listing>) = l.map { it.id }
 
+    @Test fun `the first visit opens on Hot`() {
+        assertEquals(MarketSort.HOT, sortForVisit(lastVisit = null, visit = 1, current = MarketSort.NAME))
+    }
+
+    @Test fun `the same visit keeps its sort`() {
+        // A rotation, or back from a page opened from the market
+        assertEquals(MarketSort.POPULAR, sortForVisit(lastVisit = 3, visit = 3, current = MarketSort.POPULAR))
+    }
+
+    @Test fun `a new visit goes back to Hot`() {
+        assertEquals(MarketSort.HOT, sortForVisit(lastVisit = 3, visit = 4, current = MarketSort.TRENDING))
+    }
+
     @Test fun `hot sorts by hot and keeps query order on ties`() {
         val out = sortListings(listOf(listing("a", hot = 1.0), listing("b", hot = 5.0), listing("c", hot = 1.0)), MarketSort.HOT)
         assertEquals(listOf("b", "a", "c"), ids(out))

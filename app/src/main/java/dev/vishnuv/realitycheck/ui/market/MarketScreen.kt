@@ -45,9 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -56,7 +54,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -100,6 +97,7 @@ import dev.vishnuv.realitycheck.market.MarketFeed
 import dev.vishnuv.realitycheck.market.MarketSort
 import dev.vishnuv.realitycheck.market.OFFLINE_COPY
 import dev.vishnuv.realitycheck.market.sectionsOf
+import dev.vishnuv.realitycheck.market.sortForVisit
 import dev.vishnuv.realitycheck.market.tileLabels
 import dev.vishnuv.realitycheck.overlay.PreparedScene
 import dev.vishnuv.realitycheck.scene.SceneRef
@@ -119,6 +117,8 @@ fun MarketScreen(
     count: Int,
     limit: Int,
     inUse: SceneRef,
+    // Which visit to the market this is: MainActivity counts each time the market is opened
+    visit: Int,
     onOpen: (String) -> Unit,
     // "Make it mine" opens the chooser sheet; the way picked there goes to the caller
     onMakeItMine: (listing: Listing, way: MakeItMineWay) -> Unit,
@@ -163,25 +163,16 @@ fun MarketScreen(
     // The download's progress is read only where it is drawn (the Use button), never here
     val progress = model.useProgress.collectAsStateWithLifecycle()
     val useProgress = remember(progress) { { progress.value } }
-    // Back leaves the market (the stage's back and the phone's go the same way). Once the screen is gone, after its
-    // fade so nothing reorders on the way out, the sort goes back to Hot for the next visit. A rotation, or a page
-    // opened from here and closed again, keeps it.
-    var leaving by remember { mutableStateOf(false) }
-    val back by rememberUpdatedState(onBack)
-    val leave = remember {
-        {
-            leaving = true
-            back()
-        }
-    }
-    BackHandler(enabled = !leaving, onBack = leave)
-    val currentLeaving by rememberUpdatedState(leaving)
-    DisposableEffect(model) { onDispose { if (currentLeaving) model.left() } }
+    // A new visit opens on Hot; the same one (a rotation, or back from a page opened here) keeps its sort. Until the
+    // model has seen this visit the screen already draws the sort it will have, so a new visit doesn't open on the
+    // last one's order and then slide into Hot.
+    LaunchedEffect(visit) { model.enter(visit) }
+    val shown = if (state.visit == visit) state else state.copy(sort = sortForVisit(state.visit, visit, state.sort), visit = visit)
     // The sheet's listing, kept by id so the sheet stays open through a rotation
     var mineId by rememberSaveable { mutableStateOf<String?>(null) }
     val mine = mineId?.let { id -> (state.feed as? MarketFeed.Ready)?.listings?.firstOrNull { it.id == id } }
     MarketContent(
-        state = state,
+        state = shown,
         count = count,
         limit = limit,
         paused = paused,
@@ -201,7 +192,7 @@ fun MarketScreen(
         onOpen = onOpen,
         onMakeItMine = { mineId = it.id },
         onMake = onMake,
-        onBack = leave,
+        onBack = onBack,
     )
     mine?.let { listing ->
         MakeItMineSheet(

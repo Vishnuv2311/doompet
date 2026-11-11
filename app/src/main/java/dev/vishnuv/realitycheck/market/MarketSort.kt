@@ -14,6 +14,12 @@ enum class MarketSort(@StringRes val label: Int, @StringRes val line: Int) {
     NAME(R.string.market_sort_name, R.string.market_sort_name_line),
 }
 
+// The sort for a visit to the market. MainActivity counts each time the market is opened; a new count opens on Hot,
+// and the same one (a rotation, or back from a page opened from the market) keeps the sort it had. lastVisit is null
+// before the first.
+fun sortForVisit(lastVisit: Int?, visit: Int, current: MarketSort): MarketSort =
+    if (lastVisit == visit) current else MarketSort.HOT
+
 // This week's uses against last week's, each plus 10 so a scene with a handful of uses can't jump to the top
 fun Listing.trend(): Double = (week + 10).toDouble() / (lastWeek + 10)
 

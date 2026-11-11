@@ -741,6 +741,9 @@ class MainActivity : ComponentActivity() {
                     }
                     // The scene whose page was opened from Scenes, so the row comes back to it
                     var scenesFocus by rememberSaveable { mutableStateOf<String?>(null) }
+                    // One more each time the market is opened: a new visit, which opens on Hot. A rotation, or back
+                    // from a page opened from the market, keeps the visit and its sort.
+                    var marketVisit by rememberSaveable { mutableIntStateOf(0) }
                     // Back pops; from Home it falls through and leaves the app
                     fun pop() {
                         if (stack.size > 1) {
@@ -908,6 +911,7 @@ class MainActivity : ComponentActivity() {
                                 count = count ?: 0,
                                 limit = limit ?: SettingsRepository.DEFAULT_LIMIT,
                                 inUse = scene,
+                                visit = marketVisit,
                                 onOpen = { stack.add(Route.MarketScene(it)) },
                                 onMakeItMine = { listing, way -> stack.add(way.route(listing.id)) },
                                 onMake = { stack.add(Route.Make()) },
@@ -982,6 +986,7 @@ class MainActivity : ComponentActivity() {
                                 onImport = { pickPack(leavesBuilder = false) },
                                 onMarket = {
                                     scenesFocus = null
+                                    marketVisit++
                                     stack.add(Route.Market)
                                 },
                                 marketCount = marketCount,
