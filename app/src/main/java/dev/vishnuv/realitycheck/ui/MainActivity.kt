@@ -1145,12 +1145,12 @@ class MainActivity : ComponentActivity() {
                                     maxPetDp = stageMaxDp(pick.ref),
                                     onShareObituary = { shareObituary(pick.ref, today, rows) },
                                     sharing = obituaryBusy.value,
-                                    card = homeCard?.let { c ->
                                     greet = greet,
                                     onGreeted = {
                                         greet = false
                                         happyMoments.happened(HappyMoment.SURVIVED_DAY)
                                     },
+                                    card = homeCard?.let { c ->
                                         {
                                             HomeCardView(
                                                 c,
