@@ -22,6 +22,7 @@ import OpenAI from "openai";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
 import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
+import { countUse, rollUp } from "./marketUses";
 import { openaiIdeas, openaiServices } from "./openaiDeps";
 import { eachPage } from "./pages";
 import { packCredits, parsePricing } from "./pricing";
@@ -301,6 +302,14 @@ export const withdrawListing = onCall({ enforceAppCheck: true, region: "us-centr
 
 // Signed in or out; one use per App Check token, as reportScene
 export const reportListing = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => addReport({ db, now: () => Date.now() }, req.data, req.auth?.uid));
+
+// Counts one use of a live scene, for the market's sorts; signed in or out, one use per App Check token
+export const countListingUse = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => countUse({ db, now: () => Date.now() }, req.data));
+
+// Puts each listing's use stats on the listing every hour
+export const rollUpUses = onSchedule({ schedule: "every 60 minutes", region: "us-central1", timeoutSeconds: 300 }, async () => {
+  await rollUp({ db, now: () => Date.now() });
+});
 
 // Checks one upload. Idempotent (each run writes its own folder), so the platform may retry it.
 export const checkSubmission = onTaskDispatched(
