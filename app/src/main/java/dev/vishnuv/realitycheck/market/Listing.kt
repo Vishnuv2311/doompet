@@ -23,6 +23,11 @@ data class Listing(
     val sets: List<String>,
     val rank: Int,
     val publishedAt: Long,
+    // Use counts the server rolls up every hour; a listing the roll-up hasn't reached reads as 0
+    val uses: Long = 0,
+    val week: Long = 0,
+    val lastWeek: Long = 0,
+    val hot: Double = 0.0,
 )
 
 private const val MAX_NAME = 40
@@ -68,7 +73,12 @@ fun parseListing(id: String, data: Map<String, Any?>): Listing? {
     val sets = (data["sets"] as? List<*>)?.map { it as? String ?: return null } ?: return null
     val rank = wholeInt(data["rank"]) ?: return null
     val publishedAt = (data["publishedAt"] as? Timestamp)?.let { it.seconds * 1000 + it.nanoseconds / 1_000_000 } ?: return null
-    return Listing(id, name, idea, style, frames, bytes, stages, stills, pack, revision, handle, creator, sets, rank, publishedAt)
+    // Counts are only for sorting and showing, so a missing or bad one is 0 and never drops the listing
+    val uses = wholeLong(data["uses"])?.takeIf { it >= 0 } ?: 0
+    val week = wholeLong(data["week"])?.takeIf { it >= 0 } ?: 0
+    val lastWeek = wholeLong(data["lastWeek"])?.takeIf { it >= 0 } ?: 0
+    val hot = (data["hot"] as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
+    return Listing(id, name, idea, style, frames, bytes, stages, stills, pack, revision, handle, creator, sets, rank, publishedAt, uses, week, lastWeek, hot)
 }
 
 // A Storage path inside this listing's own folder, made of plain names. Nothing else is fetched on a listing's say-so.

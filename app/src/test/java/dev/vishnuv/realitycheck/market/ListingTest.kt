@@ -283,4 +283,32 @@ class ListingTest {
         )
         assertEquals("x".repeat(MAX_COLLECTION_LABEL), config.collections.single().label)
     }
+
+    @Test
+    fun `counts are read when present`() {
+        val l = parseListing(id, doc("uses" to 120L, "week" to 9.0, "lastWeek" to 3, "hot" to 4.5))!!
+        assertEquals(120L, l.uses)
+        assertEquals(9L, l.week)
+        assertEquals(3L, l.lastWeek)
+        assertEquals(4.5, l.hot, 0.0)
+    }
+
+    @Test
+    fun `a listing without counts parses with zeros`() {
+        val l = parseListing(id, doc())!!
+        assertEquals(0L, l.uses)
+        assertEquals(0L, l.week)
+        assertEquals(0L, l.lastWeek)
+        assertEquals(0.0, l.hot, 0.0)
+    }
+
+    @Test
+    fun `bad counts read as zero and keep the listing`() {
+        val l = parseListing(id, doc("uses" to -5L, "week" to "many", "hot" to Double.NaN))
+        assertNotNull(l)
+        assertEquals(0L, l!!.uses)
+        assertEquals(0L, l.week)
+        assertEquals(0L, l.lastWeek)
+        assertEquals(0.0, l.hot, 0.0)
+    }
 }
