@@ -54,6 +54,9 @@ class ObituaryCardTest {
         assertTrue(contrast(it, CardSpec.edge) >= 4.5)
     }
 
+    // A picture has no link to tap, so the card shows the address people type: the site, which leads to the store
+    @Test fun cardNamesTheSite() = assertEquals("doompet.app", CardSpec.site)
+
     @Test fun petSeparatesOnTheCard() {
         assertTrue(contrast(Color(0xFFF3E6D6), CardSpec.pool) >= 3.0) // cream fur
         assertTrue(contrast(Color(0xFF2B211C), CardSpec.pool) >= 3.0) // dark outline, panda
@@ -66,6 +69,7 @@ class ObituaryCardTest {
         listOf(
             CardSpec.headerTop to CardSpec.textDim, CardSpec.titleTop to CardSpec.text,
             CardSpec.lineTop to CardSpec.text, CardSpec.footerTop to CardSpec.textDim,
+            CardSpec.footerTop to CardSpec.text,
         ).forEach { (top, colour) ->
             val behind = spotColorAt(stops, abs(top - cy) / CardSpec.lightRadius)
             assertTrue("text at $top", contrast(colour, behind) >= 4.5)

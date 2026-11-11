@@ -18,7 +18,7 @@ import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.ui.home.spotlight
 
 // The card as one picture, drawn off screen with android.graphics: one fixed look in both themes, nothing
-// but what ObituaryCard holds (no theme colours, no user data, no link)
+// but what ObituaryCard holds and the site's address (no theme colours, no user data)
 fun paintObituary(context: Context, card: ObituaryCard, pet: Bitmap): Bitmap {
     val out = Bitmap.createBitmap(CardSpec.width.toInt(), CardSpec.height.toInt(), Bitmap.Config.ARGB_8888)
     try {
@@ -74,7 +74,9 @@ fun paintObituary(context: Context, card: ObituaryCard, pet: Bitmap): Bitmap {
         draw(card.date, 36f, 500, dim, Layout.Alignment.ALIGN_OPPOSITE, CardSpec.headerTop, null, 1, tnum = true)
         val titleHeight = draw(card.title, 64f, 800, text, Layout.Alignment.ALIGN_CENTER, CardSpec.titleTop, CardSpec.titleLineHeight, 2)
         draw(card.line, 40f, 600, text, Layout.Alignment.ALIGN_CENTER, CardSpec.titleTop + titleHeight + 28f, 52f, 2, tnum = true)
-        draw("DoomPet", 36f, 800, dim, Layout.Alignment.ALIGN_CENTER, CardSpec.footerTop, null, 1)
+        // The footer mirrors the header: the name on the left, the address to type on the right
+        draw("DoomPet", 36f, 800, dim, Layout.Alignment.ALIGN_NORMAL, CardSpec.footerTop, null, 1)
+        draw(CardSpec.site, 36f, 700, text, Layout.Alignment.ALIGN_OPPOSITE, CardSpec.footerTop, null, 1)
         return out
     } catch (e: Throwable) {
         out.recycle()

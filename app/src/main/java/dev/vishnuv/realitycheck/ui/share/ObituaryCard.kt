@@ -33,6 +33,9 @@ object CardSpec {
     const val width = 1080f
     const val height = 1350f
 
+    // Shown in the footer, so someone who sees the picture can find the app. The site's button opens the store.
+    const val site = "doompet.app"
+
     val edge = Color(0xFF0E0E0F)
 
     // The cold light's centre. Its luminance (about 0.21) sits inside the band where cream fur and dark outlines both clear 3:1.
