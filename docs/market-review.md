@@ -64,7 +64,7 @@ Set these on a `waiting` submission.
 | `name` | Optional edit, 1 to 40 characters, no leading or trailing space |
 | `idea` | Optional edit, up to 500 characters (it may be empty) |
 | `sets` | Optional list of collection ids from `config/market.collections`, up to 20 |
-| `rank` | Optional integer. Higher shows first. Default 0 |
+| `rank` | Optional integer. Under Hot, Trending and Popular a tie goes to the higher `rank`; Name ignores it. Default 0 |
 
 Set `name`, `idea`, `sets` and `rank` before or in the same write as `approved`. Changing `name` or `idea` on a listing that is already live does nothing; to change a live listing's `sets` or `rank`, write them on `listings/{id}`.
 
@@ -110,13 +110,13 @@ These submissions never reach the queue. Show them in a "refused" list if you wa
 
 | Field | Meaning |
 |---|---|
-| `status` | `live`, `removed` or `withdrawn` (by the creator). The app lists `status == "live"` by `rank` then `publishedAt`, both newest/highest first |
+| `status` | `live`, `removed` or `withdrawn` (by the creator). The app lists `status == "live"`. It opens on Hot, and the user picks Hot, Trending, Popular or Name. Under Hot, Trending and Popular a tie goes to the higher `rank`, then the newer `publishedAt`; Name ignores both |
 | `name`, `idea`, `style` | As approved |
 | `frames`, `bytes`, `stages` | The scene's size; the daily-limit fractions where each stage starts |
 | `stills`, `pack`, `revision` | Storage paths of the current revision |
 | `handle`, `creator` | The maker |
 | `sets` | Collection ids |
-| `rank` | Integer, higher first |
+| `rank` | Integer. Breaks ties under Hot, Trending and Popular, higher first; Name ignores it |
 | `uses`, `week`, `lastWeek`, `hot` | How often the scene was put to use: all time, the last 7 days, the 7 days before, and a score that favours recent days. The server writes them every hour to live listings. Show them if you like, but never write them |
 | `publishedAt` | When this revision went live |
 | `goneAt` | Set when the listing leaves the market (removed or withdrawn). The 30 days before clean-up start here |
