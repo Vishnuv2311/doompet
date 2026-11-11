@@ -10,6 +10,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.cloud.Market
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.SubmissionState
+import dev.vishnuv.realitycheck.data.SettingsRepository
+import dev.vishnuv.realitycheck.market.MarketChip
+import dev.vishnuv.realitycheck.market.VisitAsk
+import dev.vishnuv.realitycheck.market.marketAskDue
+import dev.vishnuv.realitycheck.market.marketChip
+import dev.vishnuv.realitycheck.market.marketTipDue
+import dev.vishnuv.realitycheck.stats.Stats
+import java.io.IOException
 import dev.vishnuv.realitycheck.market.MAX_IDEA_LENGTH
 import dev.vishnuv.realitycheck.market.MAX_NAME_LENGTH
 import dev.vishnuv.realitycheck.market.MadeWith
@@ -33,7 +41,12 @@ import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +87,7 @@ class SceneMarketViewModel @Inject constructor(
     private val market: Market,
     private val packs: PackStore,
     private val ourAi: OurAi,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
     private val localId = MutableStateFlow<String?>(null)
     private val submissionId = MutableStateFlow<String?>(null)
@@ -96,6 +110,40 @@ class SceneMarketViewModel @Inject constructor(
     private val _state = MutableStateFlow(SceneMarketState())
     private val attempts = Attempts()
     val state: StateFlow<SceneMarketState> = _state.asStateFlow()
+
+    // The chip under the scene's name (marketChip); null while there is nothing to say
+    val chip: StateFlow<MarketChip?> = combine(_state, _statusLoaded, status, _liveListing) { st, loaded, sub, live ->
+        marketChip(st.canSubmit, loaded, sub, live)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _putRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_LATEST)
+    // Put in the market, asked for from outside the market part (the pet's question, the chip, the Share sheet); the
+    // market part answers it exactly as its own button, join first when needed
+    val putRequests: SharedFlow<Unit> = _putRequests.asSharedFlow()
+
+    // The listing the chip's "See it" opens: the live one, else the latest submission's
+    fun listingToOpen(): String? = _liveListing.value?.takeIf { it.isNotBlank() } ?: status.value?.listingId?.takeIf { it.isNotBlank() }
+
+    fun requestPut() {
+        if (_state.value.sending) return
+        _putRequests.tryEmit(Unit)
+    }
+
+    // What this visit to the scene's page does about the market, decided once when its chip is first known: the pet
+    // asks (at most once a day), else the Share button's tip (once ever), else nothing. A store that can't be read
+    // asks nothing.
+    suspend fun visitAsk(chip: MarketChip, today: String): VisitAsk = try {
+        withContext(Dispatchers.IO) {
+            when {
+                settings.claimMarketAsk(today) { last -> marketAskDue(chip, last, today) } -> VisitAsk.PET
+                settings.claimMarketTip { shown -> marketTipDue(chip, shown, asking = false) } -> VisitAsk.TIP
+                else -> VisitAsk.NONE
+            }
+        }
+    } catch (e: IOException) {
+        Stats.error("market ask not read", e)
+        VisitAsk.NONE
+    }
 
     // The scene this part is for; reads its market links once
     fun bind(id: String) {

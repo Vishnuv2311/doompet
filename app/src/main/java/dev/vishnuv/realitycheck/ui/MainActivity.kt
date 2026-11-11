@@ -1076,6 +1076,7 @@ class MainActivity : ComponentActivity() {
                                 onFix = { stack.add(Route.Redo(it)) },
                                 onDelete = model::deletePack,
                                 onBack = ::pop,
+                                onOpenListing = { stack.add(Route.MarketScene(it)) },
                             )
                         }
                         Route.Home -> {

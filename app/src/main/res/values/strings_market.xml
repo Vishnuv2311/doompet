@@ -123,6 +123,21 @@
     <string name="submit_name">Name</string>
     <string name="submit_idea">What\'s the idea?</string>
     <string name="make_it_mine_theirs_name">Theirs: %1$s</string>
+    <!-- A scene's page asking to put it in the market: the pet's bubble, the chip under the name, the Share sheet and its tip -->
+    <string name="market_ask_title">Put me in the market?</string>
+    <string name="market_ask_body">Anyone could use me, with your name on it.</string>
+    <string name="market_ask_not_now">Not now</string>
+    <string name="market_ask_yes">Put me in</string>
+    <string name="market_chip_only_here">Only on your phone</string>
+    <string name="market_chip_put_in">Put it in</string>
+    <string name="market_chip_see_it">See it</string>
+    <string name="market_chip_see_why">See why</string>
+    <string name="market_share_title">Share “%1$s”</string>
+    <string name="market_share_send_file">Send the file</string>
+    <string name="market_share_line">Free for everyone, with your name on it. A person checks it first.</string>
+    <string name="market_tip_title">New: the market</string>
+    <string name="market_tip_body">Share your scene with everyone from here.</string>
+    <string name="market_tip_ok">Got it</string>
     <string name="market_sort_title">Sort scenes</string>
     <string name="market_sort_hot">Hot</string>
     <string name="market_sort_hot_line">Used most in the last few days</string>

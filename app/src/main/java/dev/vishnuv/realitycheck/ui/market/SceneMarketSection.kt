@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +82,9 @@ fun SceneMarketSection(
             }
         }
     }
+    // The pet's question, the chip and the Share sheet ask for the same as the button below
+    val currentPut by rememberUpdatedState(put)
+    LaunchedEffect(model) { model.putRequests.collect { currentPut() } }
     Spacer(Modifier.height(12.dp))
     SceneMarketContent(
         line = submitStatusText(status),

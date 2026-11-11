@@ -5,7 +5,27 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import dev.vishnuv.realitycheck.util.str
 import dev.vishnuv.realitycheck.ui.components.rcPressScale
 import dev.vishnuv.realitycheck.ui.components.rememberRcPress
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vishnuv.realitycheck.market.MarketChip
+import dev.vishnuv.realitycheck.market.VisitAsk
+import dev.vishnuv.realitycheck.ui.components.RcMotion
+import dev.vishnuv.realitycheck.ui.components.rememberMotionOn
+import dev.vishnuv.realitycheck.ui.market.MarketChipPill
+import dev.vishnuv.realitycheck.ui.market.MarketTip
+import dev.vishnuv.realitycheck.ui.market.PetAskBubble
+import dev.vishnuv.realitycheck.ui.market.SceneMarketViewModel
+import dev.vishnuv.realitycheck.ui.market.SceneShareSheet
+import java.time.LocalDate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,6 +121,8 @@ import dev.vishnuv.realitycheck.ui.market.stageCountAfterThrow
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -130,6 +152,8 @@ fun SceneDetailScreen(
     onFix: (String) -> Unit,
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
+    // Opens a market listing's page (the chip's "See it")
+    onOpenListing: (String) -> Unit = {},
     model: ScenesViewModel = hiltViewModel(),
 ) {
     val currentOnBack by rememberUpdatedState(onBack)
@@ -219,6 +243,27 @@ fun SceneDetailScreen(
     // A Make it mine copy credits the listing it came from
     val credit by produceState<String?>(null, localId) { value = localId?.let { model.credit(it) } }
 
+    // The market card's own view model (same key), for the chip, the pet's question and the Share sheet
+    val marketModel: SceneMarketViewModel? = if (localId != null) hiltViewModel(key = "market-scene:$localId") else null
+    val noChip = remember { MutableStateFlow<MarketChip?>(null) }
+    val chip by (marketModel?.chip ?: noChip).collectAsStateWithLifecycle()
+    // Decided once per visit, when the chip is first known: the pet asks (at most once a day) or the Share tip shows
+    // (once ever)
+    var askDecided by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    var asking by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    var tip by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    var sharing by rememberSaveable(ref.encode()) { mutableStateOf(false) }
+    LaunchedEffect(chip != null) {
+        val now = chip ?: return@LaunchedEffect
+        if (askDecided || marketModel == null) return@LaunchedEffect
+        askDecided = true
+        when (marketModel.visitAsk(now, LocalDate.now().toString())) {
+            VisitAsk.PET -> asking = true
+            VisitAsk.TIP -> tip = true
+            VisitAsk.NONE -> Unit
+        }
+    }
+
     SceneDetailContent(
         name = card.name,
         ending = endingOf(ref),
@@ -242,7 +287,8 @@ fun SceneDetailScreen(
         onReel = { reel = it },
         onThrow = { tried = stageCountAfterThrow(tried, dayLimit) },
         onScroll = { tried = countAfterScroll(tried, dayLimit) },
-        onShare = { localId?.let(onShare) },
+        // Share opens the sheet with the market first; the file is sent from there
+        onShare = { if (localId != null) sharing = true },
         onSave = { localId?.let(onSave) },
         onFix = { localId?.let(onFix) },
         onFramesShown = { frames ->
@@ -276,7 +322,39 @@ fun SceneDetailScreen(
         credit = credit,
         market = { if (localId != null) SceneMarketSection(localId) },
         deleteProblem = deleteProblem,
+        chip = chip,
+        asking = asking && chip == MarketChip.ONLY_HERE,
+        onAnswered = { asking = false },
+        onPut = { marketModel?.requestPut() },
+        onSeeListing = { marketModel?.listingToOpen()?.let(onOpenListing) },
+        tip = tip && chip == MarketChip.ONLY_HERE && !sharing,
+        onTipDone = { tip = false },
+        onShareMenu = if (localId != null) {
+            {
+                tip = false
+                sharing = true
+            }
+        } else null,
     )
+    if (sharing && localId != null) {
+        SceneShareSheet(
+            name = card.name,
+            market = chip == MarketChip.ONLY_HERE,
+            onMarket = {
+                sharing = false
+                marketModel?.requestPut()
+            },
+            onSendFile = {
+                sharing = false
+                onShare(localId)
+            },
+            onSave = {
+                sharing = false
+                onSave(localId)
+            },
+            onDismiss = { sharing = false },
+        )
+    }
     if (reporting && localId != null) {
         ReportSheet(
             localId = localId,
@@ -333,15 +411,78 @@ internal fun SceneDetailContent(
     market: @Composable () -> Unit = {},
     // Why the last delete didn't go (its listing couldn't be taken out of the market)
     deleteProblem: String? = null,
+    // Where the scene stands with the market (the chip under the name); null shows none
+    chip: MarketChip? = null,
+    // The pet asks to go in the market; onAnswered: either answer, so it isn't asked again this visit
+    asking: Boolean = false,
+    onAnswered: () -> Unit = {},
+    // Put in the market (the chip, the pet's Put me in), and the live listing's page (the chip's See it)
+    onPut: () -> Unit = {},
+    onSeeListing: () -> Unit = {},
+    // The one-time tip on the Share button
+    tip: Boolean = false,
+    onTipDone: () -> Unit = {},
+    // The top bar's Share, or null for none (a scene that isn't installed has nothing to share)
+    onShareMenu: (() -> Unit)? = null,
 ) {
     val c = RcTheme.colors
-    Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
+    val motionOn = rememberMotionOn()
+    val scope = rememberCoroutineScope()
+    // The question waits for the page to settle, then the pet hops and the bubble grows out of it
+    var bubble by remember { mutableStateOf(false) }
+    val hop = remember { Animatable(0f) }
+    LaunchedEffect(asking) {
+        if (!asking) {
+            bubble = false
+            return@LaunchedEffect
+        }
+        delay(ASK_DELAY_MS)
+        bubble = true
+        if (motionOn) {
+            hop.animateTo(ASK_HOP_DP, tween(180, easing = FastOutSlowInEasing))
+            hop.animateTo(0f, RcMotion.bouncy())
+        }
+    }
+    // Not now: the bubble shrinks into the chip, which pops, so it shows where the question went
+    val fly = remember { Animatable(0f) }
+    var flyBy by remember { mutableStateOf(Offset.Zero) }
+    var bubbleAt by remember { mutableStateOf<Offset?>(null) }
+    var chipAt by remember { mutableStateOf<Offset?>(null) }
+    var chipPop by remember { mutableIntStateOf(0) }
+    val notNow: () -> Unit = {
+        scope.launch {
+            val from = bubbleAt
+            val to = chipAt
+            if (motionOn && from != null && to != null) {
+                flyBy = to - from
+                fly.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+            }
+            // The bubble fades out where it landed: fly stays at the chip (the question isn't asked again this visit)
+            bubble = false
+            onAnswered()
+            chipPop++
+        }
+    }
+    val marketCard = remember { BringIntoViewRequester() }
+    val onChip: () -> Unit = {
+        when (chip) {
+            MarketChip.ONLY_HERE -> onPut()
+            MarketChip.LIVE -> onSeeListing()
+            // Checking, waiting, not accepted, taken out: the market card says the rest
+            else -> scope.launch { marketCard.bringIntoView() }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = RcDimens.ScreenPadding, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             RcIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack, Modifier.minimumInteractiveComponentSize())
-            if (canReport) RcIconButton(Icons.Outlined.Flag, stringResource(R.string.ready_report_scene), onReport, Modifier.minimumInteractiveComponentSize())
+            Row {
+                if (onShareMenu != null) RcIconButton(Icons.Rounded.Share, stringResource(R.string.scene_detail_share), onShareMenu, Modifier.minimumInteractiveComponentSize())
+                if (canReport) RcIconButton(Icons.Outlined.Flag, stringResource(R.string.ready_report_scene), onReport, Modifier.minimumInteractiveComponentSize())
+            }
         }
         val animate = rememberAnimationsOn()
         val dead = count >= limit.coerceAtLeast(1)
@@ -351,7 +492,36 @@ internal fun SceneDetailContent(
                 .verticalScroll(rememberScrollState())
                 .rcContentWidth(),
         ) {
-            ReelStage(reel = reel, animate = animate, onReel = onReel, onThrow = onThrow, onScroll = onScroll) {
+            ReelStage(
+                reel = reel,
+                animate = animate,
+                onReel = onReel,
+                onThrow = onThrow,
+                onScroll = onScroll,
+                extra = {
+                    PetAskBubble(
+                        visible = bubble && !reel,
+                        onNo = notNow,
+                        onYes = {
+                            bubble = false
+                            onAnswered()
+                            onPut()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = ASK_TOP_DP.dp, end = 16.dp)
+                            .onGloballyPositioned { bubbleAt = it.boundsInRoot().center }
+                            .graphicsLayer {
+                                val p = fly.value
+                                translationX = flyBy.x * p
+                                translationY = flyBy.y * p
+                                scaleX = 1f - 0.8f * p
+                                scaleY = 1f - 0.8f * p
+                                alpha = 1f - 0.85f * p
+                            },
+                    )
+                },
+            ) {
                 Stage(
                     prepare = prepare,
                     count = count,
@@ -365,6 +535,7 @@ internal fun SceneDetailContent(
                     // The spotlight steps aside for the reel
                     light = !reel,
                     everyRiseHits = true,
+                    hop = { hop.value },
                 )
             }
             Column(Modifier.padding(start = RcDimens.ScreenPadding, end = RcDimens.ScreenPadding, top = 12.dp)) {
@@ -377,6 +548,16 @@ internal fun SceneDetailContent(
                 )
                 if (credit != null) Text(credit, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
                 Text(kind, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+                if (chip != null) {
+                    MarketChipPill(
+                        chip,
+                        pop = chipPop,
+                        onClick = onChip,
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .onGloballyPositioned { chipAt = it.boundsInRoot().center },
+                    )
+                }
             }
             ItsDay(stages, { stageIndex(stages, it, limit) }, count, limit, animate, onCount, Modifier.padding(top = 14.dp))
             Column(Modifier.padding(horizontal = RcDimens.ScreenPadding)) {
@@ -426,7 +607,7 @@ internal fun SceneDetailContent(
                         modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
                     )
                 }
-                market()
+                Box(Modifier.bringIntoViewRequester(marketCard)) { market() }
                 if (installed) {
                     Spacer(Modifier.height(16.dp))
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -451,10 +632,24 @@ internal fun SceneDetailContent(
             }
         }
     }
+    // Under the Share button: the flag, when shown, sits to its right
+    MarketTip(
+        visible = tip && onShareMenu != null,
+        arrowEnd = if (canReport) 64.dp else 16.dp,
+        onOk = onTipDone,
+        modifier = Modifier.align(Alignment.TopEnd).padding(top = 62.dp, end = RcDimens.ScreenPadding),
+    )
+    }
     if (confirm != null) {
         RcConfirmDialog(confirm.title, confirm.text, keepText = stringResource(R.string.builder_keep_it), goText = stringResource(R.string.builder_delete), onKeep = onKeep, onGo = onGo)
     }
 }
+
+// The pet's market question: how long the page settles first, how high the pet hops, and where the bubble sits (below
+// the Big | On a reel switch, by the pet's head)
+private const val ASK_DELAY_MS = 700L
+private const val ASK_HOP_DP = 12f
+private const val ASK_TOP_DP = 50
 
 // An icon over a label on a card, one of equal tiles in a row
 @Composable

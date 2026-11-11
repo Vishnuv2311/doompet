@@ -203,6 +203,29 @@ class SettingsRepository @Inject constructor(
         return claimed
     }
 
+    // The pet's market question on a scene's page (marketAskDue): read and written in one edit, so two pages opened
+    // the same day can't both ask
+    suspend fun claimMarketAsk(today: String, due: (lastDay: String?) -> Boolean): Boolean {
+        var claimed = false
+        context.settings.edit {
+            if (!due(it[MARKET_ASK_DAY])) return@edit
+            it[MARKET_ASK_DAY] = today
+            claimed = true
+        }
+        return claimed
+    }
+
+    // The Share button's market tip (marketTipDue), once ever: true the one time it may show
+    suspend fun claimMarketTip(due: (shown: Boolean) -> Boolean): Boolean {
+        var claimed = false
+        context.settings.edit {
+            if (!due(it[MARKET_TIP_SHOWN] == true)) return@edit
+            it[MARKET_TIP_SHOWN] = true
+            claimed = true
+        }
+        return claimed
+    }
+
     // Once per install, at the first process start of a build with the baby as the default: a user who finished
     // onboarding and never saved a scene was on the cat by default, so the cat is saved for them. A fresh install
     // isn't onboarded yet at that moment, so it keeps the baby.
@@ -246,7 +269,9 @@ class SettingsRepository @Inject constructor(
         private val REVIEW_ASKS = intPreferencesKey("review_asks")
         private val REVIEW_LAST_DAY = stringPreferencesKey("review_last_day")
         private val DEFAULT_KEPT = booleanPreferencesKey("default_kept")
+        private val MARKET_ASK_DAY = stringPreferencesKey("market_ask_day")
         private val GOOD_MORNING_DAY = stringPreferencesKey("good_morning_day")
+        private val MARKET_TIP_SHOWN = booleanPreferencesKey("market_tip_shown")
         // The default scene before the baby
         private const val OLD_DEFAULT = "CAT"
         // DEFAULT_KEPT is written at every first start, so it mustn't make a fresh install look like a tester

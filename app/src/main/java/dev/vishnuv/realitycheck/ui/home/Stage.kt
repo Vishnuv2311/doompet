@@ -83,6 +83,8 @@ fun Stage(
     everyRiseHits: Boolean = false,
     // Home's: hops, squashes when a throw lands, hides while the pet flies to another screen, and hands over a picture
     motion: StageMotion? = null,
+    // A scene's page: how high the pet hops right now, in dp, read while drawing (its market question)
+    hop: (() -> Float)? = null,
 ) {
     val c = RcTheme.colors
     val pool = if (dead) c.stageCold else c.stagePool
@@ -123,7 +125,7 @@ fun Stage(
     ) {
         val sizePx = with(density) { petSize.roundToPx() }.coerceAtLeast(1)
         if (!LocalInspectionMode.current) {
-            StagePlayerView(prepare, count, limit, petYPx, sizePx, constraints.maxWidth, constraints.maxHeight, still, everyRiseHits, motion)
+            StagePlayerView(prepare, count, limit, petYPx, sizePx, constraints.maxWidth, constraints.maxHeight, still, everyRiseHits, motion, hop)
         }
         // TalkBack finds the pet where it stands, not as the whole screen. It comes after the player's view,
         // which would otherwise cover it and hide it from accessibility.
@@ -153,6 +155,7 @@ private fun StagePlayerView(
     still: Boolean,
     everyRiseHits: Boolean,
     motion: StageMotion?,
+    hop: (() -> Float)?,
 ) {
     val marginPx = SceneOverlay.MARGIN_DP * LocalDensity.current.density
     val host = hostRect(stageW, stageH, petYPx, sizePx, marginPx)
@@ -198,14 +201,14 @@ private fun StagePlayerView(
                 layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(host.left, host.top) }
             }
             .then(
-                if (motion == null) Modifier
+                if (motion == null && hop == null) Modifier
                 else Modifier.graphicsLayer {
-                    val q = motion.squashValue
+                    val q = motion?.squashValue ?: 0f
                     transformOrigin = pivot
                     scaleX = 1f - SQUASH_X * q
                     scaleY = 1f - SQUASH_Y * q
-                    translationY = (SQUASH_DROP_DP * q - motion.hopValue) * density
-                    alpha = if (motion.hidden || motion.hide()) 0f else 1f
+                    translationY = (SQUASH_DROP_DP * q - (motion?.hopValue ?: 0f) - (hop?.invoke() ?: 0f)) * density
+                    alpha = if (motion != null && (motion.hidden || motion.hide())) 0f else 1f
                 },
             ),
     )
