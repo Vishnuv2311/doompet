@@ -13,9 +13,12 @@ export const KEEP_DAYS = 14;
 export type UseStats = { uses: number; week: number; lastWeek: number; hot: number };
 
 // A day counts at most SPIKE times the listing's usual day, and never less than DAY_FLOOR, so a burst of made-up uses
-// (from a script, say) can't lift a scene up Hot, Trending or Popular. The usual day is the mean of its other days.
+// (from a script, say) can't lift a scene up Hot, Trending or Popular. The usual day is the median of the USUAL_DAYS
+// days before it, so neither later days nor one earlier burst can raise it. A finished day's excess is frozen in the
+// usage document (`excess`), so it doesn't change as older days drop out.
 export const SPIKE = 10;
 export const DAY_FLOOR = 100;
+export const USUAL_DAYS = 7;
 
 const DAY_MS = 86_400_000;
 const KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -36,18 +39,37 @@ function ageOf(key: string, today: string): number | null {
 
 const goodCount = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
 
-// Each good day's count past its cap (see SPIKE), by day key. Future days and bad keys or counts are left out.
-export function excessOf(days: Record<string, number>, today: string): Record<string, number> {
-  const good = Object.entries(days).filter(([key, n]) => {
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+// Each good day's count past its cap (see SPIKE), by day key, with 0 for a day under it. A day in `frozen` keeps the
+// excess stored for it. Future days and bad keys or counts are left out.
+export function excessOf(days: Record<string, number>, today: string, frozen: Record<string, number> = {}): Record<string, number> {
+  const good = new Map<number, number>();
+  const keyAt = new Map<number, string>();
+  for (const [key, n] of Object.entries(days)) {
     const age = ageOf(key, today);
-    return age !== null && age >= 0 && goodCount(n);
-  });
-  const sum = good.reduce((all, [, n]) => all + n, 0);
+    if (age === null || age < 0 || !goodCount(n)) continue;
+    good.set(age, n);
+    keyAt.set(age, key);
+  }
   const out: Record<string, number> = {};
-  for (const [key, n] of good) {
-    const usual = good.length > 1 ? (sum - n) / (good.length - 1) : 0;
-    const over = n - Math.max(DAY_FLOOR, SPIKE * usual);
-    if (over > 0) out[key] = over;
+  for (const [age, n] of good) {
+    const key = keyAt.get(age)!;
+    if (goodCount(frozen[key])) {
+      out[key] = Math.min(frozen[key], n);
+      continue;
+    }
+    const before: number[] = [];
+    for (let back = 1; back <= USUAL_DAYS; back++) {
+      const m = good.get(age + back);
+      if (m !== undefined) before.push(m);
+    }
+    out[key] = Math.max(0, n - Math.max(DAY_FLOOR, SPIKE * median(before)));
   }
   return out;
 }
@@ -55,8 +77,14 @@ export function excessOf(days: Record<string, number>, today: string): Record<st
 // Uses this week (ages 0 to 6), the week before (7 to 13), and a score that halves every two days, each day capped
 // (excessOf). The total loses the kept days' excess and `trimmed`, the excess of days already dropped. Older days,
 // future days and bad counts add nothing.
-export function statsOf(total: number, days: Record<string, number>, today: string, trimmed = 0): UseStats {
-  const excess = excessOf(days, today);
+export function statsOf(
+  total: number,
+  days: Record<string, number>,
+  today: string,
+  trimmed = 0,
+  frozen: Record<string, number> = {},
+): UseStats {
+  const excess = excessOf(days, today, frozen);
   let week = 0;
   let lastWeek = 0;
   let hot = 0;
@@ -120,17 +148,20 @@ export async function rollUp(deps: Deps): Promise<number> {
       for (const doc of docs) {
         seen++;
         const days = (doc.get("days") ?? {}) as Record<string, number>;
-        const stats = statsOf(doc.get("total"), days, today, doc.get("trimmed"));
+        const frozen = (doc.get("excess") ?? {}) as Record<string, number>;
+        const stats = statsOf(doc.get("total"), days, today, doc.get("trimmed"), frozen);
         const stale = staleDays(days, today);
-        if (sameStats(doc.get("rolled"), stats) && stale.length === 0) continue;
-        changed.push({ doc, stats, stale });
+        // Finished days (before today) whose excess isn't stored yet: stored now, and never worked out again
+        const excess = excessOf(days, today, frozen);
+        const freeze = Object.keys(excess).filter((key) => key !== today && !(key in frozen) && !stale.includes(key));
+        if (sameStats(doc.get("rolled"), stats) && stale.length === 0 && freeze.length === 0) continue;
+        changed.push({ doc, stats, stale, excess, freeze });
       }
       if (changed.length === 0) return;
       const listings = await db.getAll(...changed.map((c) => db.collection("listings").doc(c.doc.id)));
       const batch = db.batch();
-      changed.forEach(({ doc, stats, stale }, i) => {
+      changed.forEach(({ doc, stats, stale, excess, freeze }, i) => {
         // A dropped day's excess moves into trimmed, so the total stays capped after the day is gone
-        const excess = excessOf((doc.get("days") ?? {}) as Record<string, number>, today);
         const dropped = stale.reduce((all, key) => all + (excess[key] ?? 0), 0);
         // Listing documents are kept as records, so a missing one was deleted and its counts go too
         if (!listings[i].exists) {
@@ -141,9 +172,10 @@ export async function rollUp(deps: Deps): Promise<number> {
           batch.update(listings[i].ref, { ...stats });
           written++;
         }
-        const drops = stale.flatMap((key) => [new FieldPath("days", key), FieldValue.delete()]);
+        const drops = stale.flatMap((key) => [new FieldPath("days", key), FieldValue.delete(), new FieldPath("excess", key), FieldValue.delete()]);
+        const freezes = freeze.flatMap((key) => [new FieldPath("excess", key), excess[key]]);
         const trim = dropped > 0 ? [new FieldPath("trimmed"), FieldValue.increment(dropped)] : [];
-        batch.update(doc.ref, "rolled", stats, ...trim, ...drops);
+        batch.update(doc.ref, "rolled", stats, ...trim, ...freezes, ...drops);
       });
       await batch.commit();
     },
