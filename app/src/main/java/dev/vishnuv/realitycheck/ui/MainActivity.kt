@@ -1342,7 +1342,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_SCENES = "dev.vishnuv.realitycheck.OPEN_SCENES"
         const val EXTRA_OPEN_KEEP_RUNNING = "dev.vishnuv.realitycheck.OPEN_KEEP_RUNNING"
         const val EXTRA_OPEN_TALK = "dev.vishnuv.realitycheck.OPEN_TALK"
-        private const val PACK_MIME = "application/octet-stream"
+        // Our own type: a chat app passes it on, and a phone with DoomPet opens the file here with no chooser
+        private const val PACK_MIME = "application/vnd.doompet"
         private const val SAVING_PACK = "saving_pack"
         private const val IMPORT_LEAVES_BUILDER = "import_leaves_builder"
     }

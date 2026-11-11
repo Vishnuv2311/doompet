@@ -49,8 +49,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Opening a .doompet from a file manager. Content URIs rarely keep the file name, so the
-                 Import button (system file picker) is the dependable route. -->
+            <!-- Opening a .doompet from another app. A file manager's URI may keep the file name (this
+                 filter); chat apps, Downloads and Drive hide it, so the next filter goes by type. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -59,6 +59,17 @@
                 <data android:mimeType="*/*" />
                 <data android:pathPattern=".*\\.doompet" />
                 <data android:pathPattern=".*\\..*\\.doompet" />
+            </intent-filter>
+            <!-- Packs this app shares and saves carry application/vnd.doompet, so on a phone with DoomPet
+                 they open here with no chooser. Apps that don't know the type report application/octet-stream
+                 (WhatsApp, Gmail, Telegram, Downloads); DoomPet is offered for those, and a file that isn't
+                 a pack gets the import's own "won't open" sheet. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.doompet" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
 
