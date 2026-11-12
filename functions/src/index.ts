@@ -19,6 +19,7 @@ import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/fire
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import OpenAI from "openai";
+import { runAdmin } from "./admin";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
 import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
@@ -236,6 +237,16 @@ export const refreshSceneIdeas = onSchedule(
 // consumeAppCheckToken: anyone may call these signed out, so each App Check token works once (the app asks for
 // limited-use tokens here), and a token lifted from a real phone can't be replayed in a loop.
 export const reportScene = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => fileReport({ db, now: () => Date.now() }, req.auth?.uid, req.data));
+
+// The admin website's one door (admin.ts). No App Check: the site is signed in with an account that has the admin claim.
+// The dev server's origin is allowed only in the emulator.
+const ADMIN_ORIGINS = [
+  "https://doompet-admin.web.app",
+  "https://doompet-admin.firebaseapp.com",
+  ...(process.env.FUNCTIONS_EMULATOR === "true" ? ["http://127.0.0.1:5195"] : []),
+];
+export const admin = onCall({ region: "us-central1", cors: ADMIN_ORIGINS }, (req) =>
+  runAdmin({ db, bucket: bucket(), now: () => Date.now() }, req.auth, req.data));
 
 // Talk to DoomPet: feedback without an account, by a thread id and secret the phone makes. Never reads req.auth; see
 // feedback.ts. Only sending spends an App Check token, as reportScene.
