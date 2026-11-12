@@ -6,6 +6,7 @@ import { parseRoute, routeHash, type Route } from "./route";
 import { Home, useCounts } from "./screens/Home";
 import { Listings } from "./screens/Listings";
 import { MarketSettings } from "./screens/MarketSettings";
+import { Pricing } from "./screens/Pricing";
 import { Queue } from "./screens/Queue";
 import { SceneReports } from "./screens/SceneReports";
 import { Submission } from "./screens/Submission";
@@ -115,6 +116,8 @@ function Shell() {
         <Listings id={route.id} />
       ) : route.screen === "market-settings" ? (
         <MarketSettings />
+      ) : route.screen === "pricing" ? (
+        <Pricing />
       ) : route.screen === "threads" ? (
         <Threads />
       ) : route.screen === "scene-reports" ? (

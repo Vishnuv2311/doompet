@@ -263,6 +263,38 @@ const sections = [
       check((await page.locator('[data-list="read"] > li').count()) === 1, "the thread is under Read");
     },
   },
+  {
+    name: "pricing",
+    async run(page) {
+      const column = (n) => page.locator(`[data-table="prices"] tbody tr td:nth-child(${n})`).allInnerTexts();
+      await page.goto(`${URL_}/#/pricing`);
+      await page.locator('[data-table="prices"] tbody tr').first().waitFor();
+      check((await column(2)).join(",") === "1,2,3", "Ultra Thinking off costs 1, 2, 3");
+      check((await column(3)).join(",") === "2,4,6", "Ultra Thinking on costs 2, 4, 6");
+      check(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), "Save is disabled with nothing changed");
+      check((await page.locator('[data-pack="credits_5"] input[type=text], [data-pack="credits_5"] input[aria-label^="Product id"]').count()) === 0, "an existing pack's id can't be typed over");
+      check((await page.locator('[data-pack="credits_5"]').getByRole("button", { name: "Remove" }).count()) === 0, "an existing pack has no Remove");
+
+      await page.getByLabel("Credits per frame, Ultra Thinking off").fill("0.15");
+      await page.waitForFunction(() => document.querySelector('[data-table="prices"] tbody tr:nth-child(2) td:nth-child(2)')?.textContent === "3");
+      check((await column(2)).join(",") === "2,3,5", "the table follows the edit");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("alertdialog", { name: "What changes for people" }).waitFor();
+      check((await page.getByText("20 frames: 2 → 3 credits (Ultra Thinking off)").count()) === 1, "the change is shown before saving: 20 frames: 2 → 3 credits");
+      await page.getByRole("button", { name: "Change the prices" }).click();
+      await page.getByText("Saved.").waitFor();
+
+      await page.reload();
+      await page.getByLabel("Credits per frame, Ultra Thinking off").waitFor();
+      check((await page.getByLabel("Credits per frame, Ultra Thinking off").inputValue()) === "0.15", "after a reload the rate is 0.15");
+
+      // A pack: new ones can be removed before saving
+      await page.getByRole("button", { name: "Add pack" }).click();
+      check((await page.getByText("The product id from Play Console").count()) === 1, "a new pack shows the product id hint");
+      await page.getByRole("button", { name: "Remove" }).last().click();
+      check((await page.locator("[data-pack]").count()) === 3, "a new pack can be removed before saving");
+    },
+  },
 ];
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
