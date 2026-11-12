@@ -4,7 +4,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import type { Op } from "./admin";
 import type { Ok, SubmissionDetail, SubmissionView } from "./adminTypes";
 import { decisionProblem, editsProblem, listingView, reportView, submissionView } from "./adminRules";
-import { parseMarketConfig } from "./marketEdit";
+import { MAX_SETS, parseMarketConfig } from "./marketEdit";
 
 const QUEUE_MAX = 200;
 const PAGE = 50;
@@ -85,6 +85,15 @@ const submission: Op = {
 
 const noLonger = () => new HttpsError("failed-precondition", "No longer waiting");
 const bad = (m: string) => new HttpsError("invalid-argument", m);
+const NOTHING = "Change something to save.";
+
+// A listing edit: the fields sent, and only those
+function sentProblem(edits: Record<string, unknown>, shelves: Set<string>): string | null {
+  const { rank, sets } = edits;
+  if (rank !== undefined && (typeof rank !== "number" || !Number.isInteger(rank))) return "The rank is a whole number";
+  if (sets !== undefined && (!Array.isArray(sets) || sets.length > MAX_SETS || sets.some((x) => typeof x !== "string" || !shelves.has(x)))) return "One of the shelves doesn't exist any more";
+  return null;
+}
 
 const decide: Op = {
   write: true,
@@ -110,12 +119,13 @@ const fixSubmission: Op = {
   write: true,
   async run({ db }, input) {
     const ref = db.doc(`submissions/${idOf(input)}`);
+    const edits = given(input, EDITS);
+    if (Object.keys(edits).length === 0) throw bad(NOTHING);
     await db.runTransaction(async (tx) => {
       const [sub, config] = await Promise.all([tx.get(ref), tx.get(db.doc("config/market"))]);
       if (!sub.exists) throw new HttpsError("not-found", "That submission isn't there.");
       const stored = sub.data()!;
       if (stored.status !== "approved" || stored.publishProblem === undefined) throw new HttpsError("failed-precondition", "Nothing is stuck on that submission");
-      const edits = given(input, EDITS);
       const problem = editsProblem(edits, stored, shelvesOf(config.data()));
       if (problem) throw bad(problem);
       tx.update(ref, edits);
@@ -169,12 +179,13 @@ const editListing: Op = {
   async run({ db }, input) {
     const ref = db.doc(`listings/${listingId(input)}`);
     const edits = given(input, ["rank", "sets"]);
+    if (Object.keys(edits).length === 0) throw bad(NOTHING);
     await db.runTransaction(async (tx) => {
       const [snap, config] = await Promise.all([tx.get(ref), tx.get(db.doc("config/market"))]);
       if (!snap.exists) throw noListing();
       if (snap.get("status") !== "live") throw notLive();
-      // editsProblem checks name too, so hand it the stored one
-      const problem = editsProblem(edits, { name: snap.get("name"), idea: snap.get("idea"), rank: snap.get("rank"), sets: snap.get("sets") }, shelvesOf(config.data()));
+      // Only what was sent is checked: a stored shelf that has since been removed must not block a rank change
+      const problem = sentProblem(edits, shelvesOf(config.data()));
       if (problem) throw bad(problem);
       tx.update(ref, edits);
     });

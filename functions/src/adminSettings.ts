@@ -1,7 +1,7 @@
 // The admin website's settings pages. Must not load sharp, googleapis or openai: see admin.ts.
 import { HttpsError } from "firebase-functions/v2/https";
-import { saveConfig, updateTimeOf } from "./admin";
 import type { Op } from "./admin";
+import { saveConfig, updateTimeOf } from "./adminConfig";
 import { marketConfigProblems } from "./adminRules";
 import type { MarketConfigResult, Seen } from "./adminTypes";
 import { parseMarketConfig } from "./marketEdit";
@@ -23,7 +23,8 @@ const setMarketConfig: Op = {
     const problem = marketConfigProblems(input.config)[0];
     if (problem) throw new HttpsError("invalid-argument", problem);
     const c = input.config as Record<string, unknown>;
-    const fields = { collections: c.collections, termsVersion: c.termsVersion, maxWaiting: c.maxWaiting, maxPerDay: c.maxPerDay };
+    const shelves = (c.collections as { id: string; label: string; order: number }[]).map(({ id, label, order }) => ({ id, label, order }));
+    const fields = { collections: shelves, termsVersion: c.termsVersion, maxWaiting: c.maxWaiting, maxPerDay: c.maxPerDay };
     return saveConfig(deps, "market", seen as Seen, fields, ctx);
   },
 };

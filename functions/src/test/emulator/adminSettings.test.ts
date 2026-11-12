@@ -44,6 +44,30 @@ test("the first save creates the document", async () => {
   await assert.rejects(run({ op: "setMarketConfig", seen: null, config: good }), { code: "aborted" });
 });
 
+test("saving twice in a row from one tab works with the returned time", async () => {
+  await db.doc("config/market").set(good);
+  const first = await run({ op: "getMarketConfig" });
+  const a = await run({ op: "setMarketConfig", seen: first.seen, config: { ...good, maxPerDay: 4 } });
+  const b = await run({ op: "setMarketConfig", seen: a.seen, config: { ...good, maxPerDay: 6 } });
+  assert.notEqual(a.seen, first.seen);
+  assert.notEqual(b.seen, a.seen);
+  assert.equal((await run({ op: "getMarketConfig" })).seen, b.seen);
+  assert.equal((await db.doc("config/market").get()).get("maxPerDay"), 6);
+  await assert.rejects(run({ op: "setMarketConfig", seen: first.seen, config: good }), { code: "aborted" });
+});
+
+test("a document that appeared since a null read is not overwritten", async () => {
+  await db.doc("config/market").set({ ...good, maxPerDay: 2 });
+  await assert.rejects(run({ op: "setMarketConfig", seen: null, config: good }), { code: "aborted" });
+  assert.equal((await db.doc("config/market").get()).get("maxPerDay"), 2);
+});
+
+test("a shelf sent with an extra key is stored without it", async () => {
+  const config = { ...good, collections: [{ id: "animals", label: "Animals", order: 1, secret: "x" }] };
+  await run({ op: "setMarketConfig", seen: null, config });
+  assert.deepEqual((await db.doc("config/market").get()).get("collections"), good.collections);
+});
+
 test("settings the rules refuse are not saved", async () => {
   await assert.rejects(run({ op: "setMarketConfig", seen: null, config: { ...good, maxWaiting: 0 } }), { code: "invalid-argument" });
   assert.equal((await db.doc("config/market").get()).exists, false);

@@ -38,7 +38,7 @@ test("a decision's checks", () => {
 test("the admin files load no sharp, openai or googleapis", () => {
   // A fresh process, so no other test file has loaded them first
   const script = `
-    for (const f of ["admin", "adminMarket", "adminRules", "adminSettings", "marketEdit"]) require("./lib/" + f + ".js");
+    for (const f of ["admin", "adminMarket", "adminConfig", "adminRules", "adminSettings", "marketEdit"]) require("./lib/" + f + ".js");
     const bad = Object.keys(require.cache).filter((p) => /\\/node_modules\\/(sharp|openai|googleapis)\\//.test(p));
     console.log(JSON.stringify(bad));`;
   const out = execFileSync(process.execPath, ["-e", script], { cwd: process.cwd(), encoding: "utf8" });

@@ -167,6 +167,23 @@ test("a live listing's rank and shelves can change; a shelf that doesn't exist i
   await assert.rejects(run({ op: "editListing", id: "l2", rank: 1 }), { code: "failed-precondition" });
 });
 
+test("a listing on a shelf that was later removed can still change its rank", async () => {
+  await db.doc("config/market").set(shelves);
+  await db.doc("listings/l1").set(listing({ sets: ["old-shelf"] }));
+  await run({ op: "editListing", id: "l1", rank: 7 });
+  const d = (await db.doc("listings/l1").get()).data()!;
+  assert.deepEqual([d.rank, d.sets], [7, ["old-shelf"]]);
+  await assert.rejects(run({ op: "editListing", id: "l1", sets: ["old-shelf"] }), { code: "invalid-argument" });
+  assert.deepEqual((await db.doc("listings/l1").get()).get("sets"), ["old-shelf"]);
+});
+
+test("an edit that changes nothing is refused with a sentence", async () => {
+  await db.doc("listings/l1").set(listing());
+  await assert.rejects(run({ op: "editListing", id: "l1" }), { code: "invalid-argument", message: "Change something to save." });
+  await seed("s1", { status: "approved", publishProblem: "no_handle" });
+  await assert.rejects(run({ op: "fixSubmission", id: "s1" }), { code: "invalid-argument", message: "Change something to save." });
+});
+
 test("reports list their tallies and the listing's name, and nothing from by/", async () => {
   await db.doc("listings/l1").set(listing({ name: "Wet Cat" }));
   await db.doc("marketReports/l1").set({ count: 2, reasons: { sexual: 1, other: 1 }, anonCount: 1, anonReasons: { other: 1 }, lastAt: at(7000) });
