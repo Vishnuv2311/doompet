@@ -27,3 +27,7 @@ fastlane/test_output/
 # Scene source art and generation logs (large, kept out of git)
 /tools/scenes/*/art/
 /tools/scenes/*/logs/
+
+# Admin website
+/admin/dist
+/admin/node_modules
