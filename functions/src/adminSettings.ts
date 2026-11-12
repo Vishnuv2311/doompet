@@ -2,9 +2,10 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import type { Op } from "./admin";
 import { saveConfig, updateTimeOf } from "./adminConfig";
-import { marketConfigProblems } from "./adminRules";
-import type { MarketConfigResult, Seen } from "./adminTypes";
+import { marketConfigProblems, pricingProblems } from "./adminRules";
+import type { CheckPricingResult, MarketConfigResult, PriceRow, PricingDoc, PricingResult, Seen } from "./adminTypes";
 import { parseMarketConfig } from "./marketEdit";
+import { creditsFor } from "./pricing";
 
 const getMarketConfig: Op = {
   write: false,
@@ -29,4 +30,51 @@ const setMarketConfig: Op = {
   },
 };
 
-export const settingsOps: Record<string, Op> = { getMarketConfig, setMarketConfig };
+const getPricing: Op = {
+  write: false,
+  async run({ db }) {
+    const snap = await db.doc("config/pricing").get();
+    const result: PricingResult = { pricing: snap.exists ? (snap.data() as PricingDoc) : null, seen: updateTimeOf(snap) };
+    return result;
+  },
+};
+
+const checkPricing: Op = {
+  write: false,
+  async run({ db }, input) {
+    const current = (await db.doc("config/pricing").get()).data() ?? null;
+    const problems = pricingProblems(input.pricing, current);
+    const prices: PriceRow[] = [];
+    if (!problems.length) {
+      const p = input.pricing as PricingDoc;
+      for (const frames of p.frameStops) prices.push({ frames, sheet: creditsFor(frames, p.creditsPerSheetFrame), ultra: creditsFor(frames, p.creditsPerFrame) });
+    }
+    const result: CheckPricingResult = { problems, prices };
+    return result;
+  },
+};
+
+const setPricing: Op = {
+  write: true,
+  async run(deps, input, ctx) {
+    const seen = input.seen;
+    if (seen !== null && typeof seen !== "string") throw new HttpsError("invalid-argument", "Reload the prices and try again.");
+    const current = (await deps.db.doc("config/pricing").get()).data() ?? null;
+    const problem = pricingProblems(input.pricing, current)[0];
+    if (problem) throw new HttpsError("invalid-argument", problem);
+    const p = input.pricing as PricingDoc;
+    const fields = {
+      creditsPerSheetFrame: p.creditsPerSheetFrame,
+      creditsPerFrame: p.creditsPerFrame,
+      creditsPerRedoFrame: p.creditsPerRedoFrame,
+      freeFixFrames: p.freeFixFrames,
+      frameStops: p.frameStops,
+      defaultFrames: p.defaultFrames,
+      packs: Object.fromEntries(Object.entries(p.packs).map(([id, k]) => [id, { credits: k.credits, offered: k.offered }])),
+      waitMinutes: Object.fromEntries(Object.entries(p.waitMinutes).map(([k, v]) => [k, [v[0], v[1]]])),
+    };
+    return saveConfig(deps, "pricing", seen as Seen, fields, ctx);
+  },
+};
+
+export const settingsOps: Record<string, Op> = { getMarketConfig, setMarketConfig, getPricing, checkPricing, setPricing };

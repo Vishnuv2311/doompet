@@ -103,6 +103,23 @@ export type RemoveListingInput = { id: string };
 export type SetMarketConfigInput = { config: MarketConfig; seen: Seen };
 export type MarketConfigResult = { config: MarketConfig; seen: Seen };
 
+// config/pricing, docs/pricing-settings.md
+export type PricingDoc = {
+  creditsPerSheetFrame: number;
+  creditsPerFrame: number;
+  creditsPerRedoFrame: number;
+  freeFixFrames: number;
+  frameStops: number[];
+  defaultFrames: number;
+  packs: Record<string, { credits: number; offered: boolean }>;
+  waitMinutes: Record<string, [number, number]>;
+};
+export type PriceRow = { frames: number; sheet: number; ultra: number };
+export type PricingResult = { pricing: PricingDoc | null; seen: Seen };
+export type CheckPricingInput = { pricing: PricingDoc };
+export type CheckPricingResult = { problems: string[]; prices: PriceRow[] };
+export type SetPricingInput = { pricing: PricingDoc; seen: Seen };
+
 // Talk to DoomPet. Times are milliseconds. A thread's secret hash and push token never appear here.
 export interface ThreadView {
   id: string;

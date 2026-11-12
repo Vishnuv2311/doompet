@@ -72,3 +72,70 @@ test("settings the rules refuse are not saved", async () => {
   await assert.rejects(run({ op: "setMarketConfig", seen: null, config: { ...good, maxWaiting: 0 } }), { code: "invalid-argument" });
   assert.equal((await db.doc("config/market").get()).exists, false);
 });
+
+const start = { creditsPerSheetFrame: 0.1, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeFixFrames: 3, frameStops: [10, 20, 30], defaultFrames: 20,
+  packs: { credits_5: { credits: 5, offered: true }, credits_15: { credits: 15, offered: true }, credits_40: { credits: 40, offered: true } },
+  waitMinutes: { "10": [2, 6], "20": [5, 15], "30": [20, 45] } };
+
+test("checking shows the prices people would pay", async () => {
+  const r = await run({ op: "checkPricing", pricing: start });
+  assert.deepEqual(r, { problems: [], prices: [{ frames: 10, sheet: 1, ultra: 2 }, { frames: 20, sheet: 2, ultra: 4 }, { frames: 30, sheet: 3, ultra: 6 }] });
+});
+
+test("checking a bad price lists problems and no prices", async () => {
+  const r = await run({ op: "checkPricing", pricing: { ...start, creditsPerFrame: 0 } });
+  assert.equal(r.problems.length > 0, true);
+  assert.deepEqual(r.prices, []);
+});
+
+test("a price saved from a stale tab is refused and the newer one stays", async () => {
+  await db.doc("config/pricing").set(start);
+  const { seen } = await run({ op: "getPricing" });
+  await db.doc("config/pricing").update({ creditsPerFrame: 0.3 });
+  await assert.rejects(run({ op: "setPricing", seen, pricing: start }), { code: "aborted" });
+  assert.equal((await db.doc("config/pricing").get()).get("creditsPerFrame"), 0.3);
+});
+
+test("getPricing returns null when there is no document, and the first save creates it", async () => {
+  const first = await run({ op: "getPricing" });
+  assert.deepEqual(first, { pricing: null, seen: null });
+  const { seen } = await run({ op: "setPricing", seen: null, pricing: start });
+  assert.equal(typeof seen, "string");
+  assert.deepEqual((await db.doc("config/pricing").get()).data(), start);
+  assert.deepEqual((await run({ op: "getPricing" })).pricing, start);
+});
+
+test("a bad price is refused with its problem and nothing is written", async () => {
+  await db.doc("config/pricing").set(start);
+  const { seen } = await run({ op: "getPricing" });
+  await assert.rejects(run({ op: "setPricing", seen, pricing: { ...start, creditsPerFrame: 0 } }), { code: "invalid-argument" });
+  await assert.rejects(run({ op: "setPricing", seen, pricing: { ...start, packs: { credits_5: start.packs.credits_5 } } }), { code: "invalid-argument", message: "A pack can't be deleted. Stop offering it instead." });
+  assert.deepEqual((await db.doc("config/pricing").get()).data(), start);
+});
+
+test("a saved price is logged with what it was and what it became", async () => {
+  await db.doc("config/pricing").set(start);
+  const { seen } = await run({ op: "getPricing" });
+  await run({ op: "setPricing", seen, pricing: { ...start, creditsPerFrame: 0.25 } });
+  const log = (await db.collection("adminLog").get()).docs[0].data();
+  assert.equal(log.op, "setPricing");
+  assert.equal(log.before.creditsPerFrame, 0.2);
+  assert.equal(log.after.creditsPerFrame, 0.25);
+});
+
+test("removing a wait time removes it from the document", async () => {
+  await db.doc("config/pricing").set(start);
+  const { seen } = await run({ op: "getPricing" });
+  await run({ op: "setPricing", seen, pricing: { ...start, waitMinutes: { "10": [2, 6], "20": [5, 15] } } });
+  assert.deepEqual((await db.doc("config/pricing").get()).get("waitMinutes"), { "10": [2, 6], "20": [5, 15] });
+});
+
+test("saving writes only the eight documented fields", async () => {
+  await db.doc("config/pricing").set({ ...start, future: 7 });
+  const { seen } = await run({ op: "getPricing" });
+  await run({ op: "setPricing", seen, pricing: { ...start, extra: 1, creditsPerFrame: 0.3 } });
+  const data = (await db.doc("config/pricing").get()).data()!;
+  assert.equal(data.extra, undefined);
+  assert.equal(data.future, 7);
+  assert.equal(data.creditsPerFrame, 0.3);
+});

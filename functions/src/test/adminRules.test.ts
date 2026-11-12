@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { Timestamp } from "firebase-admin/firestore";
-import { allowedFile, decisionProblem, flagged, marketConfigProblems, submissionView, threadView } from "../adminRules";
+import { allowedFile, decisionProblem, flagged, marketConfigProblems, pricingProblems, submissionView, threadView } from "../adminRules";
 import { parseMarketConfig } from "../marketEdit";
+import { parsePricing } from "../pricing";
 
 test("what counts as flagged", () => {
   const clean = { name: false, idea: false, frames: [], copied: { frames: 0, listings: [] } };
@@ -46,7 +47,7 @@ test("a decision's checks", () => {
 test("the admin files load no sharp, openai or googleapis", () => {
   // A fresh process, so no other test file has loaded them first
   const script = `
-    for (const f of ["admin", "adminMarket", "adminConfig", "adminRules", "adminSettings", "adminInbox", "adminFile", "marketEdit"]) require("./lib/" + f + ".js");
+    for (const f of ["admin", "adminMarket", "adminConfig", "adminRules", "adminSettings", "adminInbox", "adminFile", "marketEdit", "pricing"]) require("./lib/" + f + ".js");
     const bad = Object.keys(require.cache).filter((p) => /\\/node_modules\\/(sharp|openai|googleapis)\\//.test(p));
     console.log(JSON.stringify(bad));`;
   const out = execFileSync(process.execPath, ["-e", script], { cwd: process.cwd(), encoding: "utf8" });
@@ -88,3 +89,37 @@ test("a thread's view never carries the secret or the token", () => {
   assert.deepEqual(v, { id: "t1", kind: "bug", status: "new", lastFrom: "user", appVersion: "2.0", sdk: 36, model: "Pixel 8", createdAt: 1, lastAt: 2, canPush: true });
   assert.equal(threadView("t2", { pushToken: null }).canPush, false);
 });
+
+const start = { creditsPerSheetFrame: 0.1, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeFixFrames: 3, frameStops: [10, 20, 30], defaultFrames: 20,
+  packs: { credits_5: { credits: 5, offered: true }, credits_15: { credits: 15, offered: true }, credits_40: { credits: 40, offered: true } },
+  waitMinutes: { "10": [2, 6], "20": [5, 15], "30": [20, 45] } };
+test("the starting prices pass, and the server reads every one of them", () => {
+  assert.deepEqual(pricingProblems(start, start), []);
+  const p = parsePricing(start);
+  assert.deepEqual([p.sheetRate, p.ultraRate, p.redoRate, p.freeFixFrames, p.frameStops, p.defaultFrames], [0.1, 0.2, 0.2, 3, [10, 20, 30], 20]);
+  assert.deepEqual(Object.keys(p.packs), Object.keys(start.packs));
+  assert.deepEqual(p.waitMinutes, { 10: [2, 6], 20: [5, 15], 30: [20, 45] });
+});
+test("prices the site refuses", () => {
+  const bad = (change: object) => pricingProblems({ ...start, ...change }, start).length > 0;
+  assert.ok(bad({ creditsPerFrame: 0 }));
+  assert.ok(bad({ creditsPerFrame: "0.2" }));
+  assert.ok(bad({ frameStops: [] }));
+  assert.ok(bad({ frameStops: [3, 20] }));
+  assert.ok(bad({ frameStops: [20, 20] }));
+  assert.ok(bad({ defaultFrames: 25 }));
+  assert.ok(bad({ freeFixFrames: -1 }));
+  assert.ok(bad({ packs: { credits_5: { credits: 5, offered: true } } })); // two packs deleted
+  assert.ok(bad({ packs: { ...start.packs, credits_5: { credits: 0, offered: true } } }));
+  assert.ok(bad({ packs: { ...start.packs, "Bad Id": { credits: 1, offered: true } } }));
+  assert.ok(bad({ waitMinutes: { "10": [6, 2] } }));
+  assert.ok(bad({ waitMinutes: { "3": [1, 2] } }));
+  assert.ok(bad({ waitMinutes: { "010": [1, 2] } }));
+  assert.ok(bad({ waitMinutes: { "10": [0, 2] } }));
+  assert.equal(pricingProblems(null, start).length > 0, true);
+});
+test("deleting a pack says why", () => {
+  assert.deepEqual(pricingProblems({ ...start, packs: { credits_5: start.packs.credits_5, credits_15: start.packs.credits_15 } }, start), ["A pack can't be deleted. Stop offering it instead."]);
+});
+test("a pack can stop being offered", () => assert.deepEqual(pricingProblems({ ...start, packs: { ...start.packs, credits_5: { credits: 5, offered: false } } }, start), []));
+test("with no document yet, any pack list passes the deletion rule", () => assert.deepEqual(pricingProblems(start, null), []));

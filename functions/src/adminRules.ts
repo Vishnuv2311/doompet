@@ -1,6 +1,8 @@
 // What the admin website's review operations check and show. Pure: no Firestore reads, no sharp, no googleapis.
 import type { DocumentData } from "firebase-admin/firestore";
 import type { ListingView, MarketReportView, MessageView, SceneReportView, Screening, SubmissionView, ThreadView } from "./adminTypes";
+import { MIN_FRAMES } from "./pricing";
+import { MAX_FRAMES } from "./sceneCheck";
 import { isId } from "./marketIds";
 import { editProblem, whole } from "./marketEdit";
 
@@ -214,4 +216,47 @@ export function sceneReportView(jobId: string, doc: DocumentData, job: DocumentD
 
 export function messageView(id: string, doc: DocumentData): MessageView {
   return { id, from: doc.from === "dev" ? "dev" : "user", text: str(doc.text) ?? "", at: millis(doc.at) };
+}
+
+// docs/pricing-settings.md. `current` is the saved document (or null): a pack in it can't leave.
+export function pricingProblems(next: unknown, current: unknown): string[] {
+  const out: string[] = [];
+  if (typeof next !== "object" || next === null || Array.isArray(next)) return ["The prices are missing."];
+  const n = next as Record<string, unknown>;
+  const rate = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
+  const stop = (v: unknown) => Number.isInteger(v) && (v as number) >= MIN_FRAMES && (v as number) <= MAX_FRAMES;
+  if (!rate(n.creditsPerSheetFrame)) out.push("Credits per frame (Ultra Thinking off) must be a number above 0.");
+  if (!rate(n.creditsPerFrame)) out.push("Credits per frame (Ultra Thinking on) must be a number above 0.");
+  if (!rate(n.creditsPerRedoFrame)) out.push("Credits per fixed frame must be a number above 0.");
+  if (!Number.isInteger(n.freeFixFrames) || (n.freeFixFrames as number) < 0) out.push("Free fix frames must be a whole number, 0 or more.");
+  const stops = n.frameStops;
+  if (!Array.isArray(stops) || stops.length < 1 || stops.length > 12 || !stops.every(stop) || new Set(stops).size !== stops.length) {
+    out.push(`Frame counts must be 1 to 12 different whole numbers from ${MIN_FRAMES} to ${MAX_FRAMES}.`);
+  } else if (!stops.includes(n.defaultFrames)) {
+    out.push("The default frame count must be one of the frame counts.");
+  }
+  const packs = obj(n.packs);
+  if (typeof n.packs !== "object" || n.packs === null || Array.isArray(n.packs)) out.push("Packs are missing.");
+  else {
+    for (const [id, p] of Object.entries(packs)) {
+      const pack = obj(p);
+      if (!/^[a-z0-9_.]{1,60}$/.test(id)) out.push(`Pack id "${id}" can only use lowercase letters, digits, _ and . (up to 60).`);
+      else if (!Number.isInteger(pack.credits) || (pack.credits as number) <= 0 || typeof pack.offered !== "boolean") out.push(`Pack "${id}" needs a whole number of credits above 0 and an offered switch.`);
+    }
+    for (const id of Object.keys(obj(obj(current).packs))) {
+      if (!Object.prototype.hasOwnProperty.call(packs, id)) {
+        out.push("A pack can't be deleted. Stop offering it instead.");
+        break;
+      }
+    }
+  }
+  if (typeof n.waitMinutes !== "object" || n.waitMinutes === null || Array.isArray(n.waitMinutes)) out.push("Wait times are missing.");
+  else {
+    for (const [key, v] of Object.entries(n.waitMinutes)) {
+      const frames = /^[1-9][0-9]*$/.test(key) ? Number(key) : NaN;
+      const ok = Array.isArray(v) && v.length === 2 && v.every((x) => Number.isInteger(x)) && v[0] >= 1 && v[0] <= v[1];
+      if (!stop(frames) || !ok) out.push(`The wait time for ${key} frames needs a frame count from ${MIN_FRAMES} to ${MAX_FRAMES} and two whole minutes, fewest first, at least 1.`);
+    }
+  }
+  return out;
 }
