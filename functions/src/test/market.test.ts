@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { creatorId, parseMarketConfig, reservedHandle } from "../market";
 import { isId } from "../marketIds";
+import { editProblem } from "../marketEdit";
 
 test("an empty config takes the defaults", () => {
   assert.deepEqual(parseMarketConfig({}), { collections: [], termsVersion: 0, maxWaiting: 3, maxPerDay: 10 });
@@ -47,4 +48,12 @@ test("a market id is a lowercase UUID and nothing else", () => {
   for (const bad of ["", "..", "__x__", "a/b", "-".repeat(36), "5C00C0E0-274B-4468-BAC3-62D0CBC8F374", "L-5c00c0e0-274b-4468-bac3-62d0cbc8f374", "5c00c0e0274b4468bac362d0cbc8f374", 5, null, undefined]) {
     assert.equal(isId(bad), false, String(bad));
   }
+});
+
+test("a reviewer's edits are checked before publishing", () => {
+  const none = new Set<string>();
+  assert.equal(editProblem({ name: " A", idea: undefined, rank: undefined, sets: undefined }, none), "name");
+  assert.equal(editProblem({ name: "A", idea: undefined, rank: undefined, sets: ["x"] }, none), "sets");
+  assert.equal(editProblem({ name: "A", idea: undefined, rank: 1.5, sets: undefined }, none), "rank");
+  assert.equal(editProblem({ name: "A", idea: undefined, rank: undefined, sets: undefined }, none), null);
 });
