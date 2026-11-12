@@ -183,6 +183,37 @@ const sections = [
     },
   },
   {
+    name: "scene reports",
+    async run(page) {
+      await page.goto(`${URL_}/#/scene-reports`);
+      await rows(page).first().waitFor();
+      check((await rows(page).count()) === 2, "2 reports to review");
+      check((await page.getByText("Reports change nothing by themselves. A report goes 30 days after the last one.").count()) === 1, "the top line shows");
+
+      const gone = page.locator('[data-row="job-gone"]');
+      check((await gone.innerText()).includes("This scene was already deleted (scenes go after 30 days)."), "the report without a job says it was deleted");
+      const withJob = page.locator(`[data-row="${ID(9)}"]`);
+      check((await withJob.innerText()).includes("A snowman in the sun"), "the other shows the scene's words");
+
+      await withJob.getByRole("button", { name: "Open" }).click();
+      await page.locator("canvas").waitFor();
+      check(true, "opening a report plays its scene");
+
+      await gone.getByRole("button", { name: "Open" }).click();
+      await gone.getByRole("button", { name: "Mark reviewed" }).click();
+      await page.waitForFunction(() => document.querySelectorAll("[data-list] > li").length === 1);
+      check((await rows(page).count()) === 1, "marking one leaves 1 to review");
+
+      await page.getByRole("tab", { name: "Reviewed" }).click();
+      await page.locator('[data-list="reviewed"] > li').first().waitFor();
+      check((await page.locator('[data-list="reviewed"] > li').count()) === 1, "it is under Reviewed");
+
+      await page.getByRole("link", { name: /^Home/ }).click();
+      await page.waitForFunction(() => document.querySelector('[data-count="sceneReports"]')?.textContent?.startsWith("1"));
+      check(true, "Home's count says 1");
+    },
+  },
+  {
     name: "messages",
     async run(page) {
       let dialogs = 0;

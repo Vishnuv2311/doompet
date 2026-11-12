@@ -7,6 +7,7 @@ import { Home, useCounts } from "./screens/Home";
 import { Listings } from "./screens/Listings";
 import { MarketSettings } from "./screens/MarketSettings";
 import { Queue } from "./screens/Queue";
+import { SceneReports } from "./screens/SceneReports";
 import { Submission } from "./screens/Submission";
 import { Thread } from "./screens/Thread";
 import { Threads } from "./screens/Threads";
@@ -88,7 +89,7 @@ const SETTINGS: { text: string; to: Route }[] = [
 
 function Shell() {
   const route = useRoute();
-  const { counts, problem } = useCounts();
+  const { counts, problem } = useCounts(route.screen);
   const link = (text: string, to: Route, n?: number) => (
     <a key={text} href={routeHash(to)} className={`px-2 py-1 rounded no-underline whitespace-nowrap ${route.screen === to.screen ? "bg-orange-200 font-semibold" : ""}`}>
       {text}
@@ -116,6 +117,8 @@ function Shell() {
         <MarketSettings />
       ) : route.screen === "threads" ? (
         <Threads />
+      ) : route.screen === "scene-reports" ? (
+        <SceneReports />
       ) : route.screen === "thread" && route.id ? (
         <Thread key={route.id} id={route.id} />
       ) : (

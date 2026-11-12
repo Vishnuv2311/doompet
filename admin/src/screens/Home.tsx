@@ -32,13 +32,21 @@ export function Home({ counts, problem }: { counts: Counts | null; problem: Prob
   );
 }
 
-export function useCounts() {
+/** Read again whenever `screen` changes, so a count is right after something was decided. */
+export function useCounts(screen?: string) {
   const [counts, setCounts] = useState<Counts | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   useEffect(() => {
     let live = true;
-    call<Counts>("counts").then((c) => live && setCounts(c), (e) => live && setProblem(e));
+    call<Counts>("counts").then(
+      (c) => {
+        if (!live) return;
+        setCounts(c);
+        setProblem(null);
+      },
+      (e) => live && setProblem(e),
+    );
     return () => { live = false; };
-  }, []);
+  }, [screen]);
   return { counts, problem };
 }
