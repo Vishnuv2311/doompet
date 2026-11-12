@@ -227,12 +227,25 @@ const scene: SceneFile = {
   clips: { calm: { frames: [0, 1], fps: 2 }, hurt: { frames: [2, 1], fps: 2 }, dead: { frames: [3, 4], fps: 1 } },
   stages: [{ from: 0, idle: "calm" }, { from: 0.5, idle: "hurt" }, { from: 1, idle: "dead" }],
 };
-const image = (shade: number) =>
-  sharp({ create: { width: 64, height: 48, channels: 4, background: { r: shade & 255, g: shade >> 8, b: 40, alpha: 0.5 } } }).webp({ lossless: true }).toBuffer();
+// A shade is a colour (4 bits a channel, 16 levels apart, so the server's lossy re-encode can't merge two shades)
+// on a picture size drawn once per run. Shades never repeat within a run; a leftover from an earlier run on a
+// reused emulator would need the same size too.
+const family = { width: 32 + Math.floor(Math.random() * 256), height: 24 + Math.floor(Math.random() * 64) };
+const image = (shade: number) => {
+  const level = (shift: number) => ((shade >> shift) & 15) * 16 + 8;
+  return sharp({
+    create: { ...family, channels: 4, background: { r: level(0), g: level(4), b: level(8), alpha: 0.5 } },
+  }).webp({ lossless: true }).toBuffer();
+};
 // Distinct pictures for each test, so copy checks never meet another test's frames
+let nextShade = Math.floor(Math.random() * 4096);
+let shadesUsed = 0;
 const freshShades = () => {
-  const base = Math.floor(Math.random() * 60000);
-  return [0, 1, 2, 3, 4].map((i) => base + i);
+  shadesUsed += 5;
+  if (shadesUsed > 4096) throw new Error("test shades ran out in one run");
+  const base = nextShade;
+  nextShade += 5;
+  return [0, 1, 2, 3, 4].map((i) => (base + i) % 4096);
 };
 
 // A pack as the phone exports it; `swap` replaces a frame's bytes (the manifest still hashes them)
