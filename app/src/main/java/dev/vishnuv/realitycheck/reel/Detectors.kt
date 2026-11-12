@@ -51,8 +51,11 @@ data class InstagramReels(val ids: InstagramIds) : ReelDetector {
     private val prefix = "com.instagram.android:id/"
 
     override fun read(root: ReelNode, screen: Box): ReelScreen? {
-        ids.pager.find(root, prefix).mostVisible(screen) ?: return null
-        val video = ids.video.find(root, prefix).mostVisible(screen) ?: return ReelScreen(null)
+        val pager = ids.pager.find(root, prefix).mostVisible(screen) ?: return null
+        val videos = ids.video.find(root, prefix)
+        val video = videos.mostVisible(screen) ?: return ReelScreen(null)
+        // The caption is looked up on its own, so mid-swipe it could be the other page's
+        if (!onePageShown(videos.map { it.bounds }, pager.bounds.intersect(screen))) return ReelScreen(null, swiping = true)
         val author = video.description?.let { reelAuthor(it, ids.reelBy) } ?: return ReelScreen(null)
         val caption = ids.caption.find(root, prefix).mostVisible(screen)
             ?.firstLabel { it.description ?: it.text }
@@ -67,8 +70,11 @@ data class YouTubeShorts(val ids: YouTubeIds) : ReelDetector {
     private val prefix = "com.google.android.youtube:id/"
 
     override fun read(root: ReelNode, screen: Box): ReelScreen? {
-        ids.recycler.find(root, prefix).mostVisible(screen) ?: return null
-        val overlay = ids.overlay.find(root, prefix).mostVisible(screen) ?: return ReelScreen(null)
+        val recycler = ids.recycler.find(root, prefix).mostVisible(screen) ?: return null
+        val overlays = ids.overlay.find(root, prefix)
+        val overlay = overlays.mostVisible(screen) ?: return ReelScreen(null)
+        // The time bar is looked up on its own, so mid-swipe its duration could be the other short's
+        if (!onePageShown(overlays.map { it.bounds }, recycler.bounds.intersect(screen))) return ReelScreen(null, swiping = true)
         val channel = overlay.firstLabel { node ->
             node.description?.let { d -> ids.channel.firstOrNull { d.startsWith(it) }?.let { d.removePrefix(it) } }
         } ?: overlay.firstLabel { node -> node.description?.let(::channelHandle) } ?: return ReelScreen(null)
@@ -179,6 +185,17 @@ internal fun channelHandle(description: String): String? {
 
 private val SENTENCE_END = Regex("""[.。।]\s""")
 private val HANDLE = Regex("""@[\p{L}\p{N}._\-]{3,30}""")
+
+/**
+ * Whether the pager has settled on one page. Mid-swipe two pages show, and a read that takes the author from one
+ * and the caption (or a short's duration) from the other gives one reel two fingerprints, so two hits. A read
+ * counts only while the second page on screen shows under a tenth of the pager's height. One page alone is always
+ * settled, however small its player (the comments sheet shrinks it).
+ */
+internal fun onePageShown(pages: List<Box>, pager: Box): Boolean {
+    val shown = pages.map { it.intersect(pager).height }.filter { it > 0 }.sortedDescending()
+    return shown.size < 2 || shown[1] * 10 < pager.height
+}
 
 // The pager keeps neighbouring pages in the tree; the current one covers the most of the screen
 private fun List<ReelNode>.mostVisible(screen: Box): ReelNode? =

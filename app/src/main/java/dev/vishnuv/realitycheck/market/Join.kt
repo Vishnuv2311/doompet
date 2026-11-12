@@ -8,7 +8,7 @@ enum class JoinStep { SIGN_IN, HANDLE, RULES }
 
 // The version of the rules text this app shows (assets/market-rules.md). Raise it whenever that text changes: the
 // server keeps what was agreed to as this number, and config/market's termsVersion says the lowest one it takes.
-const val RULES_VERSION = 1
+const val RULES_VERSION = 2
 
 // The line that stands in for the rules when the market asks for newer ones than this app has
 val OLD_RULES_COPY: String get() = str(R.string.join_update_doompet_to_read_the)

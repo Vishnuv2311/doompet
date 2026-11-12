@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.record
 
+import dev.vishnuv.realitycheck.util.plural
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.util.text
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
@@ -185,7 +187,7 @@ fun RecordContent(record: Record, faces: DayFaces?, onCellPx: (Int) -> Unit, onB
                         Text(
                             buildAnnotatedString {
                                 append(total.toString())
-                                withStyle(SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)) { append(stringResource(R.string.record_reels)) }
+                                withStyle(SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)) { append(text(plural(R.plurals.record_reels, total))) }
                             },
                             Modifier.padding(top = 2.dp),
                             style = ts(40, 46, FontWeight.ExtraBold, spacing = -1.0, tnum = true),

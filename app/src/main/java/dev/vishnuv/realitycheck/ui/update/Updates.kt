@@ -7,7 +7,11 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -115,21 +119,24 @@ class Updates(private val activity: ComponentActivity) {
 @Composable
 fun UpdateRequiredScreen(onUpdate: () -> Unit) {
     val c = RcTheme.colors
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            stringResource(R.string.update_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = c.textPrimary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.update_body), style = MaterialTheme.typography.bodyLarge, color = c.textSecondary, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(32.dp))
-        RcAccentButton(stringResource(R.string.update_button), onUpdate, Modifier.fillMaxWidth())
+    // Centred when it fits; with large text or a landscape phone it scrolls, so the only button is never lost
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                stringResource(R.string.update_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = c.textPrimary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.update_body), style = MaterialTheme.typography.bodyLarge, color = c.textSecondary, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(32.dp))
+            RcAccentButton(stringResource(R.string.update_button), onUpdate, Modifier.fillMaxWidth())
+        }
     }
 }

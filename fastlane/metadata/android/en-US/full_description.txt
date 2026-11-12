@@ -1,6 +1,6 @@
 Stop doomscrolling with a pet that takes a hit for every reel you scroll.
 
-DoomPet puts a small pet on top of your reels and shorts. Each time you scroll to the next one, something hits it: a mosquito bites the baby, a water balloon soaks the kitten. You pick a daily reel limit, and your pet looks worse the closer you get to it. Stay under your limit and it stays fine. At midnight it is back to full health.
+DoomPet puts a small pet on top of your reels and shorts. Each time you scroll to the next one, something hits it: a mosquito bites the baby, a water balloon soaks the kitten. You pick a daily reel limit, and your pet looks worse the closer you get to it. Stay under and it's fine. At midnight it is back to full health.
 
 Most screen time apps show you a chart after the day is gone. DoomPet is a reel counter with a face: you see what each swipe costs while you are still scrolling.
 
@@ -29,12 +29,12 @@ WATCH THE HABIT CHANGE
 • A morning report tells you how yesterday went, and a heads-up comes before your last one.
 
 PRIVATE BY DESIGN
-• Your counts, limits and scenes stay on your phone.
+• Your counts and limits stay on your phone.
 • No ads. We don't sell your data.
 • DoomPet never sends what you watch anywhere.
 
 ABOUT ACCESSIBILITY
-DoomPet uses Android's Accessibility service, which you turn on yourself, to know when you move to a new short video. It reads a few labels on the video on screen so it can count each one once. It never reads what you type.
+DoomPet uses Android's Accessibility service, which you turn on yourself. It reads a few labels to count each reel once, draws your pet on top, and closes an app when your limit is up. It never reads what you type.
 
 If you care about digital wellbeing, want to quit scrolling short videos at 2 am, or are tired of phone addiction advice that never sticks, give your doomscrolling a face.
 

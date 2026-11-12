@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.ui.home
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.util.plural
 import dev.vishnuv.realitycheck.util.str
 import androidx.compose.ui.graphics.Color
 import dev.vishnuv.realitycheck.data.SettingsRepository
@@ -28,8 +29,12 @@ fun backAtMidnight(untilMidnight: Long): String = str(R.string.home_state_back_a
 fun healthLabel(today: Today): String = str(R.string.home_state_health_of, today.left, today.limit)
 
 // What the stage says to TalkBack; the status line above it is read on its own
-fun stageDescription(today: Today): String =
-    if (today.dead) "${today.name}, ${when (today.ending) { Ending.DIES -> "dead"; Ending.VERY_SICK -> "very sick"; Ending.HURT -> "not okay" }}" else str(R.string.scene_detail_of_reels, today.name, today.count, today.limit)
+fun stageDescription(today: Today): String = when {
+    !today.dead -> str(plural(R.plurals.scene_detail_of_reels, today.limit, today.count, today.name))
+    today.ending == Ending.DIES -> str(R.string.scene_detail_dead, today.name)
+    today.ending == Ending.VERY_SICK -> str(R.string.scene_detail_very_sick, today.name)
+    else -> str(R.string.scene_detail_not_okay, today.name)
+}
 
 // One press of the limit sheet's − or +, within what the settings store and never below floor
 fun stepLimit(value: Int, direction: Int, floor: Int = SettingsRepository.MIN_LIMIT): Int =

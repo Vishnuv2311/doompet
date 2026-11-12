@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.vishnuv.realitycheck.cloud.SceneJob
@@ -45,6 +46,7 @@ import dev.vishnuv.realitycheck.ui.components.RcConfirmDialog
 import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcSegmented
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
+import dev.vishnuv.realitycheck.ui.components.findActivity
 import dev.vishnuv.realitycheck.ui.scenes.ReportSheet
 import dev.vishnuv.realitycheck.ui.scenes.SceneFacts
 import dev.vishnuv.realitycheck.ui.scenes.deleteCopy
@@ -81,7 +83,9 @@ fun BuilderScreen(
     // Opened and left here, not in the composer: the composer is off screen while the job is made, and leaving it
     // must not clear a scene that is ready
     LaunchedEffect(remaking, fromListing) { model.open(remaking, fromListing) }
-    DisposableEffect(Unit) { onDispose { model.left() } }
+    // Left for good only: a rotation, a theme or font change rebuilds the screen and must keep a ready or failed job
+    val context = LocalContext.current
+    DisposableEffect(Unit) { onDispose { if (context.findActivity()?.isChangingConfigurations != true) model.left() } }
     var photoAsked by rememberSaveable { mutableStateOf(false) }
     // The listing comes once, through the Make model. Your AI is filled from it only when that's the way in use, and
     // a Make that isn't from a listing drops what a listing put there (the Your AI model outlives this screen).

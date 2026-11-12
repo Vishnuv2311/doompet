@@ -47,9 +47,11 @@ sealed interface Route {
 
     // Onboarding: Welcome, then Pick, then Accessibility. firstRun: the onboarding step (no back arrow, leaving
     // ends onboarding); otherwise the disclosure pushed from Home or Settings before turning the service on.
+    // stopped: from the "Android stopped it" notice, where the service is still listed as on, so the screen stays
+    // instead of leaving as one whose grant is already given.
     data object Welcome : Route
     data object Pick : Route
-    data class Accessibility(val firstRun: Boolean) : Route
+    data class Accessibility(val firstRun: Boolean, val stopped: Boolean = false) : Route
 
     companion object
 }
@@ -99,7 +101,7 @@ fun Route.encode(): String = when (this) {
         .joinToString(SEP.toString())
     Route.Welcome -> "welcome"
     Route.Pick -> "pick"
-    is Route.Accessibility -> "accessibility$SEP${if (firstRun) "1" else "0"}"
+    is Route.Accessibility -> "accessibility$SEP${if (firstRun) "1" else if (stopped) "2" else "0"}"
 }
 
 // Anything unknown or malformed is Home
@@ -156,6 +158,7 @@ fun Route.Companion.decode(s: String): Route {
                 parts.size != 2 -> Route.Home
                 parts[1] == "1" -> Route.Accessibility(true)
                 parts[1] == "0" -> Route.Accessibility(false)
+                parts[1] == "2" -> Route.Accessibility(false, stopped = true)
                 else -> Route.Home
             }
             else -> Route.Home

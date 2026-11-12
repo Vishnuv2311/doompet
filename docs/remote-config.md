@@ -14,7 +14,7 @@ The admin website reads and writes both documents through the `admin` function (
 |---|---|---|
 | `minVersion` | integer | Apps with a `versionCode` below this show only "Time to update" and an Update button (Play's in-app update, or the Play listing). Use when a server change breaks old versions, or a version has a bad bug. `0` or absent: no floor. |
 | `nudgeVersion` | integer | Apps below this get Play's update screen once per new version Play offers. Backing out carries on as before. `0` or absent: never. |
-| `repoUrl` | string | Where the About screen's "Read the code" card opens. Must start with `https://github.com/` and have a path after it; anything else keeps the app's built-in address (`https://github.com/Vishnuv2311/RealityCheck`). Set it when the code moves to a new repo. |
+| `repoUrl` | string | Where the About screen's "Read the code" card opens. Must start with `https://github.com/` and have a path after it. There's no built-in address: while it's missing or bad, the card doesn't show. Leave it unset until the code is public (after both releases, in its new repo), then set it to that repo. |
 
 `versionCode` is in `app/build.gradle.kts` (6 is "2.0"). Raise `minVersion` only after the newer version is live on Play for everyone in the rollout, or those users will see an Update button with nothing to update to.
 

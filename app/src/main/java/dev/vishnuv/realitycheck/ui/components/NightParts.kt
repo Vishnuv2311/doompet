@@ -20,6 +20,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,7 +104,18 @@ fun RcAccentButton(
     busy: Boolean = false,
 ) {
     val c = RcTheme.colors
-    NightButton(text, onClick, modifier, enabled, icon, container = c.accent, content = c.onAccent, maxLines = maxLines, busy = busy)
+    // Off in dark: the faded orange would carry its dark label at about 2:1, so it goes to a card with grey words.
+    // Light keeps the faded orange.
+    val off = !enabled && !busy && c.isDark
+    NightButton(
+        text, onClick, modifier, enabled, icon,
+        container = if (off) c.card else c.accent,
+        content = if (off) c.textSecondary else c.onAccent,
+        maxLines = maxLines,
+        line = if (off) c.cardLine else Color.Transparent,
+        busy = busy,
+        fadeWhenOff = !off,
+    )
 }
 
 // The shape of RcPrimaryButton and RcSecondaryButton with the colours given; the label may wrap to two lines.
@@ -118,6 +131,8 @@ private fun NightButton(
     maxLines: Int = 1,
     line: Color = Color.Transparent,
     busy: Boolean = false,
+    // False when the caller already gave the off colours
+    fadeWhenOff: Boolean = true,
 ) {
     val press = rememberRcPress()
     val busyWord = stringResource(R.string.rc_busy)
@@ -126,7 +141,7 @@ private fun NightButton(
             .rcPressScale(press)
             .heightIn(min = RcDimens.ButtonHeight)
             .clip(RoundedCornerShape(RcDimens.ButtonRadius))
-            .background(if (enabled || busy) container else container.copy(alpha = 0.4f))
+            .background(if (enabled || busy || !fadeWhenOff) container else container.copy(alpha = 0.4f))
             .rcLine(line, RoundedCornerShape(RcDimens.ButtonRadius))
             .rcButton(text, enabled = enabled && !busy, press = press, onClick = onClick)
             .then(if (busy) Modifier.semantics { stateDescription = busyWord } else Modifier)
@@ -263,9 +278,12 @@ private fun ConfirmCard(
             .border(BorderStroke(1.dp, c.border), shape)
             .padding(24.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-        Spacer(Modifier.height(12.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        // The words scroll when large text or a landscape phone leaves too little height; the buttons always show
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+            Spacer(Modifier.height(12.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        }
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NightButton(keepText, onKeep, Modifier.weight(1f), true, null, container = c.card, content = c.textPrimary, maxLines = 2, line = c.cardLine)

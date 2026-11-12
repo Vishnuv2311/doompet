@@ -21,6 +21,7 @@ import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import OpenAI from "openai";
 import { runAdmin, verifiedAuth } from "./admin";
 import { fileErrorOf, serveFile } from "./adminFile";
+import { refuseUsedToken } from "./appCheck";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
 import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
@@ -28,11 +29,13 @@ import { isRemoval } from "./marketIds";
 import { countUse, rollUp } from "./marketUses";
 import { openaiIdeas, openaiServices } from "./openaiDeps";
 import { eachPage } from "./pages";
+import { checkPurchase, playFailure } from "./playPurchase";
 import { packCredits, parsePricing } from "./pricing";
 import { cleanUpFeedback, deleteThread, readReplies, replyArrived, sendMessage } from "./feedback";
 import { isPermanentPushError } from "./pushErrors";
 import { cleanUpReports, fileReport } from "./reports";
 import { refreshIdeas } from "./sceneIdeas";
+import { runSteps } from "./steps";
 import { cleanUpScenes as removeOldScenes, Deps, options, quote, runRedo, runScene, startRedo as beginRedo, startScene, sweep } from "./sceneJobs";
 import { accountTag } from "./tags";
 
@@ -83,12 +86,11 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   if (!credits || !token) throw new HttpsError("invalid-argument", "Unknown purchase");
 
   const publisher = await playPublisher();
-  const { data } = await publisher.purchases.products.get({ packageName: PACKAGE_NAME, productId, token });
-  // 0 = purchased
-  if (data.purchaseState !== 0) throw new HttpsError("failed-precondition", "The purchase isn't complete");
-  if (data.obfuscatedExternalAccountId !== accountTag(uid)) throw new HttpsError("permission-denied", "Not your purchase");
-  // Play answers for the product asked about, and may leave productId out; when it names one, it must be the pack paid for
-  if (data.productId && data.productId !== productId) throw new HttpsError("permission-denied", "Not that purchase");
+  // Play's own error would be logged with the request URL, which holds the token; playFailure logs only its status
+  const { data } = await publisher.purchases.products.get({ packageName: PACKAGE_NAME, productId, token }).catch((e) => {
+    throw playFailure(e);
+  });
+  checkPurchase(data, productId, accountTag(uid));
   // purchaseType 0 is a licence tester's test purchase, which Play never charges. Only the Play Console's licence
   // testers can make one, and they get the credits, so the paid path can be tried end to end; the record says so.
   const test = data.purchaseType === 0;
@@ -98,7 +100,8 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
   if (data.consumptionState === 0) {
     await publisher.purchases.products
       .consume({ packageName: PACKAGE_NAME, productId, token })
-      .catch((e) => logger.warn("Consume failed; the app consumes it too", { error: String(e) }));
+      // Never String(e): Play's error holds the URL, and so the token
+      .catch((e) => logger.warn("Consume failed; the app consumes it too", { error: e instanceof Error ? e.name : "unknown", status: typeof e?.status === "number" ? e.status : null }));
   }
   const balance = (await userRef.get()).get("credits") ?? 0;
   return { granted, credits: balance };
@@ -108,8 +111,8 @@ export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-centra
 // may go negative, which blocks new jobs until more credits are bought.
 export const revokeVoided = onSchedule({ schedule: "every day 04:00", region: "us-central1", memory: "512MiB" }, async () => {
   const publisher = await playPublisher();
-  // Play keeps voided purchases for 30 days; look back a little over two days to cover a missed run
-  const startTime = String(Date.now() - 3 * 24 * 3600 * 1000);
+  // Play keeps voided purchases for 30 days; all of them are read, so missed runs are covered (voiding twice does nothing)
+  const startTime = String(Date.now() - 30 * 24 * 3600 * 1000);
   let pageToken: string | undefined;
   let revoked = 0;
   do {
@@ -203,16 +206,20 @@ export const generateScene = onTaskDispatched(SCENE_TASK, (req) => runScene(scen
 
 export const generateRedo = onTaskDispatched(SCENE_TASK, (req) => runRedo(sceneDeps(sceneAi()), String(req.data?.jobId ?? ""), String(req.data?.redoId ?? "")));
 
-export const sweepScenes = onSchedule({ schedule: "every 30 minutes", region: "us-central1" }, async () => {
+export const sweepScenes = onSchedule({ schedule: "every 30 minutes", timeoutSeconds: 540, region: "us-central1" }, async () => {
   logger.info("Swept scene jobs", { failed: await sweep(sceneDeps()) });
 });
 
 export const cleanUpScenes = onSchedule({ schedule: "every day 03:45", timeZone: "Asia/Kolkata", timeoutSeconds: 540, region: "us-central1" }, async () => {
-  logger.info("Cleaned up scene jobs", { removed: await removeOldScenes(sceneDeps()) });
-  logger.info("Swept deleted accounts", { swept: await sweepDeleted(accountDeps()) });
-  logger.info("Cleaned up scene reports", { removed: await cleanUpReports({ db, now: () => Date.now() }) });
-  logger.info("Cleaned up feedback", { removed: await cleanUpFeedback({ db, now: () => Date.now() }) });
-  logger.info("Cleaned up the market", { removed: await removeOldMarket(marketDeps()) });
+  // One step failing leaves the rest to run; see steps.ts
+  await runSteps([
+    ["scene jobs", async () => logger.info("Cleaned up scene jobs", { removed: await removeOldScenes(sceneDeps()) })],
+    ["deleted accounts", async () => logger.info("Swept deleted accounts", { swept: await sweepDeleted(accountDeps()) })],
+    ["scene reports", async () => logger.info("Cleaned up scene reports", { removed: await cleanUpReports({ db, now: () => Date.now() }) })],
+    ["feedback", async () => logger.info("Cleaned up feedback", { removed: await cleanUpFeedback({ db, now: () => Date.now() }) })],
+    // Logs its own count
+    ["market", async () => void (await removeOldMarket(marketDeps()))],
+  ]);
 });
 
 // The ideas the app offers under the words field, in config/sceneIdeas. See sceneIdeas.ts
@@ -236,8 +243,12 @@ export const refreshSceneIdeas = onSchedule(
 
 // Someone reports a scene Our AI made. Works signed out; see reports.ts
 // consumeAppCheckToken: anyone may call these signed out, so each App Check token works once (the app asks for
-// limited-use tokens here), and a token lifted from a real phone can't be replayed in a loop.
-export const reportScene = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => fileReport({ db, now: () => Date.now() }, req.auth?.uid, req.data));
+// limited-use tokens here), and a token lifted from a real phone can't be replayed in a loop. The platform only marks a
+// used token, so each of these refuses it itself (appCheck.ts).
+export const reportScene = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => {
+  refuseUsedToken(req.app);
+  return fileReport({ db, now: () => Date.now() }, req.auth?.uid, req.data);
+});
 
 // The admin website's one door (admin.ts). No App Check: the site is signed in with an account that has the admin claim.
 // The dev server's origin is allowed only in the emulator.
@@ -285,7 +296,10 @@ export const adminFile = onRequest({ region: "us-central1", cors: ADMIN_ORIGINS 
 
 // Talk to DoomPet: feedback without an account, by a thread id and secret the phone makes. Never reads req.auth; see
 // feedback.ts. Only sending spends an App Check token, as reportScene.
-export const sendFeedback = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => sendMessage({ db, now: () => Date.now() }, req.data));
+export const sendFeedback = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => {
+  refuseUsedToken(req.app);
+  return sendMessage({ db, now: () => Date.now() }, req.data);
+});
 export const readFeedback = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => readReplies({ db, now: () => Date.now() }, req.data));
 export const deleteFeedback = onCall({ enforceAppCheck: true, region: "us-central1" }, (req) => deleteThread({ db, now: () => Date.now() }, req.data));
 
@@ -348,10 +362,16 @@ export const withdrawListing = onCall({ enforceAppCheck: true, region: "us-centr
 );
 
 // Signed in or out; one use per App Check token, as reportScene
-export const reportListing = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => addReport({ db, now: () => Date.now() }, req.data, req.auth?.uid));
+export const reportListing = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => {
+  refuseUsedToken(req.app);
+  return addReport({ db, now: () => Date.now() }, req.data, req.auth?.uid);
+});
 
 // Counts one use of a live scene, for the market's sorts; signed in or out, one use per App Check token
-export const countListingUse = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => countUse({ db, now: () => Date.now() }, req.data));
+export const countListingUse = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => {
+  refuseUsedToken(req.app);
+  return countUse({ db, now: () => Date.now() }, req.data);
+});
 
 // Puts each listing's use stats on the listing every hour
 export const rollUpUses = onSchedule({ schedule: "every 60 minutes", region: "us-central1", timeoutSeconds: 300 }, async () => {

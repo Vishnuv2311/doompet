@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.util.plural
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.util.text
 import dev.vishnuv.realitycheck.ui.components.rcPressScale
 import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
@@ -105,6 +107,7 @@ import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import dev.vishnuv.realitycheck.ui.components.NightFooter
 import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.findActivity
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.rcButton
@@ -142,8 +145,17 @@ fun MarketSceneScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val animate = rememberAnimationsOn()
-    LaunchedEffect(listingId) { model.open(listingId, animate) }
-    DisposableEffect(listingId) { onDispose { model.close() } }
+    // A rotation, a theme or font change rebuilds the page but keeps the model (the activity's) and what it is doing
+    // (Use it, a report): the page isn't closed then, nor opened again while the model still holds it. After process
+    // death the model is new and blank, so it opens.
+    var openedFor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(listingId) {
+        if (openedFor != listingId || model.state.value == MarketSceneState()) model.open(listingId, animate)
+        openedFor = listingId
+    }
+    DisposableEffect(listingId) {
+        onDispose { if (context.findActivity()?.isChangingConfigurations != true) model.close() }
+    }
     LaunchedEffect(inUse, state.listing) { model.markInUse(inUse) }
     var paused by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { paused = true }
@@ -715,11 +727,13 @@ internal fun ItsDay(stages: List<Float>, stageAt: (Int) -> Int, count: Int, limi
             }
         }
     }
+    // "3 of 1 reel": the plural follows the limit
+    val ofReels = text(plural(R.plurals.market_scene_of_reels, limit, count))
     Column(modifier.padding(horizontal = RcDimens.ScreenPadding)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.market_scene_its_day), style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
             Text(
-                stringResource(R.string.market_scene_of_reels, count, limit),
+                ofReels,
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary,
             )
@@ -752,7 +766,7 @@ internal fun ItsDay(stages: List<Float>, stageAt: (Int) -> Int, count: Int, limi
                 val fraction = { (slider.value / max).coerceIn(0f, 1f) }
                 DayTrack(fraction, stages, c.slider, c.switchTrackOff, c.textSecondary)
             },
-            modifier = Modifier.semantics { stateDescription = str(R.string.market_scene_of_reels, count, limit) },
+            modifier = Modifier.semantics { stateDescription = ofReels },
         )
     }
 }

@@ -40,6 +40,7 @@ fun text(t: Txt): String = t.resolve(LocalResources.current)
 /** Where [str] reads strings: the app's resources, or strings.xml itself in JVM tests (a ServiceLoader entry there). */
 interface StringSource {
     fun get(@StringRes id: Int, args: Array<out Any>): String
+    fun resolve(t: Txt): String
 }
 
 object Strings {
@@ -50,11 +51,17 @@ object Strings {
         source = object : StringSource {
             override fun get(id: Int, args: Array<out Any>): String =
                 if (args.isEmpty()) app.getString(id) else app.getString(id, *args)
+
+            override fun resolve(t: Txt): String = t.resolve(app.resources)
         }
     }
 
-    internal fun get(@StringRes id: Int, args: Array<out Any>): String =
-        (source ?: java.util.ServiceLoader.load(StringSource::class.java).first().also { source = it }).get(id, args)
+    private fun source(): StringSource =
+        source ?: java.util.ServiceLoader.load(StringSource::class.java).first().also { source = it }
+
+    internal fun get(@StringRes id: Int, args: Array<out Any>): String = source().get(id, args)
+
+    internal fun resolve(t: Txt): String = source().resolve(t)
 }
 
 /**
@@ -62,3 +69,6 @@ object Strings {
  * a composable's own body use stringResource, which follows configuration changes.
  */
 fun str(@StringRes id: Int, vararg args: Any): String = Strings.get(id, args)
+
+/** A [Txt], plurals included, the same way as [str]: from code with no Context and no composition. */
+fun str(t: Txt): String = Strings.resolve(t)

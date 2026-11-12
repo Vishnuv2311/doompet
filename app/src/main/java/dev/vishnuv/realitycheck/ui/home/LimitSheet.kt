@@ -2,6 +2,8 @@ package dev.vishnuv.realitycheck.ui.home
 
 import dev.vishnuv.realitycheck.R
 import androidx.compose.ui.res.stringResource
+import dev.vishnuv.realitycheck.util.plural
+import dev.vishnuv.realitycheck.util.text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -140,11 +142,11 @@ fun LimitSheet(today: Today, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
                 buildAnnotatedString {
                     if (today.dead) {
                         append(stringResource(R.string.limit_this_raises_your_daily_limit))
-                        withStyle(bold) { append(stringResource(R.string.limit_reels, value)) }
+                        withStyle(bold) { append(text(plural(R.plurals.limit_reels, value))) }
                         append(stringResource(R.string.limit_is_back_right_away_and, name, value))
                     } else {
                         append(stringResource(R.string.limit_at))
-                        withStyle(bold) { append(stringResource(R.string.limit_reels, value)) }
+                        withStyle(bold) { append(text(plural(R.plurals.limit_reels, value))) }
                         append(stringResource(R.string.limit_is_done_for_the_day, name))
                     }
                 },

@@ -136,14 +136,18 @@ data class AddProblem(
     val wrongCount: Boolean = false,
 )
 
-// planBroken: a zip brought a plan DoomPet can't read, so its count can't be trusted either
-fun addedProblem(added: Added, planBroken: Boolean): AddProblem? = when {
+// planBroken: a zip brought a plan DoomPet can't read, so its count can't be trusted either. [size]: the size picked
+// on Describe, the only one the count line names.
+fun addedProblem(added: Added, planBroken: Boolean, size: SceneSize = SceneSize.NORMAL): AddProblem? = when {
     added !is Added.Wrong -> null
     planBroken -> AddProblem(null, str(R.string.your_ai_plan_broken), ProblemAction.REMOVE_ALL)
     added.planFrames != null -> AddProblem(null, str(R.string.your_ai_plan_count, added.planFrames, added.pictures), ProblemAction.REMOVE_ALL)
     else -> AddProblem(
         str(R.string.your_ai_wrong_count_head),
-        str(R.string.your_ai_wrong_count, SceneSize.NORMAL.sets, SET_PICTURES, SceneSize.MORE.sets, SceneSize.MORE.frames),
+        when (size) {
+            SceneSize.NORMAL -> str(R.string.your_ai_wrong_count, size.sets, SET_PICTURES)
+            SceneSize.MORE -> str(R.string.your_ai_wrong_count_more, size.sets, SET_PICTURES, size.frames)
+        },
         ProblemAction.REMOVE_ALL,
         wrongCount = true,
     )

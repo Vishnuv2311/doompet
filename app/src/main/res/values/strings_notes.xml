@@ -2,9 +2,16 @@
 <resources>
     <!-- The pet's notes (notes/NoteCopy): the morning report and the heads-ups, in its deadpan voice -->
     <string name="note_morning_survived_title">%1$s made it through yesterday.</string>
-    <string name="note_morning_survived_body">%1$d of %2$d reels. Today starts fresh.</string>
+    <!-- %1$d: yesterday's limit (the plural follows it), %2$d: the reels -->
+    <plurals name="note_morning_survived_body">
+        <item quantity="one">%2$d of %1$d reel. Today starts fresh.</item>
+        <item quantity="other">%2$d of %1$d reels. Today starts fresh.</item>
+    </plurals>
     <string name="note_morning_rough_title">%1$s had a rough day yesterday.</string>
-    <string name="note_morning_rough_body">%1$d reels, limit %2$d. Back to full health today.</string>
+    <plurals name="note_morning_rough_body">
+        <item quantity="one">%1$d reel, limit %2$d. Back to full health today.</item>
+        <item quantity="other">%1$d reels, limit %2$d. Back to full health today.</item>
+    </plurals>
     <plurals name="note_reels_left_today">
         <item quantity="one">%1$d reel left today.</item>
         <item quantity="other">%1$d reels left today.</item>

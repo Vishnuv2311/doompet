@@ -7,6 +7,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,14 +92,17 @@ private fun DeleteAccountCard(credits: Int?, state: DeleteState, onDelete: () ->
             .border(BorderStroke(1.dp, c.border), shape)
             .padding(24.dp),
     ) {
-        Text(stringResource(R.string.delete_account_delete_your_account), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-        Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.delete_account_this_can_t_be_undone), style = body, color = c.textPrimary)
-            deleteAccountLines(credits).forEach { Text(it, style = body, color = c.textSecondary) }
+        // The words scroll when large text or a landscape phone leaves too little height; the buttons always show
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Text(stringResource(R.string.delete_account_delete_your_account), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+            Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.delete_account_this_can_t_be_undone), style = body, color = c.textPrimary)
+                deleteAccountLines(credits).forEach { Text(it, style = body, color = c.textSecondary) }
+            }
+            // Right above the buttons; the red Delete is the Try again
+            ProblemLine((state as? DeleteState.Failed)?.message, Modifier.padding(top = 8.dp))
         }
-        // Right above the buttons; the red Delete is the Try again
-        ProblemLine((state as? DeleteState.Failed)?.message, Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DialogButton(stringResource(R.string.delete_account_keep_account), onKeep, Modifier.weight(1f), enabled = !working, container = c.card, content = c.textPrimary)

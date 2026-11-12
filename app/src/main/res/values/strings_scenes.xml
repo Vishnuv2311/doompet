@@ -51,7 +51,14 @@
     <string name="scene_carousel_a_very_long_name_that">A very long name that does not fit on one line</string>
     <string name="scene_carousel_clay_12_frames">Clay · 12 frames</string>
     <string name="scene_carousel_a_balloon">a balloon</string>
-    <string name="scene_detail_of_reels">%1$s, %2$s of %3$s reels</string>
+    <!-- What TalkBack reads for the stage. %1$d: the limit (the plural follows it), %2$d: today's reels, %3$s: the pet -->
+    <plurals name="scene_detail_of_reels">
+        <item quantity="one">%3$s, %2$d of %1$d reel</item>
+        <item quantity="other">%3$s, %2$d of %1$d reels</item>
+    </plurals>
+    <string name="scene_detail_dead">%1$s, dead</string>
+    <string name="scene_detail_very_sick">%1$s, very sick</string>
+    <string name="scene_detail_not_okay">%1$s, not okay</string>
     <string name="scene_detail_share">Share</string>
     <string name="scene_detail_keep_scenes_moving">Keep scenes moving</string>
     <string name="scene_detail_not_only_after_a_reel">Not only after a reel</string>

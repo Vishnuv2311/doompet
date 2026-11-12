@@ -9,8 +9,8 @@
     </plurals>
     <!-- In the dial's middle while tracking is off -->
     <string name="widget_dial_none">—</string>
-    <string name="widget_dial_off">Tracking off</string>
-    <string name="widget_dial_reconnect">Tap to reconnect</string>
+    <string name="widget_dial_off">Not watching</string>
+    <string name="widget_dial_reconnect">Tap to turn on</string>
     <string name="widget_dial_every_reel">Every reel counts.</string>
     <string name="widget_dial_preview_title">Reels watched</string>
     <string name="widget_dial_preview_watched">18</string>

@@ -200,8 +200,8 @@ class SubmitCopyTest {
         assertEquals("Sign in to share a scene.", english(submitProblemText(SubmitProblem.SIGNED_OUT)))
         assertEquals("Pick a handle first.", english(submitProblemText(SubmitProblem.NO_HANDLE)))
         assertEquals("Agree to the market rules first.", english(submitProblemText(SubmitProblem.TERMS)))
-        assertEquals("Keep the name under 40 letters.", english(submitProblemText(SubmitProblem.NAME)))
-        assertEquals("Keep the idea under 500 letters.", english(submitProblemText(SubmitProblem.IDEA)))
+        assertEquals("Max 40 characters.", english(submitProblemText(SubmitProblem.NAME)))
+        assertEquals("Max 500 characters.", english(submitProblemText(SubmitProblem.IDEA)))
         assertEquals("This scene is too big to share.", english(submitProblemText(SubmitProblem.TOO_BIG)))
         assertEquals("Couldn't send it. Try again.", english(submitProblemText(SubmitProblem.OTHER)))
     }

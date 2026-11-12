@@ -142,7 +142,7 @@ class YourAiViewModel @Inject constructor(
         when (added) {
             Added.Nothing -> { _state.update { it.copy(frames = emptyList(), problem = null, cutting = false) }; return }
             is Added.Wrong -> {
-                _state.update { it.copy(frames = emptyList(), problem = addedProblem(added, planBroken = s.plan != null && planScene == null), cutting = false) }
+                _state.update { it.copy(frames = emptyList(), problem = addedProblem(added, planBroken = s.plan != null && planScene == null, size = s.size), cutting = false) }
                 return
             }
             else -> Unit
@@ -283,8 +283,9 @@ class YourAiViewModel @Inject constructor(
         sized.compress(format, QUALITY, out)
         val thumbScale = FRAME_THUMB_PX.toFloat() / maxOf(sized.width, sized.height)
         val thumb = Bitmap.createScaledBitmap(sized, (sized.width * thumbScale).toInt().coerceAtLeast(1), (sized.height * thumbScale).toInt().coerceAtLeast(1), true)
-        if (sized !== full) sized.recycle()
-        full.recycle()
+        // At the thumbnail's size already, createScaledBitmap hands back its source: never recycle what the thumb is
+        if (sized !== full && sized !== thumb) sized.recycle()
+        if (full !== thumb) full.recycle()
         return out.toByteArray() to thumb.asImageBitmap()
     }
 }

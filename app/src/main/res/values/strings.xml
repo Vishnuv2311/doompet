@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DoomPet</string>
-    <string name="reel_service_description">Counts the reels you watch in Instagram, Facebook, YouTube and Snapchat and shows your scene taking a hit for each one. If you set app limits, it also notices which app is open, so it can close an app when its time is up. DoomPet reads only the reel on screen, keeps counts and times on this phone and never sends what you watch anywhere.</string>
+    <string name="reel_service_description">Counts the reels you watch in Instagram, Facebook, YouTube and Snapchat and shows your pet taking a hit for each one. If you set app limits, it also notices which app is open, so it can close an app when its time is up. DoomPet reads only the reel on screen, keeps counts and times on this phone and never sends what you watch anywhere.</string>
     <string name="share_in_label">Add to DoomPet scene</string>
 </resources>

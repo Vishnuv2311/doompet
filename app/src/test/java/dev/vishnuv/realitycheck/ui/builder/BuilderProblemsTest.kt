@@ -24,14 +24,14 @@ class BuilderProblemsTest {
     @Test fun `a refused scene asks for other words, never quoting the server`() {
         val refused = jobFailure(modRefusal, refunded = true)
         assertEquals("We can't make this one", refused.head)
-        assertEquals("Something in the words or photo isn't allowed. Your credits are back.", refused.text)
+        assertEquals("Words or photo not allowed. Your credits are back.", refused.text)
         assertTrue(refused.refused)
-        assertEquals("Something in the words or photo isn't allowed.", jobFailure(modRefusal, refunded = false).text)
+        assertEquals("Words or photo not allowed. Credits used.", jobFailure(modRefusal, refunded = false).text)
     }
 
     @Test fun `start failures in the approved words`() {
         fun p(f: StartFailure) = startProblem(f, null, fromListing = false)
-        assertEquals(ProblemCopy("You're offline", "Connect, then tap Make again.", ProblemAction.TRY_AGAIN, offline = true), p(StartFailure.Offline))
+        assertEquals(ProblemCopy("You're offline", "Connect, then try again.", ProblemAction.TRY_AGAIN, offline = true), p(StartFailure.Offline))
         assertEquals(ProblemCopy("Our AI is taking a break", "Try again in a few minutes. Nothing was charged.", ProblemAction.TRY_AGAIN), p(StartFailure.Unavailable))
         assertEquals(ProblemCopy(null, "That photo won't open. Pick another.", ProblemAction.PICK_PHOTO), p(StartFailure.PhotoRefused))
         assertEquals(ProblemCopy("Our AI is paused for you", "Too many scenes were refused. Write to us if that's wrong.", ProblemAction.WRITE_TO_US), p(StartFailure.Paused))
@@ -55,7 +55,7 @@ class BuilderProblemsTest {
 
     @Test fun `a failed fix`() {
         assertEquals(ProblemCopy("Those frames couldn't be fixed", "Your credits are back.", ProblemAction.TRY_AGAIN), redoFailure("Something went wrong remaking the frames", refunded = true))
-        assertEquals("Something in the note or the new frames isn't allowed.", redoFailure(modRefusal, refunded = false).text)
+        assertEquals("Note or new frames not allowed. Credits used.", redoFailure(modRefusal, refunded = false).text)
     }
 
     @Test fun `every action has a label`() {

@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.cloud
 
 import android.app.Activity
 import android.content.Context
+import android.os.SystemClock
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
@@ -13,14 +14,17 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -47,7 +51,7 @@ sealed interface ShopNote {
     data object SignIn : ShopNote
     /** The shop's own sign-in didn't work (closing the picker isn't this). */
     data object SignInFailed : ShopNote
-    /** Paid, but the credits weren't granted yet; the next start redeems it. */
+    /** Paid, but the credits weren't granted yet; it's tried again soon, when the app comes back and at the next start. */
     data object Redeem : ShopNote
     /** Play holds the payment (cash, a slow bank); the credits come when it clears. */
     data object Pending : ShopNote
@@ -59,10 +63,24 @@ sealed interface ShopNote {
 fun purchaseNote(responseCode: Int, anyPending: Boolean): ShopNote? = when (responseCode) {
     BillingClient.BillingResponseCode.OK -> if (anyPending) ShopNote.Pending else null
     BillingClient.BillingResponseCode.USER_CANCELED -> null
-    // Bought before and not consumed yet: the next refresh redeems it
+    // Bought before and not consumed yet: the shop redeems it at once
     BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> ShopNote.Redeem
     else -> ShopNote.Failed
 }
+
+// How long to wait before trying a failed redeem again in this session (the attempt that failed, from 0); null: stop
+// trying until the app comes back or starts again
+internal fun redeemRetryDelayMs(failed: Int): Long? = REDEEM_RETRY_MS.getOrNull(failed)
+
+private val REDEEM_RETRY_MS = listOf(5_000L, 20_000L, 60_000L)
+
+// Whether trying a redeem again could help. The server's refusals (not this account's purchase, unknown product, not
+// paid yet, signed out) answer the same until something else changes; anything else (offline, a timeout) may pass.
+internal fun redeemRetryable(functionsCode: String?): Boolean =
+    functionsCode !in setOf("INVALID_ARGUMENT", "PERMISSION_DENIED", "FAILED_PRECONDITION", "UNAUTHENTICATED")
+
+// The app coming back looks for unredeemed purchases at most this often
+internal const val RETURN_CHECK_MS = 60_000L
 
 // Credit packs through Google Play (one-time, consumable). The server checks every purchase with Play
 // and grants its credits; only then is it consumed so it can be bought again.
@@ -74,6 +92,8 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
             val list = purchases.orEmpty()
             purchaseNote(result.responseCode, list.any { it.purchaseState == Purchase.PurchaseState.PENDING })?.let { _message.value = it }
             if (result.responseCode == BillingClient.BillingResponseCode.OK) redeem(list)
+            // Bought before and still not granted: redeem it now, not only at the next start
+            if (result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) scope.launch { redeemOwned() }
         }
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
         .enableAutoServiceReconnection()
@@ -82,6 +102,11 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     // Purchase tokens being redeemed now. A start, the Settings card and Play's listener can each ask at once;
     // the server grants a token only once anyway, this just saves the second call and its message.
     private val redeeming = mutableSetOf<String>()
+    // When owned purchases were last looked up (elapsedRealtime), to space the checks made when the app comes back.
+    // Only touched on the main thread.
+    private var ownedCheckedAt = Long.MIN_VALUE
+    // Purchases whose "credits come later" note was shown in this run, so a try on each return doesn't say it again
+    private val toldLater = mutableSetOf<String>()
 
     private val _packs = MutableStateFlow<List<Pack>>(emptyList())
     // Empty until the packs exist in Play Console (and on phones without Play)
@@ -119,15 +144,33 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
                 parseOurAiOptions(FirebaseFunctions.getInstance().getHttpsCallable("ourAiOptions").call().await().getData() as Map<*, *>).packs
             }.getOrDefault(emptyList())
             _packs.value = if (offered.isEmpty()) emptyList() else playPacks(offered)
-            val owned = suspendCancellableCoroutine { cont ->
-                client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, list ->
-                    cont.resume(list)
-                }
-            }
-            redeem(owned)
+            redeemOwned()
         } finally {
             _packsLoaded.value = true
         }
+    }
+
+    // The app came back to the front. The process can live for days (the reel service keeps it), so a purchase whose
+    // redeem failed is tried again here, not only at a start; Play refunds one that isn't acknowledged in 3 days.
+    // Spaced to once a minute, and only while signed in. Call on the main thread.
+    fun onReturn() {
+        if (account.uid == null) return
+        val now = SystemClock.elapsedRealtime()
+        if (ownedCheckedAt != Long.MIN_VALUE && now - ownedCheckedAt < RETURN_CHECK_MS) return
+        ownedCheckedAt = now
+        scope.launch { redeemOwned() }
+    }
+
+    // Redeems what Play says is bought and not yet consumed
+    private suspend fun redeemOwned() {
+        ownedCheckedAt = SystemClock.elapsedRealtime()
+        if (!connect()) return
+        val owned = suspendCancellableCoroutine { cont ->
+            client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, list ->
+                cont.resume(list)
+            }
+        }
+        redeem(owned)
     }
 
     // What Play sells of those. Play has the real price; a product not made in Play Console doesn't come back.
@@ -158,24 +201,51 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
         client.launchBillingFlow(activity, params)
     }
 
+    // Each purchase is redeemed on its own, so one waiting to try again doesn't hold up the next
     private fun redeem(purchases: List<Purchase>) = scope.launch {
         for (purchase in purchases) {
             if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) continue
             val productId = purchase.products.firstOrNull() ?: continue
-            // Only touched on the main thread (the scope's dispatcher)
+            // Only touched on the main thread (the scope's dispatcher). The token stays in it through the retries, so
+            // a start or a return meanwhile doesn't redeem it a second time.
             if (!redeeming.add(purchase.purchaseToken)) continue
-            runCatching {
-                val answer = FirebaseFunctions.getInstance().getHttpsCallable("redeemPurchase")
-                    .call(mapOf("productId" to productId, "purchaseToken" to purchase.purchaseToken)).await()
-                // The server consumes it too; consuming here as well covers a failure there
-                suspendCancellableCoroutine { cont ->
-                    client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()) { _, _ -> cont.resume(Unit) }
+            launch {
+                try {
+                    var failed = 0
+                    while (true) {
+                        val result = runCatching { redeemOne(productId, purchase.purchaseToken) }
+                        val granted = result.getOrNull()
+                        if (granted != null) {
+                            if (granted > 0) _message.value = ShopNote.Added(granted)
+                            break
+                        }
+                        val error = result.exceptionOrNull()
+                        if (error is CancellationException) throw error
+                        // Said once a run; a later try that works replaces it with what was added
+                        if (toldLater.add(purchase.purchaseToken)) _message.value = ShopNote.Redeem
+                        val wait = redeemRetryDelayMs(failed)
+                            ?.takeIf { redeemRetryable((error as? FirebaseFunctionsException)?.code?.name) }
+                            ?: break
+                        failed++
+                        delay(wait)
+                        if (account.uid == null) break
+                    }
+                } finally {
+                    redeeming.remove(purchase.purchaseToken)
                 }
-                ((answer.getData() as Map<*, *>)["granted"] as? Number)?.toInt() ?: 0
-            }.onSuccess { granted -> if (granted > 0) _message.value = ShopNote.Added(granted) }
-                .onFailure { _message.value = ShopNote.Redeem }
-            redeeming.remove(purchase.purchaseToken)
+            }
         }
+    }
+
+    // Asks the server to grant one purchase's credits; returns how many it granted now (0: granted before)
+    private suspend fun redeemOne(productId: String, purchaseToken: String): Int {
+        val answer = FirebaseFunctions.getInstance().getHttpsCallable("redeemPurchase")
+            .call(mapOf("productId" to productId, "purchaseToken" to purchaseToken)).await()
+        // The server consumes it too; consuming here as well covers a failure there
+        suspendCancellableCoroutine { cont ->
+            client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(purchaseToken).build()) { _, _ -> cont.resume(Unit) }
+        }
+        return ((answer.getData() as Map<*, *>)["granted"] as? Number)?.toInt() ?: 0
     }
 
     private suspend fun connect(): Boolean = connecting.withLock {

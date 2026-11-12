@@ -25,6 +25,13 @@ class TodayTest {
         assertEquals("Cat didn't make it.", Today(30, 30, "Cat", true).status)
     }
 
+    // Only a scene that dies sees the light near the end
+    @Test fun nearTheEndByEnding() {
+        assertEquals("I feel awful.", Today(29, 30, "Puppy", true, Ending.HURT).status)
+        assertEquals("I feel awful.", Today(29, 30, "Baby", true, Ending.VERY_SICK).status)
+        assertEquals("I can see the light.", Today(29, 30, "Cat", true, Ending.DIES).status)
+    }
+
     @Test fun titleIsTheStatus() {
         assertEquals("Cat didn't make it.", Today(30, 30, "Cat", true).title)
         assertEquals("All good.", Today(0, 30, "Cat", true).title)

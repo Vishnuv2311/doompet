@@ -66,7 +66,7 @@ fun PetSizeSheet(
             // The sheet's title names the setting; only the value shows here
             Text(
                 stringResource(R.string.pet_size_percent, draft),
-                color = c.accent,
+                color = c.accentText,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).clearAndSetSemantics { },
             )
@@ -104,7 +104,7 @@ fun PetSizeSheet(
                             .selectable(selected, enabled = !saving, role = Role.RadioButton) { draft = size }
                             .padding(vertical = 10.dp), contentAlignment = Alignment.Center,
                     ) {
-                        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = if (selected) c.accent else c.textSecondary)
+                        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = if (selected) c.accentText else c.textSecondary)
                     }
                 }
             }

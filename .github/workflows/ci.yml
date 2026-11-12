@@ -1,15 +1,17 @@
 # Every push and pull request: the Android app's unit tests, lint and an R8 build, its instrumented tests and the
 # release smoke on an emulator, the iPhone app's tests on a simulator, the server's tests, and the Firestore and
-# Storage rules on the emulators.
+# Storage rules on the emulators. The release workflow calls it too, and uploads only if every job passes.
 name: CI
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
+# github.workflow is the caller's name when called, so a release's own run never cancels a push run, or the reverse
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

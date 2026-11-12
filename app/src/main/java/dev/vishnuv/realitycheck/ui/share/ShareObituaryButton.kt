@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.ui.share
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.ui.home.Ending
 import dev.vishnuv.realitycheck.ui.components.rcPressScale
 import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
@@ -30,12 +31,12 @@ import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
-// The dead home's second button: it shares the obituary card
+// The dead home's second button: it shares the obituary card (the damage, for a scene where nothing dies)
 @Composable
-fun ShareObituaryButton(busy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ShareObituaryButton(busy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, ending: Ending = Ending.DIES) {
     val c = RcTheme.colors
     val shape = RoundedCornerShape(16.dp)
-    val label = stringResource(R.string.share_obituary_button_share_the_obituary)
+    val label = stringResource(if (ending == Ending.DIES) R.string.share_obituary_button_share_the_obituary else R.string.share_obituary_button_share_the_damage)
     val press = rememberRcPress()
     Row(
         modifier = modifier

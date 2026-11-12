@@ -90,8 +90,9 @@ private const val CLOCK_MS = BLINK_AT + BLINK_MS
 // A small overshoot, so the icon lands a touch big and settles
 private val Spring: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 
+// repoUrl: where "Read the code" goes, from config/app; null hides the row (the code isn't public yet)
 @Composable
-fun AboutScreen(repoUrl: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun AboutScreen(repoUrl: String?, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val pill = LocalProblemPill.current
     val motion = rememberMotionOn()
@@ -176,22 +177,26 @@ fun AboutScreen(repoUrl: String, onBack: () -> Unit, modifier: Modifier = Modifi
             Modifier.padding(horizontal = RcDimens.ScreenPadding).padding(top = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.rise(clock, 0)) {
-                SettingsGroup {
-                    GroupRow(
-                        title = stringResource(R.string.about_read_code),
-                        subtitle = stringResource(R.string.about_read_code_sub),
-                        leading = {
-                            // The GitHub mark in the ink circle
-                            RowCircleInk { Icon(ImageVector.vectorResource(R.drawable.ic_github), null, tint = c.onInk, modifier = Modifier.size(20.dp)) }
-                        },
-                        trailing = { OpenIcon() },
-                        label = stringResource(R.string.about_read_code) + ". " + stringResource(R.string.about_read_code_sub),
-                        onClick = { openLink(context, repoUrl, pill) },
-                    )
+            // The pieces below rise one after another; without the code row the rest moves up one place
+            val after = if (repoUrl != null) 1 else 0
+            if (repoUrl != null) {
+                Box(Modifier.rise(clock, 0)) {
+                    SettingsGroup {
+                        GroupRow(
+                            title = stringResource(R.string.about_read_code),
+                            subtitle = stringResource(R.string.about_read_code_sub),
+                            leading = {
+                                // The GitHub mark in the ink circle
+                                RowCircleInk { Icon(ImageVector.vectorResource(R.drawable.ic_github), null, tint = c.onInk, modifier = Modifier.size(20.dp)) }
+                            },
+                            trailing = { OpenIcon() },
+                            label = stringResource(R.string.about_read_code) + ". " + stringResource(R.string.about_read_code_sub),
+                            onClick = { openLink(context, repoUrl, pill) },
+                        )
+                    }
                 }
             }
-            Box(Modifier.rise(clock, 1)) {
+            Box(Modifier.rise(clock, after)) {
                 SettingsGroup {
                     GroupRow(
                         title = stringResource(R.string.settings_licences),
@@ -206,7 +211,7 @@ fun AboutScreen(repoUrl: String, onBack: () -> Unit, modifier: Modifier = Modifi
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = c.textSecondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).rise(clock, 2),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).rise(clock, after + 1),
             )
         }
         Spacer(Modifier.navigationBarsPadding().height(32.dp))
@@ -238,5 +243,6 @@ private fun LightAbout() = DoomPetTheme(darkTheme = false) {
 @Preview(name = "Dark", widthDp = 360, heightDp = 760)
 @Composable
 private fun DarkAbout() = DoomPetTheme(darkTheme = true) {
-    AboutScreen("https://github.com/Vishnuv2311/RealityCheck", onBack = {}, modifier = Modifier.fillMaxSize())
+    // As it ships until config/app names the public repo: no code row
+    AboutScreen(repoUrl = null, onBack = {}, modifier = Modifier.fillMaxSize())
 }
