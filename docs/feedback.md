@@ -2,7 +2,7 @@
 
 What the admin website reads and writes for the in-app chat. People write to the maker from Settings without an account; the maker answers from the website. The app calls `sendFeedback`, `readFeedback` and `deleteFeedback`; those functions never read the signed-in user.
 
-Threads are in Firestore `feedback/{threadId}`, and messages in `feedback/{threadId}/messages/{messageId}`. No client rule matches them, so only the server and the website's admin access can read or write them.
+Threads are in Firestore `feedback/{threadId}`, and messages in `feedback/{threadId}/messages/{messageId}`. No client rule matches them, so only the server and the website can read or write them, and the website does it through the `admin` function (`functions/src/admin*.ts`), with the rules unchanged.
 
 | Field | Type | Meaning |
 |---|---|---|

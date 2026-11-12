@@ -2,7 +2,7 @@
 
 What the admin portal reads to review reports of Our AI scenes. Play requires an app that makes AI content to let people report it from inside the app (AI-Generated Content policy). The app's flag button files a report through the `reportScene` function, which works signed in or signed out.
 
-Reports are in Firestore `sceneReports/{jobId}`. Only the server writes them, and no client rule matches them, so the portal reads them with admin access.
+Reports are in Firestore `sceneReports/{jobId}`. Only the server writes them, and no client rule matches them, so the website reads them through the `admin` function (`functions/src/admin*.ts`), with the rules unchanged.
 
 | Field | Type | Meaning |
 |---|---|---|

@@ -4,6 +4,10 @@ Two Firestore documents that steer copies of the Android app already on phones, 
 
 The app reads both when it opens (at most every 6 hours) and twice a day in the background (`health/DailyCheck`). It caches the last answer in `filesDir/remote/`, so a change reaches a phone within about 12 hours, or at once if the user opens the app after the 6-hour spacing. A missing document means "use the built-in values". A field that is missing, of the wrong type or out of range also keeps its built-in value. A typo can't stop counting or lock anyone out, except through a wrong `minVersion` number itself.
 
+## Access
+
+The admin website reads and writes both documents through the `admin` function (`functions/src/admin*.ts`), which checks the `admin` claim on every call. The rules are unchanged: anyone reads, no client writes.
+
 ## `config/app`
 
 | Field | Type | Meaning |

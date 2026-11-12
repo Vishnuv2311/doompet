@@ -177,4 +177,4 @@ Files under `market/` can be fetched by their path but not listed. They are dele
 
 ## Access
 
-`firebase/firestore.rules` lets the app read live listings, its own submissions and `config/market`, and write nothing in the market. `handles`, `marketReports`, `listingFrames` and `listingRevisions` are closed to every client. The website reaches all of it through the Admin SDK.
+`firebase/firestore.rules` lets the app read live listings, its own submissions and `config/market`, and write nothing in the market. `handles`, `marketReports`, `listingFrames` and `listingRevisions` are closed to every client. The website reaches all of it through the `admin` function (`functions/src/admin*.ts`), which checks the `admin` claim on every call and uses the Admin SDK; the rules are unchanged, and stored files come through the `adminFile` function.

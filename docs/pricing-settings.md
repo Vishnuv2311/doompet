@@ -58,7 +58,7 @@ The portal should refuse bad values before saving, but the server survives them:
 
 ## Access
 
-`firebase/firestore.rules` keeps `config` closed to the app. How the portal gets write access is the portal project's choice: through the Admin SDK, or by adding a rule for an admin-only claim. Don't open it to all signed-in users, since a user could then set their own prices.
+`firebase/firestore.rules` keeps `config` closed to the app. The admin website reaches `config` through the `admin` function (`functions/src/admin*.ts`), which checks the `admin` claim on every call and writes with the Admin SDK. The rules are unchanged: don't open `config` to signed-in users, since a user could then set their own prices.
 
 ## What isn't here
 
