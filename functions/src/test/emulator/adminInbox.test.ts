@@ -4,6 +4,7 @@ import { beforeEach, test } from "node:test";
 import { Timestamp } from "firebase-admin/firestore";
 import { AdminDeps, runAdmin } from "../../admin";
 import { bucket, db } from "./fakes";
+import { fileReport } from "../../reports";
 
 const deps: AdminDeps = { db, bucket, now: () => 1_800_000_000_000 };
 const boss = { uid: "boss", token: { admin: true } };
@@ -106,7 +107,7 @@ test("a report on a scene that exists carries its words and its pack, never a ui
   assert.equal(items.length, 1);
   assert.deepEqual(items[0], {
     jobId: J1, reason: "violent", count: 2, reasons: { violent: 2 }, anonCount: 1, anonReasons: { other: 1 },
-    at: 50, reviewed: false, gone: false, description: "A cat", style: "CARTOON", pack: `results/u1/${J1}/r2.doompet`,
+    at: 50, reviewed: false, newSinceReview: 0, gone: false, description: "A cat", style: "CARTOON", pack: `results/u1/${J1}/r2.doompet`,
   });
   assert.equal(JSON.stringify(items).includes("reporter-uid"), false);
 });
@@ -128,6 +129,35 @@ test("marking reviewed keeps the server's fields", async () => {
   await run({ op: "markSceneReport", jobId: J1, reviewed: false });
   const u = (await db.doc(`sceneReports/${J1}`).get()).data()!;
   assert.deepEqual([u.reviewed, "reviewedAt" in u, u.count], [false, false, 3]);
+});
+
+test("a reviewed report that people report again is open again and counted", async () => {
+  await clearReports();
+  const reports = { db, now: () => 1_800_000_000_000 };
+  await db.doc(`sceneJobs/${J1}`).set({ description: "A cat", style: "CARTOON", uid: "u1", revision: 1 });
+  await fileReport(reports, "reporter-a", { jobId: J1, reason: "violent" });
+  await fileReport(reports, undefined, { jobId: J1, reason: "other" });
+  await run({ op: "markSceneReport", jobId: J1, reviewed: true });
+  assert.equal((await db.doc(`sceneReports/${J1}`).get()).get("reviewedTotal"), 2);
+  const row = async () => (await run({ op: "sceneReports" })).items.find((r: any) => r.jobId === J1);
+  assert.deepEqual([(await row()).reviewed, (await row()).newSinceReview, (await run({ op: "counts" })).sceneReports], [true, 0, 0]);
+
+  // A new signed-in report raises count
+  await fileReport(reports, "reporter-b", { jobId: J1, reason: "hate" });
+  assert.equal((await db.doc(`sceneReports/${J1}`).get()).get("reviewed"), true);
+  assert.deepEqual([(await row()).reviewed, (await row()).newSinceReview, (await run({ op: "counts" })).sceneReports], [false, 1, 1]);
+  // and a signed-out one adds to what is new
+  await fileReport(reports, undefined, { jobId: J1, reason: "other" });
+  assert.deepEqual([(await row()).reviewed, (await row()).newSinceReview], [false, 2]);
+
+  // Reviewing it again takes in the new ones; undoing removes the total
+  await run({ op: "markSceneReport", jobId: J1, reviewed: true });
+  assert.equal((await db.doc(`sceneReports/${J1}`).get()).get("reviewedTotal"), 4);
+  assert.deepEqual([(await row()).reviewed, (await run({ op: "counts" })).sceneReports], [true, 0]);
+  await run({ op: "markSceneReport", jobId: J1, reviewed: false });
+  const d = (await db.doc(`sceneReports/${J1}`).get()).data()!;
+  assert.deepEqual(["reviewedTotal" in d, "reviewedAt" in d, d.reviewed], [false, false, false]);
+  assert.equal((await run({ op: "counts" })).sceneReports, 1);
 });
 
 test("marking a report that was cleaned up is not-found and creates nothing", async () => {

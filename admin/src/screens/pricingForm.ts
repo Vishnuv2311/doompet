@@ -1,4 +1,4 @@
-import type { PriceRow, PricingDoc } from "../../../functions/src/adminTypes";
+import type { PriceRow, PricingDoc, StoredPricing } from "../../../functions/src/adminTypes";
 
 export type Form = {
   sheet: string;
@@ -11,22 +11,39 @@ export type Form = {
   waits: { frames: string; fewest: string; most: string }[];
 };
 
-const num = (n: number) => String(n);
+// A stored document is read field by field: a missing field, or one of another kind, is an empty box or an empty list.
+const num = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? String(n) : "");
+const record = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const isNum = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
-export function toForm(doc: PricingDoc | null): Form {
+export function toForm(doc: StoredPricing | PricingDoc | null): Form {
   if (!doc) return { sheet: "", ultra: "", redo: "", freeFix: "", stops: "", defaultFrames: "", packs: [], waits: [] };
+  const stops = doc.frameStops;
   return {
     sheet: num(doc.creditsPerSheetFrame),
     ultra: num(doc.creditsPerFrame),
     redo: num(doc.creditsPerRedoFrame),
     freeFix: num(doc.freeFixFrames),
-    stops: doc.frameStops.join(", "),
+    stops: Array.isArray(stops) && stops.every(isNum) ? stops.join(", ") : "",
     defaultFrames: num(doc.defaultFrames),
-    packs: Object.entries(doc.packs).map(([id, p]) => ({ id, credits: num(p.credits), offered: p.offered, isNew: false })),
-    waits: Object.entries(doc.waitMinutes)
-      .map(([frames, [fewest, most]]) => ({ frames, fewest: num(fewest), most: num(most) }))
+    packs: Object.entries(record(doc.packs)).map(([id, raw]) => {
+      const p = record(raw);
+      return { id, credits: num(p.credits), offered: p.offered === true, isNew: false };
+    }),
+    waits: Object.entries(record(doc.waitMinutes))
+      .map(([frames, v]) => {
+        const pair = Array.isArray(v) ? v : [];
+        return { frames, fewest: num(pair[0]), most: num(pair[1]) };
+      })
       .sort((a, b) => Number(a.frames) - Number(b.frames)),
   };
+}
+
+/** The stored document as the form would send it, or null when nothing is stored or it can't be read whole. */
+export function savedPricing(doc: StoredPricing | PricingDoc | null): PricingDoc | null {
+  if (!doc) return null;
+  const read = fromForm(toForm(doc));
+  return "problem" in read ? null : read;
 }
 
 const WHOLE = /^\d+$/;

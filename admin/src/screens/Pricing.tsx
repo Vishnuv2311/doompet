@@ -5,7 +5,7 @@ import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { ProblemLine } from "../ui/ProblemLine";
 import { Row } from "../ui/Row";
-import { differences, fromForm, toForm, type Form } from "./pricingForm";
+import { differences, fromForm, savedPricing, toForm, type Form } from "./pricingForm";
 
 const INPUT = "block w-full border border-stone-300 rounded p-2 bg-white text-base";
 const SMALL = "block w-20 border border-stone-300 rounded p-2 bg-white text-base";
@@ -48,13 +48,17 @@ export function Pricing() {
     setDone(false);
     try {
       const r = await call<PricingResult>("getPricing");
-      const prices = r.pricing ? (await call<CheckPricingResult>("checkPricing", { pricing: r.pricing })).prices : [];
+      // The stored document may lack fields or hold odd ones: the form shows what it can, and the confirmation
+      // compares against that, priced only when the server can price it.
+      const stored = savedPricing(r.pricing);
+      const check = stored ? await call<CheckPricingResult>("checkPricing", { pricing: stored }) : null;
+      const prices = check && !check.problems.length ? check.prices : [];
       if (mine !== generation.current) return;
       setSeen(r.seen);
-      setSaved(r.pricing);
+      setSaved(stored);
       setBasePrices(prices);
       setForm(toForm(r.pricing));
-      setChecked(r.pricing ? { key: canon(r.pricing), problems: [], prices } : null);
+      setChecked(stored && check ? { key: canon(stored), problems: check.problems, prices: check.prices } : null);
       setCheckProblem(null);
       setLoaded(true);
     } catch (e) {
@@ -98,15 +102,15 @@ export function Pricing() {
   const setPack = (i: number, p: Partial<Form["packs"][number]>) => edit({ ...form, packs: form.packs.map((x, j) => (j === i ? { ...x, ...p } : x)) });
   const setWait = (i: number, p: Partial<Form["waits"][number]>) => edit({ ...form, waits: form.waits.map((x, j) => (j === i ? { ...x, ...p } : x)) });
 
-  // The stored document may hold fields beyond the eight (or an unsorted list); compare what the form can send.
-  const savedNorm = saved ? fromForm(toForm(saved)) : null;
-  const savedDoc = savedNorm && !("problem" in savedNorm) ? savedNorm : null;
+  // `saved` is already what the form can send (savedPricing): compare against it.
+  const savedDoc = saved;
   const differs = !!key && (!savedDoc || canon(savedDoc) !== key);
   const current = checked && key && checked.key === key ? checked : null;
   const serverProblems = current?.problems ?? [];
   const ready = differs && !!current && serverProblems.length === 0;
 
-  const lines = current && doc ? differences(savedDoc, doc, basePrices, current.prices) : [];
+  // A stored document the server can't price lists every value as it will be, as a first save does
+  const lines = current && doc ? differences(basePrices.length ? savedDoc : null, doc, basePrices, current.prices) : [];
 
   const send = async () => {
     if (!doc || !current) return;

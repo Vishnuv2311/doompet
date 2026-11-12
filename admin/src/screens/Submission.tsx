@@ -96,7 +96,9 @@ function RefuseSheet({ sub, first, onDone, onChanged }: { sub: SubmissionDetail;
 export function Submission({ id }: { id: string }) {
   const [sub, setSub] = useState<SubmissionDetail | null>(null);
   const [pack, setPack] = useState<PackState>({ state: "loading" });
-  const [shelves, setShelves] = useState<{ id: string; label: string }[]>([]);
+  // null until config/market loads; while null the shelves can't be changed or sent
+  const [shelves, setShelves] = useState<{ id: string; label: string }[] | null>(null);
+  const [shelvesFailed, setShelvesFailed] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [name, setName] = useState("");
   const [idea, setIdea] = useState("");
@@ -138,12 +140,14 @@ export function Submission({ id }: { id: string }) {
     load();
   }, [load]);
 
-  useEffect(() => {
+  const loadShelves = useCallback(() => {
+    setShelvesFailed(false);
     call<MarketConfigResult>("getMarketConfig").then(
       (r) => setShelves(r.config.collections.slice().sort((a, b) => a.order - b.order)),
-      () => {},
+      () => setShelvesFailed(true),
     );
   }, []);
+  useEffect(() => { loadShelves(); }, [loadShelves]);
 
   if (problem) return <div><a href={routeHash({ screen: "queue" })}>Back to the queue</a><ProblemLine problem={problem} /></div>;
   if (!sub) return <p>Loading…</p>;
@@ -153,6 +157,7 @@ export function Submission({ id }: { id: string }) {
   const fix = stuck ? fixFor(sub.publishProblem!) : null;
   const canApprove = waiting && pack.state === "ok" && decode === "ok";
   const draft = { name, idea, sets, rank };
+  const shelvesLoaded = shelves !== null;
 
   const fail = (e: unknown) => {
     const p = e as Problem;
@@ -162,7 +167,7 @@ export function Submission({ id }: { id: string }) {
     } else setFormProblem(p.message);
   };
   const approve = async () => {
-    const input = approveInput(sub, draft);
+    const input = approveInput(sub, draft, shelvesLoaded);
     if (typeof input.problem === "string") return setFormProblem(input.problem);
     setBusy(true);
     setFormProblem(null);
@@ -175,7 +180,7 @@ export function Submission({ id }: { id: string }) {
     setBusy(false);
   };
   const saveFix = async () => {
-    const edits = fixInput(sub, draft);
+    const edits = fixInput(sub, draft, shelvesLoaded);
     if (typeof edits.problem === "string") return setFormProblem(edits.problem);
     setBusy(true);
     setFormProblem(null);
@@ -257,7 +262,7 @@ export function Submission({ id }: { id: string }) {
 
       <section className="my-3">
         <h2 className="font-semibold">Screening</h2>
-        <ul className="text-sm">{screeningLines(sub).map((l, i) => <li key={i}>{l}</li>)}</ul>
+        <ul className="text-sm">{screeningLines(sub, pack.state === "ok" ? pack.pack.frames.map((f) => f.name) : undefined).map((l, i) => <li key={i}>{l}</li>)}</ul>
         {copied.length ? (
           <p className="text-sm">Copied from: {copied.map((l) => <a key={l} href={routeHash({ screen: "listings", id: l })} className="mr-2">{l}</a>)}</p>
         ) : null}
@@ -279,9 +284,15 @@ export function Submission({ id }: { id: string }) {
           </Field>
           <fieldset className="my-3">
             <legend className="text-sm font-semibold">Shelves</legend>
+            {shelvesFailed ? (
+              <div className="flex items-center gap-2 flex-wrap" data-shelves-problem>
+                <ProblemLine problem="Couldn't load the shelves." />
+                <Button onClick={loadShelves}>Try again</Button>
+              </div>
+            ) : null}
             {shelfOptions(shelves, sub.sets).map((s) => (
               <label key={s.id} className="flex items-center gap-2 py-1">
-                <input type="checkbox" checked={sets.includes(s.id)} onChange={(e) => setSets(e.target.checked ? [...sets, s.id] : sets.filter((x) => x !== s.id))} />
+                <input type="checkbox" disabled={!shelvesLoaded} checked={sets.includes(s.id)} onChange={(e) => setSets(e.target.checked ? [...sets, s.id] : sets.filter((x) => x !== s.id))} />
                 {s.label}
               </label>
             ))}
@@ -295,7 +306,7 @@ export function Submission({ id }: { id: string }) {
       <ProblemLine problem={formProblem} />
       <div className="flex gap-2 flex-wrap my-3">
         {waiting ? <Button busy={busy} disabled={!canApprove} onClick={approve}>Approve</Button> : null}
-        {fix?.action === "edit" ? <Button busy={busy} onClick={saveFix}>Save the fix</Button> : null}
+        {fix?.action === "edit" ? <Button busy={busy} disabled={sub.publishProblem === "sets" && !shelvesLoaded} onClick={saveFix}>Save the fix</Button> : null}
         {fix?.action === "requeue-checking" ? <Button busy={busy} onClick={() => requeue("checking")}>Send back to checking</Button> : null}
         {fix?.action === "requeue-waiting" ? <Button busy={busy} onClick={() => requeue("waiting")}>Send back to waiting</Button> : null}
         {waiting || stuck ? <Button danger onClick={() => setRefusing(refusing ?? "")}>Refuse</Button> : null}

@@ -24,7 +24,7 @@ const seed = (id: string, extra: Record<string, unknown> = {}) =>
 const status = async (id: string) => (await db.doc(`submissions/${id}`).get()).get("status");
 
 test("the queue lists waiting submissions, flagged first, then oldest first", async () => {
-  const flaggedScreen = { name: false, idea: false, frames: [{ frame: 1, flag: "sexual" }], copied: { frames: 0, listings: [] } };
+  const flaggedScreen = { name: false, idea: false, frames: [{ frame: "f001.webp", flag: true }], copied: { frames: 0, listings: [] } };
   await seed("clean-new", { at: at(3000) });
   await seed("flagged-new", { at: at(4000), screening: flaggedScreen });
   await seed("clean-old", { at: at(2000) });
@@ -32,7 +32,7 @@ test("the queue lists waiting submissions, flagged first, then oldest first", as
   const { items } = await run({ op: "queue" });
   assert.deepEqual(items.map((i: any) => i.id), ["flagged-new", "clean-old", "clean-new"]);
   assert.equal(items[0].flagged, true);
-  assert.equal(items[0].screening.frames[0].flag, "sexual");
+  assert.deepEqual(items[0].screening.frames, [{ frame: "f001.webp", flag: "flagged" }]);
   assert.equal("uid" in items[0], false);
 });
 

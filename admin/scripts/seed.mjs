@@ -69,7 +69,7 @@ const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const noScreen = { name: false, idea: false, frames: [], copied: { frames: 0, listings: [] } };
 
 const submissions = [
-  { id: ID(1), name: "Wet Cat", idea: "A kitten gets splashed by water balloons", screening: { ...noScreen, frames: [{ frame: 3, flag: "violence" }] }, n: 1 },
+  { id: ID(1), name: "Wet Cat", idea: "A kitten gets splashed by water balloons", screening: { ...noScreen, frames: [{ frame: "f001.webp", flag: true }] }, n: 1 },
   { id: ID(2), name: "Wet Cat Two", idea: "A better wet kitten", replaces: "listing-wet-cat", screening: noScreen, n: 2 },
   { id: ID(3), name: "Sad Cloud", idea: "A rain cloud that cries", screening: noScreen, n: 3 },
 ];
@@ -140,7 +140,7 @@ await db.doc("feedback/t-done/messages/m2").set({ from: "dev", text: "On the lis
 const job = ID(9);
 await put(`results/umaker/${job}/r1.doompet`, packBytes, "application/zip");
 await db.doc(`sceneJobs/${job}`).set({ uid: "umaker", description: "A snowman in the sun", style: "PIXEL", frames: 10 });
-await db.doc(`sceneReports/${job}`).set({ jobId: job, uid: "umaker", revision: 1, found: true, reason: "violent", count: 1, reasons: { violent: 1 }, anonCount: 0, anonReasons: {}, at: at(30) });
+await db.doc(`sceneReports/${job}`).set({ jobId: job, uid: "umaker", revision: 1, found: true, reason: "violent", count: 2, reasons: { violent: 2 }, anonCount: 0, anonReasons: {}, at: at(30), reviewed: true, reviewedAt: at(29), reviewedTotal: 1 });
 await db.doc("sceneReports/job-gone").set({ jobId: "job-gone", uid: "umaker", revision: 1, found: true, reason: "other", count: 1, reasons: { other: 1 }, anonCount: 0, anonReasons: {}, at: at(31) });
 
 console.log("Seeded: admin@doompet.test / admin-test-pass (admin), plain@doompet.test / plain-test-pass (plain).");

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MessageView, ThreadResult, ThreadStatus, ThreadView } from "../../../functions/src/adminTypes";
+import { MAX_TEXT, type MessageView, type ThreadResult, type ThreadStatus, type ThreadView } from "../../../functions/src/adminTypes";
 import { call, type Problem } from "../api";
 import { routeHash } from "../route";
 import { Button } from "../ui/Button";
@@ -7,7 +7,6 @@ import { ProblemLine } from "../ui/ProblemLine";
 import { ago } from "./decision";
 import { kindLabel, phoneLine } from "./threadList";
 
-const MAX = 2000;
 const GONE = "This conversation was deleted.";
 const list = routeHash({ screen: "threads" });
 
@@ -74,7 +73,7 @@ export function Thread({ id }: { id: string }) {
   const send = async () => {
     const text = draft.trim();
     if (!text) return setProblem("Write a reply first.");
-    if (text.length > MAX) return setProblem(`A reply is at most ${MAX} characters.`);
+    if (text.length > MAX_TEXT) return setProblem(`A reply is at most ${MAX_TEXT} characters.`);
     setBusy(true);
     setProblem(null);
     try {
@@ -124,12 +123,12 @@ export function Thread({ id }: { id: string }) {
           onChange={(e) => setDraft(e.target.value)}
           className="block w-full border border-stone-300 rounded p-2 bg-white text-base"
         />
-        <span className={`block text-xs ${draft.length > MAX ? "text-red-700" : "text-stone-600"}`} data-counter>{draft.length} / {MAX}</span>
+        <span className={`block text-xs ${draft.length > MAX_TEXT ? "text-red-700" : "text-stone-600"}`} data-counter>{draft.length} / {MAX_TEXT}</span>
       </label>
       {!t.canPush ? <p className="text-sm">No notification will ring. They'll see it when they open the chat.</p> : null}
       <ProblemLine problem={problem} />
       <div className="flex gap-2 flex-wrap my-3">
-        <Button busy={busy} disabled={!draft.trim() || draft.length > MAX} onClick={send}>Send</Button>
+        <Button busy={busy} disabled={!draft.trim() || draft.length > MAX_TEXT} onClick={send}>Send</Button>
         {t.status !== "read" ? <Button busy={busy} onClick={() => setStatus("read")}>Mark read</Button> : null}
         {t.status !== "done" ? <Button busy={busy} onClick={() => setStatus("done")}>Mark done</Button> : null}
       </div>

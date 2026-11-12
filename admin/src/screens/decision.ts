@@ -1,4 +1,5 @@
 import type { SubmissionView } from "../../../functions/src/adminTypes";
+import { frameLabel } from "../pack/frameFlags";
 
 export const REASONS: { value: string; label: string }[] = [
   { value: "copied", label: "Copied" },
@@ -16,22 +17,26 @@ export const NOTE_MAX = 300;
 
 type Draft = { name: string; idea: string; sets: string[]; rank: string };
 
-/** The approval to send: the decision plus only the fields the reviewer changed. */
-export function approveInput(sub: SubmissionView, draft: Draft): Record<string, unknown> | { problem: string } {
+/**
+ * The approval to send: the decision plus only the fields the reviewer changed. `shelvesLoaded` false (config/market
+ * didn't load): the shelves are never sent, so a failed load can't clear real ones.
+ */
+export function approveInput(sub: SubmissionView, draft: Draft, shelvesLoaded = true): Record<string, unknown> | { problem: string } {
   const rank = draft.rank.trim();
   if (!/^-?\d+$/.test(rank)) return { problem: "Rank is a whole number." };
   const out: Record<string, unknown> = { id: sub.id, status: "approved" };
   if (draft.name !== sub.name) out.name = draft.name;
   if (draft.idea !== sub.idea) out.idea = draft.idea;
   const same = draft.sets.length === sub.sets.length && draft.sets.every((s, i) => s === sub.sets[i]);
-  if (!same) out.sets = draft.sets;
+  if (!same && shelvesLoaded) out.sets = draft.sets;
   if (Number(rank) !== sub.rank) out.rank = Number(rank);
   return out;
 }
 
 /** The edits for a stuck submission: what changed, no status; the shelves are always sent when they are the problem. */
-export function fixInput(sub: SubmissionView, draft: Draft): Record<string, unknown> | { problem: string } {
-  const input = approveInput(sub, draft);
+export function fixInput(sub: SubmissionView, draft: Draft, shelvesLoaded = true): Record<string, unknown> | { problem: string } {
+  if (sub.publishProblem === "sets" && !shelvesLoaded) return { problem: "The shelves didn't load. Load them first." };
+  const input = approveInput(sub, draft, shelvesLoaded);
   if (typeof input.problem === "string") return input as { problem: string };
   const edits = { ...(input as Record<string, unknown>) };
   delete edits.status;
@@ -39,8 +44,12 @@ export function fixInput(sub: SubmissionView, draft: Draft): Record<string, unkn
   return edits;
 }
 
-/** The config's shelves, then any shelf id the submission holds that the config no longer has (so it can be unchecked). */
-export function shelfOptions(shelves: { id: string; label: string }[], sets: string[]): { id: string; label: string }[] {
+/**
+ * The config's shelves, then any shelf id the submission holds that the config no longer has (so it can be unchecked).
+ * `shelves` null (not loaded): only the held ids, by id, since nothing says they are gone.
+ */
+export function shelfOptions(shelves: { id: string; label: string }[] | null, sets: string[]): { id: string; label: string }[] {
+  if (shelves === null) return sets.filter((s, i) => sets.indexOf(s) === i).map((id) => ({ id, label: id }));
   const known = new Set(shelves.map((s) => s.id));
   const extra = sets.filter((s, i) => !known.has(s) && sets.indexOf(s) === i).map((id) => ({ id, label: `${id} (not a shelf any more)` }));
   return [...shelves, ...extra];
@@ -82,8 +91,8 @@ export function flagText(sub: SubmissionView): string | null {
   return parts.length ? parts.join(", ") : null;
 }
 
-/** The screening result in words, one line each. */
-export function screeningLines(sub: SubmissionView): string[] {
+/** The screening result in words, one line each. `frameNames` are the pack's frames in order, once it is open. */
+export function screeningLines(sub: SubmissionView, frameNames?: string[]): string[] {
   const s = sub.screening;
   if (!s) return ["This scene was not screened."];
   const lines: string[] = [];
@@ -93,7 +102,7 @@ export function screeningLines(sub: SubmissionView): string[] {
   };
   text("name", s.name);
   text("idea", s.idea);
-  for (const f of s.frames) lines.push(`Frame ${f.frame + 1} was flagged: ${f.flag}.`);
+  for (const f of s.frames) lines.push(`${frameLabel(f.frame, frameNames)} was flagged${f.flag === "violence" ? " for violence only" : ""}.`);
   if (s.copiedFrames) lines.push(`${s.copiedFrames} ${s.copiedFrames === 1 ? "frame matches" : "frames match"} another creator's listing.`);
   return lines.length ? lines : ["Nothing was flagged."];
 }

@@ -8,7 +8,7 @@ import { Button } from "../ui/Button";
 import { ProblemLine } from "../ui/ProblemLine";
 import { Row } from "../ui/Row";
 import { ago } from "./decision";
-import { inReportTab, sceneTally, type ReportTab } from "./sceneReportList";
+import { inReportTab, newSinceLine, reportTally, type ReportTab } from "./sceneReportList";
 
 const TABS: { id: ReportTab; text: string }[] = [
   { id: "review", text: "To review" },
@@ -67,12 +67,14 @@ function Opened({ r, onMark }: { r: SceneReportView; onMark: (reviewed: boolean)
 }
 
 function Item({ r, open, onToggle, onMark }: { r: SceneReportView; open: boolean; onToggle: () => void; onMark: (reviewed: boolean) => Promise<void> }) {
-  const signedIn = sceneTally(r.reasons);
-  const signedOut = sceneTally(r.anonReasons);
+  const signedIn = reportTally(r.reasons);
+  const signedOut = reportTally(r.anonReasons);
+  const again = newSinceLine(r);
   return (
     <li data-row={r.jobId} className="list-none">
       <Row>
         <div className="min-w-0 grow">
+          {again ? <div className="text-sm font-semibold text-red-700" data-new-since>{again}</div> : null}
           <div className="text-sm font-semibold" data-tally>{signedIn || "No signed-in reports"}</div>
           {r.anonCount ? <div className="text-xs text-stone-600" data-anon>Signed out: {signedOut}</div> : null}
           <div className="text-sm text-stone-600">last {ago(r.at)}{r.style ? ` · ${r.style}` : ""}</div>

@@ -1,7 +1,7 @@
 // What the admin website's review operations check and show. Pure: no Firestore reads, no sharp, no googleapis.
 import type { DocumentData } from "firebase-admin/firestore";
 import { DETECTOR_APPS, MAX_VERSION, REPO_URL } from "./adminTypes";
-import type { DetectorIssue, ListingView, MarketReportView, MessageView, SceneReportView, Screening, SubmissionView, ThreadView } from "./adminTypes";
+import type { DetectorIssue, FrameFlag, ListingView, MarketReportView, MessageView, SceneReportView, Screening, SubmissionView, ThreadView } from "./adminTypes";
 import { MIN_FRAMES } from "./pricing";
 import { MAX_FRAMES } from "./sceneCheck";
 import { isId } from "./marketIds";
@@ -15,11 +15,20 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const mark = (v: unknown): boolean | "violence" => (v === "violence" ? "violence" : v === true);
 
+// market.ts checkSubmission writes `{ frame: <file name>, flag: true | "violence" }` for each flagged frame
+function frameFlag(raw: unknown): FrameFlag | null {
+  const f = obj(raw);
+  if (typeof f.frame !== "string" || !f.frame) return null;
+  if (f.flag === true) return { frame: f.frame, flag: "flagged" };
+  if (f.flag === "violence") return { frame: f.frame, flag: "violence" };
+  return null;
+}
+
 function readScreening(raw: unknown): Screening | null {
   if (typeof raw !== "object" || raw === null) return null;
   const s = obj(raw);
   const copied = obj(s.copied);
-  const frames = Array.isArray(s.frames) ? s.frames.map(obj).map((f) => ({ frame: num(f.frame) ?? 0, flag: str(f.flag) ?? "" })) : [];
+  const frames = Array.isArray(s.frames) ? s.frames.map(frameFlag).filter((f): f is FrameFlag => f !== null) : [];
   return {
     name: mark(s.name),
     idea: mark(s.idea),
@@ -193,6 +202,16 @@ export function threadView(id: string, doc: DocumentData): ThreadView {
   };
 }
 
+// Every report a scene report holds, signed in and out (docs/scene-reports.md). Missing numbers are 0.
+export const reportTotal = (doc: DocumentData): number => (num(doc.count) ?? 0) + (num(doc.anonCount) ?? 0);
+
+// A report needs a look until it is marked reviewed, and again once more reports arrive than when it was marked
+// (`reviewedTotal`): reportScene merges into the same document, so `reviewed` alone would hide them.
+export function sceneReportOpen(raw: unknown): boolean {
+  const doc = obj(raw);
+  return doc.reviewed !== true || reportTotal(doc) > (num(doc.reviewedTotal) ?? 0);
+}
+
 // Copies named fields only: never the report's uid (the job owner's uid appears only inside `pack`) or its reporters.
 // job is the sceneJobs document, undefined once cleaned up.
 export function sceneReportView(jobId: string, doc: DocumentData, job: DocumentData | undefined): SceneReportView {
@@ -207,7 +226,8 @@ export function sceneReportView(jobId: string, doc: DocumentData, job: DocumentD
     anonCount: num(doc.anonCount) ?? 0,
     anonReasons: tally(doc.anonReasons),
     at: millis(doc.at),
-    reviewed: doc.reviewed === true,
+    reviewed: !sceneReportOpen(doc),
+    newSinceReview: doc.reviewed === true ? Math.max(0, reportTotal(doc) - (num(doc.reviewedTotal) ?? 0)) : 0,
     gone: !job,
     description: job ? str(job.description) : null,
     style: job ? str(job.style) : null,

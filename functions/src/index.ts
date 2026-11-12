@@ -20,7 +20,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import OpenAI from "openai";
 import { runAdmin, verifiedAuth } from "./admin";
-import { serveFile } from "./adminFile";
+import { fileErrorOf, serveFile } from "./adminFile";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
 import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
@@ -272,9 +272,13 @@ export const adminFile = onRequest({ region: "us-central1", cors: ADMIN_ORIGINS 
       return;
     }
     res.status(200).set("Content-Type", answer.type);
-    answer.stream.on("error", () => res.destroy());
+    answer.stream.on("error", (e) => {
+      logger.error("adminFile", { error: fileErrorOf(e) });
+      res.destroy();
+    });
     answer.stream.pipe(res);
-  } catch {
+  } catch (e) {
+    logger.error("adminFile", { error: fileErrorOf(e) });
     res.status(500).end();
   }
 });

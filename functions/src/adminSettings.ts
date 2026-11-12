@@ -35,7 +35,8 @@ const getPricing: Op = {
   write: false,
   async run({ db }) {
     const snap = await db.doc("config/pricing").get();
-    const result: PricingResult = { pricing: snap.exists ? (snap.data() as PricingDoc) : null, seen: updateTimeOf(snap) };
+    // As stored: the site reads every field as possibly missing (PricingResult)
+    const result: PricingResult = { pricing: snap.exists ? (snap.data() ?? {}) : null, seen: updateTimeOf(snap) };
     return result;
   },
 };

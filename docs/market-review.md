@@ -13,7 +13,7 @@ submissions where status == "waiting" order by at asc
 Oldest first. Show the flagged ones first. A submission is flagged when any of these is true:
 
 - `screening.name` or `screening.idea` is not `false` (`true`, or `"violence"`, which is allowed on its own but worth a look)
-- `screening.frames` is not empty (a list of `{frame, flag}`; `frame` is the frame's number in the scene)
+- `screening.frames` is not empty (a list of `{frame, flag}`, only the flagged frames; `frame` is the frame's file name, as `scene.json`'s `frames` lists it, and `flag` is `true` or `"violence"`)
 - `screening.copied.frames` is above 0 (frames that match another creator's live listing; `copied.listings` names them)
 
 `submissions` has indexes for `(status, at)` and `(uid, at)`.
@@ -44,7 +44,7 @@ Written by the creator's call or the server. The website reads them.
 | `queuedAt` | When its check was last queued |
 | `uploadMd5` | The hash of the upload the creator submitted; the check refuses a changed upload |
 | `files` | Folder of the checked copy (see above). Set with `screening` and `cleanHashes` by the same check run |
-| `screening` | `{name, idea, frames, copied}`: `name` and `idea` are `false`, `true` or `"violence"`; `frames` the flagged frames; `copied` is `{frames, listings}`. Screening records, it refuses nothing about what a scene shows |
+| `screening` | `{name, idea, frames, copied}`: `name` and `idea` are `false`, `true` or `"violence"`; `frames` the flagged frames, each `{frame, flag}` with the frame's file name and `true` or `"violence"`; `copied` is `{frames, listings}`. Screening records, it refuses nothing about what a scene shows |
 | `cleanHashes`, `frameHashes` | Hashes of the clean frames and of the originals. The server compares them to find copies |
 | `localName`, `bytes`, `frames` | The scene's own name (from its file), the clean pack's size, its frame count |
 | `listingId`, `revision` | Reserved when it is approved; the listing it publishes into |

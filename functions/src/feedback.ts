@@ -6,13 +6,15 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { FieldValue, Firestore, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
+import { MAX_TEXT } from "./adminTypes";
 import { eachPage } from "./pages";
 import { isPermanentPushError } from "./pushErrors";
 
 export type FeedbackDeps = { db: Firestore; now(): number };
 
 export const KEEP_FEEDBACK_MS = 90 * 24 * 60 * 60_000;
-export const MAX_TEXT = 2000;
+// One definition for the phone's messages and the website's replies (adminTypes.ts, which the site reads)
+export { MAX_TEXT };
 export const MAX_PER_DAY = 5;
 export const DEFAULT_MAX_NEW_PER_DAY = 500;
 const DAY_MS = 86_400_000;

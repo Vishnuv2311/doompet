@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { Timestamp } from "firebase-admin/firestore";
-import { allowedFile, appConfigProblems, decisionProblem, detectorIssues, detectorProblems, flagged, marketConfigProblems, pricingProblems, submissionView, threadView } from "../adminRules";
+import { allowedFile, appConfigProblems, decisionProblem, detectorIssues, detectorProblems, flagged, marketConfigProblems, pricingProblems, sceneReportOpen, sceneReportView, submissionView, threadView } from "../adminRules";
 import { parseMarketConfig } from "../marketEdit";
 import { pricingFields } from "../adminSettings";
+import { fileErrorOf } from "../adminFile";
 import { APP_MAX_VERSION, MAX_VERSION, type PricingDoc } from "../adminTypes";
 import { parsePricing } from "../pricing";
 
@@ -13,9 +14,59 @@ test("what counts as flagged", () => {
   assert.equal(flagged(clean), false);
   assert.equal(flagged({ ...clean, name: "violence" }), true);
   assert.equal(flagged({ ...clean, idea: true }), true);
-  assert.equal(flagged({ ...clean, frames: [{ frame: 3, flag: "sexual" }] }), true);
+  assert.equal(flagged({ ...clean, frames: [{ frame: "f003.webp", flag: true }] }), true);
+  assert.equal(flagged({ ...clean, frames: [{ frame: "f003.webp", flag: "violence" }] }), true);
   assert.equal(flagged({ ...clean, copied: { frames: 2, listings: ["l1"] } }), true);
   assert.equal(flagged(undefined), false);
+});
+
+test("a check's flagged frames are read by name, as market.ts writes them", async () => {
+  // Built exactly as checkSubmission builds it: every frame screened, the ones not false kept
+  const verdicts: Record<string, boolean | "violence"> = { "f000.webp": false, "f001.webp": true, "f002.webp": false, "f003.webp": "violence" };
+  const results = Object.keys(verdicts).map((n) => ({ frame: n, flag: verdicts[n] }));
+  const frames = results.filter((r) => r.flag !== false);
+  const screening = { name: false, idea: "violence", frames, copied: { frames: 0, listings: [] } };
+  const v = submissionView("s1", { screening });
+  assert.deepEqual(v.screening, {
+    name: false, idea: "violence",
+    frames: [{ frame: "f001.webp", flag: "flagged" }, { frame: "f003.webp", flag: "violence" }],
+    copiedFrames: 0, copiedListings: [],
+  });
+  assert.equal(v.flagged, true);
+});
+
+test("a flagged frame entry that isn't one is dropped", () => {
+  const frames = [{ frame: "f000.webp", flag: false }, { frame: "f001.webp", flag: "sexual" }, { frame: 3, flag: true }, { flag: true }, "f002.webp", { frame: "f004.webp", flag: "violence" }];
+  const v = submissionView("s1", { screening: { name: false, idea: false, frames, copied: { frames: 0, listings: [] } } });
+  assert.deepEqual(v.screening!.frames, [{ frame: "f004.webp", flag: "violence" }]);
+});
+
+test("a reviewed scene report opens again when more people report it", () => {
+  const view = (doc: Record<string, unknown>) => {
+    const v = sceneReportView("j1", { reason: "other", at: Timestamp.fromMillis(1), ...doc }, undefined);
+    return [v.reviewed, v.newSinceReview, sceneReportOpen(doc)];
+  };
+  assert.deepEqual(view({ count: 2, anonCount: 1 }), [false, 0, true]);
+  assert.deepEqual(view({ count: 2, anonCount: 1, reviewed: true, reviewedTotal: 3 }), [true, 0, false]);
+  assert.deepEqual(view({ count: 3, anonCount: 1, reviewed: true, reviewedTotal: 3 }), [false, 1, true]);
+  assert.deepEqual(view({ count: 2, anonCount: 3, reviewed: true, reviewedTotal: 3 }), [false, 2, true]);
+  assert.deepEqual(view({ count: 1, reviewed: true, reviewedTotal: 1 }), [true, 0, false]);
+  // Missing numbers are 0: a mark with no total yet reopens at the first count
+  assert.deepEqual(view({ reviewed: true }), [true, 0, false]);
+  assert.deepEqual(view({ count: 1, reviewed: true }), [false, 1, true]);
+  assert.deepEqual(view({ count: 1, reviewed: false, reviewedTotal: 5 }), [false, 0, true]);
+  assert.equal(sceneReportOpen(undefined), true);
+});
+
+test("a file error is logged by its name and code, never its message", () => {
+  const path = "submissions/u-secret/00000000-0000-4000-8000-000000000001/run1/clean.doompet";
+  const withCode = Object.assign(new Error(`No such object: ${path} Bearer tok`), { code: 404 });
+  assert.equal(fileErrorOf(withCode), "Error:404");
+  assert.equal(fileErrorOf(Object.assign(new TypeError(path), { code: "ECONNRESET" })), "TypeError:ECONNRESET");
+  assert.equal(fileErrorOf(new RangeError(path)), "RangeError");
+  assert.equal(fileErrorOf(path), "unknown");
+  assert.equal(fileErrorOf(null), "unknown");
+  for (const e of [withCode, new RangeError(path)]) assert.equal(fileErrorOf(e).includes("u-secret"), false);
 });
 
 test("a view never carries the creator or the hashes", () => {

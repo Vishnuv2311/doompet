@@ -19,13 +19,20 @@ const seedEnv = {
   FIREBASE_STORAGE_EMULATOR_HOST: process.env.FIREBASE_STORAGE_EMULATOR_HOST ?? "127.0.0.1:9199",
 };
 // Emulator-only Admin SDK, to change data behind the page's back
-const deleteDoc = async (path) => {
+const admin = () => {
   Object.assign(process.env, seedEnv);
   const require = createRequire(join(here, "../../functions/package.json"));
   const { initializeApp, getApps } = require("firebase-admin/app");
-  const { getFirestore } = require("firebase-admin/firestore");
+  const { getFirestore, FieldValue } = require("firebase-admin/firestore");
   const app = getApps().find((a) => a.name === "smoke") ?? initializeApp({ projectId: "demo-doompet" }, "smoke");
-  await getFirestore(app).doc(path).delete();
+  return { db: getFirestore(app), FieldValue };
+};
+const deleteDoc = async (path) => {
+  await admin().db.doc(path).delete();
+};
+const deleteField = async (path, field) => {
+  const { db, FieldValue } = admin();
+  await db.doc(path).update({ [field]: FieldValue.delete() });
 };
 const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -56,6 +63,13 @@ const sections = [
       check((await rows(page).count()) === 5, "the queue lists 5 rows");
       check((await rows(page).first().getAttribute("data-row")) === ID(1), "the flagged one is first");
       check((await rows(page).first().innerText()).includes("Flagged"), "the first row says Flagged");
+
+      // The seed flags f001.webp, the pack's second frame: the ring and the words land on frame 2
+      await page.goto(`${URL_}/#/submission/${ID(1)}`);
+      await page.locator("[data-flagged]").first().waitFor();
+      const ringed = await page.locator("[data-flagged]").evaluateAll((els) => els.map((e) => e.getAttribute("data-frame")));
+      check(ringed.length === 1 && ringed[0] === "2", "the flagged frame's ring is on frame 2");
+      check((await page.getByText("Frame 2 was flagged.").count()) === 1, "the screening says Frame 2 was flagged");
 
       await page.goto(`${URL_}/#/submission/${ID(3)}`);
       await page.locator("canvas").waitFor();
@@ -114,6 +128,36 @@ const sections = [
       await page.getByRole("tab", { name: "Couldn't publish" }).click();
       await page.getByText("Stuck Fox").waitFor();
       check(true, "the Couldn't publish tab lists the stuck scene");
+    },
+  },
+  // Before listings: removing a listing there deletes its files from a trigger that can land after the next seed
+  {
+    name: "shelves that don't load",
+    // The market settings call is cut on purpose until Try again
+    allow: [/^console: Failed to load resource: net::ERR_FAILED/],
+    async run(page) {
+      let cut = true;
+      await page.route("**/admin", (r) => (cut && (r.request().postData() ?? "").includes("getMarketConfig") ? r.abort() : r.fallback()));
+      const boxes = page.locator("fieldset input[type=checkbox]");
+
+      await page.goto(`${URL_}/#/listings/listing-wet-cat`);
+      await page.getByText("Couldn't load the shelves.").waitFor();
+      check((await boxes.count()) === 1 && (await boxes.first().isDisabled()), "the listing's shelf is shown, and its box is off");
+      const shelves = await page.locator("fieldset").innerText();
+      check(shelves.includes("animals") && !shelves.includes("not a shelf any more"), "a shelf that didn't load is never called gone");
+      check(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), "Save is off until the shelves load");
+
+      await page.goto(`${URL_}/#/submission/${ID(2)}`);
+      await page.getByText("Couldn't load the shelves.").waitFor();
+      check((await boxes.count()) === 0, "a submission on no shelf shows no boxes while they can't load");
+      await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Approve" && !b.disabled), null, { timeout: 15000 });
+      check(true, "Approve stays possible (it sends no shelves)");
+
+      cut = false;
+      await page.getByRole("button", { name: "Try again" }).click();
+      await page.getByText("Animals").waitFor();
+      check((await page.getByText("Couldn't load the shelves.").count()) === 0, "Try again loads them");
+      check((await boxes.count()) === 2 && !(await boxes.first().isDisabled()), "and the boxes can be used");
     },
   },
   {
@@ -206,6 +250,8 @@ const sections = [
       check((await gone.innerText()).includes("This scene was already deleted (scenes go after 30 days)."), "the report without a job says it was deleted");
       const withJob = page.locator(`[data-row="${ID(9)}"]`);
       check((await withJob.innerText()).includes("A snowman in the sun"), "the other shows the scene's words");
+      // The seed marked it reviewed at 1 report; a second came after, so it is back with how many are new
+      check((await withJob.locator("[data-new-since]").innerText()) === "1 new report since you reviewed it", "a report reported again after review is back, saying 1 is new");
 
       await withJob.getByRole("button", { name: "Open" }).click();
       await page.locator("canvas").waitFor();
@@ -262,6 +308,24 @@ const sections = [
       await page.getByRole("tab", { name: /^Read/ }).click();
       await page.locator('[data-list="read"] > li').first().waitFor();
       check((await page.locator('[data-list="read"] > li').count()) === 1, "the thread is under Read");
+    },
+  },
+  {
+    name: "pricing with a field missing",
+    async run(page) {
+      // Older documents have no waitMinutes: the screen opens anyway, with no wait rows
+      await deleteField("config/pricing", "waitMinutes");
+      await page.goto(`${URL_}/#/pricing`);
+      await page.locator('[data-table="prices"] tbody tr').first().waitFor();
+      check((await page.getByLabel("Frame counts").inputValue()) === "10, 20, 30", "a document without wait times opens, with the rest as stored");
+      check((await page.getByLabel("Wait frames 1").count()) === 0, "and no wait rows");
+      check(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), "Save is off with nothing changed");
+      await page.getByLabel("Free fix frames").fill("4");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      const box = page.getByRole("alertdialog", { name: "What changes for people" });
+      await box.waitFor();
+      check((await box.innerText()).includes("Free fix: 3 → 4 frames"), "the confirmation compares against what was stored");
+      check(!(await box.innerText()).includes("frames are offered"), "and lists no stored price as new");
     },
   },
   {

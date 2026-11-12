@@ -10,7 +10,8 @@ import { Confirm } from "../ui/Confirm";
 import { Field } from "../ui/Field";
 import { ProblemLine } from "../ui/ProblemLine";
 import { Row } from "../ui/Row";
-import { ago, reasonLabel, shelfOptions } from "./decision";
+import { ago, shelfOptions } from "./decision";
+import { reportTally } from "./sceneReportList";
 import { useStill } from "./useStill";
 
 const TABS = [
@@ -24,15 +25,6 @@ type Status = "live" | "removed" | "withdrawn";
 
 const INPUT = "block w-full border border-stone-300 rounded p-2 bg-white text-base";
 export const listingHref = (id: string) => routeHash({ screen: "listings", id });
-
-/** "3 sexual, 1 copied": the most common first. */
-export function tally(reasons: Record<string, number>): string {
-  return Object.entries(reasons)
-    .filter(([, n]) => n > 0)
-    .sort((a, b) => b[1] - a[1])
-    .map(([r, n]) => `${n} ${reasonLabel(r).toLowerCase()}`)
-    .join(", ");
-}
 
 function Still({ path, size }: { path: string | undefined; size: number }) {
   const url = useStill(path);
@@ -63,8 +55,8 @@ function Item({ l, reports, shelfNames }: { l: ListingView; reports: MarketRepor
 }
 
 function ReportItem({ r }: { r: MarketReportView }) {
-  const signedIn = tally(r.reasons);
-  const signedOut = tally(r.anonReasons);
+  const signedIn = reportTally(r.reasons);
+  const signedOut = reportTally(r.anonReasons);
   return (
     <li data-row={r.listingId} className="list-none">
       <Row>
@@ -111,7 +103,9 @@ async function findListing(id: string): Promise<ListingView | null> {
 
 function Panel({ id }: { id: string }) {
   const [listing, setListing] = useState<ListingView | "gone" | null>(null);
-  const [shelves, setShelves] = useState<{ id: string; label: string }[]>([]);
+  // null until config/market loads; while null the shelves can't be changed and Save stays off
+  const [shelves, setShelves] = useState<{ id: string; label: string }[] | null>(null);
+  const [shelvesFailed, setShelvesFailed] = useState(false);
   const [pack, setPack] = useState<PackState>({ state: "none" });
   const [problem, setProblem] = useState<Problem | null>(null);
   const [sets, setSets] = useState<string[]>([]);
@@ -125,9 +119,11 @@ function Panel({ id }: { id: string }) {
     const mine = ++generation.current;
     setProblem(null);
     try {
+      setShelvesFailed(false);
       const [l, cfg] = await Promise.all([findListing(id), call<MarketConfigResult>("getMarketConfig").catch(() => null)]);
       if (mine !== generation.current) return;
       if (cfg) setShelves(cfg.config.collections.slice().sort((a, b) => a.order - b.order));
+      else setShelvesFailed(true);
       if (!l) return setListing("gone");
       setListing(l);
       setSets(l.sets);
@@ -153,12 +149,22 @@ function Panel({ id }: { id: string }) {
   if (listing === "gone") return <div>{back}<p>That listing isn't there.</p></div>;
 
   const live = listing.status === "live";
+  const shelvesLoaded = shelves !== null;
+  const retryShelves = () => {
+    const mine = generation.current;
+    setShelvesFailed(false);
+    call<MarketConfigResult>("getMarketConfig").then(
+      (cfg) => mine === generation.current && setShelves(cfg.config.collections.slice().sort((a, b) => a.order - b.order)),
+      () => mine === generation.current && setShelvesFailed(true),
+    );
+  };
   const fail = (e: unknown) => {
     const p = e as Problem;
     setFormProblem(p.code === "failed-precondition" ? "That listing isn't live any more." : p.message);
     if (p.code === "failed-precondition") load();
   };
   const save = async () => {
+    if (!shelvesLoaded) return setFormProblem("Couldn't load the shelves.");
     const r = rank.trim();
     if (!/^-?\d+$/.test(r)) return setFormProblem("Rank is a whole number.");
     const edits: Record<string, unknown> = { id: listing.id };
@@ -215,9 +221,15 @@ function Panel({ id }: { id: string }) {
         <section className="my-3">
           <fieldset className="my-3">
             <legend className="text-sm font-semibold">Shelves</legend>
+            {shelvesFailed ? (
+              <div className="flex items-center gap-2 flex-wrap" data-shelves-problem>
+                <ProblemLine problem="Couldn't load the shelves." />
+                <Button onClick={retryShelves}>Try again</Button>
+              </div>
+            ) : null}
             {shelfOptions(shelves, listing.sets).map((s) => (
               <label key={s.id} className="flex items-center gap-2 py-1">
-                <input type="checkbox" checked={sets.includes(s.id)} onChange={(e) => setSets(e.target.checked ? [...sets, s.id] : sets.filter((x) => x !== s.id))} />
+                <input type="checkbox" disabled={!shelvesLoaded} checked={sets.includes(s.id)} onChange={(e) => setSets(e.target.checked ? [...sets, s.id] : sets.filter((x) => x !== s.id))} />
                 {s.label}
               </label>
             ))}
@@ -228,7 +240,7 @@ function Panel({ id }: { id: string }) {
           <ProblemLine problem={formProblem} />
           {saved ? <p className="text-sm" role="status">Saved.</p> : null}
           <div className="flex gap-2 flex-wrap my-3">
-            <Button busy={busy} onClick={save}>Save</Button>
+            <Button busy={busy} disabled={!shelvesLoaded} onClick={save}>Save</Button>
           </div>
           <Confirm
             title="Remove it from the market?"

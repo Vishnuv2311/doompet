@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PriceRow, PricingDoc } from "../../../functions/src/adminTypes";
-import { changes, differences, fromForm, toForm } from "./pricingForm";
+import { changes, differences, fromForm, savedPricing, toForm } from "./pricingForm";
 
 const start: PricingDoc = {
   creditsPerSheetFrame: 0.1,
@@ -54,6 +54,43 @@ describe("pricing form", () => {
   test("a frame count on only one side is not a price change", () =>
     expect(changes([{ frames: 10, sheet: 1, ultra: 2 }, { frames: 50, sheet: 5, ultra: 10 }], [{ frames: 10, sheet: 1, ultra: 2 }, { frames: 40, sheet: 4, ultra: 8 }])).toEqual([]));
   test("nothing differs means no changes", () => expect(changes([{ frames: 10, sheet: 1, ultra: 2 }], [{ frames: 10, sheet: 1, ultra: 2 }])).toEqual([]));
+});
+
+describe("a stored document with fields missing or of the wrong kind", () => {
+  const { waitMinutes: _w, ...noWaits } = start;
+  const { packs: _p, ...noPacks } = start;
+  test("no wait times: the form opens with none, and the rest as stored", () => {
+    const f = toForm(noWaits);
+    expect(f.waits).toEqual([]);
+    expect(f.stops).toBe("10, 20, 30");
+    expect(f.packs).toHaveLength(2);
+    expect(savedPricing(noWaits)).toEqual({ ...start, waitMinutes: {} });
+  });
+  test("no packs: the form opens with none", () => {
+    expect(toForm(noPacks).packs).toEqual([]);
+    expect(savedPricing(noPacks)).toEqual({ ...start, packs: {} });
+  });
+  test("frame counts that aren't a list leave the box empty, and the document can't be read whole", () => {
+    for (const frameStops of ["10, 20", 5, null, { a: 1 }, [10, "20"]]) {
+      expect(toForm({ ...start, frameStops }).stops).toBe("");
+      expect(savedPricing({ ...start, frameStops })).toBeNull();
+    }
+  });
+  test("any field of the wrong kind is an empty box, never a crash", () => {
+    const f = toForm({ creditsPerSheetFrame: "0.1", creditsPerFrame: null, freeFixFrames: NaN, defaultFrames: [20], packs: { credits_5: 5, credits_9: { credits: "9", offered: "yes" } }, waitMinutes: { 10: "x", 20: [5] } });
+    expect([f.sheet, f.ultra, f.redo, f.freeFix, f.stops, f.defaultFrames]).toEqual(["", "", "", "", "", ""]);
+    expect(f.packs).toEqual([{ id: "credits_5", credits: "", offered: false, isNew: false }, { id: "credits_9", credits: "", offered: false, isNew: false }]);
+    expect(f.waits).toEqual([{ frames: "10", fewest: "", most: "" }, { frames: "20", fewest: "5", most: "" }]);
+    for (const junk of [{}, { packs: null, waitMinutes: [1, 2] }, { packs: [1], waitMinutes: "x" }]) expect(() => toForm(junk)).not.toThrow();
+    expect(toForm({ packs: [1], waitMinutes: [[1, 2]] })).toMatchObject({ packs: [], waits: [] });
+  });
+  test("the confirmation compares against what was read", () => {
+    const rows: PriceRow[] = [{ frames: 10, sheet: 1, ultra: 2 }];
+    const before = savedPricing(noWaits);
+    expect(differences(before, { ...start, waitMinutes: { 10: [2, 6] } }, rows, rows)).toEqual([]);
+    expect(differences(before, { ...start, waitMinutes: {}, freeFixFrames: 4 }, rows, rows)).toEqual(["Free fix: 3 → 4 frames"]);
+    expect(differences(savedPricing(noPacks), start, rows, rows)).toEqual(["credits_5 (5 credits) starts being offered.", "credits_15 (15 credits) is added, not offered."]);
+  });
 });
 
 describe("differences", () => {

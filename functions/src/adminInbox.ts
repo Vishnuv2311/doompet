@@ -3,9 +3,9 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { Op } from "./admin";
-import { flagged, messageView, sceneReportView, threadView } from "./adminRules";
+import { flagged, messageView, reportTotal, sceneReportOpen, sceneReportView, threadView } from "./adminRules";
+import { MAX_TEXT } from "./adminTypes";
 import type { Counts, MarkSceneReportInput, Ok, ReplyInput, SceneReportsResult, ThreadResult, ThreadsResult } from "./adminTypes";
-import { MAX_TEXT } from "./feedback";
 import { isId } from "./marketIds";
 
 const PAGE = 100;
@@ -99,14 +99,18 @@ const markSceneReport: Op = {
     const { jobId, reviewed } = input as Partial<MarkSceneReportInput>;
     if (typeof jobId !== "string" || jobId.length < 1 || jobId.length > 128 || jobId.includes("/")) throw bad();
     if (typeof reviewed !== "boolean") throw bad();
-    try {
-      await db.collection("sceneReports").doc(jobId).update(
-        reviewed ? { reviewed: true, reviewedAt: FieldValue.serverTimestamp() } : { reviewed: false, reviewedAt: FieldValue.delete() },
+    const ref = db.collection("sceneReports").doc(jobId);
+    // Read and marked together, so a report filed meanwhile is either in reviewedTotal or opens the report again
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new HttpsError("not-found", "This report was cleaned up.");
+      tx.update(
+        ref,
+        reviewed
+          ? { reviewed: true, reviewedAt: FieldValue.serverTimestamp(), reviewedTotal: reportTotal(snap.data()!) }
+          : { reviewed: false, reviewedAt: FieldValue.delete(), reviewedTotal: FieldValue.delete() },
       );
-    } catch (e) {
-      if ((e as { code?: unknown }).code === 5) throw new HttpsError("not-found", "This report was cleaned up.");
-      throw e;
-    }
+    });
     const ok: Ok = { ok: true };
     return ok;
   },
@@ -117,13 +121,13 @@ const counts: Op = {
   async run({ db }) {
     const n = async (q: { count(): { get(): Promise<{ data(): { count: number } }> } }) => (await q.count().get()).data().count;
     const waitingQuery = db.collection("submissions").where("status", "==", "waiting");
-    // "!=" would skip reports with no `reviewed` field yet, so open = all - reviewed
-    const [waitingDocs, stuck, marketReports, sceneAll, sceneDone, threadsNew] = await Promise.all([
+    // A reviewed report opens again when reported again, which no query can tell: the open ones are counted from the
+    // documents, the same newest REPORTS the list shows
+    const [waitingDocs, stuck, marketReports, sceneDocs, threadsNew] = await Promise.all([
       waitingQuery.get(),
       n(db.collection("submissions").where("status", "==", "approved")),
       n(db.collection("marketReports")),
-      n(db.collection("sceneReports")),
-      n(db.collection("sceneReports").where("reviewed", "==", true)),
+      db.collection("sceneReports").orderBy("at", "desc").limit(REPORTS).get(),
       n(db.collection("feedback").where("status", "==", "new")),
     ]);
     const result: Counts = {
@@ -131,7 +135,7 @@ const counts: Op = {
       flagged: waitingDocs.docs.filter((d) => flagged(d.get("screening"))).length,
       stuck,
       marketReports,
-      sceneReports: sceneAll - sceneDone,
+      sceneReports: sceneDocs.docs.filter((d) => sceneReportOpen(d.data())).length,
       threads: threadsNew,
     };
     return result;

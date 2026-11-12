@@ -14,6 +14,7 @@ import { cleanUpMarket, deleteMarketAccount, reportListing } from "../../marketC
 import { MAX_ANON_REPORTS } from "../../reports";
 import { dayKey, rollUp, statsOf } from "../../marketUses";
 import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
+import { submissionView } from "../../adminRules";
 
 const deps = (flagged: MarketDeps["flagged"] = async () => false): MarketDeps => ({
   db, bucket, now: () => 1_000_000, flagged,
@@ -544,6 +545,19 @@ test("a flagged frame is recorded, not refused", async () => {
   assert.equal(doc.status, "waiting");
   assert.equal(doc.screening.frames.length, scene.frames.length);
   assert.equal(doc.screening.name, false);
+});
+
+test("the admin view of a real check names the flagged frames by file", async () => {
+  const shades = freshShades();
+  const pictures = await Promise.all(shades.map(image));
+  const m = await maker({ pack: await pack({}, shades) });
+  const verdict = async (i: { text?: string; image?: Buffer }) =>
+    i.image?.equals(pictures[1]) ? true : i.image?.equals(pictures[3]) ? ("violence" as const) : false;
+  const doc = await checked(m, { ...market().d, flagged: verdict });
+  assert.equal(doc.status, "waiting");
+  const v = submissionView(m.f.submissionId, doc);
+  assert.deepEqual(v.screening!.frames, [{ frame: "f001.webp", flag: "flagged" }, { frame: "f003.webp", flag: "violence" }]);
+  assert.equal(v.flagged, true);
 });
 
 // Seeds listing frames for the first `count` shades under `creator`; returns the listing id

@@ -10,10 +10,13 @@ export interface MarketConfig {
 }
 
 // Reviewing submissions. Times are milliseconds.
+// A flagged frame: `frame` is its file name in the scene (as the check writes it), `flag` "flagged" (the check's `true`)
+// or "violence" (extreme violence alone).
+export type FrameFlag = { frame: string; flag: "flagged" | "violence" };
 export type Screening = {
   name: boolean | "violence";
   idea: boolean | "violence";
-  frames: { frame: number; flag: string }[];
+  frames: FrameFlag[];
   copiedFrames: number;
   copiedListings: string[];
 };
@@ -115,7 +118,9 @@ export type PricingDoc = {
   waitMinutes: Record<string, [number, number]>;
 };
 export type PriceRow = { frames: number; sheet: number; ultra: number };
-export type PricingResult = { pricing: PricingDoc | null; seen: Seen };
+// config/pricing as stored: any field may be missing or of another kind (waitMinutes came later than the rest)
+export type StoredPricing = { [K in keyof PricingDoc]?: unknown } & Record<string, unknown>;
+export type PricingResult = { pricing: StoredPricing | null; seen: Seen };
 export type CheckPricingInput = { pricing: PricingDoc };
 export type CheckPricingResult = { problems: string[]; prices: PriceRow[] };
 export type SetPricingInput = { pricing: PricingDoc; seen: Seen };
@@ -141,6 +146,9 @@ export interface MessageView {
   at: number;
 }
 
+// The longest message, from the phone (feedback.ts) or a reply from the website
+export const MAX_TEXT = 2000;
+
 export type ThreadsInput = { before?: number };
 export type ThreadsResult = { items: ThreadView[] };
 export type ThreadResult = { thread: ThreadView; messages: MessageView[] };
@@ -157,7 +165,8 @@ export interface SceneReportView {
   anonCount: number;
   anonReasons: Record<string, number>;
   at: number;
-  reviewed: boolean;
+  reviewed: boolean; // false again once more reports arrive than when it was marked
+  newSinceReview: number; // reports since it was marked reviewed (0 when it never was)
   gone: boolean;
   description: string | null;
   style: string | null;
