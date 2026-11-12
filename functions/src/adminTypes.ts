@@ -58,3 +58,46 @@ export type Decision = {
   sets?: string[];
   rank?: number;
 };
+
+// Listings. `pack` and `stills` are storage paths.
+export interface ListingView {
+  id: string;
+  status: string;
+  name: string;
+  idea: string;
+  style: string;
+  handle: string;
+  frames: number;
+  bytes: number;
+  revision: number;
+  sets: string[];
+  rank: number;
+  uses: number;
+  week: number;
+  lastWeek: number;
+  hot: number;
+  publishedAt: number | null;
+  goneAt: number | null;
+  pack: string | null;
+  stills: string[];
+}
+
+export interface MarketReportView {
+  listingId: string;
+  name: string | null;
+  status: string | null;
+  count: number;
+  reasons: Record<string, number>;
+  anonCount: number;
+  anonReasons: Record<string, number>;
+  lastAt: number | null;
+}
+
+// A document's update time when it was read; null when it didn't exist
+export type Seen = string | null;
+
+export type ListingsInput = { status: "live" | "removed" | "withdrawn" };
+export type EditListingInput = { id: string; rank?: number; sets?: string[] };
+export type RemoveListingInput = { id: string };
+export type SetMarketConfigInput = { config: MarketConfig; seen: Seen };
+export type MarketConfigResult = { config: MarketConfig; seen: Seen };

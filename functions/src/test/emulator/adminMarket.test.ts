@@ -11,7 +11,7 @@ const at = (n: number) => Timestamp.fromMillis(n);
 const shelves = { collections: [{ id: "animals", label: "Animals", order: 1 }] };
 
 async function wipe() {
-  for (const c of ["submissions", "sceneJobs", "adminLog", "config"]) {
+  for (const c of ["submissions", "sceneJobs", "adminLog", "config", "listings", "marketReports"]) {
     const snap = await db.collection(c).get();
     await Promise.all(snap.docs.map((d) => d.ref.delete()));
   }
@@ -114,4 +114,67 @@ test("a submission's detail gives the checked copy, never the upload", async () 
   const bare = await run({ op: "submission", id: "bare" });
   assert.deepEqual([bare.pack, bare.stills, bare.job], [null, [], null]);
   await assert.rejects(run({ op: "submission", id: "missing" }), { code: "not-found" });
+});
+
+// Listings, reports
+const listing = (extra: Record<string, unknown> = {}) => ({
+  status: "live", name: "Cat", idea: "a cat", style: "CARTOON", handle: "@doompet", creator: "c1", frames: 10, bytes: 1000, revision: 2,
+  sets: [], rank: 0, uses: 5, week: 3, lastWeek: 1, hot: 2.5, publishedAt: at(5000), pack: "market/l1/r2.doompet",
+  stills: ["market/l1/r2/s0.webp"], stages: [0, 0.5], ...extra,
+});
+
+test("listings come newest first by status", async () => {
+  await db.doc("listings/a").set(listing({ publishedAt: at(1000) }));
+  await db.doc("listings/b").set(listing({ publishedAt: at(3000) }));
+  await db.doc("listings/c").set(listing({ status: "removed", goneAt: at(9000) }));
+  const { items } = await run({ op: "listings", status: "live" });
+  assert.deepEqual(items.map((i: any) => i.id), ["b", "a"]);
+  assert.equal(items[0].publishedAt, 3000);
+  assert.equal(items[0].pack, "market/l1/r2.doompet");
+  assert.equal("creator" in items[0], false);
+  const gone = await run({ op: "listings", status: "removed" });
+  assert.equal(gone.items[0].goneAt, 9000);
+  await assert.rejects(run({ op: "listings", status: "checking" }), { code: "invalid-argument" });
+});
+
+test("removing takes a live listing down and only writes its status", async () => {
+  await db.doc("listings/l1").set(listing());
+  const before = (await db.doc("listings/l1").get()).data()!;
+  await run({ op: "removeListing", id: "l1" });
+  const after = (await db.doc("listings/l1").get()).data()!;
+  assert.deepEqual(after, { ...before, status: "removed" });
+  assert.equal((await db.collection("adminLog").get()).size, 1);
+});
+
+test("removing a listing that is already gone is refused", async () => {
+  await db.doc("listings/l1").set(listing({ status: "withdrawn" }));
+  const before = (await db.doc("listings/l1").get()).data()!;
+  await assert.rejects(run({ op: "removeListing", id: "l1" }), { code: "failed-precondition" });
+  assert.deepEqual((await db.doc("listings/l1").get()).data(), before);
+  await assert.rejects(run({ op: "removeListing", id: "nope" }), { code: "not-found" });
+});
+
+test("a live listing's rank and shelves can change; a shelf that doesn't exist is refused", async () => {
+  await db.doc("config/market").set(shelves);
+  await db.doc("listings/l1").set(listing());
+  await run({ op: "editListing", id: "l1", rank: 4, sets: ["animals"] });
+  const d = (await db.doc("listings/l1").get()).data()!;
+  assert.deepEqual([d.rank, d.sets, d.name], [4, ["animals"], "Cat"]);
+  await assert.rejects(run({ op: "editListing", id: "l1", sets: ["gone"] }), { code: "invalid-argument" });
+  await assert.rejects(run({ op: "editListing", id: "l1", rank: 1.5 }), { code: "invalid-argument" });
+  assert.equal((await db.doc("listings/l1").get()).get("rank"), 4);
+  await db.doc("listings/l2").set(listing({ status: "removed" }));
+  await assert.rejects(run({ op: "editListing", id: "l2", rank: 1 }), { code: "failed-precondition" });
+});
+
+test("reports list their tallies and the listing's name, and nothing from by/", async () => {
+  await db.doc("listings/l1").set(listing({ name: "Wet Cat" }));
+  await db.doc("marketReports/l1").set({ count: 2, reasons: { sexual: 1, other: 1 }, anonCount: 1, anonReasons: { other: 1 }, lastAt: at(7000) });
+  await db.doc("marketReports/l1/by/u1").set({ uid: "u1", at: at(7000) });
+  await db.doc("marketReports/l2").set({ count: 1, reasons: { other: 1 }, anonCount: 0, anonReasons: {}, lastAt: at(8000) });
+  const result = await run({ op: "marketReports" });
+  assert.deepEqual(result.items.map((i: any) => i.listingId), ["l2", "l1"]);
+  assert.deepEqual(result.items[1], { listingId: "l1", name: "Wet Cat", status: "live", count: 2, reasons: { sexual: 1, other: 1 }, anonCount: 1, anonReasons: { other: 1 }, lastAt: 7000 });
+  assert.equal(result.items[0].name, null);
+  assert.equal(JSON.stringify(result).includes("u1"), false);
 });

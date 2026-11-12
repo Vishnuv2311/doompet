@@ -3,7 +3,7 @@ import { DocumentData, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { Op } from "./admin";
 import type { Ok, SubmissionDetail, SubmissionView } from "./adminTypes";
-import { decisionProblem, editsProblem, submissionView } from "./adminRules";
+import { decisionProblem, editsProblem, listingView, reportView, submissionView } from "./adminRules";
 import { parseMarketConfig } from "./marketEdit";
 
 const QUEUE_MAX = 200;
@@ -142,4 +142,68 @@ const requeue: Op = {
   },
 };
 
-export const marketOps: Record<string, Op> = { queue, submissions, submission, decide, fixSubmission, requeue };
+const LISTING_STATUSES = ["live", "removed", "withdrawn"];
+const LISTINGS_MAX = 300;
+const REPORTS_MAX = 200;
+
+const listingId = (input: Record<string, unknown>) => {
+  const id = input.id;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new HttpsError("invalid-argument", "That isn't a listing.");
+  return id;
+};
+const noListing = () => new HttpsError("not-found", "That listing isn't there.");
+const notLive = () => new HttpsError("failed-precondition", "That listing isn't live");
+
+const listings: Op = {
+  write: false,
+  async run({ db }, input) {
+    const status = input.status;
+    if (typeof status !== "string" || !LISTING_STATUSES.includes(status)) throw new HttpsError("invalid-argument", "That isn't a list of listings.");
+    const snap = await db.collection("listings").where("status", "==", status).orderBy("publishedAt", "desc").limit(LISTINGS_MAX).get();
+    return { items: snap.docs.map((d) => listingView(d.id, d.data())) };
+  },
+};
+
+const editListing: Op = {
+  write: true,
+  async run({ db }, input) {
+    const ref = db.doc(`listings/${listingId(input)}`);
+    const edits = given(input, ["rank", "sets"]);
+    await db.runTransaction(async (tx) => {
+      const [snap, config] = await Promise.all([tx.get(ref), tx.get(db.doc("config/market"))]);
+      if (!snap.exists) throw noListing();
+      if (snap.get("status") !== "live") throw notLive();
+      // editsProblem checks name too, so hand it the stored one
+      const problem = editsProblem(edits, { name: snap.get("name"), idea: snap.get("idea"), rank: snap.get("rank"), sets: snap.get("sets") }, shelvesOf(config.data()));
+      if (problem) throw bad(problem);
+      tx.update(ref, edits);
+    });
+    return OK;
+  },
+};
+
+const removeListing: Op = {
+  write: true,
+  async run({ db }, input) {
+    const ref = db.doc(`listings/${listingId(input)}`);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw noListing();
+      if (snap.get("status") !== "live") throw notLive();
+      // The onListingUpdated trigger deletes the files and starts goneAt
+      tx.update(ref, { status: "removed" });
+    });
+    return OK;
+  },
+};
+
+const marketReports: Op = {
+  write: false,
+  async run({ db }) {
+    const snap = await db.collection("marketReports").orderBy("lastAt", "desc").limit(REPORTS_MAX).get();
+    const listingDocs = await Promise.all(snap.docs.map((d) => db.doc(`listings/${d.id}`).get()));
+    return { items: snap.docs.map((d, i) => reportView(d.id, d.data(), listingDocs[i].data())) };
+  },
+};
+
+export const marketOps: Record<string, Op> = { queue, submissions, submission, decide, fixSubmission, requeue, listings, editListing, removeListing, marketReports };

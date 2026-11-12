@@ -5,6 +5,8 @@ import { Firestore, Timestamp } from "firebase-admin/firestore";
 import type { getStorage } from "firebase-admin/storage";
 import { HttpsError } from "firebase-functions/v2/https";
 import { marketOps } from "./adminMarket";
+import { settingsOps } from "./adminSettings";
+import type { Seen } from "./adminTypes";
 
 type Bucket = ReturnType<ReturnType<typeof getStorage>["bucket"]>;
 
@@ -29,8 +31,27 @@ export async function verifiedAuth(header: string | undefined, verify: (token: s
 
 export const isAdmin =(auth: Auth): boolean => auth?.token?.admin === true;
 
+// Writes some top-level fields of config/{name}. `seen` is the update time the site read (null: no document then); if the
+// document changed since, nothing is written. An existing document is updated (named fields replaced whole, others stay).
+export async function saveConfig(deps: AdminDeps, name: string, seen: Seen, fields: Record<string, unknown>, ctx: Ctx): Promise<{ seen: Seen }> {
+  const ref = deps.db.doc(`config/${name}`);
+  await deps.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (updateTimeOf(snap) !== seen) throw new HttpsError("aborted", "Changed somewhere else. Reload and try again.");
+    const before: Record<string, unknown> = {};
+    for (const k of Object.keys(fields)) before[k] = snap.get(k) ?? null;
+    ctx.note({ before, after: fields });
+    if (snap.exists) tx.update(ref, fields);
+    else tx.set(ref, fields);
+  });
+  return { seen: updateTimeOf(await ref.get()) };
+}
+
+export const updateTimeOf = (snap: { exists: boolean; updateTime?: Timestamp }): Seen =>
+  snap.exists && snap.updateTime ? `${snap.updateTime.seconds}.${String(snap.updateTime.nanoseconds).padStart(9, "0")}` : null;
+
 // Later tasks add their operations here
-export const OPS: Record<string, Op> = { ...marketOps };
+export const OPS: Record<string, Op> = { ...marketOps, ...settingsOps };
 
 export async function runAdmin(deps: AdminDeps, auth: Auth, data: unknown, ops: Record<string, Op> = OPS): Promise<unknown> {
   if (!auth || !isAdmin(auth)) throw new HttpsError("permission-denied", "This account isn't an admin.");

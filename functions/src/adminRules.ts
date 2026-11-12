@@ -1,7 +1,7 @@
 // What the admin website's review operations check and show. Pure: no Firestore reads, no sharp, no googleapis.
 import type { DocumentData } from "firebase-admin/firestore";
-import type { Screening, SubmissionView } from "./adminTypes";
-import { editProblem } from "./marketEdit";
+import type { ListingView, MarketReportView, Screening, SubmissionView } from "./adminTypes";
+import { editProblem, whole } from "./marketEdit";
 
 export const REFUSAL_REASONS: readonly string[] = ["copied", "real_person_no_consent", "sexual", "violent", "hate", "broken", "other"];
 export const MAX_NOTE = 300;
@@ -73,6 +73,77 @@ export function editsProblem(d: Record<string, unknown>, stored: DocumentData, c
   const pick = (k: string) => (d[k] !== undefined ? d[k] : stored[k]);
   const p = editProblem({ name: pick("name"), idea: pick("idea"), rank: pick("rank"), sets: pick("sets") }, collections);
   return p ? SENTENCES[p] : null;
+}
+
+const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const count = (v: unknown): number => num(v) ?? 0;
+const tally = (v: unknown): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(obj(v))) if (typeof n === "number" && Number.isFinite(n)) out[k] = n;
+  return out;
+};
+const orNull = (v: unknown): number | null => (v && typeof (v as { toMillis?: unknown }).toMillis === "function" ? (v as { toMillis(): number }).toMillis() : null);
+
+// Copies named fields only (never `creator`), like submissionView
+export function listingView(id: string, doc: DocumentData): ListingView {
+  return {
+    id,
+    status: str(doc.status) ?? "",
+    name: str(doc.name) ?? "",
+    idea: str(doc.idea) ?? "",
+    style: str(doc.style) ?? "",
+    handle: str(doc.handle) ?? "",
+    frames: count(doc.frames),
+    bytes: count(doc.bytes),
+    revision: count(doc.revision),
+    sets: arr(doc.sets),
+    rank: count(doc.rank),
+    uses: count(doc.uses),
+    week: count(doc.week),
+    lastWeek: count(doc.lastWeek),
+    hot: count(doc.hot),
+    publishedAt: orNull(doc.publishedAt),
+    goneAt: orNull(doc.goneAt),
+    pack: str(doc.pack),
+    stills: arr(doc.stills),
+  };
+}
+
+export function reportView(listingId: string, doc: DocumentData, listing: DocumentData | undefined): MarketReportView {
+  return {
+    listingId,
+    name: listing ? str(listing.name) : null,
+    status: listing ? str(listing.status) : null,
+    count: count(doc.count),
+    reasons: tally(doc.reasons),
+    anonCount: count(doc.anonCount),
+    anonReasons: tally(doc.anonReasons),
+    lastAt: orNull(doc.lastAt),
+  };
+}
+
+// Stricter than parseMarketConfig on purpose: the reader repairs, the site refuses.
+export function marketConfigProblems(raw: unknown): string[] {
+  const c = obj(raw);
+  const out: string[] = [];
+  if (!whole(c.termsVersion)) out.push("The rules version is a whole number, 0 or more");
+  if (!whole(c.maxWaiting) || c.maxWaiting < 1) out.push("Most waiting is a whole number, 1 or more");
+  if (!whole(c.maxPerDay) || c.maxPerDay < 1) out.push("Most per day is a whole number, 1 or more");
+  if (!Array.isArray(c.collections) || c.collections.length > 50) {
+    out.push("There can be at most 50 shelves");
+    return out;
+  }
+  const seen = new Set<string>();
+  for (const item of c.collections) {
+    const o = obj(item);
+    const { id, label } = o;
+    if (typeof id !== "string" || !/^[a-z0-9-]{1,30}$/.test(id) || id === "all" || id === "rest") out.push("A shelf id is 1 to 30 lowercase letters, digits or dashes, and not all or rest");
+    else if (seen.has(id)) out.push(`Two shelves share the id ${id}`);
+    else seen.add(id);
+    if (typeof label !== "string" || label.length < 1 || label.length > 30 || label !== label.trim()) out.push("A shelf name is 1 to 30 characters with no space at the ends");
+    if (typeof o.order !== "number" || !Number.isInteger(o.order)) out.push("A shelf order is a whole number");
+  }
+  return out;
 }
 
 export function decisionProblem(d: Record<string, unknown>, stored: DocumentData, collections: Set<string>): string | null {
