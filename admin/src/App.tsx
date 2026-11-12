@@ -1,12 +1,13 @@
 import { GoogleAuthProvider, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from "firebase/auth";
 import { useEffect, useState } from "react";
 import { auth, DEV } from "./firebase";
+import { OFFLINE } from "./problem";
 import { parseRoute, routeHash, type Route } from "./route";
 import { Home, useCounts } from "./screens/Home";
 import { Button } from "./ui/Button";
 import { ProblemLine } from "./ui/ProblemLine";
 
-type Who = { state: "loading" } | { state: "out" } | { state: "plain"; user: User } | { state: "admin"; user: User };
+type Who = { state: "loading" } | { state: "out"; problem?: string } | { state: "plain"; user: User } | { state: "admin"; user: User };
 
 function useWho(): Who {
   const [who, setWho] = useState<Who>({ state: "loading" });
@@ -14,9 +15,14 @@ function useWho(): Who {
     () =>
       onAuthStateChanged(auth, async (user) => {
         if (!user) return setWho({ state: "out" });
-        // Only chooses what to draw; the server decides.
-        const token = await user.getIdTokenResult();
-        setWho(token.claims.admin === true ? { state: "admin", user } : { state: "plain", user });
+        // Only chooses what to draw; the server decides. A slow answer for an earlier user must not overwrite a later one.
+        try {
+          const token = await user.getIdTokenResult();
+          if (auth.currentUser !== user) return;
+          setWho(token.claims.admin === true ? { state: "admin", user } : { state: "plain", user });
+        } catch {
+          if (auth.currentUser === user) setWho({ state: "out", problem: OFFLINE });
+        }
       }),
     [],
   );
@@ -33,8 +39,8 @@ function useRoute(): Route {
   return route;
 }
 
-function SignIn() {
-  const [problem, setProblem] = useState<string | null>(null);
+function SignIn({ first }: { first?: string }) {
+  const [problem, setProblem] = useState<string | null>(first ?? null);
   const [busy, setBusy] = useState(false);
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -100,7 +106,7 @@ function Shell() {
 export function App() {
   const who = useWho();
   if (who.state === "loading") return <p className="p-4">Loading…</p>;
-  if (who.state === "out") return <SignIn />;
+  if (who.state === "out") return <SignIn first={who.problem} />;
   if (who.state === "plain")
     return (
       <main className="p-4 max-w-sm mx-auto">

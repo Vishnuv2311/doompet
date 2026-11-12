@@ -53,7 +53,12 @@ const packBytes = readFileSync(join(ROOT, "docs/scene-format/examples/server-mad
 const frames = unzipSync(new Uint8Array(packBytes));
 const still0 = Buffer.from(frames["f000.webp"]);
 const still1 = Buffer.from(frames["f001.webp"]);
-const put = (path, data, contentType) => bucket.file(path).save(data, { contentType });
+// Every seeded file must be one the file server serves, or the smoke can't open it (needs `npm run build` in functions/)
+const { allowedFile } = require(join(ROOT, "functions/lib/adminRules.js"));
+const put = (path, data, contentType) => {
+  if (!allowedFile(path)) throw new Error(`adminFile would refuse the seeded path ${path}`);
+  return bucket.file(path).save(data, { contentType });
+};
 
 const at = (n) => Timestamp.fromMillis(1_800_000_000_000 + n * 60_000);
 const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -65,21 +70,21 @@ const submissions = [
   { id: ID(3), name: "Sad Cloud", idea: "A rain cloud that cries", screening: noScreen, n: 3 },
 ];
 for (const s of submissions) {
-  const files = `submissions/u-maker/${s.id}/run1/`;
+  const files = `submissions/umaker/${s.id}/run1/`;
   await put(`${files}clean.doompet`, packBytes, "application/zip");
   await put(`${files}s0.webp`, still0, "image/webp");
   await put(`${files}s1.webp`, still1, "image/webp");
   const { n, ...rest } = s;
-  await db.doc(`submissions/${s.id}`).set({ uid: "u-maker", style: "CARTOON", madeWith: "your_ai", status: "waiting", handle: "maker", frames: 2, bytes: packBytes.length, at: at(n), files, sets: [], rank: 0, ...rest });
+  await db.doc(`submissions/${s.id}`).set({ uid: "umaker", style: "CARTOON", madeWith: "your_ai", status: "waiting", handle: "maker", frames: 2, bytes: packBytes.length, at: at(n), files, sets: [], rank: 0, ...rest });
 }
 
 // A pack that won't open
 const broken = ID(4);
-await put(`submissions/u-maker/${broken}/run1/clean.doompet`, randomBytes(10), "application/zip");
-await db.doc(`submissions/${broken}`).set({ uid: "u-maker", name: "Broken Pack", idea: "", style: "CLAY", madeWith: "your_ai", status: "waiting", handle: "maker", at: at(4), files: `submissions/u-maker/${broken}/run1/`, sets: [], rank: 0, screening: noScreen });
+await put(`submissions/umaker/${broken}/run1/clean.doompet`, randomBytes(10), "application/zip");
+await db.doc(`submissions/${broken}`).set({ uid: "umaker", name: "Broken Pack", idea: "", style: "CLAY", madeWith: "your_ai", status: "waiting", handle: "maker", at: at(4), files: `submissions/umaker/${broken}/run1/`, sets: [], rank: 0, screening: noScreen });
 
 // Approved but not published
-await db.doc(`submissions/${ID(5)}`).set({ uid: "u-maker", name: "Stuck Fox", idea: "A fox in the rain", style: "CARTOON", madeWith: "our_ai", status: "approved", publishProblem: "name", handle: "maker", at: at(5), sets: [], rank: 0, screening: noScreen });
+await db.doc(`submissions/${ID(5)}`).set({ uid: "umaker", name: "Stuck Fox", idea: "A fox in the rain", style: "CARTOON", madeWith: "our_ai", status: "approved", publishProblem: "name", handle: "maker", at: at(5), sets: [], rank: 0, screening: noScreen });
 
 // 4. Config
 await db.doc("config/market").set({ collections: [{ id: "animals", label: "Animals", order: 1 }, { id: "trending", label: "Trending", order: 2 }], termsVersion: 1, maxWaiting: 3, maxPerDay: 10 });
@@ -116,9 +121,9 @@ await db.doc("feedback/t-done/messages/m2").set({ from: "dev", text: "On the lis
 
 // 7. Scene reports: one with its job, one whose job is gone
 const job = ID(9);
-await put(`results/u-maker/${job}/r1.doompet`, packBytes, "application/zip");
-await db.doc(`sceneJobs/${job}`).set({ uid: "u-maker", description: "A snowman in the sun", style: "PIXEL", frames: 10 });
-await db.doc(`sceneReports/${job}`).set({ jobId: job, uid: "u-maker", revision: 1, found: true, reason: "violent", count: 1, reasons: { violent: 1 }, anonCount: 0, anonReasons: {}, at: at(30) });
-await db.doc("sceneReports/job-gone").set({ jobId: "job-gone", uid: "u-maker", revision: 1, found: true, reason: "other", count: 1, reasons: { other: 1 }, anonCount: 0, anonReasons: {}, at: at(31) });
+await put(`results/umaker/${job}/r1.doompet`, packBytes, "application/zip");
+await db.doc(`sceneJobs/${job}`).set({ uid: "umaker", description: "A snowman in the sun", style: "PIXEL", frames: 10 });
+await db.doc(`sceneReports/${job}`).set({ jobId: job, uid: "umaker", revision: 1, found: true, reason: "violent", count: 1, reasons: { violent: 1 }, anonCount: 0, anonReasons: {}, at: at(30) });
+await db.doc("sceneReports/job-gone").set({ jobId: "job-gone", uid: "umaker", revision: 1, found: true, reason: "other", count: 1, reasons: { other: 1 }, anonCount: 0, anonReasons: {}, at: at(31) });
 
 console.log("Seeded: admin@doompet.test / admin-test-pass (admin), plain@doompet.test / plain-test-pass (plain).");

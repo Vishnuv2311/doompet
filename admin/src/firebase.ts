@@ -3,8 +3,14 @@ import { connectAuthEmulator, getAuth } from "firebase/auth";
 import { connectFunctionsEmulator, getFunctions } from "firebase/functions";
 import { firebaseConfig } from "./firebaseConfig";
 
-// The dev build only ever talks to the emulators, under a demo project. No build points a dev server at production.
-export const DEV = import.meta.env.DEV;
+// The dev server only ever talks to the emulators, under a demo project. __ADMIN_DEV__ comes from vite.config.ts.
+export const DEV = __ADMIN_DEV__;
+
+// A page served from this computer must never use the production config, whatever flipped the flag.
+if (!DEV && ["localhost", "127.0.0.1"].includes(location.hostname)) {
+  throw new Error("Refusing to start: this page is on localhost but would use the production Firebase config.");
+}
+
 const config = DEV ? { apiKey: "demo-key", authDomain: "localhost", projectId: "demo-doompet", appId: "demo" } : firebaseConfig;
 
 export const app = initializeApp(config);

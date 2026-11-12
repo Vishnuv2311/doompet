@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5195 --strictPort",
-    "emu": "cd .. && firebase emulators:start --only auth,functions,firestore,storage --project demo-doompet",
+    "emu": "npm --prefix ../functions run build && cd .. && JAVA_HOME=\"${JAVA_HOME_21:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}\" firebase emulators:start --only auth,functions,firestore,storage --project demo-doompet",
     "seed": "node scripts/seed.mjs",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build"

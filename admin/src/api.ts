@@ -1,26 +1,8 @@
 import { httpsCallable } from "firebase/functions";
 import { auth, fileUrl, functions } from "./firebase";
+import { OFFLINE, Problem, problemOf } from "./problem";
 
-export class Problem extends Error {
-  code: string;
-  constructor(message: string, code: string) {
-    super(message);
-    this.code = code;
-  }
-}
-
-const SHOWN = ["invalid-argument", "failed-precondition", "not-found", "aborted"];
-const OFFLINE = "Can't reach the server.";
-
-function problemOf(e: unknown): Problem {
-  if (e instanceof Problem) return e;
-  const raw = (e as { code?: unknown }).code;
-  const code = typeof raw === "string" ? raw.replace(/^functions\//, "") : "unknown";
-  if (SHOWN.includes(code)) return new Problem((e as Error).message, code);
-  if (code === "permission-denied" || code === "unauthenticated") return new Problem("This account can't do that.", code);
-  if (code === "unavailable" || code === "deadline-exceeded") return new Problem(OFFLINE, code);
-  return new Problem("Something went wrong. Try again.", code);
-}
+export { Problem };
 
 export async function call<T>(op: string, input: Record<string, unknown> = {}): Promise<T> {
   try {
