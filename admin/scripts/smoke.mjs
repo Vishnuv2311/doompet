@@ -122,6 +122,10 @@ const sections = [
       await page.goto(`${URL_}/#/listings/listing-wet-cat`);
       await page.locator("canvas").waitFor();
       check(true, "the listing panel opens its player");
+      await page.getByLabel("Rank").fill("7");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText("Saved.").waitFor();
+      check((await page.locator("canvas").count()) === 1 && (await page.getByText("Opening the scene…").count()) === 0, "saving a rank keeps the player");
       await page.getByRole("button", { name: "Remove from the market" }).click();
       const box = page.getByRole("alertdialog");
       check((await box.innerText()).includes("Its files are deleted now and can't be brought back. Copies people already installed keep working."), "removing asks first");

@@ -6,7 +6,7 @@ import { Confirm } from "../ui/Confirm";
 import { Field } from "../ui/Field";
 import { ProblemLine } from "../ui/ProblemLine";
 import { Row } from "../ui/Row";
-import { move, shelfId, usedBy, type Shelf } from "./shelves";
+import { move, shelfId, shelfProblem, usedBy, type Shelf } from "./shelves";
 
 const INPUT = "block w-full border border-stone-300 rounded p-2 bg-white text-base";
 const CHANGED = "Changed somewhere else. Reload and try again.";
@@ -24,7 +24,8 @@ export function MarketSettings() {
   const [termsWas, setTermsWas] = useState(0);
   const [maxWaiting, setMaxWaiting] = useState("3");
   const [maxPerDay, setMaxPerDay] = useState("10");
-  const [uses, setUses] = useState<Record<string, number>>({});
+  const [uses, setUses] = useState<Record<string, number> | null>(null);
+  const [usesProblem, setUsesProblem] = useState<string | null>(null);
   const [newLabel, setNewLabel] = useState("");
   const [addProblem, setAddProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | string | null>(null);
@@ -43,7 +44,7 @@ export function MarketSettings() {
     try {
       const [r, live] = await Promise.all([
         call<MarketConfigResult>("getMarketConfig"),
-        call<{ items: ListingView[] }>("listings", { status: "live" }).catch(() => ({ items: [] as ListingView[] })),
+        call<{ items: ListingView[] }>("listings", { status: "live" }).catch(() => null),
       ]);
       if (mine !== generation.current) return;
       const list = r.config.collections.slice().sort((a, b) => a.order - b.order).map((s, i) => ({ ...s, order: i + 1 }));
@@ -54,7 +55,8 @@ export function MarketSettings() {
       setTermsWas(r.config.termsVersion);
       setMaxWaiting(String(r.config.maxWaiting));
       setMaxPerDay(String(r.config.maxPerDay));
-      setUses(usedBy(live.items));
+      setUses(live ? usedBy(live.items) : null);
+      setUsesProblem(live ? null : "Couldn't check which shelves are in use.");
       setLoaded(true);
     } catch (e) {
       if (mine === generation.current) setProblem(e as Problem);
@@ -68,11 +70,9 @@ export function MarketSettings() {
 
   const add = () => {
     const label = newLabel.trim();
+    const bad = shelfProblem(label, shelves.map((s) => s.id));
+    if (bad) return setAddProblem(bad);
     const id = shelfId(label);
-    if (!label || !id) return setAddProblem("Give the shelf a name with letters or digits.");
-    if (label.length > LABEL_MAX) return setAddProblem(`A shelf name is at most ${LABEL_MAX} characters.`);
-    if (id === "all" || id === "rest") return setAddProblem("That name can't be used.");
-    if (shelves.some((s) => s.id === id)) return setAddProblem("That shelf is already there.");
     if (shelves.length >= SHELVES_MAX) return setAddProblem(`There can be at most ${SHELVES_MAX} shelves.`);
     setAddProblem(null);
     setShelves([...shelves, { id, label, order: shelves.length + 1 }]);
@@ -125,6 +125,7 @@ export function MarketSettings() {
       </Field>
 
       <h2 className="font-semibold mt-4">Shelves</h2>
+      <ProblemLine problem={usesProblem} />
       <ul data-list="shelves" className="p-0 m-0">
         {shelves.map((s, i) => (
           <li key={s.id} data-shelf={s.id} className="list-none">
@@ -133,12 +134,12 @@ export function MarketSettings() {
                 <input aria-label={`Name of ${s.id}`} className={INPUT} value={s.label} onChange={(e) => relabel(s.id, e.target.value)} />
                 <div className="text-xs text-stone-600">
                   Id <input aria-label={`Id of ${s.id}`} readOnly className="bg-transparent w-40" value={s.id} />
-                  {saved.has(s.id) ? "" : " · new"} · {uses[s.id] ?? 0} live
+                  {saved.has(s.id) ? "" : " · new"}{uses ? ` · ${uses[s.id] ?? 0} live` : ""}
                 </div>
               </div>
               <Button disabled={i === 0} onClick={() => setShelves(move(shelves, s.id, -1))}>Up</Button>
               <Button disabled={i === shelves.length - 1} onClick={() => setShelves(move(shelves, s.id, 1))}>Down</Button>
-              {uses[s.id] ? (
+              {uses && uses[s.id] ? (
                 <Confirm
                   title={`Remove ${s.label}?`}
                   body={`${uses[s.id]} live ${uses[s.id] === 1 ? "scene is" : "scenes are"} on it. ${uses[s.id] === 1 ? "It falls" : "They fall"} to "More scenes".`}
@@ -147,7 +148,7 @@ export function MarketSettings() {
                   onConfirm={() => remove(s.id)}
                 />
               ) : (
-                <Button danger onClick={() => remove(s.id)}>Remove</Button>
+                <Button danger disabled={!uses && saved.has(s.id)} onClick={() => remove(s.id)}>Remove</Button>
               )}
             </Row>
           </li>

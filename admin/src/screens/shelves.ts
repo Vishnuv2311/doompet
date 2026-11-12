@@ -19,6 +19,19 @@ export function move(shelves: Shelf[], id: string, by: -1 | 1): Shelf[] {
   return list.map((s, i) => ({ ...s, order: i + 1 }));
 }
 
+export const SHELF_LABEL_MAX = 30;
+
+/** Why a new shelf can't be added with this label, or null. `taken` holds every id already on the list (saved or just added). */
+export function shelfProblem(label: string, taken: string[]): string | null {
+  const text = label.trim();
+  const id = shelfId(text);
+  if (!text || !id) return "Give the shelf a name with letters or digits.";
+  if (text.length > SHELF_LABEL_MAX) return `A shelf name is at most ${SHELF_LABEL_MAX} characters.`;
+  if (id === "all" || id === "rest") return "That name can't be used.";
+  if (taken.includes(id)) return "That shelf is already there.";
+  return null;
+}
+
 /** How many of the given (live) listings sit on each shelf id. */
 export function usedBy(listings: ListingView[]): Record<string, number> {
   const out: Record<string, number> = {};

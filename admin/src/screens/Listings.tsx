@@ -170,7 +170,8 @@ function Panel({ id }: { id: string }) {
     setSaved(false);
     try {
       await call("editListing", edits);
-      await load();
+      // Only the fields change: the pack stays as it is, so the player keeps going
+      setListing({ ...listing, ...(edits.rank !== undefined ? { rank: edits.rank as number } : {}), ...(edits.sets !== undefined ? { sets: edits.sets as string[] } : {}) });
       setSaved(true);
     } catch (e) {
       fail(e);
@@ -250,6 +251,7 @@ export function Listings({ id }: { id?: string }) {
   const [reports, setReports] = useState<MarketReportView[] | null>(null);
   const [shelfNames, setShelfNames] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [reportsProblem, setReportsProblem] = useState<string | null>(null);
   const generation = useRef(0);
 
   const load = useCallback(async (t: Tab) => {
@@ -264,10 +266,11 @@ export function Listings({ id }: { id?: string }) {
       } else {
         const [r, rep] = await Promise.all([
           call<{ items: ListingView[] }>("listings", { status: t }),
-          t === "live" ? call<{ items: MarketReportView[] }>("marketReports").catch(() => null) : Promise.resolve(null),
+          t === "live" ? call<{ items: MarketReportView[] }>("marketReports").catch(() => "failed" as const) : Promise.resolve(null),
         ]);
         if (mine !== generation.current) return;
-        if (rep) setReports(rep.items);
+        setReportsProblem(rep === "failed" ? "Report counts didn't load." : null);
+        if (rep && rep !== "failed") setReports(rep.items);
         setItems(r.items);
       }
     } catch (e) {
@@ -308,6 +311,7 @@ export function Listings({ id }: { id?: string }) {
         ))}
       </div>
       <ProblemLine problem={problem} />
+      {tab === "live" ? <ProblemLine problem={reportsProblem} /> : null}
       {!loaded && !problem ? <p>Loading…</p> : empty && !problem ? <p>Nothing here.</p> : null}
       <ul data-list={tab} className="p-0 m-0">
         {tab === "reported"
