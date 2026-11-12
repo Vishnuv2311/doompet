@@ -232,3 +232,11 @@ test("a permanent push error drops the token; a temporary one rethrows and keeps
   await replyArrived(perm.deps, t.threadId, { from: "dev", at: Timestamp.fromMillis(NOW + 2) });
   assert.equal((await threadDoc(t.threadId)).pushToken, null);
 });
+
+test("a new message from the person makes a done thread new again", async () => {
+  const t = thread();
+  await sendMessage(deps, message(t));
+  await db.collection("feedback").doc(t.threadId).update({ status: "done" });
+  await sendMessage(deps, message(t));
+  assert.equal((await db.doc(`feedback/${t.threadId}`).get()).get("status"), "new");
+});

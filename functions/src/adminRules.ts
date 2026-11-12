@@ -1,6 +1,6 @@
 // What the admin website's review operations check and show. Pure: no Firestore reads, no sharp, no googleapis.
 import type { DocumentData } from "firebase-admin/firestore";
-import type { ListingView, MarketReportView, Screening, SubmissionView } from "./adminTypes";
+import type { ListingView, MarketReportView, MessageView, Screening, SubmissionView, ThreadView } from "./adminTypes";
 import { isId } from "./marketIds";
 import { editProblem, whole } from "./marketEdit";
 
@@ -171,4 +171,24 @@ export function allowedFile(path: unknown): path is string {
   // the id segment (submission or job) is a UUID
   const parts = path.split("/");
   return parts[0] === "market" || isId(parts[2]);
+}
+
+// Copies named fields only: never secretHash, pushToken, dayKey or dayCount. canPush says only whether a reply can ring the phone.
+export function threadView(id: string, doc: DocumentData): ThreadView {
+  return {
+    id,
+    kind: str(doc.kind) ?? "other",
+    status: str(doc.status) ?? "new",
+    lastFrom: str(doc.lastFrom) ?? "user",
+    appVersion: str(doc.appVersion) ?? "",
+    sdk: num(doc.sdk) ?? 0,
+    model: str(doc.model) ?? "",
+    createdAt: millis(doc.createdAt),
+    lastAt: millis(doc.lastAt),
+    canPush: typeof doc.pushToken === "string",
+  };
+}
+
+export function messageView(id: string, doc: DocumentData): MessageView {
+  return { id, from: doc.from === "dev" ? "dev" : "user", text: str(doc.text) ?? "", at: millis(doc.at) };
 }

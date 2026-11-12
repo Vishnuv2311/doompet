@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { Timestamp } from "firebase-admin/firestore";
-import { allowedFile, decisionProblem, flagged, marketConfigProblems, submissionView } from "../adminRules";
+import { allowedFile, decisionProblem, flagged, marketConfigProblems, submissionView, threadView } from "../adminRules";
 import { parseMarketConfig } from "../marketEdit";
 
 test("what counts as flagged", () => {
@@ -38,7 +38,7 @@ test("a decision's checks", () => {
 test("the admin files load no sharp, openai or googleapis", () => {
   // A fresh process, so no other test file has loaded them first
   const script = `
-    for (const f of ["admin", "adminMarket", "adminConfig", "adminRules", "adminSettings", "adminFile", "marketEdit"]) require("./lib/" + f + ".js");
+    for (const f of ["admin", "adminMarket", "adminConfig", "adminRules", "adminSettings", "adminInbox", "adminFile", "marketEdit"]) require("./lib/" + f + ".js");
     const bad = Object.keys(require.cache).filter((p) => /\\/node_modules\\/(sharp|openai|googleapis)\\//.test(p));
     console.log(JSON.stringify(bad));`;
   const out = execFileSync(process.execPath, ["-e", script], { cwd: process.cwd(), encoding: "utf8" });
@@ -73,4 +73,10 @@ test("only a reviewer's files can be opened", () => {
     assert.equal(allowedFile(ok), true, ok);
   for (const no of [`submissions/u1/${fid}.doompet`, `submissions/u1/${fid}/run1/../../x`, `submissions/u1/${fid}/run1/clean.doompet/`, `sceneData/u1/${fid}/plan.json`, `uploads/u1/${fid}`, "market/abc/r2/../r1.doompet", `results/u1/${fid}/r1.doompet?x`, `submissions/u1/${fid}/run1/s64.webp`, "", 7, null])
     assert.equal(allowedFile(no), false, String(no));
+});
+
+test("a thread's view never carries the secret or the token", () => {
+  const v = threadView("t1", { secretHash: "h", pushToken: "tok", dayKey: 1, dayCount: 2, kind: "bug", status: "new", lastFrom: "user", appVersion: "2.0", sdk: 36, model: "Pixel 8", createdAt: Timestamp.fromMillis(1), lastAt: Timestamp.fromMillis(2) });
+  assert.deepEqual(v, { id: "t1", kind: "bug", status: "new", lastFrom: "user", appVersion: "2.0", sdk: 36, model: "Pixel 8", createdAt: 1, lastAt: 2, canPush: true });
+  assert.equal(threadView("t2", { pushToken: null }).canPush, false);
 });

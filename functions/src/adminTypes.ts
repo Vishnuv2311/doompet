@@ -101,3 +101,31 @@ export type EditListingInput = { id: string; rank?: number; sets?: string[] };
 export type RemoveListingInput = { id: string };
 export type SetMarketConfigInput = { config: MarketConfig; seen: Seen };
 export type MarketConfigResult = { config: MarketConfig; seen: Seen };
+
+// Talk to DoomPet. Times are milliseconds. A thread's secret hash and push token never appear here.
+export interface ThreadView {
+  id: string;
+  kind: string;
+  status: string;
+  lastFrom: string;
+  appVersion: string;
+  sdk: number;
+  model: string;
+  createdAt: number;
+  lastAt: number;
+  canPush: boolean;
+}
+
+export interface MessageView {
+  id: string;
+  from: "user" | "dev";
+  text: string;
+  at: number;
+}
+
+export type ThreadsInput = { before?: number };
+export type ThreadsResult = { items: ThreadView[] };
+export type ThreadResult = { thread: ThreadView; messages: MessageView[] };
+export type ReplyInput = { id: string; replyId: string; text: string };
+export type ThreadStatus = "new" | "read" | "done";
+export type SetThreadStatusInput = { id: string; status: ThreadStatus };

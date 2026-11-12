@@ -1,0 +1,83 @@
+// The admin website's inbox for Talk to DoomPet (docs/feedback.md). Must not load sharp, googleapis or openai: see admin.ts.
+// The site writes a thread's `status` and new `dev` messages only; the onFeedbackMessage trigger sets lastAt and lastFrom and pushes.
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { HttpsError } from "firebase-functions/v2/https";
+import type { Op } from "./admin";
+import { messageView, threadView } from "./adminRules";
+import type { Ok, ReplyInput, ThreadResult, ThreadsResult } from "./adminTypes";
+import { MAX_TEXT } from "./feedback";
+import { isId } from "./marketIds";
+
+const PAGE = 100;
+const STATUSES = ["new", "read", "done"];
+const bad = (m = "That isn't a valid request.") => new HttpsError("invalid-argument", m);
+const gone = () => new HttpsError("not-found", "This conversation was deleted.");
+const threadId = (v: unknown): string => {
+  if (typeof v !== "string" || v.length < 1 || v.length > 128 || v.includes("/")) throw bad();
+  return v;
+};
+
+const threads: Op = {
+  write: false,
+  async run({ db }, input) {
+    const before = input.before;
+    if (before !== undefined && before !== null && (typeof before !== "number" || !Number.isFinite(before))) throw bad();
+    let q = db.collection("feedback").orderBy("lastAt", "desc");
+    if (typeof before === "number") q = q.where("lastAt", "<", Timestamp.fromMillis(before));
+    const snap = await q.limit(PAGE).get();
+    const result: ThreadsResult = { items: snap.docs.map((d) => threadView(d.id, d.data())) };
+    return result;
+  },
+};
+
+const thread: Op = {
+  write: false,
+  async run({ db }, input) {
+    const ref = db.collection("feedback").doc(threadId(input.id));
+    const [t, msgs] = await Promise.all([ref.get(), ref.collection("messages").orderBy("at").get()]);
+    if (!t.exists) throw gone();
+    const result: ThreadResult = { thread: threadView(t.id, t.data()!), messages: msgs.docs.map((m) => messageView(m.id, m.data())) };
+    return result;
+  },
+};
+
+const reply: Op = {
+  write: true,
+  async run({ db }, input) {
+    const { id, replyId, text } = input as Partial<ReplyInput>;
+    const tid = threadId(id);
+    if (typeof replyId !== "string" || !isId(replyId)) throw bad();
+    if (typeof text !== "string") throw bad();
+    const trimmed = text.trim();
+    if (trimmed.length < 1 || trimmed.length > MAX_TEXT) throw bad(`A reply is 1 to ${MAX_TEXT} characters.`);
+    const ref = db.collection("feedback").doc(tid);
+    const message = ref.collection("messages").doc(replyId);
+    await db.runTransaction(async (tx) => {
+      const [t, m] = await Promise.all([tx.get(ref), tx.get(message)]);
+      if (!t.exists) throw gone();
+      if (m.exists) return;
+      tx.create(message, { from: "dev", text: trimmed, at: FieldValue.serverTimestamp() });
+    });
+    const ok: Ok = { ok: true };
+    return ok;
+  },
+};
+
+const setThreadStatus: Op = {
+  write: true,
+  async run({ db }, input) {
+    const ref = db.collection("feedback").doc(threadId(input.id));
+    const status = input.status;
+    if (typeof status !== "string" || !STATUSES.includes(status)) throw bad();
+    try {
+      await ref.update({ status });
+    } catch (e) {
+      if ((e as { code?: unknown }).code === 5) throw gone();
+      throw e;
+    }
+    const ok: Ok = { ok: true };
+    return ok;
+  },
+};
+
+export const inboxOps: Record<string, Op> = { threads, thread, reply, setThreadStatus };

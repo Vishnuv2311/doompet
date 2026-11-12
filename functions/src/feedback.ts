@@ -69,7 +69,7 @@ export async function sendMessage(deps: FeedbackDeps, data: unknown): Promise<{ 
       const today = t.get("dayKey") === dayKey ? Number(t.get("dayCount") ?? 0) : 0;
       if (today >= MAX_PER_DAY) throw new HttpsError("resource-exhausted", "Too many messages today");
       tx.update(thread, {
-        lastAt: at, lastFrom: "user", appVersion, sdk, model, dayKey, dayCount: today + 1,
+        lastAt: at, lastFrom: "user", status: "new", appVersion, sdk, model, dayKey, dayCount: today + 1,
         ...(pushToken ? { pushToken } : {}),
       });
     } else {
