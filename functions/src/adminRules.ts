@@ -1,6 +1,6 @@
 // What the admin website's review operations check and show. Pure: no Firestore reads, no sharp, no googleapis.
 import type { DocumentData } from "firebase-admin/firestore";
-import type { ListingView, MarketReportView, MessageView, Screening, SubmissionView, ThreadView } from "./adminTypes";
+import type { ListingView, MarketReportView, MessageView, SceneReportView, Screening, SubmissionView, ThreadView } from "./adminTypes";
 import { isId } from "./marketIds";
 import { editProblem, whole } from "./marketEdit";
 
@@ -186,6 +186,28 @@ export function threadView(id: string, doc: DocumentData): ThreadView {
     createdAt: millis(doc.createdAt),
     lastAt: millis(doc.lastAt),
     canPush: typeof doc.pushToken === "string",
+  };
+}
+
+// Copies named fields only: never the report's uid (the job owner's uid appears only inside `pack`) or its reporters.
+// job is the sceneJobs document, undefined once cleaned up.
+export function sceneReportView(jobId: string, doc: DocumentData, job: DocumentData | undefined): SceneReportView {
+  const uid = str(doc.uid);
+  const revision = num(doc.revision);
+  const path = job && uid && revision !== null ? `results/${uid}/${jobId}/r${revision}.doompet` : null;
+  return {
+    jobId,
+    reason: str(doc.reason) ?? "other",
+    count: num(doc.count) ?? 0,
+    reasons: tally(doc.reasons),
+    anonCount: num(doc.anonCount) ?? 0,
+    anonReasons: tally(doc.anonReasons),
+    at: millis(doc.at),
+    reviewed: doc.reviewed === true,
+    gone: !job,
+    description: job ? str(job.description) : null,
+    style: job ? str(job.style) : null,
+    pack: allowedFile(path) ? path : null,
   };
 }
 

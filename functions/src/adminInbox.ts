@@ -3,8 +3,8 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { Op } from "./admin";
-import { messageView, threadView } from "./adminRules";
-import type { Ok, ReplyInput, ThreadResult, ThreadsResult } from "./adminTypes";
+import { flagged, messageView, sceneReportView, threadView } from "./adminRules";
+import type { Counts, MarkSceneReportInput, Ok, ReplyInput, SceneReportsResult, ThreadResult, ThreadsResult } from "./adminTypes";
 import { MAX_TEXT } from "./feedback";
 import { isId } from "./marketIds";
 
@@ -80,4 +80,62 @@ const setThreadStatus: Op = {
   },
 };
 
-export const inboxOps: Record<string, Op> = { threads, thread, reply, setThreadStatus };
+const REPORTS = 200;
+
+// docs/scene-reports.md. Reads the report documents only: never `by/` (the reporters) or sceneData.
+const sceneReports: Op = {
+  write: false,
+  async run({ db }) {
+    const snap = await db.collection("sceneReports").orderBy("at", "desc").limit(REPORTS).get();
+    const jobs = await Promise.all(snap.docs.map((d) => db.collection("sceneJobs").doc(d.id).get()));
+    const result: SceneReportsResult = { items: snap.docs.map((d, i) => sceneReportView(d.id, d.data(), jobs[i].exists ? jobs[i].data() : undefined)) };
+    return result;
+  },
+};
+
+const markSceneReport: Op = {
+  write: true,
+  async run({ db }, input) {
+    const { jobId, reviewed } = input as Partial<MarkSceneReportInput>;
+    if (typeof jobId !== "string" || jobId.length < 1 || jobId.length > 128 || jobId.includes("/")) throw bad();
+    if (typeof reviewed !== "boolean") throw bad();
+    try {
+      await db.collection("sceneReports").doc(jobId).update(
+        reviewed ? { reviewed: true, reviewedAt: FieldValue.serverTimestamp() } : { reviewed: false, reviewedAt: FieldValue.delete() },
+      );
+    } catch (e) {
+      if ((e as { code?: unknown }).code === 5) throw new HttpsError("not-found", "This report was cleaned up.");
+      throw e;
+    }
+    const ok: Ok = { ok: true };
+    return ok;
+  },
+};
+
+const counts: Op = {
+  write: false,
+  async run({ db }) {
+    const n = async (q: { count(): { get(): Promise<{ data(): { count: number } }> } }) => (await q.count().get()).data().count;
+    const waitingQuery = db.collection("submissions").where("status", "==", "waiting");
+    // "!=" would skip reports with no `reviewed` field yet, so open = all - reviewed
+    const [waitingDocs, stuck, marketReports, sceneAll, sceneDone, threadsNew] = await Promise.all([
+      waitingQuery.get(),
+      n(db.collection("submissions").where("status", "==", "approved")),
+      n(db.collection("marketReports")),
+      n(db.collection("sceneReports")),
+      n(db.collection("sceneReports").where("reviewed", "==", true)),
+      n(db.collection("feedback").where("status", "==", "new")),
+    ]);
+    const result: Counts = {
+      waiting: waitingDocs.size,
+      flagged: waitingDocs.docs.filter((d) => flagged(d.get("screening"))).length,
+      stuck,
+      marketReports,
+      sceneReports: sceneAll - sceneDone,
+      threads: threadsNew,
+    };
+    return result;
+  },
+};
+
+export const inboxOps: Record<string, Op> = { threads, thread, reply, setThreadStatus, sceneReports, markSceneReport, counts };

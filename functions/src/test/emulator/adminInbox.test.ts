@@ -81,3 +81,71 @@ test("the log of a reply has no text", async () => {
   assert.deepEqual(Object.keys(log[0]).sort(), ["at", "by", "op", "target"]);
   assert.equal(log[0].target, "t1");
 });
+
+// Scene reports and the home counts
+const J1 = "11111111-2222-4333-8444-555555555555";
+const clearReports = async () => {
+  for (const c of ["sceneReports", "sceneJobs", "submissions", "marketReports", "feedback"]) {
+    for (const doc of (await db.collection(c).get()).docs) await db.recursiveDelete(doc.ref);
+  }
+};
+
+test("a report whose scene is gone is listed as gone", async () => {
+  await clearReports();
+  await db.doc("sceneReports/j-gone").set({ jobId: "j-gone", uid: "u1", revision: 1, found: true, reason: "other", count: 1, reasons: { other: 1 }, at: Timestamp.fromMillis(9) });
+  const row = (await run({ op: "sceneReports" })).items.find((r: any) => r.jobId === "j-gone")!;
+  assert.deepEqual([row.gone, row.description, row.style, row.pack, row.anonCount], [true, null, null, null, 0]);
+});
+
+test("a report on a scene that exists carries its words and its pack, never a uid or the reporters", async () => {
+  await clearReports();
+  await db.doc(`sceneJobs/${J1}`).set({ description: "A cat", style: "CARTOON", uid: "u1" });
+  await db.doc(`sceneReports/${J1}`).set({ jobId: J1, uid: "u1", revision: 2, found: true, reason: "violent", count: 2, reasons: { violent: 2 }, anonCount: 1, anonReasons: { other: 1 }, at: Timestamp.fromMillis(50) });
+  await db.doc(`sceneReports/${J1}/by/reporter-uid`).set({ uid: "reporter-uid", reason: "violent", at: Timestamp.fromMillis(50) });
+  const { items } = await run({ op: "sceneReports" });
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0], {
+    jobId: J1, reason: "violent", count: 2, reasons: { violent: 2 }, anonCount: 1, anonReasons: { other: 1 },
+    at: 50, reviewed: false, gone: false, description: "A cat", style: "CARTOON", pack: `results/u1/${J1}/r2.doompet`,
+  });
+  assert.equal(JSON.stringify(items).includes("reporter-uid"), false);
+});
+
+test("reports come newest first", async () => {
+  await clearReports();
+  for (const [id, at] of [["a", 1], ["b", 3], ["c", 2]] as const) await db.doc(`sceneReports/${id}`).set({ jobId: id, reason: "other", at: Timestamp.fromMillis(at) });
+  assert.deepEqual((await run({ op: "sceneReports" })).items.map((r: any) => r.jobId), ["b", "c", "a"]);
+});
+
+test("marking reviewed keeps the server's fields", async () => {
+  await clearReports();
+  const seed = { jobId: J1, uid: "u1", revision: 2, found: true, reason: "hate", count: 3, reasons: { hate: 3 }, at: Timestamp.fromMillis(7) };
+  await db.doc(`sceneReports/${J1}`).set(seed);
+  await run({ op: "markSceneReport", jobId: J1, reviewed: true });
+  const d = (await db.doc(`sceneReports/${J1}`).get()).data()!;
+  assert.deepEqual([d.count, d.reasons, d.uid, d.revision, d.at.toMillis(), d.reviewed, d.reviewedAt instanceof Timestamp], [3, { hate: 3 }, "u1", 2, 7, true, true]);
+  assert.equal((await run({ op: "sceneReports" })).items[0].reviewed, true);
+  await run({ op: "markSceneReport", jobId: J1, reviewed: false });
+  const u = (await db.doc(`sceneReports/${J1}`).get()).data()!;
+  assert.deepEqual([u.reviewed, "reviewedAt" in u, u.count], [false, false, 3]);
+});
+
+test("marking a report that was cleaned up is not-found and creates nothing", async () => {
+  await clearReports();
+  await assert.rejects(run({ op: "markSceneReport", jobId: "nope", reviewed: true }), { code: "not-found" });
+  assert.equal((await db.doc("sceneReports/nope").get()).exists, false);
+  await assert.rejects(run({ op: "markSceneReport", jobId: J1, reviewed: "yes" }), { code: "invalid-argument" });
+});
+
+test("the counts", async () => {
+  await clearReports();
+  const sub = (status: string, screening?: unknown) => ({ status, name: "n", idea: "i", style: "CARTOON", at: Timestamp.fromMillis(1), ...(screening ? { screening } : {}) });
+  await db.doc("submissions/w1").set(sub("waiting"));
+  await db.doc("submissions/w2").set(sub("waiting", { name: false, idea: true, frames: [], copied: { frames: 0, listings: [] } }));
+  await db.doc("submissions/a1").set(sub("approved"));
+  await db.doc("marketReports/l1").set({ count: 1 });
+  await db.doc("sceneReports/s1").set({ jobId: "s1", reason: "other", at: Timestamp.fromMillis(1) });
+  await db.doc("sceneReports/s2").set({ jobId: "s2", reason: "other", at: Timestamp.fromMillis(2), reviewed: true });
+  for (const [id, status] of [["f1", "new"], ["f2", "new"], ["f3", "read"]]) await db.doc(`feedback/${id}`).set({ status });
+  assert.deepEqual(await run({ op: "counts" }), { waiting: 2, flagged: 1, stuck: 1, marketReports: 1, sceneReports: 1, threads: 2 });
+});

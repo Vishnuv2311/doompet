@@ -16,14 +16,16 @@ Reports are in Firestore `sceneReports/{jobId}`. Only the server writes them, an
 | `anonCount` | number | Signed-out reports, at most 50. Missing if none. |
 | `anonReasons` | map of reason to number | `anonCount` split by reason. |
 | `at` | timestamp | When a signed-in user last reported it, or when the report was first made. Signed-out reports never move it. |
+| `reviewed` | boolean | The portal's own field: true once someone has looked at the report. Missing counts as false. |
+| `reviewedAt` | timestamp | The portal's own field: when it was marked reviewed. Removed when the mark is undone. |
 
 Each signed-in reporter also has `sceneReports/{jobId}/by/{uid}` (`uid`, `reason`, `at`), which is how a user counts once. A second report from the same user changes nothing.
 
 Signed-out reports can come from anyone with the app, so they are tallied apart and stop counting at 50. Weigh `count` over `anonCount`.
 
-To review one, read the job's `description` and open its pack. The plan and source pictures are under `sceneData/{uid}/{jobId}/`.
+To review one, read the job's `description` and open its pack. The portal reads the pack, not `sceneData/` (the plan and source pictures stay there, unread), and it never reads `by/` or shows a reporter.
 
-There is one report document per job. Reports are merged into it, so the portal can add its own fields, such as `reviewed`, and they stay.
+There is one report document per job. Reports are merged into it, so the portal's own fields, `reviewed` and `reviewedAt`, stay. The admin site writes only those two, by `update`, so marking a report whose document was cleaned up fails and creates nothing. It lists a report whose job is already deleted as gone, with no words or pack, and it can still be marked reviewed.
 
 **No document for a missing job.** A report on a job that doesn't exist (already cleaned up, or a made-up id) records nothing, and the app is told it was reported either way. Reports made before this change may still have `found: false`; there is nothing left to look at for those.
 

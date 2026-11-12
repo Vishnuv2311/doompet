@@ -129,3 +129,31 @@ export type ThreadResult = { thread: ThreadView; messages: MessageView[] };
 export type ReplyInput = { id: string; replyId: string; text: string };
 export type ThreadStatus = "new" | "read" | "done";
 export type SetThreadStatusInput = { id: string; status: ThreadStatus };
+
+// Scene reports (docs/scene-reports.md). Never the report's uid or its reporters. `pack` is a file the site may open.
+export interface SceneReportView {
+  jobId: string;
+  reason: string;
+  count: number;
+  reasons: Record<string, number>;
+  anonCount: number;
+  anonReasons: Record<string, number>;
+  at: number;
+  reviewed: boolean;
+  gone: boolean;
+  description: string | null;
+  style: string | null;
+  pack: string | null;
+}
+export type SceneReportsResult = { items: SceneReportView[] };
+export type MarkSceneReportInput = { jobId: string; reviewed: boolean };
+
+// What needs a person, for the home page
+export interface Counts {
+  waiting: number;
+  flagged: number;
+  stuck: number;
+  marketReports: number;
+  sceneReports: number;
+  threads: number;
+}
