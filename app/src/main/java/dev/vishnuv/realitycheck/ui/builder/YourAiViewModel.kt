@@ -283,8 +283,9 @@ class YourAiViewModel @Inject constructor(
         sized.compress(format, QUALITY, out)
         val thumbScale = FRAME_THUMB_PX.toFloat() / maxOf(sized.width, sized.height)
         val thumb = Bitmap.createScaledBitmap(sized, (sized.width * thumbScale).toInt().coerceAtLeast(1), (sized.height * thumbScale).toInt().coerceAtLeast(1), true)
-        if (sized !== full) sized.recycle()
-        full.recycle()
+        // At the thumbnail's size already, createScaledBitmap hands back its source: never recycle what the thumb is
+        if (sized !== full && sized !== thumb) sized.recycle()
+        if (full !== thumb) full.recycle()
         return out.toByteArray() to thumb.asImageBitmap()
     }
 }

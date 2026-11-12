@@ -105,6 +105,7 @@ import dev.vishnuv.realitycheck.scene.SceneRef
 import dev.vishnuv.realitycheck.ui.builder.KitStyle
 import dev.vishnuv.realitycheck.ui.components.NightFooter
 import dev.vishnuv.realitycheck.ui.components.RcDimens
+import dev.vishnuv.realitycheck.ui.components.findActivity
 import dev.vishnuv.realitycheck.ui.components.RcIconButton
 import dev.vishnuv.realitycheck.ui.components.RcSecondaryButton
 import dev.vishnuv.realitycheck.ui.components.rcButton
@@ -142,8 +143,17 @@ fun MarketSceneScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val animate = rememberAnimationsOn()
-    LaunchedEffect(listingId) { model.open(listingId, animate) }
-    DisposableEffect(listingId) { onDispose { model.close() } }
+    // A rotation, a theme or font change rebuilds the page but keeps the model (the activity's) and what it is doing
+    // (Use it, a report): the page isn't closed then, nor opened again while the model still holds it. After process
+    // death the model is new and blank, so it opens.
+    var openedFor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(listingId) {
+        if (openedFor != listingId || model.state.value == MarketSceneState()) model.open(listingId, animate)
+        openedFor = listingId
+    }
+    DisposableEffect(listingId) {
+        onDispose { if (context.findActivity()?.isChangingConfigurations != true) model.close() }
+    }
     LaunchedEffect(inUse, state.listing) { model.markInUse(inUse) }
     var paused by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { paused = true }

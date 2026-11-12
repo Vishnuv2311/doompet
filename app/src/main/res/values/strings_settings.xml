@@ -11,7 +11,7 @@
     <string name="account_section_spent_on_our_ai_scenes">Spent on Our AI scenes</string>
     <string name="account_section_buy_credits">Buy credits</string>
     <string name="account_section_delete_account">Delete account</string>
-    <string name="account_section_credits_and_the_server_s">Credits and the server\'s copies of your scenes go</string>
+    <string name="account_section_credits_and_the_server_s">Credits, market scenes and server copies go</string>
     <string name="delete_account_delete_your_account">Delete your account?</string>
     <string name="delete_account_this_can_t_be_undone">This can\'t be undone.</string>
     <string name="delete_account_keep_account">Keep account</string>

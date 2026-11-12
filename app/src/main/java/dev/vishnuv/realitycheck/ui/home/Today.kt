@@ -29,7 +29,8 @@ data class Today(val count: Int, val limit: Int, val name: String, val watching:
             0 -> str(R.string.widget_preview_line)
             1 -> str(R.string.today_bit_tense)
             2, 3 -> str(R.string.today_this_is_fine)
-            4 -> str(R.string.today_i_can_see_the_light)
+            // Only a pet that dies sees the light; one that ends hurt or sick feels awful
+            4 -> str(if (ending == Ending.DIES) R.string.today_i_can_see_the_light else R.string.today_i_feel_awful)
             else -> when (ending) {
                 Ending.DIES -> str(R.string.today_didn_t_make_it, name)
                 Ending.VERY_SICK -> str(R.string.today_is_very_sick, name)

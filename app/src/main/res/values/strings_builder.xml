@@ -175,7 +175,7 @@
     <string name="your_ai_plan_count">Your zip needs %1$d pictures and has %2$d. Ask your AI again.</string>
     <string name="your_ai_plan_broken">The plan in your zip can\'t be read. Ask your AI again.</string>
     <string name="your_ai_not_plain">Picture %1$d needs a plain background. Ask your AI to redraw it.</string>
-    <string name="your_ai_not_square">Picture %1$d isn\'t square. Ask your AI for a square of 3 by 3.</string>
+    <string name="your_ai_not_square">Picture %1$d isn\'t square. Ask for 3×3.</string>
     <string name="your_ai_empty_cell">Square %1$d of picture %2$d is empty. Ask your AI to redraw it.</string>
     <string name="your_ai_empty_picture">Picture %1$d is empty. Ask your AI to redraw it.</string>
     <string name="your_ai_wont_open">Picture %1$d won\'t open.</string>
@@ -201,10 +201,10 @@
     <string name="make_credits_back">Your credits are back.</string>
     <string name="make_failed_try_again">Try again.</string>
     <string name="make_refused_head">We can\'t make this one</string>
-    <string name="make_refused">Something in the words or photo isn\'t allowed.</string>
-    <string name="make_refused_credits_back">Something in the words or photo isn\'t allowed. Your credits are back.</string>
+    <string name="make_refused">Words or photo not allowed. Credits used.</string>
+    <string name="make_refused_credits_back">Words or photo not allowed. Your credits are back.</string>
     <string name="make_offline_head">You\'re offline</string>
-    <string name="make_offline">Connect, then tap Make again.</string>
+    <string name="make_offline">Connect, then try again.</string>
     <string name="make_busy_head">Our AI is taking a break</string>
     <string name="make_busy">Try again in a few minutes. Nothing was charged.</string>
     <string name="make_photo">That photo won\'t open. Pick another.</string>
@@ -223,8 +223,8 @@
     <string name="redo_old">This scene is too old to fix. Make it again instead.</string>
     <string name="redo_running">A fix is already on its way.</string>
     <string name="redo_failed_head">Those frames couldn\'t be fixed</string>
-    <string name="redo_refused">Something in the note or the new frames isn\'t allowed.</string>
-    <string name="redo_refused_credits_back">Something in the note or the new frames isn\'t allowed. Your credits are back.</string>
+    <string name="redo_refused">Note or new frames not allowed. Credits used.</string>
+    <string name="redo_refused_credits_back">Note or new frames not allowed. Your credits are back.</string>
     <string name="redo_price_changed">It\'s %1$s now. Tap Remake to go on.</string>
     <string name="redo_fetch">Your fixed frames didn\'t reach your phone.</string>
     <string name="redo_copy_remake_frames">Remake %1$s</string>

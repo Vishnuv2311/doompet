@@ -40,6 +40,14 @@ class ContrastTest {
         assertTrue(contrast(c.textSecondary, c.card) >= 4.5)
     }
 
+    // Orange words ("Try again", the pet's size, "Put it in"): light's bright orange is 2.6:1 on white, so text
+    // takes accentText (light 5.3 on background, 4.86 on card; dark 7.38 and 6.58)
+    @Test fun orangeTextReads() = listOf(LightRcColors, DarkRcColors).forEach { c ->
+        listOf(c.background, c.card, c.sheet).forEach { s -> assertTrue(contrast(c.accentText, s) >= 4.5) }
+    }
+
+    @Test fun darkTextOrangeIsTheOrange() = assertEquals(DarkRcColors.accent, DarkRcColors.accentText)
+
     @Test fun redReads() = listOf(LightRcColors, DarkRcColors).forEach { c ->
         assertTrue(contrast(c.danger, c.background) >= 4.5)
         assertTrue(contrast(c.onDanger, c.danger) >= 4.5)
@@ -87,6 +95,7 @@ class ContrastTest {
             danger to 0xFFCF3E3E, accent to 0xFFFE7A02, onAccent to 0xFF1C1C1E, stagePool to 0xFFFFE4CC,
             stageEdge to 0xFFFFFFFF, stageCold to 0xFFE4E9F1, stageFloor to 0x161C1C1EL, stageFloorRim to 0x091C1C1EL,
             sheet to 0xFFFFFFFF, tile to 0xFFFFFFFF, tileLine to 0xFFE6E6E9, onDanger to 0xFFFFFFFF,
+            accentText to 0xFFB04F00, // the deeper orange KitCard's tag already used for text
         )
         was.forEach { (now, hex) -> assertEquals(Color(hex), now) }
         // The new state tokens are what light drew before: ink, onInk and the raised card

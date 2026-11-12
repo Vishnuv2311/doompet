@@ -47,7 +47,7 @@ class YourAiFlowTest {
         assertEquals("Square 5 of picture 1 is empty. Ask your AI to redraw it.", cutProblem(CutProblem.Empty(1, 5)).text)
         assertEquals("Picture 3 is empty. Ask your AI to redraw it.", cutProblem(CutProblem.Empty(3, null)).text)
         assertEquals("Picture 2 needs a plain background. Ask your AI to redraw it.", cutProblem(CutProblem.NotPlain(2)).text)
-        assertEquals("Picture 1 isn't square. Ask your AI for a square of 3 by 3.", cutProblem(CutProblem.NotSquare(1)).text)
+        assertEquals("Picture 1 isn't square. Ask for 3×3.", cutProblem(CutProblem.NotSquare(1)).text)
         assertEquals("Picture 2 won't open.", wontOpenProblem(2).text)
     }
 

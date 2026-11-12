@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import dev.vishnuv.realitycheck.stats.Stats
 
 // Where SceneOverlay puts its views: overlay windows over the reel app, or a plain layout in the builder's
 // preview. Positions are pixels from the host's top left, and may run off it; a width of MATCH_PARENT spans the host.
@@ -47,17 +48,27 @@ class WindowHost(private val context: Context) : OverlayHost {
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fitInsetsTypes = 0
         }
-        windows.addView(view, params)
+        guarded("overlay window not added") { windows.addView(view, params) }
     }
 
-    override fun move(view: View, x: Int, y: Int) {
+    override fun move(view: View, x: Int, y: Int) = guarded("overlay window not moved") {
         val params = view.layoutParams as WindowManager.LayoutParams
         params.x = x
         params.y = y
         windows.updateViewLayout(view, params)
     }
 
-    override fun remove(view: View) = windows.removeViewImmediate(view)
+    override fun remove(view: View) = guarded("overlay window not removed") { windows.removeViewImmediate(view) }
+
+    // As the service goes away its window token dies, and the window manager throws (BadTokenException, a view
+    // not attached): the scene just isn't drawn, never a crash
+    private inline fun guarded(where: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: RuntimeException) {
+            Stats.error(where, e)
+        }
+    }
 }
 
 // The builder's preview: the same views inside a layout, which clips them to its bounds

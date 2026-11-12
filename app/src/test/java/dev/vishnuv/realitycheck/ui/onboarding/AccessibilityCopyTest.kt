@@ -18,7 +18,7 @@ class AccessibilityCopyTest {
         assertEquals(
             listOf(
                 "Reads what's on screen in Instagram, Facebook, YouTube and Snapchat, only to spot reels and count them.",
-                "Never reads what you type. In other apps it only notices which app is open, for app limits.",
+                "Never reads what you type. In other apps it only sees which app is open.",
                 "Counts stay on this phone. Nothing gets blocked unless you set an app limit.",
             ),
             READS.map { it.bold + it.rest },

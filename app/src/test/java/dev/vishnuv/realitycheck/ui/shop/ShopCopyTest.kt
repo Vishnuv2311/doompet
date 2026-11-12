@@ -46,7 +46,7 @@ class ShopCopyTest {
         assertEquals("Couldn't sign in.", english(shopNoteText(ShopNote.SignInFailed)))
         assertEquals("Paid. Your credits arrive next time you open DoomPet.", english(shopNoteText(ShopNote.Redeem)))
         assertEquals("Payment pending. Credits come when it clears.", english(shopNoteText(ShopNote.Pending)))
-        assertEquals("Payment didn't go through. You weren't charged.", english(shopNoteText(ShopNote.Failed)))
+        assertEquals("Payment didn't go through.", english(shopNoteText(ShopNote.Failed)))
         assertFalse(isProblem(ShopNote.Added(5)))
         assertTrue(isProblem(ShopNote.Failed))
     }

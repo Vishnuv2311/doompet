@@ -2,7 +2,7 @@ The market is where DoomPet users share scenes with each other.
 
 Your scenes. Put in the market only scenes you made, or have the right to share. If a scene shows a real person, you must have their consent.
 
-Any kind of scene can be listed. A person checks every scene before it goes live, and can refuse one. A refused scene isn't listed; we say why when we can.
+No sex, gore, hate, copied work, or real people without consent. A person checks every scene first. A refused scene isn't listed; we say why when we can.
 
 What people can do with a listed scene. Once it is listed, people can see its picture and its idea, use it on their phones, and make their own version of it, which credits you. The idea you write is shown to people too, so write only what you are happy to share.
 

@@ -37,6 +37,9 @@ data class RcColors(
     // The one orange: the main action and health
     val accent: Color,
     val onAccent: Color,
+    // The orange as text or a small icon on background, card or sheet: deeper in light (the bright orange reads
+    // 2.6:1 on white), the same orange in dark
+    val accentText: Color,
     // Night stage: the spotlight behind the victim is stagePool at its centre and fades to stageEdge
     val stagePool: Color,
     val stageEdge: Color,
@@ -94,6 +97,7 @@ val LightRcColors = RcColors(
     live = Color(0xFF2E9E4F),
     accent = Color(0xFFFE7A02),
     onAccent = Color(0xFF1C1C1E),
+    accentText = Color(0xFFB04F00),
     stagePool = Color(0xFFFFE4CC),
     stageEdge = Color(0xFFFFFFFF),
     stageCold = Color(0xFFE4E9F1),
@@ -138,6 +142,7 @@ val DarkRcColors = RcColors(
     live = Color(0xFF4CC872),
     accent = Color(0xFFFE7A02),
     onAccent = Color(0xFF160C04),
+    accentText = Color(0xFFFE7A02),
     // Warm, but as bright as the old grey pool: cream fur and the dark outline both stay 3:1 off it
     stagePool = Color(0xFF84705E),
     stageEdge = Color(0xFF0F0D0C),

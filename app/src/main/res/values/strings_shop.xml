@@ -6,7 +6,7 @@
     <string name="shop_sign_in">Sign in</string>
     <string name="shop_paid_credits_later">Paid. Your credits arrive next time you open DoomPet.</string>
     <string name="shop_payment_pending">Payment pending. Credits come when it clears.</string>
-    <string name="shop_payment_failed">Payment didn\'t go through. You weren\'t charged.</string>
+    <string name="shop_payment_failed">Payment didn\'t go through.</string>
     <string name="shop_or_without_buying">Or without buying</string>
     <string name="shop_credits">%1$s credits</string>
     <string name="shop_best_value">Best value</string>

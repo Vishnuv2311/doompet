@@ -44,7 +44,7 @@ class AccountDeletionTest {
     @Test fun linesNameWhatIsLost() = assertEquals(
         listOf(
             "Your 9 credits go, and don't come back.",
-            "The server's copies of your Our AI scenes are deleted, and a scene still being made stops.",
+            "Your scenes on our server and in the market are deleted. One being made stops.",
             "You're signed out.",
             "Scenes on this phone stay, but can't be fixed any more.",
         ),

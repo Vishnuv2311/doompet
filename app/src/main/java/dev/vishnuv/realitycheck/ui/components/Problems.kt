@@ -1,5 +1,8 @@
 package dev.vishnuv.realitycheck.ui.components
 
+import android.content.Context
+import android.os.Build
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -97,6 +100,23 @@ import kotlinx.coroutines.launch
 fun rememberMotionOn(): Boolean {
     val context = LocalContext.current
     return remember { motionOn(context) }
+}
+
+/**
+ * How long something with words and a button stays before it leaves by itself: [ms], or longer when the user set
+ * Accessibility's "Time to take action" (Android 10 and up), so TalkBack and switch users can reach the button.
+ */
+@Composable
+fun rememberActionTimeout(ms: Long): Long {
+    val context = LocalContext.current
+    return remember(ms) { actionTimeout(context, ms) }
+}
+
+fun actionTimeout(context: Context, ms: Long): Long {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return ms
+    val manager = context.getSystemService(AccessibilityManager::class.java) ?: return ms
+    val flags = AccessibilityManager.FLAG_CONTENT_CONTROLS or AccessibilityManager.FLAG_CONTENT_TEXT
+    return manager.getRecommendedTimeoutMillis(ms.toInt(), flags).toLong().coerceAtLeast(ms)
 }
 
 enum class ProblemIcon(val vector: ImageVector) {
@@ -198,7 +218,7 @@ private fun ProblemBody(shown: Shown, boxed: Boolean) {
                 Text(
                     shown.action,
                     style = MaterialTheme.typography.labelLarge,
-                    color = c.accent,
+                    color = c.accentText,
                     modifier = Modifier
                         .padding(top = 2.dp)
                         .heightIn(min = 32.dp)
@@ -262,7 +282,8 @@ fun Modifier.problemField(wrong: Boolean, fill: Color, shape: Shape): Modifier =
 /**
  * Quick failures, at the bottom of the screen: "Couldn't save the design. Try again". MainActivity owns one and
  * draws it over every screen ([ProblemPillHost]); screens reach it through [LocalProblemPill]. It leaves after
- * 4 s; a tap on it keeps it until a second tap.
+ * 4 s (longer when Accessibility's "Time to take action" asks, [rememberActionTimeout]); a tap on it keeps it
+ * until a second tap.
  */
 @Stable
 class ProblemPill {
@@ -293,12 +314,14 @@ fun ProblemPillHost(pill: ProblemPill, modifier: Modifier = Modifier) {
     val content = now ?: last
     var held by remember { mutableStateOf(false) }
     val left = remember { Animatable(1f) }
+    // 4 s, or the longer time the user asked for in Accessibility settings
+    val shownMs = rememberActionTimeout(PILL_MS)
     LaunchedEffect(pill.shown?.id) {
         held = false
         val now = pill.shown ?: return@LaunchedEffect
         left.snapTo(1f)
-        if (motion) launch { left.animateTo(0f, tween(PILL_MS.toInt(), delayMillis = 320, easing = LinearEasing)) }
-        delay(PILL_MS + 320)
+        if (motion) launch { left.animateTo(0f, tween(shownMs.toInt(), delayMillis = 320, easing = LinearEasing)) }
+        delay(shownMs + 320)
         if (!held && pill.shown?.id == now.id) pill.hide()
     }
     AnimatedVisibility(

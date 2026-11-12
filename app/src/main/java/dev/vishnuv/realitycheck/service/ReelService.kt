@@ -55,6 +55,8 @@ import dev.vishnuv.realitycheck.reel.ReelNode
 import dev.vishnuv.realitycheck.reel.UiEvent
 import dev.vishnuv.realitycheck.scene.MotionPolicy
 import dev.vishnuv.realitycheck.scene.PowerState
+import dev.vishnuv.realitycheck.ui.MainActivity
+import dev.vishnuv.realitycheck.ui.home.endingOf
 import dev.vishnuv.realitycheck.ui.limits.BlockActivity
 import dev.vishnuv.realitycheck.util.PermissionUtils
 import java.time.LocalDate
@@ -97,7 +99,11 @@ class ReelService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private val readerThread = HandlerThread("reel-reader").apply { start() }
     private val reader = Handler(readerThread.looper)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Counting, scene builds and saves. A failure is logged and dropped: uncaught, it would kill the process, and
+    // the next reel would kill it again
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Stats.error("reel service work failed", e) },
+    )
     private val pacer = ReadPacer()
     private val counter = ReelCounter() // reader thread only
     private val health by lazy { DetectHealth(applicationContext) } // reader thread
@@ -136,19 +142,26 @@ class ReelService : AccessibilityService() {
         // always-on motion is switched, or the victim changes size. A move doesn't rebuild it.
         scope.launch {
             combine(settings.picked, settings.livingAlwaysOn, settings.victimSize, ::Triple).distinctUntilChanged().collect { (picked, alwaysOn, size) ->
-                val (ref, framesShown) = picked
-                // Decoding a pack's images reads files: off the main thread
-                val dp = VictimSize.dp(size)
-                val px = (dp * resources.displayMetrics.density).toInt()
-                val prepared = Scenes.prepare(this@ReelService, ref, px, packs, framesShown)
-                // What a crash in the overlay was playing, and which victim people use: a built-in's name, a market
-                // listing's id, or only "pack"
-                val listing = (ref as? SceneRef.Installed)?.let { marketLinks(this@ReelService).listingFor(it.localId) }
-                Stats.sceneInUse(ref, listing)
-                val spot = settings.victimSpot.first()
-                withContext(Dispatchers.Main) { useScene(prepared, px, alwaysOn, spot) }
-                // The home screen widget shows the same scene
-                PetWidgets.refresh(this@ReelService)
+                // A failed build keeps the collector, so the next pick still rebuilds the overlay
+                try {
+                    val (ref, framesShown) = picked
+                    // Decoding a pack's images reads files: off the main thread
+                    val dp = VictimSize.dp(size)
+                    val px = (dp * resources.displayMetrics.density).toInt()
+                    val prepared = Scenes.prepare(this@ReelService, ref, px, packs, framesShown)
+                    // What a crash in the overlay was playing, and which victim people use: a built-in's name, a market
+                    // listing's id, or only "pack"
+                    val listing = (ref as? SceneRef.Installed)?.let { marketLinks(this@ReelService).listingFor(it.localId) }
+                    Stats.sceneInUse(ref, listing)
+                    val spot = settings.victimSpot.first()
+                    withContext(Dispatchers.Main) { useScene(prepared, px, alwaysOn, spot) }
+                    // The home screen widget shows the same scene
+                    PetWidgets.refresh(this@ReelService)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Stats.error("scene not built", e)
+                }
             }
         }
         limitWatch = LimitWatch(
@@ -174,6 +187,9 @@ class ReelService : AccessibilityService() {
             warn = ::warnClosing,
             block = ::closeApp,
         )
+        // Rebound while a reel app is already in front: no window change may come, so look now
+        main.removeCallbacks(checkFront)
+        main.postDelayed(checkFront, FRONT_SETTLE_MS)
     }
 
     // One minute before an "Open anyway" ends. Runs on limitScope (the main thread), only while the app is in front.
@@ -190,14 +206,21 @@ class ReelService : AccessibilityService() {
     // The last look before closing an app: it must still be the active window (System UI or the keyboard
     // over it counts), so a lagging front app never closes something else, an exempt app least of all.
     // An unknown active window closes nothing: the next entry into the app checks again.
+    // The active window is asked for on the reader thread (see checkFront), the block screen opened on main.
     private fun closeApp(pkg: String, usedMs: Long, limitMinutes: Int) {
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        val active = rootInActiveWindow?.packageName?.toString() ?: return
-        if (active != pkg && active !in PASS_THROUGH && active != keyboard()) return
-        try {
-            startActivity(BlockActivity.intent(this, pkg, usedMs, limitMinutes))
-        } catch (e: RuntimeException) {
-            Stats.error("couldn't open the block screen", e)
+        reader.post {
+            val active = activePackage() ?: return@post
+            if (active != pkg && active !in PASS_THROUGH && active != keyboard()) return@post
+            main.post {
+                // Left while the reader looked: leaving isn't a reason to block
+                if (foreground != pkg) return@post
+                try {
+                    startActivity(BlockActivity.intent(this, pkg, usedMs, limitMinutes))
+                } catch (e: RuntimeException) {
+                    Stats.error("couldn't open the block screen", e)
+                }
+            }
         }
     }
 
@@ -217,7 +240,8 @@ class ReelService : AccessibilityService() {
     private fun currentScreenSize() = resources.displayMetrics.let { it.widthPixels to it.heightPixels }
 
     private fun useScene(scene: PreparedScene, px: Int, alwaysOn: Boolean, spot: VictimSpot) {
-        val wasShowing = overlay != null && reelScreen
+        // Also the first build after connecting: a read may already have found the reel viewer
+        val showing = reelScreen
         overlay?.release()
         val host = WindowHost(this)
         overlay = VictimOverlay(
@@ -230,13 +254,16 @@ class ReelService : AccessibilityService() {
             onResize = { scope.launch { settings.toggleVictimBig() } },
             onOpen = ::openDoomPet,
         )
-        if (wasShowing) showOverlay(foreground ?: return)
+        if (showing) showOverlay(foreground ?: return)
     }
 
-    // Long press on the victim: a new task, so it lands on home
+    // Long press on the victim: a new task, so it lands on home. The launcher's intent, built here rather than
+    // asked of PackageManager on the touch path.
     private fun openDoomPet() {
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) ?: return
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClass(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         try {
             startActivity(intent)
         } catch (e: RuntimeException) {
@@ -303,12 +330,23 @@ class ReelService : AccessibilityService() {
         countsSince = now
     }
 
+    // Main thread. The active window is asked for on the reader thread: rootInActiveWindow waits for the front
+    // app's UI thread, which may be busy, and on main that wait would stall the overlay and its long press.
     private val checkFront = Runnable {
         // The lock screen is System UI too, but it leaves the reel app: accessibility overlays draw over it
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@Runnable onAppInFront(LOCK_SCREEN)
-        val pkg = rootInActiveWindow?.packageName?.toString() ?: return@Runnable
-        if (pkg !in PASS_THROUGH && pkg != keyboard()) onAppInFront(pkg)
+        reader.removeCallbacks(lookUpFront)
+        reader.post(lookUpFront)
     }
+
+    // Reader thread; answers arrive on main in the order they were asked
+    private val lookUpFront = Runnable {
+        val pkg = activePackage() ?: return@Runnable
+        if (pkg !in PASS_THROUGH && pkg != keyboard()) main.post { onAppInFront(pkg) }
+    }
+
+    // Reader thread only
+    private fun activePackage(): String? = rootInActiveWindow?.packageName?.toString()
 
     private fun onAppInFront(pkg: String) {
         if (BuildConfig.DEBUG) Log.d(TAG, "in front: $pkg")
@@ -344,7 +382,16 @@ class ReelService : AccessibilityService() {
         }
     }
 
+    // Reader thread, where an uncaught throw (a node gone stale, a detector bug) would kill the process
     private fun read() {
+        try {
+            readTree()
+        } catch (e: Exception) {
+            Stats.error("reel read failed", e)
+        }
+    }
+
+    private fun readTree() {
         val now = SystemClock.uptimeMillis()
         main.post { pacer.onRead(now) }
         val root = rootInActiveWindow ?: return
@@ -367,19 +414,26 @@ class ReelService : AccessibilityService() {
         if (BuildConfig.DEBUG) Log.d(TAG, "counted a reel in $pkg")
         health.onCounted(day, pkg)
         scope.launch {
-            reelDays.increment(day, pkg)
-            val (count, limit) = today()
-            // The reel that reaches the limit; a restart past it logs nothing more
-            if (count == limit && limitLoggedDay != day) {
-                limitLoggedDay = day
-                Stats.log(StatEvent.LimitReached)
-            }
-            PetWidgets.onCount(this@ReelService, count, limit)
-            headsUp(day, count, limit)
-            val shown = stayCount(count, day)
-            val power = powerState()
-            withContext(Dispatchers.Main) {
-                overlay?.hit(shown, limit, motion.motion(power, SystemClock.elapsedRealtime()))
+            // A full disk fails the save: this reel goes uncounted, the next one is tried again
+            try {
+                reelDays.increment(day, pkg)
+                val (count, limit) = today()
+                // The reel that reaches the limit; a restart past it logs nothing more
+                if (count == limit && limitLoggedDay != day) {
+                    limitLoggedDay = day
+                    Stats.log(StatEvent.LimitReached)
+                }
+                PetWidgets.onCount(this@ReelService, count, limit)
+                headsUp(day, count, limit)
+                val shown = stayCount(count, day)
+                val power = powerState()
+                withContext(Dispatchers.Main) {
+                    overlay?.hit(shown, limit, motion.motion(power, SystemClock.elapsedRealtime()))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Stats.error("counted reel not handled", e)
             }
         }
     }
@@ -399,7 +453,7 @@ class ReelService : AccessibilityService() {
         val name = withContext(Dispatchers.IO) { PetLook.name(picked.ref, packs) }
         val size = (NOTE_PICTURE_DP * resources.displayMetrics.density).toInt()
         val picture = withContext(Dispatchers.IO) { PetLook.still(this@ReelService, picked.ref, packs, picked.framesShown, count, limit, size) }
-        PetNotes.headsUp(this, headsUpNote(kind, name, count, limit), picture)
+        PetNotes.headsUp(this, headsUpNote(kind, name, count, limit, endingOf(picked.ref)), picture)
     }
 
     // Today's count as this stay's overlay shows it; everything else (the widget, notes, Home) uses today's own
@@ -417,10 +471,12 @@ class ReelService : AccessibilityService() {
     }
 
     private fun listenForReels(on: Boolean, content: Boolean = false) {
-        if (on == listening && content == listeningContent && serviceInfo.eventTypes != 0) return
+        // Null once the connection is gone (a late answer at teardown)
+        val info = serviceInfo ?: return
+        if (on == listening && content == listeningContent && info.eventTypes != 0) return
         listening = on
         listeningContent = content
-        serviceInfo = serviceInfo.apply {
+        serviceInfo = info.apply {
             // Content changes only where nothing else shows a new reel (Snapchat): a playing video sends
             // them nonstop and each delivery wakes this process. Elsewhere moving to another reel, by swipe
             // or auto-advance, scrolls the feed. Taps (one event each) catch a tab switch into or out of

@@ -73,7 +73,7 @@
     <string name="submit_copy_your_scene_wasn_t_accepted">Your scene wasn\'t accepted</string>
     <string name="submit_copy_your_scene_was_taken_out">Your scene was taken out</string>
     <string name="join_steps_these_are_my_scenes_to">These are my scenes to share, and DoomPet may list them and let people remake them.</string>
-    <string name="join_steps_the_market_is_where_doompet">The market is where DoomPet users share scenes with each other.\n\nAny kind of scene can be listed. A person checks every scene before it goes live.</string>
+    <string name="join_steps_the_market_is_where_doompet">The market is where DoomPet users share scenes.\n\nNo sex, gore, hate, copied work, or real people without consent. A person checks each one.</string>
     <string name="market_join_view_model_couldn_t_sign_in_try">Couldn\'t sign in. Try again.</string>
     <string name="market_join_view_model_couldn_t_join_the_market">Couldn\'t join the market. Try again.</string>
     <string name="market_join_view_model_that_handle_is_taken">That handle is taken. Try another.</string>
@@ -112,8 +112,8 @@
         <item quantity="one">That\'s %1$d scene today. Share more tomorrow.</item>
         <item quantity="other">That\'s %1$d scenes today. Share more tomorrow.</item>
     </plurals>
-    <string name="submit_problem_name">Keep the name under 40 letters.</string>
-    <string name="submit_problem_idea">Keep the idea under 500 letters.</string>
+    <string name="submit_problem_name">Max 40 characters.</string>
+    <string name="submit_problem_idea">Max 500 characters.</string>
     <string name="submit_problem_terms">Agree to the market rules first.</string>
     <string name="submit_problem_handle">Pick a handle first.</string>
     <string name="submit_problem_too_big">This scene is too big to share.</string>
@@ -125,7 +125,7 @@
     <string name="make_it_mine_theirs_name">Theirs: %1$s</string>
     <!-- A scene's page asking to put it in the market: the pet's bubble, the chip under the name, the Share sheet and its tip -->
     <string name="market_ask_title">Put me in the market?</string>
-    <string name="market_ask_body">Anyone could use me, with your name on it.</string>
+    <string name="market_ask_body">Anyone could use me, with your handle on it.</string>
     <string name="market_ask_not_now">Not now</string>
     <string name="market_ask_yes">Put me in</string>
     <string name="market_chip_only_here">Only on your phone</string>
@@ -134,7 +134,7 @@
     <string name="market_chip_see_why">See why</string>
     <string name="market_share_title">Share “%1$s”</string>
     <string name="market_share_send_file">Send the file</string>
-    <string name="market_share_line">Free for everyone, with your name on it. A person checks it first.</string>
+    <string name="market_share_line">Free for everyone, with your handle on it. A person checks it first.</string>
     <string name="market_tip_title">New: the market</string>
     <string name="market_tip_body">Share your scene with everyone from here.</string>
     <string name="market_tip_ok">Got it</string>

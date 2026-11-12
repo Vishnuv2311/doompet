@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.notes
 
+import dev.vishnuv.realitycheck.ui.home.Ending
 import dev.vishnuv.realitycheck.util.english
 import java.time.Duration
 import java.time.ZoneId
@@ -21,6 +22,9 @@ class NoteCopyTest {
         assertEquals("62 reels, limit 50. Back to full health today.", english(bad.body))
         // Reaching the limit is the end of the day, as on Home
         assertFalse(morningNote("Cat", 50, 50).survived)
+        // A limit of 1 reads in the singular
+        assertEquals("0 of 1 reel. Today starts fresh.", english(morningNote("Cat", 0, 1).body))
+        assertEquals("1 reel, limit 1. Back to full health today.", english(morningNote("Cat", 1, 1).body))
     }
 
     @Test fun `the next morning is today's 9 until 9, then tomorrow's`() {
@@ -50,9 +54,11 @@ class NoteCopyTest {
     }
 
     @Test fun `heads-up copy`() {
-        val few = headsUpNote(HeadsUp.FEW_LEFT, "Baby", 40, 50)
+        val few = headsUpNote(HeadsUp.FEW_LEFT, "Cat", 40, 50)
         assertEquals("10 reels left today.", english(few.title))
-        assertEquals("Baby: “I can see the light.”", english(few.body))
+        assertEquals("Cat: “I can see the light.”", english(few.body))
+        // A pet that never dies doesn't see the light
+        assertEquals("Baby: “I feel awful.”", english(headsUpNote(HeadsUp.FEW_LEFT, "Baby", 40, 50, Ending.VERY_SICK).body))
         assertEquals("1 reel left today.", english(headsUpNote(HeadsUp.FEW_LEFT, "Baby", 49, 50).title))
         val last = headsUpNote(HeadsUp.LAST, "Cat", 49, 50)
         assertEquals("Last reel.", english(last.title))

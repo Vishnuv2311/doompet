@@ -21,7 +21,7 @@
     <string name="about_kind_idea">An idea</string>
     <string name="about_box_hint">Write a message…</string>
     <string name="about_box_hint_back">Write back…</string>
-    <string name="about_sent_with">Your app version and phone model are sent with it.</string>
+    <string name="about_sent_with">App, Android and phone model go with it.</string>
     <string name="about_sent">Sent ✓</string>
     <string name="about_got_it">Got it, thanks. You\'ll get a notification when I reply.</string>
     <string name="about_not_sent">Your message didn\'t send.</string>

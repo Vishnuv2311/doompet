@@ -162,6 +162,8 @@ import dev.vishnuv.realitycheck.ui.market.MarketSceneScreen
 import dev.vishnuv.realitycheck.ui.share.ObituaryExporter
 import dev.vishnuv.realitycheck.ui.share.clearable
 import dev.vishnuv.realitycheck.ui.share.obituaryCard
+import dev.vishnuv.realitycheck.ui.share.obituaryFailed
+import dev.vishnuv.realitycheck.ui.share.obituaryShareTitle
 import dev.vishnuv.realitycheck.ui.share.obituaryShareIntent
 import dev.vishnuv.realitycheck.ui.settings.SettingsScreen
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
@@ -330,6 +332,8 @@ class MainViewModel @Inject constructor(
     fun resumed() {
         resumes.value++
         refreshCard()
+        // A purchase whose credits didn't arrive is tried again (the process outlives many visits)
+        shop.onReturn()
     }
 
     // Home's one card (HomeCards): asked once each, answers kept in their own prefs
@@ -689,14 +693,7 @@ class MainActivity : ComponentActivity() {
         importLeavesBuilder = savedInstanceState?.getBoolean(IMPORT_LEAVES_BUILDER) == true
         window.setBackgroundDrawable(ColorDrawable(windowBackground(startDark)))
         // After a rotation the intent is the one that started the activity; its route is already on the saved stack
-        if (savedInstanceState == null) {
-            handleOpenedFile(intent)
-            openBuilderIfAsked(intent)
-            openLimitsIfAsked(intent)
-            openKeepRunningIfAsked(intent)
-            openTalkIfAsked(intent)
-            openSceneIfAsked(intent)
-        }
+        if (savedInstanceState == null) followIntent(intent)
         // A scene the user chose to add that couldn't be installed
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -1257,12 +1254,28 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleOpenedFile(intent)
-        openBuilderIfAsked(intent)
-        openLimitsIfAsked(intent)
-        openKeepRunningIfAsked(intent)
-        openTalkIfAsked(intent)
-        openSceneIfAsked(intent)
+        followIntent(intent)
+    }
+
+    // What an intent asks for. This activity is exported, so its extras are anyone's: a bundle that won't unparcel (a
+    // class this app doesn't have) or a value of the wrong type reads as nothing asked, never a crash, which would take
+    // the reel service's process down too. Each ask is read on its own, so one bad read doesn't drop the others.
+    private fun followIntent(intent: Intent?) {
+        val asks: List<(Intent?) -> Unit> = listOf(
+            ::handleOpenedFile,
+            ::openBuilderIfAsked,
+            ::openLimitsIfAsked,
+            ::openKeepRunningIfAsked,
+            ::openTalkIfAsked,
+            ::openSceneIfAsked,
+        )
+        for (ask in asks) {
+            try {
+                ask(intent)
+            } catch (e: RuntimeException) {
+                Stats.error("intent extras unreadable", e)
+            }
+        }
     }
 
     // Images shared in (ShareInActivity) wait on the builder's Your AI tab; a finished scene's notification opens Our AI
@@ -1365,13 +1378,13 @@ class MainActivity : ComponentActivity() {
                 val uri = obituaryExporter.export(ref, card, date)
                 Stats.log(StatEvent.Shared(Shareable.OBITUARY))
                 // Our own image inbox takes pictures for the scene builder; offering it for the obituary is noise
-                val chooser = Intent.createChooser(obituaryShareIntent(uri), str(R.string.share_obituary_button_share_the_obituary))
+                val chooser = Intent.createChooser(obituaryShareIntent(uri), obituaryShareTitle(today.ending))
                     .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this@MainActivity, ShareInActivity::class.java)))
                 startActivity(chooser)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                pill.show(str(R.string.toast_obituary_failed))
+                pill.show(obituaryFailed(today.ending))
             } finally {
                 obituaryBusy.value = false
             }

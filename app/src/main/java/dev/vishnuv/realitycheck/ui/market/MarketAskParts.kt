@@ -139,8 +139,8 @@ fun MarketChipPill(chip: MarketChip, pop: Int, onClick: () -> Unit, modifier: Mo
         )
         if (action != null) {
             Text("·", style = MaterialTheme.typography.labelMedium, color = c.textTertiary)
-            Text(action, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.accent, maxLines = 1)
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.accent, modifier = Modifier.size(16.dp))
+            Text(action, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.accentText, maxLines = 1)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.accentText, modifier = Modifier.size(16.dp))
         }
     }
 }

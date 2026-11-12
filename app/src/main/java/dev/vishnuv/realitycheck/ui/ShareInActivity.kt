@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Parcelable
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
@@ -45,11 +46,19 @@ class ShareInActivity : ComponentActivity() {
         else -> emptyList()
     }
 
-    private fun stream(intent: Intent): Uri? =
+    // Another app's extras are anyone's: one that isn't a Uri, or a class this app doesn't have, reads as nothing
+    // shared rather than throwing in onCreate (which would take the reel service's process down with it)
+    private fun stream(intent: Intent): Uri? = try {
         if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        else @Suppress("DEPRECATION") intent.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri
+    } catch (e: RuntimeException) {
+        null
+    }
 
-    private fun streams(intent: Intent): List<Uri> =
-        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-        else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+    private fun streams(intent: Intent): List<Uri> = try {
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterIsInstance<Uri>()
+        else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra<Parcelable>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
+    } catch (e: RuntimeException) {
+        emptyList()
+    }
 }

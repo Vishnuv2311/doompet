@@ -7,7 +7,10 @@
     <string name="record_days">" days"</string>
     <string name="record_biggest_offender">Biggest offender</string>
     <string name="record_this_week">This week</string>
-    <string name="record_reels">" reels"</string>
+    <plurals name="record_reels">
+        <item quantity="one">" reel"</item>
+        <item quantity="other">" reels"</item>
+    </plurals>
     <string name="record_today_is_day_one">Today is day one</string>
     <string name="record_survived_of">Survived %1$s of %2$s</string>
     <string name="record_greyed_days_not_watching">Greyed days: not watching</string>

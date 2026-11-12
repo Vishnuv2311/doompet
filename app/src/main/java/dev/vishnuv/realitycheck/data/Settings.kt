@@ -1,8 +1,10 @@
 package dev.vishnuv.realitycheck.data
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -24,7 +26,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import dev.vishnuv.realitycheck.stats.Stats
 
-private val Context.settings by preferencesDataStore("settings")
+// A corrupt file would throw on every read, forever (the service included): start again from the defaults
+private val Context.settings by preferencesDataStore(
+    "settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { e ->
+        Stats.error("settings file corrupt", e)
+        emptyPreferences()
+    },
+)
 
 // The picked scene and how many of its frames show ("Frames shown", saved per scene; null: all of them).
 // edition: goes up when an installed scene gets new files, which leaves its ref the same.

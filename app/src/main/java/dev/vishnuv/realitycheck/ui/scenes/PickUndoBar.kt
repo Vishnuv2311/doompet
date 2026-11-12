@@ -60,6 +60,7 @@ import dev.vishnuv.realitycheck.ui.components.RcDimens
 import dev.vishnuv.realitycheck.ui.components.RcMotion
 import dev.vishnuv.realitycheck.ui.components.rcClickable
 import dev.vishnuv.realitycheck.ui.components.rcPressScale
+import dev.vishnuv.realitycheck.ui.components.rememberActionTimeout
 import dev.vishnuv.realitycheck.ui.components.rememberMotionOn
 import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
@@ -109,10 +110,12 @@ private fun UndoBar(undo: PickUndo, name: String, motion: Boolean, onUndo: () ->
     val left = remember(undo) { Animatable(1f) }
     val swipe = remember(undo) { Animatable(0f) }
     val far = with(LocalDensity.current) { SWIPE_AWAY_DP.dp.toPx() }
+    // 5 s, or the longer time the user asked for in Accessibility settings; the ring drains over the same time
+    val shownMs = rememberActionTimeout(SHOWN_MS)
     LaunchedEffect(undo) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        if (motion) launch { left.animateTo(0f, tween(SHOWN_MS.toInt(), easing = LinearEasing)) }
-        delay(SHOWN_MS)
+        if (motion) launch { left.animateTo(0f, tween(shownMs.toInt(), easing = LinearEasing)) }
+        delay(shownMs)
         gone()
     }
     Row(

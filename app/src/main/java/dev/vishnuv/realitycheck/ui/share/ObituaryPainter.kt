@@ -70,7 +70,7 @@ fun paintObituary(context: Context, card: ObituaryCard, pet: Bitmap): Bitmap {
 
         val text = CardSpec.text.toArgb()
         val dim = CardSpec.textDim.toArgb()
-        draw("Obituary", 36f, 700, text, Layout.Alignment.ALIGN_NORMAL, CardSpec.headerTop, null, 1)
+        draw(card.heading, 36f, 700, text, Layout.Alignment.ALIGN_NORMAL, CardSpec.headerTop, null, 1)
         draw(card.date, 36f, 500, dim, Layout.Alignment.ALIGN_OPPOSITE, CardSpec.headerTop, null, 1, tnum = true)
         val titleHeight = draw(card.title, 64f, 800, text, Layout.Alignment.ALIGN_CENTER, CardSpec.titleTop, CardSpec.titleLineHeight, 2)
         draw(card.line, 40f, 600, text, Layout.Alignment.ALIGN_CENTER, CardSpec.titleTop + titleHeight + 28f, 52f, 2, tnum = true)

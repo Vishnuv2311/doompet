@@ -10,14 +10,21 @@
     <string name="home_stats">Stats</string>
     <string name="home_limits">Limits</string>
     <string name="home_settings">Settings</string>
-    <string name="home_daily_limit_reels_change">Daily limit %1$s reels, change</string>
-    <string name="home_of_reels">of %1$s reels</string>
+    <plurals name="home_daily_limit_reels_change">
+        <item quantity="one">Daily limit %1$d reel, change</item>
+        <item quantity="other">Daily limit %1$d reels, change</item>
+    </plurals>
+    <plurals name="home_of_reels">
+        <item quantity="one">of %1$d reel</item>
+        <item quantity="other">of %1$d reels</item>
+    </plurals>
     <!-- Pet's bubble after the limit is saved -->
     <string name="home_deal">%1$d reels. Deal.</string>
     <string name="home_deal_one">1 reel. Deal.</string>
     <!-- Pet's bubble on the first Home of a day after a day it survived. A statement, never a question. -->
     <string name="home_good_morning">Made it through yesterday.</string>
     <string name="home_obituary">Obituary</string>
+    <string name="home_the_damage">The damage</string>
     <string name="home_raise_the_limit_to_bring">Raise the limit to bring %1$s back</string>
     <string name="limit_bring_back">Bring %1$s back?</string>
     <string name="limit_how_many_reels_can_take">How many reels can %1$s take?</string>
@@ -25,11 +32,17 @@
     <string name="limit_reels_a_day">reels a day</string>
     <string name="limit_more">More</string>
     <string name="limit_this_raises_your_daily_limit">"This raises your daily limit to "</string>
-    <string name="limit_reels">%1$s reels</string>
+    <plurals name="limit_reels">
+        <item quantity="one">%1$d reel</item>
+        <item quantity="other">%1$d reels</item>
+    </plurals>
     <string name="limit_is_back_right_away_and">. %1$s is back right away and goes again at %2$s.</string>
     <string name="limit_at">"At "</string>
     <string name="limit_is_done_for_the_day">" %1$s is done for the day. It\'s back at midnight, and nothing gets blocked."</string>
-    <string name="home_reels_today">%1$s reels today</string>
+    <plurals name="home_reels_today">
+        <item quantity="one">%1$d reel today</item>
+        <item quantity="other">%1$d reels today</item>
+    </plurals>
     <string name="home_state_watching_reel_apps">Watching your reels</string>
     <string name="home_state_not_watching_turn_on_in">Not watching. Turn on in Accessibility</string>
     <string name="home_state_back_at_midnight_in">Back at midnight, in %1$s</string>
@@ -38,6 +51,7 @@
     <string name="today_bit_tense">Bit tense.</string>
     <string name="today_this_is_fine">This is fine.</string>
     <string name="today_i_can_see_the_light">I can see the light.</string>
+    <string name="today_i_feel_awful">I feel awful.</string>
     <string name="today_is_very_sick">%1$s is very sick.</string>
     <string name="today_didn_t_make_it">%1$s didn\'t make it.</string>
     <string name="today_isn_t_okay">%1$s isn\'t okay.</string>

@@ -20,6 +20,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -611,7 +613,8 @@ fun RcProgressBar(progress: Float, modifier: Modifier = Modifier, onInk: Boolean
 
 /**
  * Rounded white dialog with the reference's button language: charcoal confirm button,
- * light-gray dismiss button, side by side.
+ * light-gray dismiss button, side by side. [content] sits in a scrolling column with the title, so it must not
+ * hold a lazy list.
  */
 @Composable
 fun RcDialog(
@@ -633,10 +636,13 @@ fun RcDialog(
                 .border(BorderStroke(1.dp, c.border), RoundedCornerShape(28.dp))
                 .padding(24.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-            if (content != null) {
-                Spacer(Modifier.height(12.dp))
-                content()
+            // The words scroll when large text or a landscape phone leaves too little height; the buttons always show
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+                if (content != null) {
+                    Spacer(Modifier.height(12.dp))
+                    content()
+                }
             }
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

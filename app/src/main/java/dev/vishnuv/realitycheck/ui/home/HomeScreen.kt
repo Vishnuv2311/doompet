@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.ui.home
 
-import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.util.plural
+import dev.vishnuv.realitycheck.util.text
 import dev.vishnuv.realitycheck.ui.components.rcPressScale
 import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
@@ -413,6 +414,7 @@ private fun WatchingPill(today: Today, onTurnOn: () -> Unit) {
 @Composable
 private fun Count(today: Today, onOpenLimit: () -> Unit) {
     val c = RcTheme.colors
+    val reelsToday = text(plural(R.plurals.home_reels_today, today.count))
     // Each place rolls as a reel lands while Home is open
     RollingNumber(
         today.count,
@@ -424,7 +426,7 @@ private fun Count(today: Today, onOpenLimit: () -> Unit) {
             fontFeatureSettings = "tnum",
         ),
         color = c.textPrimary,
-        modifier = Modifier.semantics { contentDescription = str(R.string.home_reels_today, today.count) },
+        modifier = Modifier.semantics { contentDescription = reelsToday },
     )
     Spacer(Modifier.height(2.dp))
     val press = rememberRcPress()
@@ -433,7 +435,7 @@ private fun Count(today: Today, onOpenLimit: () -> Unit) {
             .rcPressScale(press)
             .height(48.dp)
             .clip(CircleShape)
-            .rcButton(stringResource(R.string.home_daily_limit_reels_change, today.limit), press = press, onClick = onOpenLimit),
+            .rcButton(text(plural(R.plurals.home_daily_limit_reels_change, today.limit)), press = press, onClick = onOpenLimit),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -441,7 +443,7 @@ private fun Count(today: Today, onOpenLimit: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Only the number rolls
-            val words = stringResource(R.string.home_of_reels, today.limit)
+            val words = text(plural(R.plurals.home_of_reels, today.limit))
             val number = today.limit.toString()
             val at = words.indexOf(number)
             val style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
@@ -502,7 +504,7 @@ private fun Obituary(
                 .padding(18.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.home_obituary), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textPrimary, modifier = Modifier.weight(1f))
+                Text(stringResource(if (today.ending == Ending.DIES) R.string.home_obituary else R.string.home_the_damage), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.textPrimary, modifier = Modifier.weight(1f))
                 Text(date, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
             }
             Spacer(Modifier.height(8.dp))
@@ -515,7 +517,7 @@ private fun Obituary(
                 color = c.textSecondary,
             )
             Spacer(Modifier.height(14.dp))
-            ShareObituaryButton(busy = sharing, onClick = onShare)
+            ShareObituaryButton(busy = sharing, onClick = onShare, ending = today.ending)
         }
         val press = rememberRcPress()
         Box(

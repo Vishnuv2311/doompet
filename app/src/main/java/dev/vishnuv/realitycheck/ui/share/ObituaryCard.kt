@@ -4,6 +4,7 @@ import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.util.str
 import androidx.compose.ui.graphics.Color
 import dev.vishnuv.realitycheck.data.AppCount
+import dev.vishnuv.realitycheck.ui.home.Ending
 import dev.vishnuv.realitycheck.ui.home.Today
 import dev.vishnuv.realitycheck.ui.home.obituary
 import java.time.LocalDate
@@ -12,13 +13,28 @@ import java.util.Locale
 
 const val OBITUARY_PREFIX = "doompet-obituary-"
 
-// What the shared picture says. Null while the pet is alive: there's nothing to share.
-data class ObituaryCard(val title: String, val line: String, val date: String, val count: Int)
+// What the shared picture says. Null while the pet is alive: there's nothing to share. The heading is
+// "Obituary" only for a pet that dies; one that ends hurt or very sick gets "The damage".
+data class ObituaryCard(
+    val title: String,
+    val line: String,
+    val date: String,
+    val count: Int,
+    val heading: String = str(R.string.home_obituary),
+)
 
 fun obituaryCard(today: Today, perApp: List<AppCount>, date: LocalDate): ObituaryCard? {
     if (!today.dead) return null
-    return ObituaryCard(today.title, obituary(perApp), obituaryDate(date), today.count)
+    return ObituaryCard(today.title, obituary(perApp), obituaryDate(date), today.count, obituaryHeading(today.ending))
 }
+
+fun obituaryHeading(ending: Ending): String = str(if (ending == Ending.DIES) R.string.home_obituary else R.string.home_the_damage)
+
+// The share sheet's title and the failure line follow the same split
+fun obituaryShareTitle(ending: Ending): String =
+    str(if (ending == Ending.DIES) R.string.share_obituary_button_share_the_obituary else R.string.share_obituary_button_share_the_damage)
+
+fun obituaryFailed(ending: Ending): String = str(if (ending == Ending.DIES) R.string.toast_obituary_failed else R.string.toast_damage_failed)
 
 private val dateFormat = DateTimeFormatter.ofPattern(str(R.string.record_eee_d_mmm), Locale.ENGLISH)
 

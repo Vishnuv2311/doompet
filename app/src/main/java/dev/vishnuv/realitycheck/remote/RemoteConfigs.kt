@@ -42,15 +42,19 @@ class RemoteConfigs @Inject constructor(@ApplicationContext private val context:
     private val _detectors = MutableStateFlow(DetectorConfig.parse(cached(DETECTORS)))
     val detectors: StateFlow<DetectorConfig> = _detectors
 
-    @Volatile private var lastRefresh = 0L
+    @Volatile private var lastRead = 0L // the last refresh that read both documents
+    @Volatile private var lastTry = 0L
 
     /** Fetches both documents from the server. [force] skips the spacing; the daily job uses it. */
     suspend fun refresh(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastRefresh < MIN_REFRESH_MS) return
-        lastRefresh = now
-        fetch(APP)?.let { _app.value = AppConfig.parse(it) }
-        fetch(DETECTORS)?.let { _detectors.value = DetectorConfig.parse(it) }
+        if (!refreshDue(now, lastRead, lastTry, force)) return
+        lastTry = now
+        val app = fetch(APP)?.also { _app.value = AppConfig.parse(it) }
+        val detectors = fetch(DETECTORS)?.also { _detectors.value = DetectorConfig.parse(it) }
+        // Only a full read waits the long spacing: the service's process can live for days, and an offline
+        // open shouldn't keep it on stale view ids for 6 h
+        if (app != null && detectors != null) lastRead = now
     }
 
     // A missing document is an answer too (no floor, built-in detectors): cached as empty
@@ -88,11 +92,17 @@ class RemoteConfigs @Inject constructor(@ApplicationContext private val context:
     private companion object {
         const val APP = "app"
         const val DETECTORS = "detectors"
-        const val MIN_REFRESH_MS = 6 * 60 * 60 * 1000L
         const val FETCH_TIMEOUT_MS = 15_000L
         const val MAX_FILE = 64 * 1024L
     }
 }
+
+internal const val MIN_REFRESH_MS = 6 * 60 * 60 * 1000L
+internal const val RETRY_AFTER_MS = 5 * 60 * 1000L
+
+// Spaced from the last full read, and a failed try is retried after a few minutes (not on every open)
+internal fun refreshDue(now: Long, lastRead: Long, lastTry: Long, force: Boolean): Boolean =
+    force || (now - lastRead >= MIN_REFRESH_MS && now - lastTry >= RETRY_AFTER_MS)
 
 // Firestore values (strings, numbers, booleans, lists, maps) to JSON and back; anything else is dropped
 internal fun toJson(v: Any?): JsonElement = when (v) {

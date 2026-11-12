@@ -23,20 +23,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import dev.vishnuv.realitycheck.stats.StatEvent
 import dev.vishnuv.realitycheck.stats.Stats
+
+// How long the credits listener waits before starting again after this many failures in a row: 1 s, doubling, at most 30 s
+internal fun creditsRetryDelayMs(failures: Int): Long = minOf(30_000L, 1_000L shl failures.coerceIn(0, 5))
 
 // The signed-in account (Google Sign-In only) and its Our AI credits. Credits are kept by the server;
 // the app only reads them.
@@ -62,11 +67,22 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
         }
     }
 
-    // null while signed out
+    // null while signed out. A listener that fails (a permission error while the sign-in refreshes, the server dropping it) is started again after a wait,
+    // and nothing is emitted for the failure, so the last balance stays rather than reading as 0.
     @OptIn(ExperimentalCoroutinesApi::class)
     val credits: Flow<Int?> = user.flatMapLatest { user ->
         if (user == null) flowOf(null)
-        else userDoc(user.uid).snapshots().map { (it.getLong("credits") ?: 0L).toInt() }.catch { emit(0) }
+        else {
+            // Failures in a row; a snapshot that arrives starts the waits over
+            var failures = 0
+            userDoc(user.uid).snapshots()
+                .map { (it.getLong("credits") ?: 0L).toInt() }
+                .onEach { failures = 0 }
+                .retryWhen { _, _ ->
+                    delay(creditsRetryDelayMs(failures++))
+                    true
+                }
+        }
     }
 
     // The OAuth web client id the google-services plugin writes once Google sign-in is turned on for the

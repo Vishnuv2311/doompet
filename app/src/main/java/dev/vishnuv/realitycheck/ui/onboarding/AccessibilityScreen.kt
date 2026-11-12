@@ -67,11 +67,11 @@ fun accessibilityTitle(name: String): String = str(R.string.accessibility_to_see
 data class ReadRow(val icon: ImageVector, val bold: String, val rest: String)
 
 // What the service reads. The second line is not the mockup's "or anything in other apps": the service gets
-// window events from every app and reads which one is in front, for app limits, so that would be untrue. The
-// third says an app limit can close an app. Settings' "What DoomPet reads" sheet shows this same list.
+// window events from every app and sees which one is in front (app limits need it), so that would be untrue.
+// The third says an app limit can close an app. Settings' "What DoomPet reads" sheet shows this same list.
 val READS: List<ReadRow> = listOf(
     ReadRow(Icons.Outlined.Visibility, str(R.string.accessibility_reads_what_s_on_screen), ", only to spot reels and count them."),
-    ReadRow(Icons.Outlined.Lock, str(R.string.accessibility_never_reads_what_you_type), " In other apps it only notices which app is open, for app limits."),
+    ReadRow(Icons.Outlined.Lock, str(R.string.accessibility_never_reads_what_you_type), str(R.string.accessibility_in_other_apps_only_sees)),
     ReadRow(Icons.Outlined.Shield, str(R.string.accessibility_counts_stay_on_this_phone), " Nothing gets blocked unless you set an app limit."),
 )
 
