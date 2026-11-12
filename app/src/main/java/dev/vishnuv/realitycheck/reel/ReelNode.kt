@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.reel
 
 data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val area: Long get() = if (right > left && bottom > top) (right - left).toLong() * (bottom - top) else 0L
+    val height: Int get() = if (right > left && bottom > top) bottom - top else 0
 
     fun intersect(other: Box) = Box(maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom))
 }
@@ -21,8 +22,9 @@ interface ReelNode {
 }
 
 // The app is showing its reel viewer. fingerprint identifies the reel on screen; null when it can't be
-// told apart right now (a panel covers it, or it is still loading).
-data class ReelScreen(val fingerprint: String?)
+// told apart right now (a panel covers it, or it is still loading). swiping: null because two pages show mid-swipe,
+// so a read once the pager settles will tell the reel apart.
+data class ReelScreen(val fingerprint: String?, val swiping: Boolean = false)
 
 // Reads the reel app's screen; null when it isn't showing its reel viewer
 fun interface ReelDetector {

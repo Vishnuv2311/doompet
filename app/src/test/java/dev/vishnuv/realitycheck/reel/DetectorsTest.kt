@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.reel
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -69,6 +70,47 @@ class DetectorsTest {
         val after = SnapchatSpotlightDetector.read(spotlight("Bob", "Contains: Song", "12.4K", survey = true), DumpNode.PHONE)
         assertEquals(ReelScreen("Bob|Contains: Song"), before)
         assertEquals(before, after)
+    }
+
+    @Test fun `instagram mid-swipe isn't read, so one reel can't get two fingerprints`() {
+        val ig = "com.instagram.android:id/"
+        val pagerBox = Box(0, 132, 1080, 2211)
+        // Reel A's page above, reel B's below, split at y. Each caption sits 63 px above its page's bottom, and the
+        // pager clips what's outside it, as Android reports bounds.
+        fun reels(y: Int): ReelNode {
+            fun page(author: String, caption: String, top: Int): FakeNode {
+                val box = Box(0, top, 1080, top + 2079)
+                return FakeNode(
+                    bounds = box.intersect(pagerBox),
+                    children = listOf(
+                        FakeNode(viewId = ig + "clips_video_container", description = "Reel by $author. Double tap to play or pause.", bounds = box.intersect(pagerBox)),
+                        FakeNode(viewId = ig + "clips_caption_component", text = caption, bounds = Box(42, top + 1953, 943, top + 2016).intersect(pagerBox)),
+                    ),
+                )
+            }
+            val a = page("anna", "caption A", y - 2079)
+            val b = page("bob", "caption B", y)
+            return FakeNode(viewId = ig + "clips_viewer_view_pager", bounds = pagerBox, children = listOf(a, b))
+        }
+        fun read(y: Int) = InstagramDetector.read(reels(y), DumpNode.PHONE)
+        val settled = read(132)
+        assertEquals("Reel by bob|caption B", settled?.fingerprint)
+        // Halfway, and with a tenth of A left: on the viewer, but no fingerprint (it could mix "bob" and "caption A")
+        assertEquals(ReelScreen(null, swiping = true), read(1100))
+        assertEquals(ReelScreen(null, swiping = true), read(340))
+        // A sliver under 2%: the same reel as settled, so it counts once
+        assertEquals(settled, read(160))
+    }
+
+    @Test fun `one page alone is settled, however small its player`() {
+        val pager = Box(0, 132, 1080, 2211)
+        assertTrue(onePageShown(listOf(pager), pager))
+        // The comments sheet shrinks the player
+        assertTrue(onePageShown(listOf(Box(222, 132, 858, 1180)), pager))
+        // Neighbours kept off screen don't count
+        assertTrue(onePageShown(listOf(pager, Box(0, 2211, 1080, 4290), Box(0, -1947, 1080, 132)), pager))
+        assertFalse(onePageShown(listOf(Box(0, 132, 1080, 1100), Box(0, 1100, 1080, 2211)), pager))
+        assertFalse(onePageShown(listOf(Box(0, 132, 1080, 340), Box(0, 340, 1080, 2211)), pager))
     }
 
     @Test fun `facebook reel is identified by its author and caption`() {

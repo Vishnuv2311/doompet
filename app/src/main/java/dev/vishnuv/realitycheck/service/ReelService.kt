@@ -305,7 +305,20 @@ class ReelService : AccessibilityService() {
         )
     }
 
+    // A read that landed mid-swipe (two pages on screen) is followed by one more once the pager has snapped, so a reel
+    // flicked to just before a read isn't lost. One per swipe: a finger held still mid-drag sends no events and
+    // mustn't start a loop of reads. Main thread only.
+    private var settleReadLeft = false
+
+    private fun readAgainAfterSwipe() {
+        if (!settleReadLeft || pacer.due != null) return
+        settleReadLeft = false
+        main.removeCallbacks(readNow)
+        main.postDelayed(readNow, SETTLE_READ_MS)
+    }
+
     private fun paceRead(kind: UiEvent) {
+        if (kind == UiEvent.SWIPE) settleReadLeft = true
         // Pacer times are uptime-based, like Handler.postAtTime
         val due = pacer.onEvent(kind, SystemClock.uptimeMillis()) ?: return
         main.removeCallbacks(readNow)
@@ -403,7 +416,8 @@ class ReelService : AccessibilityService() {
         val day = LocalDate.now().toString()
         health.onRead(day, pkg, viewer = seen != null, toldApart = fingerprint != null)
         if (fingerprint == null) {
-            if (BuildConfig.DEBUG) Log.d(TAG, if (seen == null) "read: $pkg isn't on its reel viewer" else "read: no reel told apart in $pkg")
+            if (seen?.swiping == true) main.post(::readAgainAfterSwipe)
+            if (BuildConfig.DEBUG) Log.d(TAG, if (seen == null) "read: $pkg isn't on its reel viewer" else if (seen.swiping) "read: mid-swipe in $pkg" else "read: no reel told apart in $pkg")
             return
         }
         if (!counter.accept(LocalDate.now(), pkg, fingerprint)) {
@@ -516,6 +530,9 @@ class ReelService : AccessibilityService() {
     private companion object {
         const val TAG = "ReelService"
         const val FRONT_SETTLE_MS = 150L
+
+        // After a mid-swipe read: Instagram's snap measured about 300 ms on the Pixel 8 (2026-11-12)
+        const val SETTLE_READ_MS = 300L
         const val NOTE_PICTURE_DP = 64
         // Windows that open over a reel app without the user leaving it. Our own overlays are never the
         // active window (not focusable), so DoomPet's screens count as leaving the reel app.
