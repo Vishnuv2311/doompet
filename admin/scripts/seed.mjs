@@ -122,14 +122,16 @@ await db.doc("marketReports/listing-wet-cat").set({ count: 2, reasons: { sexual:
 await db.doc("marketReports/listing-wet-cat/by/reporter-1").set({ uid: "reporter-1", at: at(10) });
 
 // 6. Talk to DoomPet
+// Threads are in the past: a reply is written at the real now and must come last
+const past = (n) => Timestamp.fromMillis(Date.now() - (60 - n) * 60_000);
 const thread = { secretHash: "seed-secret-hash", kind: "bug", appVersion: "2.0", sdk: 36, model: "Pixel 8", dayKey: 1, dayCount: 1 };
-await db.doc("feedback/t-new").set({ ...thread, status: "new", lastFrom: "user", createdAt: at(20), lastAt: at(22) });
-await db.doc("feedback/t-new/messages/m1").set({ from: "user", text: "The baby scene is great.", at: at(20) });
-await db.doc("feedback/t-new/messages/m2").set({ from: "dev", text: "Thanks for telling us!", at: at(21) });
-await db.doc("feedback/t-new/messages/m3").set({ from: "user", text: "<b>bold</b> <script>alert(1)</script>", at: at(22) });
-await db.doc("feedback/t-done").set({ ...thread, kind: "idea", status: "done", lastFrom: "dev", createdAt: at(15), lastAt: at(16) });
-await db.doc("feedback/t-done/messages/m1").set({ from: "user", text: "Add a dragon.", at: at(15) });
-await db.doc("feedback/t-done/messages/m2").set({ from: "dev", text: "On the list.", at: at(16) });
+await db.doc("feedback/t-new").set({ ...thread, status: "new", lastFrom: "user", createdAt: past(20), lastAt: past(22) });
+await db.doc("feedback/t-new/messages/m1").set({ from: "user", text: "The baby scene is great.", at: past(20) });
+await db.doc("feedback/t-new/messages/m2").set({ from: "dev", text: "Thanks for telling us!", at: past(21) });
+await db.doc("feedback/t-new/messages/m3").set({ from: "user", text: "<b>bold</b> <script>alert(1)</script>", at: past(22) });
+await db.doc("feedback/t-done").set({ ...thread, kind: "idea", status: "done", lastFrom: "dev", createdAt: past(15), lastAt: past(16) });
+await db.doc("feedback/t-done/messages/m1").set({ from: "user", text: "Add a dragon.", at: past(15) });
+await db.doc("feedback/t-done/messages/m2").set({ from: "dev", text: "On the list.", at: past(16) });
 
 // 7. Scene reports: one with its job, one whose job is gone
 const job = ID(9);

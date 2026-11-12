@@ -8,6 +8,8 @@ import { Listings } from "./screens/Listings";
 import { MarketSettings } from "./screens/MarketSettings";
 import { Queue } from "./screens/Queue";
 import { Submission } from "./screens/Submission";
+import { Thread } from "./screens/Thread";
+import { Threads } from "./screens/Threads";
 import { Button } from "./ui/Button";
 import { ProblemLine } from "./ui/ProblemLine";
 
@@ -112,6 +114,10 @@ function Shell() {
         <Listings id={route.id} />
       ) : route.screen === "market-settings" ? (
         <MarketSettings />
+      ) : route.screen === "threads" ? (
+        <Threads />
+      ) : route.screen === "thread" && route.id ? (
+        <Thread key={route.id} id={route.id} />
       ) : (
         <p>This screen isn't built yet.</p>
       )}

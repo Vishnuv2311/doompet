@@ -182,6 +182,35 @@ const sections = [
       await page.getByRole("button", { name: "Cancel" }).click();
     },
   },
+  {
+    name: "messages",
+    async run(page) {
+      let dialogs = 0;
+      page.on("dialog", (d) => { dialogs++; d.dismiss(); });
+      await page.goto(`${URL_}/#/threads`);
+      await rows(page).first().waitFor();
+      check((await rows(page).count()) === 1, "Messages shows 1 new");
+      await page.getByRole("link", { name: "Bug" }).click();
+      await page.locator("[data-bubble]").first().waitFor();
+      const bubbles = page.locator("[data-bubble]");
+      check((await bubbles.nth(2).innerText()) === "<b>bold</b> <script>alert(1)</script>", "the message shows its text literally");
+      check((await page.locator("[data-bubble] b, [data-bubble] script").count()) === 0, "no b or script element inside a bubble");
+      check(dialogs === 0, "no dialog opened");
+      check((await page.getByText("No notification will ring. They'll see it when they open the chat.").count()) === 1, "no-push line shows");
+      check((await page.getByText(/new$/).count()) === 1, "opening it left it new");
+
+      await page.getByLabel("Your reply").fill("Thanks");
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await page.waitForFunction(() => document.querySelectorAll("[data-bubble]").length === 4);
+      check((await bubbles.last().innerText()) === "Thanks", "the reply is the last bubble");
+      check((await page.getByLabel("Your reply").inputValue()) === "", "the box is empty after sending");
+
+      await page.goto(`${URL_}/#/threads`);
+      await page.getByRole("tab", { name: /^Read/ }).click();
+      await page.locator('[data-list="read"] > li').first().waitFor();
+      check((await page.locator('[data-list="read"] > li').count()) === 1, "the thread is under Read");
+    },
+  },
 ];
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
