@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { Timestamp } from "firebase-admin/firestore";
-import { allowedFile, decisionProblem, flagged, marketConfigProblems, pricingProblems, submissionView, threadView } from "../adminRules";
+import { allowedFile, appConfigProblems, decisionProblem, detectorIssues, detectorProblems, flagged, marketConfigProblems, pricingProblems, submissionView, threadView } from "../adminRules";
 import { parseMarketConfig } from "../marketEdit";
 import { pricingFields } from "../adminSettings";
 import type { PricingDoc } from "../adminTypes";
@@ -156,4 +156,67 @@ test("edge values the site accepts read back with the same meaning", () => {
     assert.deepEqual(Object.keys(p.waitMinutes).length, Object.keys(doc.waitMinutes).length, name);
     assert.deepEqual(Object.keys(p.packs).length, Object.keys(doc.packs).length, name);
   }
+});
+
+// The JSON block of docs/remote-config.md
+const EXAMPLE = {
+  instagram: { pager: ["clips_viewer_view_pager"], video: ["clips_video_container"], caption: ["clips_caption_component"], reelBy: ["Reel by "] },
+  youtube: { recycler: ["reel_recycler"], overlay: ["reel_player_overlay_root"], timeBar: ["reel_time_bar"], channel: ["Go to channel "], of: [" of "] },
+  snapchat: { container: ["spotlight_container"], viewer: ["opera_viewer"], page: ["opera_content_index"], survey: ["spotlight_cta_survey"] },
+  facebook: { viewer: ["Reels tab details", "Reel details"], author: ["View %s's reels"] },
+};
+
+test("the documented detectors pass", () => assert.deepEqual(detectorProblems(EXAMPLE), []));
+test("detectors the site refuses", () => {
+  const bad = (d: unknown) => detectorProblems(d).length > 0;
+  assert.ok(bad({ tiktok: {} }));
+  assert.ok(bad({ instagram: { pager: [] } }));
+  assert.ok(bad({ instagram: { pager: ["a", "b", "c", "d", "e"] } }));
+  assert.ok(bad({ instagram: { pager: ["has space"] } }));
+  assert.ok(bad({ instagram: { pager: "clips_viewer_view_pager", other: ["x"] } }));
+  assert.ok(bad({ youtube: { of: ["x".repeat(61)] } }));
+  assert.ok(bad({ facebook: { author: ["View reels"] } }));
+  assert.ok(bad({ facebook: { author: ["%s %s"] } }));
+  assert.ok(bad({ facebook: { author: [" %s "] } }));
+});
+test("an empty document is fine", () => assert.deepEqual(detectorProblems({}), []));
+test("detector limits match the app's reader", () => {
+  const ok = (d: unknown) => detectorProblems(d).length === 0;
+  const bad = (d: unknown) => detectorProblems(d).length > 0;
+  assert.ok(ok({ instagram: { pager: ["a", "b", "c", "d"] } }));
+  assert.ok(ok({ instagram: { pager: ["x".repeat(100)] } }));
+  assert.ok(bad({ instagram: { pager: ["x".repeat(101)] } }));
+  assert.ok(ok({ youtube: { of: ["x".repeat(60)] } }));
+  assert.ok(ok({ youtube: { of: Array.from({ length: 30 }, (_, i) => `l${i}`) } }));
+  assert.ok(bad({ youtube: { of: Array.from({ length: 31 }, (_, i) => `l${i}`) } }));
+  assert.ok(bad({ youtube: { of: ["   "] } }));
+  assert.ok(bad({ youtube: { of: ["a\nb"] } }));
+  assert.ok(bad({ youtube: { of: ["a\u0085b"] } }));
+  assert.ok(ok({ facebook: { viewer: ["Reels टैब की जानकारी"], author: ["%s की रील्स देखें", "Ver reels de %s"] } }));
+  assert.ok(bad({ facebook: { viewer: [] } }));
+  assert.ok(bad({ instagram: "x" }));
+  assert.ok(bad(null));
+  assert.ok(bad([]));
+});
+test("each detector problem names the box it belongs to", () => {
+  const issues = detectorIssues({ instagram: { pager: [] }, facebook: { author: ["View reels"] }, tiktok: {} });
+  assert.deepEqual(issues.map((i) => i.field).sort(), ["facebook.author", "instagram.pager", "tiktok"]);
+});
+test("the app settings' checks", () => {
+  assert.deepEqual(appConfigProblems({ minVersion: 0, nudgeVersion: 6, repoUrl: "https://github.com/Vishnuv2311/RealityCheck" }), []);
+  for (const bad of [{ minVersion: -1, nudgeVersion: 0 }, { minVersion: 1.5, nudgeVersion: 0 }, { minVersion: 0, nudgeVersion: 0, repoUrl: "http://github.com/a/b" }, { minVersion: 0, nudgeVersion: 0, repoUrl: "https://github.com/" }])
+    assert.ok(appConfigProblems(bad).length > 0);
+});
+test("the app settings' limits", () => {
+  const p = (c: object) => appConfigProblems({ minVersion: 0, nudgeVersion: 0, ...c });
+  assert.deepEqual(p({ minVersion: 1000000 }), []);
+  assert.ok(p({ minVersion: 1000001 }).length > 0);
+  assert.ok(p({ nudgeVersion: -1 }).length > 0);
+  assert.ok(p({ nudgeVersion: "6" }).length > 0);
+  assert.deepEqual(p({ repoUrl: "https://github.com/a" }), []);
+  assert.deepEqual(p({ repoUrl: "https://github.com/a/b/tree/main" }), []);
+  assert.ok(p({ repoUrl: "https://github.com//b" }).length > 0);
+  assert.ok(p({ repoUrl: "https://github.com/a b" }).length > 0);
+  assert.ok(p({ repoUrl: "https://gitlab.com/a/b" }).length > 0);
+  assert.ok(appConfigProblems(null).length > 0);
 });

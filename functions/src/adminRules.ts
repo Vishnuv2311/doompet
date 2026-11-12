@@ -1,6 +1,6 @@
 // What the admin website's review operations check and show. Pure: no Firestore reads, no sharp, no googleapis.
 import type { DocumentData } from "firebase-admin/firestore";
-import type { ListingView, MarketReportView, MessageView, SceneReportView, Screening, SubmissionView, ThreadView } from "./adminTypes";
+import type { DetectorIssue, ListingView, MarketReportView, MessageView, SceneReportView, Screening, SubmissionView, ThreadView } from "./adminTypes";
 import { MIN_FRAMES } from "./pricing";
 import { MAX_FRAMES } from "./sceneCheck";
 import { isId } from "./marketIds";
@@ -260,3 +260,75 @@ export function pricingProblems(next: unknown, current: unknown): string[] {
   }
   return out;
 }
+
+// docs/remote-config.md "config/app". The limits are the site's own, inside what the app reads (AppConfig.kt: 0 to Play's
+// 2,100,000,000 for the numbers; a https://github.com/ address with a path): a typo of an extra zero can't lock everyone out.
+export const MAX_VERSION = 1000000;
+const REPO_URL = /^https:\/\/github\.com\/[^/\s]+(\/[^\s]*)?$/;
+
+export function appConfigProblems(raw: unknown): string[] {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return ["The app settings are missing."];
+  const c = raw as Record<string, unknown>;
+  const version = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_VERSION;
+  const out: string[] = [];
+  if (!version(c.minVersion)) out.push(`The lowest allowed version must be a whole number from 0 to ${MAX_VERSION}.`);
+  if (!version(c.nudgeVersion)) out.push(`The version to nudge below must be a whole number from 0 to ${MAX_VERSION}.`);
+  if (c.repoUrl !== undefined && (typeof c.repoUrl !== "string" || !REPO_URL.test(c.repoUrl))) out.push("The code address must start with https://github.com/ and have a path after it.");
+  return out;
+}
+
+// docs/remote-config.md "config/detectors". The limits are the app's (DetectorConfig.kt): view ids [A-Za-z0-9_]{1,100}, at
+// most 4 (the app keeps the first 4); labels at most 30, at most 60 characters, not blank, no ISO control characters.
+const VIEW_ID = /^[A-Za-z0-9_]{1,100}$/;
+const CONTROL = /[\u0000-\u001F\u007F-\u009F]/;
+const MAX_IDS = 4;
+const MAX_LABELS = 30;
+const MAX_LABEL = 60;
+export const DETECTOR_APPS: Record<string, { name: string; ids: string[]; labels: string[]; templates: string[] }> = {
+  instagram: { name: "Instagram", ids: ["pager", "video", "caption"], labels: ["reelBy"], templates: [] },
+  youtube: { name: "YouTube", ids: ["recycler", "overlay", "timeBar"], labels: ["channel", "of"], templates: [] },
+  snapchat: { name: "Snapchat", ids: ["container", "viewer", "page", "survey"], labels: [], templates: [] },
+  facebook: { name: "Facebook", ids: [], labels: ["viewer"], templates: ["author"] },
+};
+
+const blank = (s: string) => !/\S/.test(s) && !s.includes("﻿"); // Kotlin's isNotBlank counts U+FEFF as text
+
+// Every problem, each with the box (such as "instagram.pager") it belongs to
+export function detectorIssues(raw: unknown): DetectorIssue[] {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return [{ field: "", message: "The detectors are missing." }];
+  const out: DetectorIssue[] = [];
+  for (const [app, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Object.prototype.hasOwnProperty.call(DETECTOR_APPS, app)) {
+      out.push({ field: app, message: `"${app}" isn't a reel app here. Use instagram, youtube, snapchat or facebook.` });
+      continue;
+    }
+    const spec = DETECTOR_APPS[app];
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      out.push({ field: app, message: `${spec.name} needs a list for each of its boxes.` });
+      continue;
+    }
+    const fields = value as Record<string, unknown>;
+    const known = [...spec.ids, ...spec.labels, ...spec.templates];
+    for (const key of Object.keys(fields)) if (!known.includes(key)) out.push({ field: `${app}.${key}`, message: `${spec.name} has no "${key}" box.` });
+    for (const key of known) {
+      if (!Object.prototype.hasOwnProperty.call(fields, key)) continue;
+      const field = `${app}.${key}`;
+      const list = fields[key];
+      const where = `${spec.name} "${key}"`;
+      if (!Array.isArray(list) || list.some((x) => typeof x !== "string")) {
+        out.push({ field, message: `${where} must be a list of text.` });
+      } else if (spec.ids.includes(key)) {
+        if (list.length < 1 || list.length > MAX_IDS || !list.every((x: string) => VIEW_ID.test(x))) {
+          out.push({ field, message: `${where} needs 1 to ${MAX_IDS} view ids, each using only letters, digits and _ (up to 100 characters).` });
+        }
+      } else if (list.length < 1 || list.length > MAX_LABELS || !list.every((x: string) => !blank(x) && x.length <= MAX_LABEL && !CONTROL.test(x))) {
+        out.push({ field, message: `${where} needs 1 to ${MAX_LABELS} labels, each up to ${MAX_LABEL} characters, not blank and with no control characters.` });
+      } else if (spec.templates.includes(key) && !list.every((x: string) => x.split("%s").length === 2 && !blank(x.replace("%s", "")))) {
+        out.push({ field, message: `${where} needs exactly one %s in each label, with some other text beside it.` });
+      }
+    }
+  }
+  return out;
+}
+
+export const detectorProblems = (raw: unknown): string[] => detectorIssues(raw).map((i) => i.message);

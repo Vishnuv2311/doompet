@@ -1,5 +1,5 @@
 // Saving a config document for the admin website. Must not load sharp, googleapis or openai: see admin.ts.
-import { Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { AdminDeps, Ctx } from "./admin";
 import type { Seen } from "./adminTypes";
@@ -27,9 +27,13 @@ export async function saveConfig(deps: AdminDeps, name: string, seen: Seen, fiel
   check?.(snap.data()); // after the staleness test, on the very snapshot the write's precondition matches
   const before: Record<string, unknown> = {};
   for (const k of Object.keys(fields)) before[k] = snap.get(k) ?? null;
+  // A field given as undefined is removed (on a new document there is nothing to remove)
+  const kept = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+  const write: Record<string, unknown> = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v === undefined ? FieldValue.delete() : v]));
+  const after = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v === undefined ? null : v]));
   try {
-    const result = stamp ? await ref.update(fields, { lastUpdateTime: stamp }) : await ref.create(fields);
-    ctx.note({ before, after: fields });
+    const result = stamp ? await ref.update(write, { lastUpdateTime: stamp }) : await ref.create(kept);
+    ctx.note({ before, after });
     return { seen: seenOf(result.writeTime) };
   } catch (e) {
     const code = (e as { code?: unknown }).code;

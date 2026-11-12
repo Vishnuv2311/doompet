@@ -175,3 +175,14 @@ export interface Counts {
   sceneReports: number;
   threads: number;
 }
+
+// config/app (docs/remote-config.md): what the site shows and saves. A missing field reads as 0 and no repoUrl.
+export type AppConfigDoc = { minVersion: number; nudgeVersion: number; repoUrl?: string };
+export type AppConfigResult = { config: AppConfigDoc; seen: Seen };
+export type SetAppConfigInput = { config: AppConfigDoc; seen: Seen; confirmMin?: number };
+
+// config/detectors: the raw document ({} when missing). `field` is the box a problem belongs to, such as "instagram.pager".
+export type DetectorsResult = { detectors: unknown; seen: Seen };
+export type SetDetectorsInput = { detectors: unknown; seen: Seen };
+export type DetectorIssue = { field: string; message: string };
+export type CheckDetectorsResult = { problems: DetectorIssue[] };

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { auth, DEV } from "./firebase";
 import { OFFLINE } from "./problem";
 import { parseRoute, routeHash, type Route } from "./route";
+import { AppConfig } from "./screens/AppConfig";
+import { Detectors } from "./screens/Detectors";
 import { Home, useCounts } from "./screens/Home";
 import { Listings } from "./screens/Listings";
 import { MarketSettings } from "./screens/MarketSettings";
@@ -118,6 +120,10 @@ function Shell() {
         <MarketSettings />
       ) : route.screen === "pricing" ? (
         <Pricing />
+      ) : route.screen === "app" ? (
+        <AppConfig />
+      ) : route.screen === "detectors" ? (
+        <Detectors />
       ) : route.screen === "threads" ? (
         <Threads />
       ) : route.screen === "scene-reports" ? (

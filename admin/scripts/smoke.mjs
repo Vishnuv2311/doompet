@@ -230,6 +230,7 @@ const sections = [
       await deleteDoc(`sceneReports/${ID(9)}`);
       await withJob.getByRole("button", { name: "Mark reviewed" }).click();
       await page.getByText("This report was cleaned up.").waitFor();
+      await withJob.waitFor({ state: "detached", timeout: 5000 }); // the list reloads after the message appears
       check((await withJob.count()) === 0, "the cleaned-up report leaves the list");
       check((await page.getByText("This report was cleaned up.").count()) === 1, "and the message is shown at the top");
     },
@@ -302,6 +303,94 @@ const sections = [
       check((await page.getByText("The product id from Play Console").count()) === 1, "a new pack shows the product id hint");
       await page.getByRole("button", { name: "Remove" }).last().click();
       check((await page.locator("[data-pack]").count()) === 3, "a new pack can be removed before saving");
+    },
+  },
+  {
+    name: "app",
+    async run(page) {
+      const min = page.getByLabel("Lowest allowed version", { exact: true });
+      const save = page.getByRole("button", { name: "Save", exact: true });
+      await page.goto(`${URL_}/#/app`);
+      await min.waitFor();
+      check((await min.inputValue()) === "0", "the floor starts at 0");
+      check(await save.isDisabled(), "Save is disabled with nothing changed");
+      check((await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) === true, "the page fits 360 px");
+
+      await page.getByLabel("Code address", { exact: true }).fill("http://github.com/a/b");
+      check((await page.getByText("Start with https://github.com/").count()) === 1, "a wrong address is explained under its box");
+      check(await save.isDisabled(), "Save is disabled for a wrong address");
+      await page.getByLabel("Code address", { exact: true }).fill("");
+
+      await min.fill("7");
+      await save.click();
+      const dialog = page.getByRole("alertdialog", { name: "Lock out older apps" });
+      await dialog.waitFor();
+      check((await dialog.getByText("Apps below this show only an Update button. Raise it only after the newer version is live on Play for everyone.").count()) === 1, "the warning is repeated");
+      const lock = dialog.getByRole("button", { name: "Lock out older apps" });
+      check(await lock.isDisabled(), "the lock button waits for the number");
+      await page.getByLabel("Type the version number").fill("8");
+      check(await lock.isDisabled(), "a different number does not unlock it");
+      await page.getByLabel("Type the version number").fill("7");
+      await lock.click();
+      await page.getByText("Saved.").waitFor();
+
+      await page.reload();
+      await min.waitFor();
+      check((await min.inputValue()) === "7", "after a reload the floor is 7");
+
+      await min.fill("3");
+      await page.getByLabel("Nudge below version", { exact: true }).fill("9");
+      await save.click();
+      await page.getByText("Saved.").waitFor();
+      check((await page.getByRole("alertdialog").count()) === 0, "lowering the floor asks for no typing");
+      await page.reload();
+      await min.waitFor();
+      check((await min.inputValue()) === "3" && (await page.getByLabel("Nudge below version", { exact: true }).inputValue()) === "9", "after a reload the floor is 3 and the nudge 9");
+    },
+  },
+  {
+    name: "detectors",
+    async run(page) {
+      const pager = page.getByLabel("Instagram Reel pager (view id)", { exact: true });
+      const reelBy = page.getByLabel("Instagram How a reel describes itself", { exact: true });
+      const save = page.getByRole("button", { name: "Save", exact: true });
+      await page.goto(`${URL_}/#/detectors`);
+      await pager.waitFor();
+      check((await pager.inputValue()) === "new_pager\nclips_viewer_view_pager", "the saved ids are in the box, one per line");
+      check((await page.getByLabel("Instagram Video container (view id)", { exact: true }).getAttribute("placeholder")) === "clips_video_container", "an empty box shows the built-in value");
+      check((await page.getByText("These are added to the built-in languages.").count()) === 1, "Facebook says its labels are added");
+      check(await save.isDisabled(), "Save is disabled with nothing changed");
+      check((await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) === true, "the page fits 360 px");
+
+      await pager.fill("has space");
+      await page.getByText(/needs 1 to 4 view ids/).first().waitFor();
+      check((await page.locator('[data-app="instagram"] [role="alert"]').count()) === 1, "the problem is under the Instagram box");
+      check(await save.isDisabled(), "Save is disabled while a box has a problem");
+
+      await pager.fill("a\nb");
+      await reelBy.fill("Reel by \nReel de ");
+      await page.waitForFunction(() => document.querySelectorAll('[role="alert"]').length === 0);
+      await save.click();
+      await page.getByRole("alertdialog", { name: "Send to every phone" }).waitFor();
+      await page.getByRole("button", { name: "Save detectors" }).click();
+      await page.getByText("Saved.").waitFor();
+
+      await page.reload();
+      await reelBy.waitFor();
+      check((await reelBy.inputValue()) === "Reel by \nReel de ", "a label keeps the space at its end after a reload");
+      check((await pager.inputValue()) === "a\nb", "the ids were saved");
+      check((await page.getByLabel("Facebook Reel viewer description", { exact: true }).inputValue()) === "Reels tab details", "Facebook was kept");
+
+      // Emptying an app's boxes takes it out of the document
+      await page.getByLabel("Facebook Reel viewer description", { exact: true }).fill("");
+      await page.getByLabel("Facebook Author button", { exact: true }).fill("");
+      await save.click();
+      await page.getByRole("alertdialog", { name: "Send to every phone" }).waitFor();
+      await page.getByRole("button", { name: "Save detectors" }).click();
+      await page.getByText("Saved.").waitFor();
+      await page.reload();
+      await pager.waitFor();
+      check((await page.getByLabel("Facebook Author button", { exact: true }).inputValue()) === "", "Facebook is empty again, so the app uses its built-in languages");
     },
   },
 ];

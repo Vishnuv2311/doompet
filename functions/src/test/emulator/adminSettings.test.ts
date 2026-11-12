@@ -156,3 +156,90 @@ test("saving writes only the eight documented fields", async () => {
   assert.equal(data.future, 7);
   assert.equal(data.creditsPerFrame, 0.3);
 });
+
+test("raising the floor needs the number typed", async () => {
+  await db.doc("config/app").set({ minVersion: 5, nudgeVersion: 6 });
+  const { seen } = await run({ op: "getAppConfig" });
+  await assert.rejects(run({ op: "setAppConfig", seen, config: { minVersion: 6, nudgeVersion: 6 } }), { code: "failed-precondition", message: "Type the version number to lock out older apps." });
+  await assert.rejects(run({ op: "setAppConfig", seen, config: { minVersion: 6, nudgeVersion: 6 }, confirmMin: 7 }), { code: "failed-precondition" });
+  await assert.rejects(run({ op: "setAppConfig", seen, config: { minVersion: 6, nudgeVersion: 6 }, confirmMin: "6" }), { code: "failed-precondition" });
+  assert.equal((await db.doc("config/app").get()).get("minVersion"), 5);
+  await run({ op: "setAppConfig", seen, config: { minVersion: 6, nudgeVersion: 6 }, confirmMin: 6 });
+  assert.equal((await db.doc("config/app").get()).get("minVersion"), 6);
+});
+
+test("lowering the floor or changing only the nudge needs no typing", async () => {
+  await db.doc("config/app").set({ minVersion: 5, nudgeVersion: 6 });
+  let { seen } = await run({ op: "getAppConfig" });
+  ({ seen } = await run({ op: "setAppConfig", seen, config: { minVersion: 5, nudgeVersion: 9 } }));
+  assert.equal((await db.doc("config/app").get()).get("nudgeVersion"), 9);
+  ({ seen } = await run({ op: "setAppConfig", seen, config: { minVersion: 3, nudgeVersion: 9 } }));
+  assert.equal((await db.doc("config/app").get()).get("minVersion"), 3);
+});
+
+test("the first save of the app settings creates the document; a missing one reads as zero", async () => {
+  const first = await run({ op: "getAppConfig" });
+  assert.deepEqual(first, { config: { minVersion: 0, nudgeVersion: 0 }, seen: null });
+  await run({ op: "setAppConfig", seen: null, config: { minVersion: 0, nudgeVersion: 4, repoUrl: "https://github.com/a/b" } });
+  assert.deepEqual((await db.doc("config/app").get()).data(), { minVersion: 0, nudgeVersion: 4, repoUrl: "https://github.com/a/b" });
+  // raising from a missing document counts as raising from 0
+  await db.doc("config/app").delete();
+  await assert.rejects(run({ op: "setAppConfig", seen: null, config: { minVersion: 2, nudgeVersion: 0 } }), { code: "failed-precondition" });
+});
+
+test("app settings: a stale tab is refused, bad values are refused, unknown fields stay, a cleared address is removed", async () => {
+  await db.doc("config/app").set({ minVersion: 1, nudgeVersion: 2, repoUrl: "https://github.com/a/b", future: 7 });
+  const { seen } = await run({ op: "getAppConfig" });
+  await assert.rejects(run({ op: "setAppConfig", seen, config: { minVersion: 1, nudgeVersion: 2, repoUrl: "http://x" } }), { code: "invalid-argument" });
+  await db.doc("config/app").update({ nudgeVersion: 3 });
+  await assert.rejects(run({ op: "setAppConfig", seen, config: { minVersion: 1, nudgeVersion: 2 } }), { code: "aborted", message: "Changed somewhere else. Reload and try again." });
+  const fresh = await run({ op: "getAppConfig" });
+  assert.deepEqual(fresh.config, { minVersion: 1, nudgeVersion: 3, repoUrl: "https://github.com/a/b" });
+  await run({ op: "setAppConfig", seen: fresh.seen, config: { minVersion: 1, nudgeVersion: 3 } });
+  assert.deepEqual((await db.doc("config/app").get()).data(), { minVersion: 1, nudgeVersion: 3, future: 7 });
+  const log = (await db.collection("adminLog").get()).docs.map((d) => d.data()).find((l) => l.op === "setAppConfig" && l.before.repoUrl === "https://github.com/a/b")!;
+  assert.equal(log.after.repoUrl, null);
+});
+
+const detectors = {
+  instagram: { pager: ["new_pager", "clips_viewer_view_pager"], reelBy: ["Reel by "] },
+  youtube: { recycler: ["reel_recycler"] },
+  snapchat: { viewer: ["opera_viewer"] },
+  facebook: { viewer: ["Reels tab details"], author: ["View %s's reels"] },
+};
+
+test("saving detectors replaces an app's lists and keeps the other apps", async () => {
+  await db.doc("config/detectors").set(detectors);
+  const { seen } = await run({ op: "getDetectors" });
+  const r = await run({ op: "setDetectors", seen, detectors: { ...detectors, instagram: { pager: ["only_one"] }, youtube: { recycler: ["reel_recycler"] } } });
+  assert.ok(r.seen);
+  const data = (await db.doc("config/detectors").get()).data()!;
+  assert.deepEqual(data.instagram, { pager: ["only_one"] }); // whole: reelBy is gone
+  assert.deepEqual(data.snapchat, detectors.snapchat);
+  assert.deepEqual(data.facebook, detectors.facebook);
+});
+
+test("an app left out of the saved detectors is removed, a field the site doesn't know stays", async () => {
+  await db.doc("config/detectors").set({ ...detectors, future: 7 });
+  const { seen } = await run({ op: "getDetectors" });
+  await run({ op: "setDetectors", seen, detectors: { youtube: { recycler: ["reel_recycler"] } } });
+  const data = (await db.doc("config/detectors").get()).data()!;
+  assert.deepEqual(Object.keys(data).sort(), ["future", "youtube"]);
+  assert.equal(data.future, 7);
+});
+
+test("detectors: a missing document reads as {}, the first save creates it, bad ones are refused, a stale tab is told", async () => {
+  const first = await run({ op: "getDetectors" });
+  assert.deepEqual(first, { detectors: {}, seen: null });
+  await assert.rejects(run({ op: "setDetectors", seen: null, detectors: { instagram: { pager: [] } } }), { code: "invalid-argument" });
+  assert.equal((await db.doc("config/detectors").get()).exists, false);
+  await run({ op: "setDetectors", seen: null, detectors: { instagram: { pager: ["p"] } } });
+  assert.deepEqual((await db.doc("config/detectors").get()).data(), { instagram: { pager: ["p"] } });
+  await assert.rejects(run({ op: "setDetectors", seen: null, detectors: {} }), { code: "aborted", message: "Changed somewhere else. Reload and try again." });
+});
+
+test("checkDetectors lists every problem with its box and writes nothing", async () => {
+  const r = await run({ op: "checkDetectors", detectors: { instagram: { pager: [] }, facebook: { author: ["x"] } } });
+  assert.deepEqual(r.problems.map((p: { field: string }) => p.field).sort(), ["facebook.author", "instagram.pager"]);
+  assert.equal((await db.doc("config/detectors").get()).exists, false);
+});

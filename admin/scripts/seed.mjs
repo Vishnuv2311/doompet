@@ -111,6 +111,9 @@ await db.doc("config/pricing").set({
   waitMinutes: { 10: [2, 6], 20: [5, 15], 30: [20, 45] },
 });
 
+await db.doc("config/app").set({ minVersion: 0, nudgeVersion: 0 });
+await db.doc("config/detectors").set({ instagram: { pager: ["new_pager", "clips_viewer_view_pager"] }, facebook: { viewer: ["Reels tab details"], author: ["View %s's reels"] } });
+
 // 5. Listings and a market report
 const listing = (extra) => ({ status: "live", name: "", idea: "", style: "CARTOON", handle: "maker", creator: "c0ffee0000000000", frames: 2, bytes: packBytes.length, revision: 1, stages: 2, sets: [], rank: 0, publishedAt: at(0), uses: 0, week: 0, lastWeek: 0, hot: 0, ...extra });
 await put("market/listing-wet-cat/r1.doompet", packBytes, "application/zip");
