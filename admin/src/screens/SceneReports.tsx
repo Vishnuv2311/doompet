@@ -66,7 +66,7 @@ function Opened({ r, onMark }: { r: SceneReportView; onMark: (reviewed: boolean)
   );
 }
 
-function Item({ r, open, onToggle, onMark, problem }: { r: SceneReportView; open: boolean; onToggle: () => void; onMark: (reviewed: boolean) => Promise<void>; problem: string | null }) {
+function Item({ r, open, onToggle, onMark }: { r: SceneReportView; open: boolean; onToggle: () => void; onMark: (reviewed: boolean) => Promise<void> }) {
   const signedIn = sceneTally(r.reasons);
   const signedOut = sceneTally(r.anonReasons);
   return (
@@ -80,7 +80,6 @@ function Item({ r, open, onToggle, onMark, problem }: { r: SceneReportView; open
         </div>
         <Button onClick={onToggle}>{open ? "Close" : "Open"}</Button>
       </Row>
-      <ProblemLine problem={problem} />
       {open ? <Opened r={r} onMark={onMark} /> : null}
     </li>
   );
@@ -90,7 +89,8 @@ export function SceneReports() {
   const [tab, setTab] = useState<ReportTab>("review");
   const [items, setItems] = useState<SceneReportView[] | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [rowProblem, setRowProblem] = useState<{ id: string; text: string } | null>(null);
+  // Shown at the top: a report cleaned up meanwhile leaves the list, and its row would take the message along
+  const [markProblem, setMarkProblem] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const generation = useRef(0);
 
@@ -112,13 +112,13 @@ export function SceneReports() {
   useEffect(() => { load(); }, [load]);
 
   const mark = async (jobId: string, reviewed: boolean) => {
-    setRowProblem(null);
+    setMarkProblem(null);
     try {
       await call("markSceneReport", { jobId, reviewed });
       setOpenId(null);
     } catch (e) {
       const p = e as Problem;
-      setRowProblem({ id: jobId, text: p.code === "not-found" ? "This report was cleaned up." : p.message });
+      setMarkProblem(p.code === "not-found" ? "This report was cleaned up." : p.message);
     }
     await load();
   };
@@ -130,11 +130,12 @@ export function SceneReports() {
       <p className="text-sm text-stone-600 mb-3">Reports change nothing by themselves. A report goes 30 days after the last one.</p>
       <div role="tablist" className="flex flex-wrap gap-1 mb-3 text-sm">
         {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => { setTab(t.id); setOpenId(null); }} className={`px-3 py-1 rounded ${tab === t.id ? "bg-orange-200 font-semibold" : "bg-white border border-stone-200"}`}>
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => { setTab(t.id); setOpenId(null); setMarkProblem(null); }} className={`px-3 py-1 rounded ${tab === t.id ? "bg-orange-200 font-semibold" : "bg-white border border-stone-200"}`}>
             {t.text}
           </button>
         ))}
       </div>
+      <ProblemLine problem={markProblem} />
       <ProblemLine problem={problem} />
       {items === null ? <p>Loading…</p> : shown.length === 0 && !problem ? <p>Nothing here.</p> : null}
       <ul data-list={tab} className="p-0 m-0">
@@ -145,7 +146,6 @@ export function SceneReports() {
             open={openId === r.jobId}
             onToggle={() => setOpenId(openId === r.jobId ? null : r.jobId)}
             onMark={(v) => mark(r.jobId, v)}
-            problem={rowProblem?.id === r.jobId ? rowProblem.text : null}
           />
         ))}
       </ul>

@@ -5,6 +5,7 @@
 //   ADMIN_URL=http://127.0.0.1:5195 FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
 //   FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 npm run smoke
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -16,6 +17,15 @@ const seedEnv = {
   FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8085",
   FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099",
   FIREBASE_STORAGE_EMULATOR_HOST: process.env.FIREBASE_STORAGE_EMULATOR_HOST ?? "127.0.0.1:9199",
+};
+// Emulator-only Admin SDK, to change data behind the page's back
+const deleteDoc = async (path) => {
+  Object.assign(process.env, seedEnv);
+  const require = createRequire(join(here, "../../functions/package.json"));
+  const { initializeApp, getApps } = require("firebase-admin/app");
+  const { getFirestore } = require("firebase-admin/firestore");
+  const app = getApps().find((a) => a.name === "smoke") ?? initializeApp({ projectId: "demo-doompet" }, "smoke");
+  await getFirestore(app).doc(path).delete();
 };
 const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -184,6 +194,8 @@ const sections = [
   },
   {
     name: "scene reports",
+    // Marking a report that was cleaned up answers 404 on purpose
+    allow: [/^404 .*\/admin$/, /^console: Failed to load resource: the server responded with a status of 404/],
     async run(page) {
       await page.goto(`${URL_}/#/scene-reports`);
       await rows(page).first().waitFor();
@@ -211,6 +223,15 @@ const sections = [
       await page.getByRole("link", { name: /^Home/ }).click();
       await page.waitForFunction(() => document.querySelector('[data-count="sceneReports"]')?.textContent?.startsWith("1"));
       check(true, "Home's count says 1");
+
+      // A report cleaned up while the page is open: marking it says so at the top, since its row leaves the list
+      await page.getByRole("link", { name: /^Scene reports/ }).click();
+      await withJob.getByRole("button", { name: "Open" }).click();
+      await deleteDoc(`sceneReports/${ID(9)}`);
+      await withJob.getByRole("button", { name: "Mark reviewed" }).click();
+      await page.getByText("This report was cleaned up.").waitFor();
+      check((await withJob.count()) === 0, "the cleaned-up report leaves the list");
+      check((await page.getByText("This report was cleaned up.").count()) === 1, "and the message is shown at the top");
     },
   },
   {
