@@ -33,5 +33,6 @@ test("a failed write logs nothing", async () => {
 });
 
 test("every real operation refuses a plain account", async () => {
+  assert.ok(Object.keys(OPS).length > 0);
   for (const op of Object.keys(OPS)) await assert.rejects(runAdmin(deps, { uid: "u", token: {} }, { op }), { code: "permission-denied" });
 });

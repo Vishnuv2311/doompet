@@ -1,0 +1,86 @@
+// What the admin website's review operations check and show. Pure: no Firestore reads, no sharp, no googleapis.
+import type { DocumentData } from "firebase-admin/firestore";
+import type { Screening, SubmissionView } from "./adminTypes";
+import { editProblem } from "./marketEdit";
+
+export const REFUSAL_REASONS: readonly string[] = ["copied", "real_person_no_consent", "sexual", "violent", "hate", "broken", "other"];
+export const MAX_NOTE = 300;
+
+const obj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const mark = (v: unknown): boolean | "violence" => (v === "violence" ? "violence" : v === true);
+
+function readScreening(raw: unknown): Screening | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const s = obj(raw);
+  const copied = obj(s.copied);
+  const frames = Array.isArray(s.frames) ? s.frames.map(obj).map((f) => ({ frame: num(f.frame) ?? 0, flag: str(f.flag) ?? "" })) : [];
+  return {
+    name: mark(s.name),
+    idea: mark(s.idea),
+    frames,
+    copiedFrames: num(copied.frames) ?? 0,
+    copiedListings: Array.isArray(copied.listings) ? copied.listings.filter((x): x is string => typeof x === "string") : [],
+  };
+}
+
+// docs/market-review.md "The queue"
+export function flagged(screening: unknown): boolean {
+  const s = readScreening(screening);
+  return !!s && (s.name !== false || s.idea !== false || s.frames.length > 0 || s.copiedFrames > 0);
+}
+
+const millis = (v: unknown): number => (v && typeof (v as { toMillis?: unknown }).toMillis === "function" ? (v as { toMillis(): number }).toMillis() : 0);
+
+// Copies named fields only, so a new field on the document never reaches the site by accident
+export function submissionView(id: string, doc: DocumentData): SubmissionView {
+  return {
+    id,
+    status: str(doc.status) ?? "",
+    name: str(doc.name) ?? "",
+    idea: str(doc.idea) ?? "",
+    style: str(doc.style) ?? "",
+    madeWith: str(doc.madeWith) ?? "",
+    handle: str(doc.handle),
+    at: millis(doc.at),
+    frames: num(doc.frames),
+    bytes: num(doc.bytes),
+    localName: str(doc.localName),
+    replaces: str(doc.replaces),
+    listingId: str(doc.listingId),
+    revision: num(doc.revision),
+    reason: str(doc.reason),
+    note: str(doc.note),
+    publishProblem: str(doc.publishProblem),
+    sets: Array.isArray(doc.sets) ? doc.sets.filter((x): x is string => typeof x === "string") : [],
+    rank: num(doc.rank) ?? 0,
+    screening: readScreening(doc.screening),
+    flagged: flagged(doc.screening),
+  };
+}
+
+const SENTENCES = {
+  name: "The name is 1 to 40 characters with no space at the ends",
+  idea: "The idea is at most 500 characters",
+  rank: "The rank is a whole number",
+  sets: "One of the shelves doesn't exist any more",
+} as const;
+
+// The checks a reviewer's edits must pass before the publish trigger sees them. `d` holds the fields the site sent,
+// `stored` the submission as it is, `collections` the ids in config/market.collections.
+export function editsProblem(d: Record<string, unknown>, stored: DocumentData, collections: Set<string>): string | null {
+  const pick = (k: string) => (d[k] !== undefined ? d[k] : stored[k]);
+  const p = editProblem({ name: pick("name"), idea: pick("idea"), rank: pick("rank"), sets: pick("sets") }, collections);
+  return p ? SENTENCES[p] : null;
+}
+
+export function decisionProblem(d: Record<string, unknown>, stored: DocumentData, collections: Set<string>): string | null {
+  if (d.status !== "approved" && d.status !== "refused") return "Decide with approved or refused";
+  if (d.note !== undefined && (typeof d.note !== "string" || d.note.length > MAX_NOTE)) return `The note is at most ${MAX_NOTE} characters`;
+  if (d.status === "refused") {
+    return typeof d.reason === "string" && REFUSAL_REASONS.includes(d.reason) ? null : "Pick a reason for the refusal";
+  }
+  if (d.reason !== undefined) return "An approval carries no reason";
+  return editsProblem(d, stored, collections);
+}

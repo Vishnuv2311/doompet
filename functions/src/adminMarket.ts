@@ -1,0 +1,145 @@
+// The admin website's review queue. Must not load sharp, googleapis or openai: see admin.ts.
+import { DocumentData, Timestamp } from "firebase-admin/firestore";
+import { HttpsError } from "firebase-functions/v2/https";
+import type { Op } from "./admin";
+import type { Ok, SubmissionDetail, SubmissionView } from "./adminTypes";
+import { decisionProblem, editsProblem, submissionView } from "./adminRules";
+import { parseMarketConfig } from "./marketEdit";
+
+const QUEUE_MAX = 200;
+const PAGE = 50;
+const LISTED = ["checking", "approved", "refused", "live", "removed", "withdrawn"];
+const EDITS = ["name", "idea", "sets", "rank"] as const;
+const OK: Ok = { ok: true };
+
+function idOf(input: Record<string, unknown>): string {
+  const id = input.id;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new HttpsError("invalid-argument", "That isn't a submission.");
+  return id;
+}
+
+const shelvesOf = (config: DocumentData | undefined) => new Set(parseMarketConfig(config).collections.map((c) => c.id));
+
+function given(input: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) if (input[k] !== undefined) out[k] = input[k];
+  return out;
+}
+
+const queue: Op = {
+  write: false,
+  async run({ db }) {
+    const snap = await db.collection("submissions").where("status", "==", "waiting").orderBy("at", "asc").limit(QUEUE_MAX).get();
+    const items = snap.docs.map((d) => submissionView(d.id, d.data()));
+    // Array.sort is stable, so each group stays oldest first
+    items.sort((a, b) => Number(b.flagged) - Number(a.flagged));
+    return { items };
+  },
+};
+
+const submissions: Op = {
+  write: false,
+  async run({ db }, input) {
+    const status = input.status;
+    if (typeof status !== "string" || !LISTED.includes(status)) throw new HttpsError("invalid-argument", "That isn't a list of submissions.");
+    let q = db.collection("submissions").where("status", "==", status).orderBy("at", "desc");
+    if (input.before !== undefined) {
+      if (typeof input.before !== "number" || !Number.isFinite(input.before)) throw new HttpsError("invalid-argument", "That isn't a place in the list.");
+      q = q.startAfter(Timestamp.fromMillis(input.before));
+    }
+    const snap = await q.limit(PAGE).get();
+    const items: SubmissionView[] = snap.docs.map((d) => submissionView(d.id, d.data()));
+    return { items };
+  },
+};
+
+const stillNumber = (path: string): number | null => {
+  const m = /^s(\d+)\.webp$/.exec(path.split("/").pop() ?? "");
+  return m ? Number(m[1]) : null;
+};
+
+const submission: Op = {
+  write: false,
+  async run({ db, bucket }, input) {
+    const snap = await db.doc(`submissions/${idOf(input)}`).get();
+    if (!snap.exists) throw new HttpsError("not-found", "That submission isn't there.");
+    const doc = snap.data()!;
+    const files = typeof doc.files === "string" && doc.files.startsWith("submissions/") && doc.files.endsWith("/") ? doc.files : null;
+    let stills: string[] = [];
+    if (files) {
+      const [list] = await bucket.getFiles({ prefix: files });
+      stills = list
+        .map((f) => f.name)
+        .filter((n) => n.slice(files.length) === n.split("/").pop() && stillNumber(n) !== null)
+        .sort((a, b) => stillNumber(a)! - stillNumber(b)!);
+    }
+    let job: SubmissionDetail["job"] = null;
+    if (typeof doc.jobId === "string" && doc.jobId) {
+      const j = (await db.doc(`sceneJobs/${doc.jobId}`).get()).data();
+      if (j && typeof j.description === "string") job = { description: j.description, style: typeof j.style === "string" ? j.style : "", frames: typeof j.frames === "number" ? j.frames : 0 };
+    }
+    const detail: SubmissionDetail = { ...submissionView(snap.id, doc), pack: files ? `${files}clean.doompet` : null, stills, job };
+    return detail;
+  },
+};
+
+const noLonger = () => new HttpsError("failed-precondition", "No longer waiting");
+const bad = (m: string) => new HttpsError("invalid-argument", m);
+
+const decide: Op = {
+  write: true,
+  async run({ db }, input, ctx) {
+    const ref = db.doc(`submissions/${idOf(input)}`);
+    const status = await db.runTransaction(async (tx) => {
+      const [sub, config] = await Promise.all([tx.get(ref), tx.get(db.doc("config/market"))]);
+      if (!sub.exists) throw new HttpsError("not-found", "That submission isn't there.");
+      const stored = sub.data()!;
+      const stuck = stored.status === "approved" && stored.publishProblem !== undefined;
+      if (stored.status !== "waiting" && !(stuck && input.status === "refused")) throw noLonger();
+      const problem = decisionProblem(input, stored, shelvesOf(config.data()));
+      if (problem) throw bad(problem);
+      tx.update(ref, { status: input.status, ...given(input, input.status === "refused" ? ["reason", "note"] : ["note", ...EDITS]) });
+      return input.status;
+    });
+    ctx.note({ status });
+    return OK;
+  },
+};
+
+const fixSubmission: Op = {
+  write: true,
+  async run({ db }, input) {
+    const ref = db.doc(`submissions/${idOf(input)}`);
+    await db.runTransaction(async (tx) => {
+      const [sub, config] = await Promise.all([tx.get(ref), tx.get(db.doc("config/market"))]);
+      if (!sub.exists) throw new HttpsError("not-found", "That submission isn't there.");
+      const stored = sub.data()!;
+      if (stored.status !== "approved" || stored.publishProblem === undefined) throw new HttpsError("failed-precondition", "Nothing is stuck on that submission");
+      const edits = given(input, EDITS);
+      const problem = editsProblem(edits, stored, shelvesOf(config.data()));
+      if (problem) throw bad(problem);
+      tx.update(ref, edits);
+    });
+    return OK;
+  },
+};
+
+const BACK: Record<string, string> = { not_checked: "checking", no_handle: "waiting" };
+
+const requeue: Op = {
+  write: true,
+  async run({ db }, input) {
+    const ref = db.doc(`submissions/${idOf(input)}`);
+    await db.runTransaction(async (tx) => {
+      const sub = await tx.get(ref);
+      if (!sub.exists) throw new HttpsError("not-found", "That submission isn't there.");
+      const stored = sub.data()!;
+      const wanted = BACK[stored.publishProblem as string];
+      if (stored.status !== "approved" || !wanted || input.to !== wanted) throw new HttpsError("failed-precondition", "That can't be sent back that way");
+      tx.update(ref, { status: wanted });
+    });
+    return OK;
+  },
+};
+
+export const marketOps: Record<string, Op> = { queue, submissions, submission, decide, fixSubmission, requeue };

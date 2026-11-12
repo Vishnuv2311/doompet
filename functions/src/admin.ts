@@ -4,6 +4,7 @@
 import { Firestore, Timestamp } from "firebase-admin/firestore";
 import type { getStorage } from "firebase-admin/storage";
 import { HttpsError } from "firebase-functions/v2/https";
+import { marketOps } from "./adminMarket";
 
 type Bucket = ReturnType<ReturnType<typeof getStorage>["bucket"]>;
 
@@ -28,8 +29,8 @@ export async function verifiedAuth(header: string | undefined, verify: (token: s
 
 export const isAdmin =(auth: Auth): boolean => auth?.token?.admin === true;
 
-// Filled by later tasks
-export const OPS: Record<string, Op> = {};
+// Later tasks add their operations here
+export const OPS: Record<string, Op> = { ...marketOps };
 
 export async function runAdmin(deps: AdminDeps, auth: Auth, data: unknown, ops: Record<string, Op> = OPS): Promise<unknown> {
   if (!auth || !isAdmin(auth)) throw new HttpsError("permission-denied", "This account isn't an admin.");
