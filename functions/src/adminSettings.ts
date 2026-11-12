@@ -47,7 +47,7 @@ const checkPricing: Op = {
     const prices: PriceRow[] = [];
     if (!problems.length) {
       const p = input.pricing as PricingDoc;
-      for (const frames of p.frameStops) prices.push({ frames, sheet: creditsFor(frames, p.creditsPerSheetFrame), ultra: creditsFor(frames, p.creditsPerFrame) });
+      for (const frames of [...p.frameStops].sort((a, b) => a - b)) prices.push({ frames, sheet: creditsFor(frames, p.creditsPerSheetFrame), ultra: creditsFor(frames, p.creditsPerFrame) });
     }
     const result: CheckPricingResult = { problems, prices };
     return result;
@@ -59,22 +59,30 @@ const setPricing: Op = {
   async run(deps, input, ctx) {
     const seen = input.seen;
     if (seen !== null && typeof seen !== "string") throw new HttpsError("invalid-argument", "Reload the prices and try again.");
-    const current = (await deps.db.doc("config/pricing").get()).data() ?? null;
-    const problem = pricingProblems(input.pricing, current)[0];
-    if (problem) throw new HttpsError("invalid-argument", problem);
-    const p = input.pricing as PricingDoc;
-    const fields = {
-      creditsPerSheetFrame: p.creditsPerSheetFrame,
-      creditsPerFrame: p.creditsPerFrame,
-      creditsPerRedoFrame: p.creditsPerRedoFrame,
-      freeFixFrames: p.freeFixFrames,
-      frameStops: p.frameStops,
-      defaultFrames: p.defaultFrames,
-      packs: Object.fromEntries(Object.entries(p.packs).map(([id, k]) => [id, { credits: k.credits, offered: k.offered }])),
-      waitMinutes: Object.fromEntries(Object.entries(p.waitMinutes).map(([k, v]) => [k, [v[0], v[1]]])),
-    };
-    return saveConfig(deps, "pricing", seen as Seen, fields, ctx);
+    // The prices alone first (their own mistakes), then, inside saveConfig after its staleness test, against the saved
+    // document: a stale tab hears "changed somewhere else", not a pack-deletion complaint about packs it never saw.
+    const own = pricingProblems(input.pricing, null)[0];
+    if (own) throw new HttpsError("invalid-argument", own);
+    const fields = pricingFields(input.pricing as PricingDoc);
+    return saveConfig(deps, "pricing", seen as Seen, fields, ctx, (current) => {
+      const problem = pricingProblems(input.pricing, current ?? null)[0];
+      if (problem) throw new HttpsError("invalid-argument", problem);
+    });
   },
 };
+
+// The eight documented fields, stops in order (the server reads them sorted, so the document says the same)
+export function pricingFields(p: PricingDoc): Record<string, unknown> {
+  return {
+    creditsPerSheetFrame: p.creditsPerSheetFrame,
+    creditsPerFrame: p.creditsPerFrame,
+    creditsPerRedoFrame: p.creditsPerRedoFrame,
+    freeFixFrames: p.freeFixFrames,
+    frameStops: [...p.frameStops].sort((a, b) => a - b),
+    defaultFrames: p.defaultFrames,
+    packs: Object.fromEntries(Object.entries(p.packs).map(([id, k]) => [id, { credits: k.credits, offered: k.offered }])),
+    waitMinutes: Object.fromEntries(Object.entries(p.waitMinutes).map(([k, v]) => [k, [v[0], v[1]]])),
+  };
+}
 
 export const settingsOps: Record<string, Op> = { getMarketConfig, setMarketConfig, getPricing, checkPricing, setPricing };

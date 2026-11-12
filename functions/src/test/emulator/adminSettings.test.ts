@@ -130,6 +130,23 @@ test("removing a wait time removes it from the document", async () => {
   assert.deepEqual((await db.doc("config/pricing").get()).get("waitMinutes"), { "10": [2, 6], "20": [5, 15] });
 });
 
+test("a stale tab hears it is stale, not a complaint about a pack it never saw", async () => {
+  await db.doc("config/pricing").set(start);
+  const { seen } = await run({ op: "getPricing" });
+  const newer = { ...start.packs, credits_100: { credits: 100, offered: true } };
+  await db.doc("config/pricing").update({ packs: newer });
+  await assert.rejects(run({ op: "setPricing", seen, pricing: start }), { code: "aborted", message: "Changed somewhere else. Reload and try again." });
+  assert.deepEqual((await db.doc("config/pricing").get()).get("packs"), newer);
+});
+
+test("stops are saved and checked in order", async () => {
+  const pricing = { ...start, frameStops: [30, 10, 20] };
+  const r = await run({ op: "checkPricing", pricing });
+  assert.deepEqual(r.prices.map((x: { frames: number }) => x.frames), [10, 20, 30]);
+  await run({ op: "setPricing", seen: null, pricing });
+  assert.deepEqual((await db.doc("config/pricing").get()).get("frameStops"), [10, 20, 30]);
+});
+
 test("saving writes only the eight documented fields", async () => {
   await db.doc("config/pricing").set({ ...start, future: 7 });
   const { seen } = await run({ op: "getPricing" });

@@ -240,7 +240,7 @@ export function pricingProblems(next: unknown, current: unknown): string[] {
   else {
     for (const [id, p] of Object.entries(packs)) {
       const pack = obj(p);
-      if (!/^[a-z0-9_.]{1,60}$/.test(id)) out.push(`Pack id "${id}" can only use lowercase letters, digits, _ and . (up to 60).`);
+      if (!/^[a-z0-9][a-z0-9_.]{0,59}$/.test(id)) out.push("A pack id starts with a lowercase letter or digit and then uses only lowercase letters, digits, _ and . (up to 60).");
       else if (!Number.isInteger(pack.credits) || (pack.credits as number) <= 0 || typeof pack.offered !== "boolean") out.push(`Pack "${id}" needs a whole number of credits above 0 and an offered switch.`);
     }
     for (const id of Object.keys(obj(obj(current).packs))) {

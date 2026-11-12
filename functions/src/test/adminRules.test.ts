@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { Timestamp } from "firebase-admin/firestore";
 import { allowedFile, decisionProblem, flagged, marketConfigProblems, pricingProblems, submissionView, threadView } from "../adminRules";
 import { parseMarketConfig } from "../marketEdit";
+import { pricingFields } from "../adminSettings";
+import type { PricingDoc } from "../adminTypes";
 import { parsePricing } from "../pricing";
 
 test("what counts as flagged", () => {
@@ -123,3 +125,35 @@ test("deleting a pack says why", () => {
 });
 test("a pack can stop being offered", () => assert.deepEqual(pricingProblems({ ...start, packs: { ...start.packs, credits_5: { credits: 5, offered: false } } }, start), []));
 test("with no document yet, any pack list passes the deletion rule", () => assert.deepEqual(pricingProblems(start, null), []));
+test("pack ids start as Play's do, including a __proto__ key from JSON", () => {
+  for (const id of ["_x", ".x", "__proto__"]) {
+    const packs = JSON.parse(`{"${id}": {"credits": 1, "offered": true}}`);
+    const problems = pricingProblems({ ...start, packs }, null);
+    assert.equal(problems.length, 1, id);
+    assert.match(problems[0], /starts with a lowercase letter or digit/);
+  }
+  assert.deepEqual(pricingProblems({ ...start, packs: { "1.x_y": { credits: 1, offered: true } } }, null), []);
+});
+test("edge values the site accepts read back with the same meaning", () => {
+  const cases: [string, object][] = [
+    ["no free fix", { freeFixFrames: 0 }],
+    ["a stop of 300", { frameStops: [10, 300], defaultFrames: 300, waitMinutes: {} }],
+    ["unsorted stops", { frameStops: [30, 10, 20] }],
+    ["a tiny rate", { creditsPerSheetFrame: 1e-9 }],
+    ["extra keys inside a pack", { packs: { ...start.packs, credits_5: { credits: 5, offered: true, note: "x" } } }],
+    ["no wait times", { waitMinutes: {} }],
+  ];
+  for (const [name, change] of cases) {
+    const doc = { ...start, ...change } as unknown as PricingDoc;
+    assert.deepEqual(pricingProblems(doc, start), [], name);
+    const saved = pricingFields(doc);
+    const p = parsePricing(saved);
+    assert.deepEqual(p.frameStops, [...doc.frameStops].sort((a, b) => a - b), name);
+    assert.deepEqual(saved.frameStops, p.frameStops, name);
+    assert.equal(p.defaultFrames, doc.defaultFrames, name);
+    assert.deepEqual([p.sheetRate, p.ultraRate, p.redoRate, p.freeFixFrames], [doc.creditsPerSheetFrame, doc.creditsPerFrame, doc.creditsPerRedoFrame, doc.freeFixFrames], name);
+    assert.deepEqual(Object.fromEntries(Object.entries(p.packs).map(([id, k]) => [id, k.credits + ":" + k.offered])), Object.fromEntries(Object.entries(doc.packs).map(([id, k]) => [id, k.credits + ":" + k.offered])), name);
+    assert.deepEqual(Object.keys(p.waitMinutes).length, Object.keys(doc.waitMinutes).length, name);
+    assert.deepEqual(Object.keys(p.packs).length, Object.keys(doc.packs).length, name);
+  }
+});
