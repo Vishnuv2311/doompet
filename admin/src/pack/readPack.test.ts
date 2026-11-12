@@ -69,3 +69,45 @@ test("a good small pack reads its parts", () => {
   expect(p.thrower).toBeNull();
   expect(p.frames[0].name).toBe("a.webp");
 });
+
+const sceneOf = (o: object) => JSON.stringify(o);
+const SAME = { problem: "This file isn't a scene pack." };
+const NO_PIC = { problem: "The scene names a picture that isn't in the pack." };
+
+test("an unnamed big entry is never inflated and doesn't stop the pack opening", () => {
+  const zeros = new Uint8Array(2 * 1024 * 1024);
+  const p = readPack(zipOf({ "scene.json": sceneOf(base), "a.webp": "x", "extra.bin": zeros }));
+  expect(p).not.toHaveProperty("problem");
+});
+
+test("a named frame over 1 MiB is refused", () => {
+  const big = new Uint8Array(1024 * 1024 + 1);
+  expect(readPack(zipOf({ "scene.json": sceneOf(base), "a.webp": big }))).toEqual(SAME);
+});
+
+test("a scene.json over 1 MiB is refused", () => {
+  const pad = { ...base, about: "x".repeat(1024 * 1024 + 1) };
+  expect(readPack(zipOf({ "scene.json": sceneOf(pad), "a.webp": "x" }))).toEqual(SAME);
+});
+
+test("301 frames are refused", () => {
+  const names = Array.from({ length: 301 }, (_, i) => `f${i}.webp`);
+  const files: Record<string, string> = { "scene.json": sceneOf({ ...base, frames: names }) };
+  for (const n of names) files[n] = "x";
+  expect(readPack(zipOf(files))).toEqual(SAME);
+});
+
+test("bad clips are refused with the exact sentence", () => {
+  const withClip = (clip: unknown) => readPack(zipOf({ "scene.json": sceneOf({ ...base, clips: { calm: clip } }), "a.webp": "x" }));
+  expect(withClip({ frames: [], fps: 2 })).toEqual(SAME);
+  expect(withClip({ frames: [0], fps: 0 })).toEqual(SAME);
+  expect(withClip({ frames: [0], fps: -3 })).toEqual(SAME);
+  expect(withClip({ frames: [0], fps: "2" })).toEqual(SAME);
+  expect(withClip({ frames: [-1], fps: 2 })).toEqual(NO_PIC);
+  expect(withClip({ frames: [0.5], fps: 2 })).toEqual(NO_PIC);
+});
+
+test("a non-finite fps is refused", () => {
+  const text = sceneOf(base).replace('"fps":2', '"fps":1e999');
+  expect(readPack(zipOf({ "scene.json": text, "a.webp": "x" }))).toEqual(SAME);
+});

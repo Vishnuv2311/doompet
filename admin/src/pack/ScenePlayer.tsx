@@ -39,7 +39,17 @@ function draw(canvas: HTMLCanvasElement, pic: Picture | undefined) {
   }
 }
 
+const ids = new WeakMap<Pack, number>();
+let nextId = 1;
+
+/** A new pack starts a fresh player: the inner one is keyed by the pack. */
 export function ScenePlayer({ pack }: { pack: Pack }) {
+  let id = ids.get(pack);
+  if (id === undefined) ids.set(pack, (id = nextId++));
+  return <Player key={id} pack={pack} />;
+}
+
+function Player({ pack }: { pack: Pack }) {
   const pictures = usePictures(pack);
   const [stage, setStage] = useState(0);
   const [started, setStarted] = useState(() => !reducedMotion());
@@ -69,8 +79,9 @@ export function ScenePlayer({ pack }: { pack: Pack }) {
     let shown = -2;
     const show = (now: number) => {
       let p = playing.current;
+      if (!pack.clips[p.clip]) p = playing.current = { clip: pack.stages[stage]?.idle ?? pack.stages[0].idle, loop: true, t0: now, then: null };
       if (!started) now = p.t0;
-      if (!p.loop && p.then && now - p.t0 >= clipMs(pack.clips[p.clip])) {
+      if (!p.loop && p.then && pack.clips[p.then] && now - p.t0 >= clipMs(pack.clips[p.clip])) {
         p = playing.current = { clip: p.then, loop: true, t0: now, then: null };
       }
       const id = frameAt(pack.clips[p.clip], now - p.t0, p.loop);
