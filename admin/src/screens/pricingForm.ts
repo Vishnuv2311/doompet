@@ -87,6 +87,40 @@ export function fromForm(form: Form): PricingDoc | { problem: string } {
   return { creditsPerSheetFrame: sheet, creditsPerFrame: ultra, creditsPerRedoFrame: redo, freeFixFrames: freeFix, frameStops, defaultFrames, packs, waitMinutes };
 }
 
+const credits = (n: number) => `${n} ${n === 1 ? "credit" : "credits"}`;
+
+/** Every value a person pays or gets that differs between the saved document (null: nothing stored) and the one being sent. */
+export function differences(before: PricingDoc | null, after: PricingDoc, beforePrices: PriceRow[], afterPrices: PriceRow[]): string[] {
+  const out: string[] = [];
+  const was = new Map(beforePrices.map((r) => [r.frames, r]));
+  for (const r of afterPrices) {
+    const b = before ? was.get(r.frames) : undefined;
+    if (!b) {
+      out.push(`${r.frames} frames ${before ? "start" : "are"} offered: ${credits(r.sheet)} (Ultra Thinking off), ${credits(r.ultra)} (Ultra Thinking on).`);
+      continue;
+    }
+    if (b.sheet !== r.sheet) out.push(`${r.frames} frames: ${b.sheet} → ${r.sheet} credits (Ultra Thinking off)`);
+    if (b.ultra !== r.ultra) out.push(`${r.frames} frames: ${b.ultra} → ${r.ultra} credits (Ultra Thinking on)`);
+  }
+  if (before) for (const b of beforePrices) if (!afterPrices.some((r) => r.frames === b.frames)) out.push(`${b.frames} frames stop being offered.`);
+  if (!before || before.creditsPerRedoFrame !== after.creditsPerRedoFrame) {
+    out.push(before ? `Fixing frames: ${before.creditsPerRedoFrame} → ${after.creditsPerRedoFrame} credits a frame` : `Fixing frames: ${after.creditsPerRedoFrame} credits a frame`);
+  }
+  if (!before || before.freeFixFrames !== after.freeFixFrames) {
+    out.push(before ? `Free fix: ${before.freeFixFrames} → ${after.freeFixFrames} frames` : `Free fix: ${after.freeFixFrames} frames`);
+  }
+  const packs = before?.packs ?? {};
+  for (const [id, p] of Object.entries(after.packs)) {
+    const b = packs[id];
+    if (!b) out.push(`${id} (${credits(p.credits)}) ${p.offered ? "starts being offered" : "is added, not offered"}.`);
+    else {
+      if (b.offered !== p.offered) out.push(`${id} ${p.offered ? "starts" : "stops"} being offered.`);
+      if (b.credits !== p.credits) out.push(`${id} gives ${b.credits} → ${p.credits} credits.`);
+    }
+  }
+  return out;
+}
+
 /** Prices that differ for frame counts present on both sides. */
 export function changes(before: PriceRow[], after: PriceRow[]): { frames: number; sheet: [number, number]; ultra: [number, number] }[] {
   const was = new Map(before.map((r) => [r.frames, r]));

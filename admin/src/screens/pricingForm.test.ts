@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { PricingDoc } from "../../../functions/src/adminTypes";
-import { changes, fromForm, toForm } from "./pricingForm";
+import type { PriceRow, PricingDoc } from "../../../functions/src/adminTypes";
+import { changes, differences, fromForm, toForm } from "./pricingForm";
 
 const start: PricingDoc = {
   creditsPerSheetFrame: 0.1,
@@ -54,4 +54,27 @@ describe("pricing form", () => {
   test("a frame count on only one side is not a price change", () =>
     expect(changes([{ frames: 10, sheet: 1, ultra: 2 }, { frames: 50, sheet: 5, ultra: 10 }], [{ frames: 10, sheet: 1, ultra: 2 }, { frames: 40, sheet: 4, ultra: 8 }])).toEqual([]));
   test("nothing differs means no changes", () => expect(changes([{ frames: 10, sheet: 1, ultra: 2 }], [{ frames: 10, sheet: 1, ultra: 2 }])).toEqual([]));
+});
+
+describe("differences", () => {
+  const rows: PriceRow[] = [{ frames: 10, sheet: 1, ultra: 2 }, { frames: 20, sheet: 2, ultra: 4 }];
+  const diff = (after: PricingDoc, afterRows = rows, before: PricingDoc | null = start, beforeRows = rows) => differences(before, after, beforeRows, afterRows);
+  test("the fix rate alone is named", () =>
+    expect(diff({ ...start, creditsPerRedoFrame: 0.3 })).toEqual(["Fixing frames: 0.2 → 0.3 credits a frame"]));
+  test("the free fix alone is named", () => expect(diff({ ...start, freeFixFrames: 5 })).toEqual(["Free fix: 3 → 5 frames"]));
+  test("a first save lists everything as new", () => {
+    const lines = diff(start, rows, null, []);
+    expect(lines).toContain("10 frames are offered: 1 credit (Ultra Thinking off), 2 credits (Ultra Thinking on).");
+    expect(lines).toContain("Fixing frames: 0.2 credits a frame");
+    expect(lines).toContain("Free fix: 3 frames");
+    expect(lines).toContain("credits_5 (5 credits) starts being offered.");
+    expect(lines).toContain("credits_15 (15 credits) is added, not offered.");
+  });
+  test("an added count shows its price and a removed one is named", () => {
+    expect(diff({ ...start, frameStops: [10, 20, 40] }, [...rows, { frames: 40, sheet: 4, ultra: 8 }])).toEqual(["40 frames start offered: 4 credits (Ultra Thinking off), 8 credits (Ultra Thinking on)."]);
+    expect(diff(start, [rows[0]])).toEqual(["20 frames stop being offered."]);
+  });
+  test("pack changes are named", () =>
+    expect(diff({ ...start, packs: { credits_5: { credits: 6, offered: false }, credits_15: { credits: 15, offered: false } } })).toEqual(["credits_5 stops being offered.", "credits_5 gives 5 → 6 credits."]));
+  test("nothing changed means no lines", () => expect(diff(start)).toEqual([]));
 });

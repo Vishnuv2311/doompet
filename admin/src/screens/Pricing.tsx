@@ -5,7 +5,7 @@ import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { ProblemLine } from "../ui/ProblemLine";
 import { Row } from "../ui/Row";
-import { changes, fromForm, toForm, type Form } from "./pricingForm";
+import { differences, fromForm, toForm, type Form } from "./pricingForm";
 
 const INPUT = "block w-full border border-stone-300 rounded p-2 bg-white text-base";
 const SMALL = "block w-20 border border-stone-300 rounded p-2 bg-white text-base";
@@ -71,9 +71,12 @@ export function Pricing() {
 
   // Ask the server what each frame count would cost, 400 ms after the last edit. An older answer never replaces a newer one.
   useEffect(() => {
+    const mine = ++checkSeq.current; // any answer still on its way for an earlier form is dropped
     if (!doc || !key) return;
-    if (checked && checked.key === key) return;
-    const mine = ++checkSeq.current;
+    if (checked && checked.key === key) {
+      setCheckProblem(null);
+      return;
+    }
     const timer = setTimeout(async () => {
       try {
         const r = await call<CheckPricingResult>("checkPricing", { pricing: doc });
@@ -95,28 +98,15 @@ export function Pricing() {
   const setPack = (i: number, p: Partial<Form["packs"][number]>) => edit({ ...form, packs: form.packs.map((x, j) => (j === i ? { ...x, ...p } : x)) });
   const setWait = (i: number, p: Partial<Form["waits"][number]>) => edit({ ...form, waits: form.waits.map((x, j) => (j === i ? { ...x, ...p } : x)) });
 
-  const differs = !!key && (!saved || canon(saved) !== key);
+  // The stored document may hold fields beyond the eight (or an unsorted list); compare what the form can send.
+  const savedNorm = saved ? fromForm(toForm(saved)) : null;
+  const savedDoc = savedNorm && !("problem" in savedNorm) ? savedNorm : null;
+  const differs = !!key && (!savedDoc || canon(savedDoc) !== key);
   const current = checked && key && checked.key === key ? checked : null;
   const serverProblems = current?.problems ?? [];
   const ready = differs && !!current && serverProblems.length === 0;
 
-  const priceChanges = current ? changes(basePrices, current.prices) : [];
-  const pickChanges = () => {
-    if (!doc) return [];
-    const out: string[] = [];
-    const was = saved?.packs ?? {};
-    for (const [id, p] of Object.entries(doc.packs)) {
-      const before = was[id];
-      if (!before) out.push(p.offered ? `${id} (${p.credits} credits) starts being offered.` : `${id} (${p.credits} credits) is added, not offered.`);
-      else {
-        if (before.offered !== p.offered) out.push(`${id} ${p.offered ? "starts" : "stops"} being offered.`);
-        if (before.credits !== p.credits) out.push(`${id} gives ${before.credits} → ${p.credits} credits.`);
-      }
-    }
-    return out;
-  };
-  const gone = current && saved ? basePrices.filter((b) => !current.prices.some((r) => r.frames === b.frames)).map((b) => b.frames) : [];
-  const added = current && saved ? current.prices.filter((r) => !basePrices.some((b) => b.frames === r.frames)).map((r) => r.frames) : [];
+  const lines = current && doc ? differences(savedDoc, doc, basePrices, current.prices) : [];
 
   const send = async () => {
     if (!doc || !current) return;
@@ -133,7 +123,10 @@ export function Pricing() {
       setDone(true);
     } catch (e) {
       const p = e as Problem;
-      if (p.code === "aborted") setStale(true);
+      if (p.code === "aborted") {
+        setStale(true);
+        setReview(false);
+      }
       else setProblem(p);
     }
     setBusy(false);
@@ -236,17 +229,9 @@ export function Pricing() {
           <div role="alertdialog" aria-label="What changes for people" className="border border-red-300 rounded-lg p-3 my-2 bg-white">
             <p className="font-semibold">What changes for people</p>
             <ul data-list="changes" className="text-sm my-1 pl-4">
-              {priceChanges.map((c) => (
-                <li key={c.frames} className="list-disc">
-                  {c.sheet[0] !== c.sheet[1] ? <div>{c.frames} frames: {c.sheet[0]} → {c.sheet[1]} credits (Ultra Thinking off)</div> : null}
-                  {c.ultra[0] !== c.ultra[1] ? <div>{c.frames} frames: {c.ultra[0]} → {c.ultra[1]} credits (Ultra Thinking on)</div> : null}
-                </li>
-              ))}
-              {added.map((f) => <li key={`a${f}`} className="list-disc">{f} frames start being offered.</li>)}
-              {gone.map((f) => <li key={`g${f}`} className="list-disc">{f} frames stop being offered.</li>)}
-              {pickChanges().map((t) => <li key={t} className="list-disc">{t}</li>)}
+              {lines.map((t) => <li key={t} className="list-disc">{t}</li>)}
             </ul>
-            {priceChanges.length === 0 && added.length === 0 && gone.length === 0 && pickChanges().length === 0 ? <p className="text-sm">No price changes. Other settings are saved.</p> : null}
+            {lines.length === 0 ? <p className="text-sm">No price changes.</p> : null}
             <div className="flex gap-2 flex-wrap">
               <Button danger busy={busy} onClick={send}>Change the prices</Button>
               <Button onClick={() => setReview(false)}>Cancel</Button>

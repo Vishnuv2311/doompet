@@ -288,6 +288,15 @@ const sections = [
       await page.getByLabel("Credits per frame, Ultra Thinking off").waitFor();
       check((await page.getByLabel("Credits per frame, Ultra Thinking off").inputValue()) === "0.15", "after a reload the rate is 0.15");
 
+      // Only the fix rate changes: the confirmation still names it, and doesn't say nothing changes
+      await page.getByLabel("Credits per frame, Fix frames").fill("0.3");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("alertdialog", { name: "What changes for people" }).waitFor();
+      check((await page.getByText("Fixing frames: 0.2 → 0.3 credits a frame").count()) === 1, "changing only the fix rate shows it in the confirmation");
+      check((await page.getByText("No price changes.").count()) === 0, "and it doesn't say no price changes");
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await page.getByLabel("Credits per frame, Fix frames").fill("0.2");
+
       // A pack: new ones can be removed before saving
       await page.getByRole("button", { name: "Add pack" }).click();
       check((await page.getByText("The product id from Play Console").count()) === 1, "a new pack shows the product id hint");
