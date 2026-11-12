@@ -111,6 +111,9 @@ class DetectorsTest {
         assertTrue(onePageShown(listOf(pager, Box(0, 2211, 1080, 4290), Box(0, -1947, 1080, 132)), pager))
         assertFalse(onePageShown(listOf(Box(0, 132, 1080, 1100), Box(0, 1100, 1080, 2211)), pager))
         assertFalse(onePageShown(listOf(Box(0, 132, 1080, 340), Box(0, 340, 1080, 2211)), pager))
+        // 5% of the old page: its caption can still show
+        assertFalse(onePageShown(listOf(Box(0, 132, 1080, 236), Box(0, 236, 1080, 2211)), pager))
+        assertTrue(onePageShown(listOf(Box(0, 132, 1080, 160), Box(0, 160, 1080, 2211)), pager))
     }
 
     @Test fun `facebook reel is identified by its author and caption`() {

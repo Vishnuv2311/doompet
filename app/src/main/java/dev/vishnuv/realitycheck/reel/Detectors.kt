@@ -189,12 +189,13 @@ private val HANDLE = Regex("""@[\p{L}\p{N}._\-]{3,30}""")
 /**
  * Whether the pager has settled on one page. Mid-swipe two pages show, and a read that takes the author from one
  * and the caption (or a short's duration) from the other gives one reel two fingerprints, so two hits. A read
- * counts only while the second page on screen shows under a tenth of the pager's height. One page alone is always
- * settled, however small its player (the comments sheet shrinks it).
+ * counts only while the second page on screen shows under 2% of the pager's height: with a tenth showing, the old
+ * page's caption can still be on screen. One page alone is always settled, however small its player (the comments
+ * sheet shrinks it).
  */
 internal fun onePageShown(pages: List<Box>, pager: Box): Boolean {
     val shown = pages.map { it.intersect(pager).height }.filter { it > 0 }.sortedDescending()
-    return shown.size < 2 || shown[1] * 10 < pager.height
+    return shown.size < 2 || shown[1] * 50 < pager.height
 }
 
 // The pager keeps neighbouring pages in the tree; the current one covers the most of the screen
