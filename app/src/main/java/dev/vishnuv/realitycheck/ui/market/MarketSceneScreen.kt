@@ -1,6 +1,8 @@
 package dev.vishnuv.realitycheck.ui.market
 
+import dev.vishnuv.realitycheck.util.plural
 import dev.vishnuv.realitycheck.util.str
+import dev.vishnuv.realitycheck.util.text
 import dev.vishnuv.realitycheck.ui.components.rcPressScale
 import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import androidx.compose.ui.res.stringResource
@@ -725,11 +727,13 @@ internal fun ItsDay(stages: List<Float>, stageAt: (Int) -> Int, count: Int, limi
             }
         }
     }
+    // "3 of 1 reel": the plural follows the limit
+    val ofReels = text(plural(R.plurals.market_scene_of_reels, limit, count))
     Column(modifier.padding(horizontal = RcDimens.ScreenPadding)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.market_scene_its_day), style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
             Text(
-                stringResource(R.string.market_scene_of_reels, count, limit),
+                ofReels,
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary,
             )
@@ -762,7 +766,7 @@ internal fun ItsDay(stages: List<Float>, stageAt: (Int) -> Int, count: Int, limi
                 val fraction = { (slider.value / max).coerceIn(0f, 1f) }
                 DayTrack(fraction, stages, c.slider, c.switchTrackOff, c.textSecondary)
             },
-            modifier = Modifier.semantics { stateDescription = str(R.string.market_scene_of_reels, count, limit) },
+            modifier = Modifier.semantics { stateDescription = ofReels },
         )
     }
 }

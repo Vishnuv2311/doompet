@@ -40,7 +40,9 @@ class YourAiFlowTest {
     @Test fun `problems are said in plain words`() {
         val wrong = addedProblem(Added.Wrong(4, null), planBroken = false)!!
         assertEquals("Wrong number of pictures", wrong.head)
-        assertEquals("Add 1 picture of 9, or 9 single pictures. (More: 2, or 18.)", wrong.text)
+        assertEquals("Add 1 picture of 9, or 9 single ones.", wrong.text)
+        // Only the size picked on Describe is named
+        assertEquals("Add 2 pictures of 9, or 18 single ones.", addedProblem(Added.Wrong(4, null), planBroken = false, size = SceneSize.MORE)!!.text)
         assertEquals(ProblemAction.REMOVE_ALL, wrong.action)
         assertTrue(wrong.wrongCount)
         assertEquals("Your zip needs 12 pictures and has 9. Ask your AI again.", addedProblem(Added.Wrong(9, 12), planBroken = false)!!.text)

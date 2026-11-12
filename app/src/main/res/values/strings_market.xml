@@ -28,7 +28,11 @@
     <string name="market_scene_big">Big</string>
     <string name="market_scene_on_a_reel">On a reel</string>
     <string name="market_scene_its_day">Its day</string>
-    <string name="market_scene_of_reels">%1$s of %2$s reels</string>
+    <!-- %1$d: the limit (the plural follows it), %2$d: the reels on the slider -->
+    <plurals name="market_scene_of_reels">
+        <item quantity="one">%2$d of %1$d reel</item>
+        <item quantity="other">%2$d of %1$d reels</item>
+    </plurals>
     <string name="market_use_it">Use it</string>
     <string name="market_in_use">In use</string>
     <string name="market_stage_open_its_page">%1$s, open its page</string>

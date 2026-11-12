@@ -813,7 +813,8 @@ class MainActivity : ComponentActivity() {
                     val topNow = stack.lastOrNull()
                     LaunchedEffect(resumed, topNow) {
                         val screen = topNow as? Route.Accessibility ?: return@LaunchedEffect
-                        if (!trackingOn.value) return@LaunchedEffect
+                        // Stopped by Android it still reads as on: that screen leaves only by its buttons
+                        if (!trackingOn.value || screen.stopped) return@LaunchedEffect
                         if (screen.firstRun) model.finishOnboarding()
                         if (stack.lastOrNull() == screen) setStack(exitAccessibility(stack.toList(), screen.firstRun))
                     }
@@ -1266,6 +1267,7 @@ class MainActivity : ComponentActivity() {
             ::openBuilderIfAsked,
             ::openLimitsIfAsked,
             ::openKeepRunningIfAsked,
+            ::openAccessibilityIfAsked,
             ::openTalkIfAsked,
             ::openSceneIfAsked,
         )
@@ -1286,6 +1288,11 @@ class MainActivity : ComponentActivity() {
     // The tracking notice's "Keep it running"
     private fun openKeepRunningIfAsked(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_OPEN_KEEP_RUNNING, false) == true) requestedRoute.value = Route.KeepRunning
+    }
+
+    // The "Android stopped it" notice: the disclosure first, then Android's switch, never straight to the switch
+    private fun openAccessibilityIfAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ACCESSIBILITY, false) == true) requestedRoute.value = Route.Accessibility(false, stopped = true)
     }
 
     // A reply's notification
@@ -1410,6 +1417,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_SCENES = "dev.vishnuv.realitycheck.OPEN_SCENES"
         const val EXTRA_OPEN_KEEP_RUNNING = "dev.vishnuv.realitycheck.OPEN_KEEP_RUNNING"
         const val EXTRA_OPEN_TALK = "dev.vishnuv.realitycheck.OPEN_TALK"
+        const val EXTRA_OPEN_ACCESSIBILITY = "dev.vishnuv.realitycheck.OPEN_ACCESSIBILITY"
         // Our own type: a chat app passes it on, and a phone with DoomPet opens the file here with no chooser
         private const val PACK_MIME = "application/vnd.doompet"
         private const val SAVING_PACK = "saving_pack"

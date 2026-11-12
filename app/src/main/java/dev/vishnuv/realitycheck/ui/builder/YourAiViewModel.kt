@@ -142,7 +142,7 @@ class YourAiViewModel @Inject constructor(
         when (added) {
             Added.Nothing -> { _state.update { it.copy(frames = emptyList(), problem = null, cutting = false) }; return }
             is Added.Wrong -> {
-                _state.update { it.copy(frames = emptyList(), problem = addedProblem(added, planBroken = s.plan != null && planScene == null), cutting = false) }
+                _state.update { it.copy(frames = emptyList(), problem = addedProblem(added, planBroken = s.plan != null && planScene == null, size = s.size), cutting = false) }
                 return
             }
             else -> Unit

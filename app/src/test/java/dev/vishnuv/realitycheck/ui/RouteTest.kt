@@ -22,6 +22,7 @@ class RouteTest {
         Route.Pick,
         Route.Accessibility(true),
         Route.Accessibility(false),
+        Route.Accessibility(false, stopped = true),
         Route.Record,
         Route.Limits(),
         Route.Limits("com.instagram.android"),
@@ -84,7 +85,7 @@ class RouteTest {
     }
 
     @Test fun unknownOrMalformedIsHome() {
-        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|2", "welcome|x", "record|x", "limits", "limits|x", "limits||x", "limits||2", "limits|=a|1|x", "limits|x|1", "blockeditor", "blockeditor|com.a.b|x|0", "blockeditor|com.a.b||2", "blockeditor||5|0", "blockeditor|com.a.b|0|0", "blockeditor|com.a.b|5|0|x", "mscene", "mscene|", "market|x", "make||0|x", "make||0|=a|b")) {
+        for (s in listOf("", "nope", "make", "make|x|1", "make||2", "make||1|extra", "redo", "redo|a|b", "redo|%zz", "scenes|x", "HOME", "accessibility", "accessibility|3", "welcome|x", "record|x", "limits", "limits|x", "limits||x", "limits||2", "limits|=a|1|x", "limits|x|1", "blockeditor", "blockeditor|com.a.b|x|0", "blockeditor|com.a.b||2", "blockeditor||5|0", "blockeditor|com.a.b|0|0", "blockeditor|com.a.b|5|0|x", "mscene", "mscene|", "market|x", "make||0|x", "make||0|=a|b")) {
             assertEquals(s, Route.Home, Route.decode(s))
         }
     }

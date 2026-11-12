@@ -80,6 +80,8 @@ class HomeStateTest {
         // Nothing in the baby or the scenes from tools/scenes dies
         assertEquals("Baby, very sick", stageDescription(Today(30, 30, "Baby", true, Ending.VERY_SICK)))
         assertEquals("Fox, not okay", stageDescription(Today(30, 30, "Fox", true, Ending.HURT)))
+        // A limit of 1 reads in the singular
+        assertEquals("Cat, 0 of 1 reel", stageDescription(Today(0, 1, "Cat", true)))
     }
 
     @Test fun wellsReadOnTheSheet() {

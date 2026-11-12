@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -126,10 +125,13 @@ object TrackingNotice {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return false
         // The channel is made at app start (PetNotes.createChannels), in the "Your pet" group
-        // Off: Home has the way back on. Stalled: Home would say it's on, so straight to Android's switch.
+        // Off: Home has the way back on. Stalled: Home would say it's on, so the disclosure screen, which then opens
+        // Android's switch (never the switch itself, so the disclosure always comes first)
         val (text, intent) = when (state) {
             TrackingState.STALLED -> context.getString(R.string.tracking_stalled_text) to
-                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(MainActivity.EXTRA_OPEN_ACCESSIBILITY, true)
             else -> context.getString(R.string.tracking_off_text) to
                 Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }

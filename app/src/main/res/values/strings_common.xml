@@ -17,4 +17,7 @@
     <string name="problem_ok">OK</string>
     <string name="problem_update">Update</string>
     <string name="problem_not_now">Not now</string>
+    <!-- TalkBack's action names for a tap on the error pill: the first keeps it on screen, the second closes it -->
+    <string name="problem_keep">Keep</string>
+    <string name="problem_close">Close</string>
 </resources>

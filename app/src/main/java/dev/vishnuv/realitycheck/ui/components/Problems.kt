@@ -80,7 +80,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.vishnuv.realitycheck.R
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -342,7 +344,10 @@ fun ProblemPillHost(pill: ProblemPill, modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .clip(shape)
                 .background(c.ink)
-                .clickable { if (held) pill.hide() else held = true }
+                // TalkBack says what the tap does: keep the pill, then close it
+                .clickable(onClickLabel = stringResource(if (held) R.string.problem_close else R.string.problem_keep)) {
+                    if (held) pill.hide() else held = true
+                }
                 .drawBehind {
                     if (!held && left.value > 0f) {
                         drawLine(line, Offset(0f, size.height - 1.dp.toPx()), Offset(size.width * left.value, size.height - 1.dp.toPx()), 2.dp.toPx())

@@ -171,7 +171,9 @@
     <string name="your_ai_role_end">The end</string>
     <string name="your_ai_role_thrown">Thrown</string>
     <string name="your_ai_wrong_count_head">Wrong number of pictures</string>
-    <string name="your_ai_wrong_count">Add %1$d picture of %2$d, or %2$d single pictures. (More: %3$d, or %4$d.)</string>
+    <!-- For the size picked on Describe: Normal is 1 picture of 9 or 9 single ones, More 2 of 9 or 18 -->
+    <string name="your_ai_wrong_count">Add %1$d picture of %2$d, or %2$d single ones.</string>
+    <string name="your_ai_wrong_count_more">Add %1$d pictures of %2$d, or %3$d single ones.</string>
     <string name="your_ai_plan_count">Your zip needs %1$d pictures and has %2$d. Ask your AI again.</string>
     <string name="your_ai_plan_broken">The plan in your zip can\'t be read. Ask your AI again.</string>
     <string name="your_ai_not_plain">Picture %1$d needs a plain background. Ask your AI to redraw it.</string>

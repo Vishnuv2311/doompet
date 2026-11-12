@@ -20,6 +20,8 @@ fun english(t: Txt): String = when (t) {
 // str() in JVM tests (src/test/resources/META-INF/services)
 class EnglishStringSource : StringSource {
     override fun get(id: Int, args: Array<out Any>): String = english(Txt.Str(id, args.toList()))
+
+    override fun resolve(t: Txt): String = english(t)
 }
 
 private fun format(pattern: String, args: List<Any>): String {
