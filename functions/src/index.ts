@@ -14,12 +14,13 @@ import { getMessaging } from "firebase-admin/messaging";
 import { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions";
 import { defineSecret, defineString } from "firebase-functions/params";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import OpenAI from "openai";
 import { runAdmin, verifiedAuth } from "./admin";
+import { serveFile } from "./adminFile";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
 import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
@@ -252,6 +253,31 @@ export const admin = onCall({ region: "us-central1", cors: ADMIN_ORIGINS }, asyn
     await verifiedAuth(req.rawRequest.headers.authorization, (t) => getAuth().verifyIdToken(t, true) as unknown as Promise<Record<string, unknown>>),
     req.data,
   ));
+
+// A reviewer's scene files (packs and stills), streamed with the same revoked-token check. adminFile.ts has the rules.
+export const adminFile = onRequest({ region: "us-central1", cors: ADMIN_ORIGINS }, async (req, res) => {
+  if (req.method !== "GET") {
+    res.set("Allow", "GET").status(405).end();
+    return;
+  }
+  try {
+    const answer = await serveFile(
+      { bucket: bucket(), verify: (t) => getAuth().verifyIdToken(t, true) as unknown as Promise<Record<string, unknown>> },
+      req.headers.authorization,
+      req.query.path,
+    );
+    res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    if (answer.status !== 200) {
+      res.status(answer.status).end();
+      return;
+    }
+    res.status(200).set("Content-Type", answer.type);
+    answer.stream.on("error", () => res.destroy());
+    answer.stream.pipe(res);
+  } catch {
+    res.status(500).end();
+  }
+});
 
 // Talk to DoomPet: feedback without an account, by a thread id and secret the phone makes. Never reads req.auth; see
 // feedback.ts. Only sending spends an App Check token, as reportScene.

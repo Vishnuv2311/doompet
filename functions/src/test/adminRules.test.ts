@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { Timestamp } from "firebase-admin/firestore";
-import { decisionProblem, flagged, marketConfigProblems, submissionView } from "../adminRules";
+import { allowedFile, decisionProblem, flagged, marketConfigProblems, submissionView } from "../adminRules";
 import { parseMarketConfig } from "../marketEdit";
 
 test("what counts as flagged", () => {
@@ -38,7 +38,7 @@ test("a decision's checks", () => {
 test("the admin files load no sharp, openai or googleapis", () => {
   // A fresh process, so no other test file has loaded them first
   const script = `
-    for (const f of ["admin", "adminMarket", "adminConfig", "adminRules", "adminSettings", "marketEdit"]) require("./lib/" + f + ".js");
+    for (const f of ["admin", "adminMarket", "adminConfig", "adminRules", "adminSettings", "adminFile", "marketEdit"]) require("./lib/" + f + ".js");
     const bad = Object.keys(require.cache).filter((p) => /\\/node_modules\\/(sharp|openai|googleapis)\\//.test(p));
     console.log(JSON.stringify(bad));`;
   const out = execFileSync(process.execPath, ["-e", script], { cwd: process.cwd(), encoding: "utf8" });
@@ -65,4 +65,12 @@ test("market settings the site refuses", () => {
   assert.ok(bad({ collections: [{ id: "a", label: "A", order: 1.5 }] }));
   assert.ok(bad({ collections: Array.from({ length: 51 }, (_, i) => ({ id: `c${i}`, label: "C", order: i })) }));
   assert.ok(marketConfigProblems(null).length > 0);
+});
+
+const fid = "3f0c2a4e-8d1b-4f6a-9b7e-2c5d8e1f4a70";
+test("only a reviewer's files can be opened", () => {
+  for (const ok of [`submissions/u1/${fid}/run1/clean.doompet`, `submissions/u1/${fid}/run1/s0.webp`, "market/abc-1/r2.doompet", "market/abc-1/r2/s3.webp", `results/u1/${fid}/r1.doompet`])
+    assert.equal(allowedFile(ok), true, ok);
+  for (const no of [`submissions/u1/${fid}.doompet`, `submissions/u1/${fid}/run1/../../x`, `submissions/u1/${fid}/run1/clean.doompet/`, `sceneData/u1/${fid}/plan.json`, `uploads/u1/${fid}`, "market/abc/r2/../r1.doompet", `results/u1/${fid}/r1.doompet?x`, `submissions/u1/${fid}/run1/s64.webp`, "", 7, null])
+    assert.equal(allowedFile(no), false, String(no));
 });

@@ -1,6 +1,7 @@
 // What the admin website's review operations check and show. Pure: no Firestore reads, no sharp, no googleapis.
 import type { DocumentData } from "firebase-admin/firestore";
 import type { ListingView, MarketReportView, Screening, SubmissionView } from "./adminTypes";
+import { isId } from "./marketIds";
 import { editProblem, whole } from "./marketEdit";
 
 export const REFUSAL_REASONS: readonly string[] = ["copied", "real_person_no_consent", "sexual", "violent", "hate", "broken", "other"];
@@ -154,4 +155,20 @@ export function decisionProblem(d: Record<string, unknown>, stored: DocumentData
   }
   if (d.reason !== undefined) return "An approval carries no reason";
   return editsProblem(d, stored, collections);
+}
+
+// The Storage files a reviewer may open (docs/market-review.md): a checked copy, a live listing's files and an Our AI
+// result. Never a creator's raw upload, sceneData or uploads. Every part is a fixed shape, so no "..", "?" or "/" gets in.
+const UID = "[A-Za-z0-9]{1,128}";
+const FILE_SHAPES: RegExp[] = [
+  new RegExp(`^submissions/${UID}/[^/]+/[A-Za-z0-9_-]{1,64}/(?:clean\\.doompet|s(?:[0-9]|[1-5][0-9]|6[0-3])\\.webp)$`),
+  /^market\/[A-Za-z0-9-]{1,64}\/r[0-9]{1,9}(?:\.doompet|\/s(?:[0-9]|[1-5][0-9]|6[0-3])\.webp)$/,
+  new RegExp(`^results/${UID}/[^/]+/r[0-9]{1,9}\\.doompet$`),
+];
+export function allowedFile(path: unknown): path is string {
+  if (typeof path !== "string" || path.length > 400) return false;
+  if (!FILE_SHAPES.some((r) => r.test(path))) return false;
+  // the id segment (submission or job) is a UUID
+  const parts = path.split("/");
+  return parts[0] === "market" || isId(parts[2]);
 }
