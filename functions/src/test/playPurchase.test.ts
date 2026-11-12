@@ -17,11 +17,14 @@ test("an incomplete purchase or another account's is refused", () => {
   assert.throws(() => checkPurchase({ ...good, obfuscatedExternalAccountId: null }, "credits_5", "tag"), refused("permission-denied"));
 });
 
-test("Play's answer must name the pack asked about", () => {
+test("a Play answer that names another pack is refused", () => {
   assert.throws(() => checkPurchase({ ...good, productId: "credits_40" }, "credits_5", "tag"), refused("permission-denied"));
-  assert.throws(() => checkPurchase({ ...good, productId: undefined }, "credits_5", "tag"), refused("permission-denied"));
-  assert.throws(() => checkPurchase({ ...good, productId: null }, "credits_5", "tag"), refused("permission-denied"));
-  assert.throws(() => checkPurchase({ ...good, productId: "" }, "credits_5", "tag"), refused("permission-denied"));
+});
+
+test("a Play answer without productId is taken: Play was asked about that product", () => {
+  checkPurchase({ ...good, productId: undefined }, "credits_5", "tag");
+  checkPurchase({ ...good, productId: null }, "credits_5", "tag");
+  checkPurchase({ ...good, productId: "" }, "credits_5", "tag");
 });
 
 // Shaped as googleapis' GaxiosError: the message and config carry the URL with the token

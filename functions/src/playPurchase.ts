@@ -10,13 +10,14 @@ export interface PlayProduct {
   productId?: string | null;
 }
 
-// Refuses a purchase that isn't complete, isn't this account's, or isn't the pack asked about. Play is asked about
-// productId, but its answer must name that product too: an answer without one is refused, never taken on trust.
+// Refuses a purchase that isn't complete, isn't this account's, or names another pack. Play answers for the product
+// in the request path and often leaves productId out ("may not be present"), so a missing one is taken; refusing it
+// would refuse every real purchase.
 export function checkPurchase(data: PlayProduct, productId: string, tag: string): void {
   // 0 = purchased
   if (data.purchaseState !== 0) throw new HttpsError("failed-precondition", "The purchase isn't complete");
   if (data.obfuscatedExternalAccountId !== tag) throw new HttpsError("permission-denied", "Not your purchase");
-  if (!data.productId || data.productId !== productId) throw new HttpsError("permission-denied", "Not that purchase");
+  if (data.productId && data.productId !== productId) throw new HttpsError("permission-denied", "Not that purchase");
 }
 
 // A failed call to Play, as a fixed error. Play's error carries the request URL, which holds the purchase token, so
