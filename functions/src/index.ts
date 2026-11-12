@@ -19,7 +19,7 @@ import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/fire
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import OpenAI from "openai";
-import { runAdmin } from "./admin";
+import { runAdmin, verifiedAuth } from "./admin";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
 import { cleanUpMarket as removeOldMarket, reportListing as addReport } from "./marketCleanUp";
@@ -245,8 +245,13 @@ const ADMIN_ORIGINS = [
   "https://doompet-admin.firebaseapp.com",
   ...(process.env.FUNCTIONS_EMULATOR === "true" ? ["http://127.0.0.1:5195"] : []),
 ];
-export const admin = onCall({ region: "us-central1", cors: ADMIN_ORIGINS }, (req) =>
-  runAdmin({ db, bucket: bucket(), now: () => Date.now() }, req.auth, req.data));
+// The ID token is verified again with revocation checked, so removing an admin takes effect at once.
+export const admin = onCall({ region: "us-central1", cors: ADMIN_ORIGINS }, async (req) =>
+  runAdmin(
+    { db, bucket: bucket(), now: () => Date.now() },
+    await verifiedAuth(req.rawRequest.headers.authorization, (t) => getAuth().verifyIdToken(t, true) as unknown as Promise<Record<string, unknown>>),
+    req.data,
+  ));
 
 // Talk to DoomPet: feedback without an account, by a thread id and secret the phone makes. Never reads req.auth; see
 // feedback.ts. Only sending spends an App Check token, as reportScene.

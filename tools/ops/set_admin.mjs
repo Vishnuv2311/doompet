@@ -5,7 +5,8 @@
 //   node tools/ops/set_admin.mjs --remove --email <address>   clears it and signs the account out everywhere
 //   node tools/ops/set_admin.mjs --list                       prints every account that has it
 //
-// Other claims the account has are kept. The account signs in again (or waits up to an hour) to get its new token.
+// Other claims the account has are kept. Giving the claim: the account signs in again (or waits up to an hour) to get
+// its new token. Removing it takes effect at once: the admin function checks revocation on every call.
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,7 @@ const require = createRequire(join(ROOT, 'functions/package.json'));
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 
-if (process.env.FIRESTORE_EMULATOR_HOST) { console.log('This changes production accounts; run it outside the emulators.'); process.exit(2); }
+if (process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST) { console.log('This changes production accounts; run it outside the emulators.'); process.exit(2); }
 
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };

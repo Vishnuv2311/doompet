@@ -12,7 +12,21 @@ export type Auth = { uid: string; token: Record<string, unknown> } | undefined;
 export type Ctx = { by: string; note(extra: Record<string, unknown>): void };
 export type Op = { write: boolean; run(deps: AdminDeps, input: Record<string, unknown>, ctx: Ctx): Promise<unknown> };
 
-export const isAdmin = (auth: Auth): boolean => auth?.token?.admin === true;
+// The callable framework decodes the ID token without checking revocation, so the admin function checks it itself:
+// the caller's own token, verified with revocation (`verify` is getAuth().verifyIdToken(token, true) in index.ts).
+// A missing, malformed, bad or revoked token is no auth at all.
+export async function verifiedAuth(header: string | undefined, verify: (token: string) => Promise<Record<string, unknown>>): Promise<Auth> {
+  const match = /^Bearer (\S+)$/.exec(header ?? "");
+  if (!match) return undefined;
+  try {
+    const token = await verify(match[1]);
+    return typeof token.uid === "string" ? { uid: token.uid, token } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const isAdmin =(auth: Auth): boolean => auth?.token?.admin === true;
 
 // Filled by later tasks
 export const OPS: Record<string, Op> = {};
