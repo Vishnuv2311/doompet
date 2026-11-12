@@ -29,7 +29,26 @@ export function approveInput(sub: SubmissionView, draft: Draft): Record<string, 
   return out;
 }
 
-export type Fix = { text: string; action: "edit" | "requeue-checking" | "requeue-waiting" | "refuse" };
+/** The edits for a stuck submission: what changed, no status; the shelves are always sent when they are the problem. */
+export function fixInput(sub: SubmissionView, draft: Draft): Record<string, unknown> | { problem: string } {
+  const input = approveInput(sub, draft);
+  if (typeof input.problem === "string") return input as { problem: string };
+  const edits = { ...(input as Record<string, unknown>) };
+  delete edits.status;
+  if (sub.publishProblem === "sets") edits.sets = draft.sets;
+  return edits;
+}
+
+/** The config's shelves, then any shelf id the submission holds that the config no longer has (so it can be unchecked). */
+export function shelfOptions(shelves: { id: string; label: string }[], sets: string[]): { id: string; label: string }[] {
+  const known = new Set(shelves.map((s) => s.id));
+  const extra = sets.filter((s, i) => !known.has(s) && sets.indexOf(s) === i).map((id) => ({ id, label: `${id} (not a shelf any more)` }));
+  return [...shelves, ...extra];
+}
+
+export const reasonLabel = (value: string): string => REASONS.find((r) => r.value === value)?.label ?? value;
+
+export type Fix ={ text: string; action: "edit" | "requeue-checking" | "requeue-waiting" | "refuse" };
 
 /** What to do about an approved submission that couldn't be published (docs/market-review.md). */
 export function fixFor(publishProblem: string): Fix {
@@ -88,4 +107,4 @@ export function ago(at: number, now: number = Date.now()): string {
   return `${Math.round(h / 24)} days ago`;
 }
 
-export const MADE_WITH: Record<string, string> = { our_ai: "Our AI", your_ai: "Your AI" };
+export const MADE_WITH: Record<string, string> = { our_ai: "Our AI", your_ai: "Your AI", other: "Other" };

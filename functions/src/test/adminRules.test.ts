@@ -21,6 +21,14 @@ test("a view never carries the creator or the hashes", () => {
   assert.equal(v.at, 5);
 });
 
+test("a view names the first still without listing storage", () => {
+  const files = "submissions/umaker/00000000-0000-4000-8000-000000000001/run1/";
+  assert.equal(submissionView("s1", { files }).firstStill, `${files}s0.webp`);
+  assert.equal(submissionView("s1", {}).firstStill, null);
+  assert.equal(submissionView("s1", { files: "submissions/x" }).firstStill, null);
+  assert.equal(submissionView("s1", { files: 5 }).firstStill, null);
+});
+
 test("a decision's checks", () => {
   const stored = { name: "Cat", idea: "", status: "waiting" };
   const shelves = new Set(["animals"]);

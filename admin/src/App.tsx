@@ -105,7 +105,7 @@ function Shell() {
       ) : route.screen === "queue" ? (
         <Queue />
       ) : route.screen === "submission" && route.id ? (
-        <Submission id={route.id} />
+        <Submission key={route.id} id={route.id} />
       ) : (
         <p>This screen isn't built yet.</p>
       )}

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 
 const fsHost = process.env.FIRESTORE_EMULATOR_HOST;
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -49,10 +49,14 @@ await auth.setCustomUserClaims(admin.uid, { admin: true });
 await auth.createUser({ email: "plain@doompet.test", password: "plain-test-pass", emailVerified: true });
 
 // 3. Files: the example pack as the checked copy, two of its frames as stills
-const packBytes = readFileSync(join(ROOT, "docs/scene-format/examples/server-made.doompet"));
-const frames = unzipSync(new Uint8Array(packBytes));
-const still0 = Buffer.from(frames["f000.webp"]);
-const still1 = Buffer.from(frames["f001.webp"]);
+const exampleBytes = readFileSync(join(ROOT, "docs/scene-format/examples/server-made.doompet"));
+const frames = unzipSync(new Uint8Array(exampleBytes));
+// The example's frames are header-only WebPs that no browser can decode, so the seeded scenes use two real pictures
+const sharp = require("sharp");
+const picture = (r, g, b) => sharp({ create: { width: 64, height: 64, channels: 4, background: { r, g, b, alpha: 1 } } }).webp().toBuffer();
+const still0 = await picture(230, 120, 40);
+const still1 = await picture(40, 120, 230);
+const packBytes = Buffer.from(zipSync({ ...frames, "f000.webp": new Uint8Array(still0), "f001.webp": new Uint8Array(still1) }));
 // Every seeded file must be one the file server serves, or the smoke can't open it (needs `npm run build` in functions/)
 const { allowedFile } = require(join(ROOT, "functions/lib/adminRules.js"));
 const put = (path, data, contentType) => {
@@ -81,7 +85,15 @@ for (const s of submissions) {
 // A pack that won't open
 const broken = ID(4);
 await put(`submissions/umaker/${broken}/run1/clean.doompet`, randomBytes(10), "application/zip");
+await put(`submissions/umaker/${broken}/run1/s0.webp`, still0, "image/webp");
 await db.doc(`submissions/${broken}`).set({ uid: "umaker", name: "Broken Pack", idea: "", style: "CLAY", madeWith: "your_ai", status: "waiting", handle: "maker", at: at(4), files: `submissions/umaker/${broken}/run1/`, sets: [], rank: 0, screening: noScreen });
+
+// A pack that opens (a real zip, a real scene.json) but whose pictures aren't images
+const garbled = ID(6);
+const garbledFiles = Object.fromEntries(Object.entries(frames).map(([name, data]) => [name, name.endsWith(".json") ? data : new Uint8Array(randomBytes(64))]));
+await put(`submissions/umaker/${garbled}/run1/clean.doompet`, Buffer.from(zipSync(garbledFiles)), "application/zip");
+await put(`submissions/umaker/${garbled}/run1/s0.webp`, still0, "image/webp");
+await db.doc(`submissions/${garbled}`).set({ uid: "umaker", name: "Garbled Pictures", idea: "", style: "CLAY", madeWith: "your_ai", status: "waiting", handle: "maker", at: at(6), files: `submissions/umaker/${garbled}/run1/`, sets: [], rank: 0, screening: noScreen });
 
 // Approved but not published
 await db.doc(`submissions/${ID(5)}`).set({ uid: "umaker", name: "Stuck Fox", idea: "A fox in the rain", style: "CARTOON", madeWith: "our_ai", status: "approved", publishProblem: "name", handle: "maker", at: at(5), sets: [], rank: 0, screening: noScreen });

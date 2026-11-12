@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MarketConfigResult, SubmissionDetail, SubmissionView } from "../../../functions/src/adminTypes";
 import { call, file, type Problem } from "../api";
 import { readPack, type Pack } from "../pack/readPack";
+import { usePictures } from "../pack/usePictures";
 import { FrameGrid } from "../pack/FrameGrid";
 import { ScenePlayer } from "../pack/ScenePlayer";
 import { routeHash } from "../route";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { ProblemLine } from "../ui/ProblemLine";
-import { ago, approveInput, fixFor, IDEA_MAX, MADE_WITH, NAME_MAX, NOTE_MAX, REASONS, screeningLines } from "./decision";
+import { ago, approveInput, fixFor, fixInput, IDEA_MAX, MADE_WITH, NAME_MAX, NOTE_MAX, reasonLabel, REASONS, screeningLines, shelfOptions } from "./decision";
 import { useStill } from "./useStill";
 
 type PackState = { state: "loading" } | { state: "ok"; pack: Pack } | { state: "bad"; problem: string };
@@ -18,6 +19,14 @@ const INPUT = "block w-full border border-stone-300 rounded p-2 bg-white text-ba
 function Still({ path }: { path: string }) {
   const url = useStill(path);
   return <div className="h-24 w-24 rounded bg-stone-200 flex items-center justify-center">{url ? <img src={url} alt="" className="max-h-24 max-w-24 object-contain" /> : null}</div>;
+}
+
+/** Draws nothing; says whether every frame decodes, which readPack (header-level) can't. */
+function DecodeCheck({ pack, onResult }: { pack: Pack; onResult: (r: "pending" | "ok" | "broken") => void }) {
+  const pics = usePictures(pack);
+  const result = pics.some((p) => p.broken) ? "broken" : pics.length === pack.frames.length && pics.every((p) => p.image) ? "ok" : "pending";
+  useEffect(() => onResult(result), [result, onResult]);
+  return null;
 }
 
 async function loadPack(path: string | null): Promise<PackState> {
@@ -97,21 +106,30 @@ export function Submission({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [refusing, setRefusing] = useState<string | null>(null);
 
+  const [decode, setDecode] = useState<"pending" | "ok" | "broken">("pending");
+  // Only the latest load may write; the screen is also keyed by id, so another submission is a fresh instance
+  const generation = useRef(0);
+
   const load = useCallback(async () => {
+    const mine = ++generation.current;
     setProblem(null);
     try {
       const d = await call<SubmissionDetail>("submission", { id });
+      if (mine !== generation.current) return;
       setSub(d);
       setName(d.name);
       setIdea(d.idea);
       setSets(d.sets);
       setRank(String(d.rank));
       setPack({ state: "loading" });
-      loadPack(d.pack).then(setPack);
+      setDecode("pending");
+      loadPack(d.pack).then((p) => mine === generation.current && setPack(p));
     } catch (e) {
-      setProblem(e as Problem);
+      if (mine === generation.current) setProblem(e as Problem);
     }
   }, [id]);
+
+  useEffect(() => () => { generation.current++; }, []);
 
   useEffect(() => {
     setSub(null);
@@ -133,7 +151,7 @@ export function Submission({ id }: { id: string }) {
   const waiting = sub.status === "waiting";
   const stuck = sub.status === "approved" && sub.publishProblem !== null;
   const fix = stuck ? fixFor(sub.publishProblem!) : null;
-  const canApprove = waiting && pack.state === "ok";
+  const canApprove = waiting && pack.state === "ok" && decode === "ok";
   const draft = { name, idea, sets, rank };
 
   const fail = (e: unknown) => {
@@ -157,10 +175,8 @@ export function Submission({ id }: { id: string }) {
     setBusy(false);
   };
   const saveFix = async () => {
-    const input = approveInput(sub, draft);
-    if (typeof input.problem === "string") return setFormProblem(input.problem);
-    const edits = { ...(input as Record<string, unknown>) };
-    delete edits.status;
+    const edits = fixInput(sub, draft);
+    if (typeof edits.problem === "string") return setFormProblem(edits.problem);
     setBusy(true);
     setFormProblem(null);
     try {
@@ -200,7 +216,15 @@ export function Submission({ id }: { id: string }) {
         {pack.state === "loading" ? <p>Opening the scene…</p> : null}
         {pack.state === "ok" ? (
           <>
-            <ScenePlayer pack={pack.pack} />
+            <DecodeCheck pack={pack.pack} onResult={setDecode} />
+            {decode === "broken" ? (
+              <div className="border border-red-300 rounded p-3 bg-white" data-pack-problem>
+                <p className="font-semibold">A picture in this scene can't be shown.</p>
+                {waiting || stuck ? <Button danger onClick={() => setRefusing("broken")}>Refuse it as broken</Button> : null}
+              </div>
+            ) : (
+              <ScenePlayer pack={pack.pack} />
+            )}
             <h2 className="font-semibold mt-3">Frames</h2>
             <FrameGrid pack={pack.pack} flags={flags} />
           </>
@@ -239,7 +263,7 @@ export function Submission({ id }: { id: string }) {
         ) : null}
       </section>
 
-      {sub.status === "refused" ? <p className="text-sm">Refused: {sub.reason}{sub.note ? `. ${sub.note}` : ""}</p> : null}
+      {sub.status === "refused" ? <p className="text-sm">Refused: {sub.reason ? reasonLabel(sub.reason) : ""}{sub.note ? `. ${sub.note}` : ""}</p> : null}
       {fix ? <p className="text-sm font-semibold">{fix.text}</p> : null}
 
       {editable ? (
@@ -255,7 +279,7 @@ export function Submission({ id }: { id: string }) {
           </Field>
           <fieldset className="my-3">
             <legend className="text-sm font-semibold">Shelves</legend>
-            {shelves.map((s) => (
+            {shelfOptions(shelves, sub.sets).map((s) => (
               <label key={s.id} className="flex items-center gap-2 py-1">
                 <input type="checkbox" checked={sets.includes(s.id)} onChange={(e) => setSets(e.target.checked ? [...sets, s.id] : sets.filter((x) => x !== s.id))} />
                 {s.label}

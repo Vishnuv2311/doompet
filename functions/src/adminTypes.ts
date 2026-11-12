@@ -33,6 +33,7 @@ export interface SubmissionView {
   replaces: string | null;
   listingId: string | null;
   revision: number | null;
+  firstStill: string | null; // `${files}s0.webp`, not checked against Storage
   reason: string | null;
   note: string | null;
   publishProblem: string | null;

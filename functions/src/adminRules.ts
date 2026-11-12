@@ -51,6 +51,7 @@ export function submissionView(id: string, doc: DocumentData): SubmissionView {
     replaces: str(doc.replaces),
     listingId: str(doc.listingId),
     revision: num(doc.revision),
+    firstStill: typeof doc.files === "string" && doc.files.endsWith("/") ? `${doc.files}s0.webp` : null,
     reason: str(doc.reason),
     note: str(doc.note),
     publishProblem: str(doc.publishProblem),

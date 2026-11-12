@@ -43,7 +43,7 @@ const sections = [
     async run(page) {
       await page.goto(`${URL_}/#/queue`);
       await rows(page).first().waitFor();
-      check((await rows(page).count()) === 4, "the queue lists 4 rows");
+      check((await rows(page).count()) === 5, "the queue lists 5 rows");
       check((await rows(page).first().getAttribute("data-row")) === ID(1), "the flagged one is first");
       check((await rows(page).first().innerText()).includes("Flagged"), "the first row says Flagged");
 
@@ -61,7 +61,28 @@ const sections = [
       await page.waitForURL((u) => !u.hash.includes(ID(3)));
       await page.goto(`${URL_}/#/queue`);
       await rows(page).first().waitFor();
-      check((await rows(page).count()) === 3, "after approving, the queue lists 3");
+      check((await rows(page).count()) === 4, "after approving, the queue lists 4");
+
+      // Moving from a good scene to a broken one at once never leaves the good scene's player or Approve behind
+      await page.goto(`${URL_}/#/submission/${ID(3)}`);
+      await page.evaluate((h) => { location.hash = h; }, `#/submission/${ID(4)}`);
+      await page.getByText("This file isn't a scene pack.").waitFor();
+      await page.waitForTimeout(1500);
+      check((await page.locator("canvas").count()) === 0, "a quick switch shows no other scene's player");
+      check(await page.getByRole("button", { name: "Approve", exact: true }).isDisabled(), "a quick switch leaves Approve disabled");
+
+      await page.goto(`${URL_}/#/submission/${ID(6)}`);
+      await page.getByText("A picture in this scene can't be shown.").waitFor();
+      check(await page.getByRole("button", { name: "Approve", exact: true }).isDisabled(), "a scene with undecodable pictures can't be approved");
+      check((await page.getByRole("button", { name: "Refuse it as broken" }).count()) === 1, "it offers Refuse it as broken");
+      await page.getByRole("button", { name: "Refuse it as broken" }).click();
+      const garbledSheet = page.getByRole("dialog");
+      check((await garbledSheet.getByLabel("Reason").inputValue()) === "broken", "its refuse sheet has Broken chosen");
+      await garbledSheet.getByRole("button", { name: "Refuse", exact: true }).click();
+      await page.waitForURL((u) => !u.hash.includes(ID(6)));
+      await page.goto(`${URL_}/#/queue`);
+      await rows(page).first().waitFor();
+      check((await rows(page).count()) === 3, "after refusing the garbled one, the queue lists 3");
 
       await page.goto(`${URL_}/#/submission/${ID(4)}`);
       await page.getByText("This file isn't a scene pack.").waitFor();
@@ -75,6 +96,10 @@ const sections = [
       await page.goto(`${URL_}/#/queue`);
       await rows(page).first().waitFor();
       check((await rows(page).count()) === 2, "after refusing, the queue lists 2");
+
+      await page.getByRole("tab", { name: "Refused" }).click();
+      await page.getByText("Reason: Broken").first().waitFor();
+      check(true, "the Refused tab shows the reason's label");
 
       await page.getByRole("tab", { name: "Couldn't publish" }).click();
       await page.getByText("Stuck Fox").waitFor();

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import type { SubmissionDetail, SubmissionView } from "../../../functions/src/adminTypes";
+import type { SubmissionView } from "../../../functions/src/adminTypes";
 import { call, type Problem } from "../api";
 import { routeHash } from "../route";
 import { Button } from "../ui/Button";
 import { ProblemLine } from "../ui/ProblemLine";
 import { Row } from "../ui/Row";
-import { ago, fixFor, flagText, MADE_WITH } from "./decision";
+import { ago, fixFor, flagText, MADE_WITH, reasonLabel } from "./decision";
 import { useStill } from "./useStill";
 
 const TABS = [
@@ -17,16 +17,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 /** The row's first still: the list has no file paths, so the detail is asked for it. */
-function FirstStill({ id }: { id: string }) {
-  const [path, setPath] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    call<SubmissionDetail>("submission", { id }).then(
-      (d) => live && setPath(d.stills[0] ?? null),
-      () => {},
-    );
-    return () => { live = false; };
-  }, [id]);
+function FirstStill({ path }: { path: string | null }) {
   const url = useStill(path);
   return <div className="h-14 w-14 shrink-0 rounded bg-stone-200 flex items-center justify-center">{url ? <img src={url} alt="" className="max-h-14 max-w-14 object-contain" /> : null}</div>;
 }
@@ -52,7 +43,7 @@ function Item({ sub, tab, onChanged }: { sub: SubmissionView; tab: Tab; onChange
   return (
     <li data-row={sub.id} className="list-none">
       <Row>
-        <FirstStill id={sub.id} />
+        <FirstStill path={sub.firstStill} />
         <div className="min-w-0 grow">
           <a href={submissionHref(sub.id)} className="font-semibold">{sub.name || "(no name)"}</a>
           <div className="text-sm text-stone-600">
@@ -61,7 +52,7 @@ function Item({ sub, tab, onChanged }: { sub: SubmissionView; tab: Tab; onChange
           {sub.replaces ? <div className="text-sm">New version of a live scene</div> : null}
           {flags ? <div className="text-sm font-semibold text-red-700">Flagged: {flags}</div> : null}
           {fix ? <div className="text-sm">{fix.text}</div> : null}
-          {tab === "refused" && sub.reason ? <div className="text-sm">Reason: {sub.reason}</div> : null}
+          {tab === "refused" && sub.reason ? <div className="text-sm">Reason: {reasonLabel(sub.reason)}</div> : null}
         </div>
         {fix?.action === "requeue-checking" ? <Button busy={busy} onClick={() => requeue("checking")}>Send back to checking</Button> : null}
         {fix?.action === "requeue-waiting" ? <Button busy={busy} onClick={() => requeue("waiting")}>Send back to waiting</Button> : null}
