@@ -4,6 +4,8 @@ import { auth, DEV } from "./firebase";
 import { OFFLINE } from "./problem";
 import { parseRoute, routeHash, type Route } from "./route";
 import { Home, useCounts } from "./screens/Home";
+import { Listings } from "./screens/Listings";
+import { MarketSettings } from "./screens/MarketSettings";
 import { Queue } from "./screens/Queue";
 import { Submission } from "./screens/Submission";
 import { Button } from "./ui/Button";
@@ -106,6 +108,10 @@ function Shell() {
         <Queue />
       ) : route.screen === "submission" && route.id ? (
         <Submission key={route.id} id={route.id} />
+      ) : route.screen === "listings" ? (
+        <Listings id={route.id} />
+      ) : route.screen === "market-settings" ? (
+        <MarketSettings />
       ) : (
         <p>This screen isn't built yet.</p>
       )}

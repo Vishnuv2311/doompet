@@ -106,6 +106,78 @@ const sections = [
       check(true, "the Couldn't publish tab lists the stuck scene");
     },
   },
+  {
+    name: "listings",
+    async run(page) {
+      await page.goto(`${URL_}/#/listings`);
+      await rows(page).first().waitFor();
+      check((await rows(page).count()) === 2, "Listings shows 2 live");
+      const wet = page.locator('[data-row="listing-wet-cat"]');
+      check((await wet.innerText()).includes("3 reports"), "the reported one carries its report mark");
+      await page.getByRole("tab", { name: "Reported" }).click();
+      await page.locator("[data-tally]").waitFor();
+      check((await page.locator("[data-tally]").innerText()) === "1 sexual, 1 other", "the Reported tab shows the tally");
+      check((await page.locator("[data-anon]").innerText()).includes("1 other"), "signed-out reports are shown apart");
+
+      await page.goto(`${URL_}/#/listings/listing-wet-cat`);
+      await page.locator("canvas").waitFor();
+      check(true, "the listing panel opens its player");
+      await page.getByRole("button", { name: "Remove from the market" }).click();
+      const box = page.getByRole("alertdialog");
+      check((await box.innerText()).includes("Its files are deleted now and can't be brought back. Copies people already installed keep working."), "removing asks first");
+      await box.getByRole("button", { name: "Remove Wet Kitten" }).click();
+      await page.waitForURL((u) => u.hash === "#/listings");
+      await rows(page).first().waitFor();
+      check((await rows(page).count()) === 1, "after removing, 1 is live");
+      await page.getByRole("tab", { name: "Removed" }).click();
+      await page.locator('[data-list="removed"] > li').first().waitFor();
+      check((await page.locator('[data-list="removed"] > li').count()) === 1, "and 1 is removed");
+    },
+  },
+  {
+    name: "market settings",
+    // The stale save is refused with 409 on purpose
+    allow: [/^409 .*\/admin$/, /^console: Failed to load resource: the server responded with a status of 409/],
+    async run(page) {
+      await page.goto(`${URL_}/#/market-settings`);
+      await page.getByLabel("New shelf").fill("Vehicles");
+      await page.getByRole("button", { name: "Add shelf" }).click();
+      check((await page.getByLabel("Id of vehicles").inputValue()) === "vehicles", "a new shelf takes its id from its name");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText("Saved.").waitFor();
+      await page.reload();
+      await page.getByLabel("Name of vehicles").waitFor();
+      check((await page.getByLabel("Name of vehicles").inputValue()) === "Vehicles", "after a reload the shelf is still there");
+      check(await page.getByLabel("Id of vehicles").evaluate((e) => e.readOnly), "a saved shelf's id is read-only");
+      check((await page.locator("[data-shelf]").count()) === 3, "3 shelves in all");
+
+      // A shelf with a live scene asks first
+      await page.locator('[data-shelf="animals"]').getByRole("button", { name: "Remove", exact: true }).click();
+      check((await page.getByRole("alertdialog").innerText()).includes('More scenes'), "removing a used shelf says where its scenes go");
+      await page.getByRole("button", { name: "Cancel" }).click();
+
+      // A stale tab is refused
+      const other = await page.context().newPage();
+      await other.goto(`${URL_}/#/market-settings`);
+      await other.getByLabel("Most per day").fill("11");
+      await other.getByRole("button", { name: "Save", exact: true }).click();
+      await other.getByText("Saved.").waitFor();
+      await other.close();
+      await page.getByLabel("Most per day").fill("12");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText("Changed somewhere else. Reload and try again.").waitFor();
+      check((await page.getByRole("button", { name: "Reload" }).count()) === 1, "a stale save offers Reload");
+      await page.getByRole("button", { name: "Reload" }).click();
+      await page.waitForFunction(() => document.querySelector('input[aria-label="Most per day"]')?.value === "11");
+      check(true, "Reload brings the newer value");
+
+      // Raising the rules version asks first
+      await page.getByLabel("Rules version").fill("2");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      check((await page.getByRole("alertdialog").innerText()).includes("Only raise this to a rules version that a released app shows. Older apps can't join until they update."), "raising the rules version asks first");
+      await page.getByRole("button", { name: "Cancel" }).click();
+    },
+  },
 ];
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -125,7 +197,8 @@ try {
     try {
       await signIn(page);
       await s.run(page);
-      check(errors.length === 0, `no console or page errors${errors.length ? ` (${errors.join(" | ")})` : ""}`);
+      const wrong = errors.filter((e) => !(s.allow ?? []).some((a) => a.test(e)));
+      check(wrong.length === 0, `no console or page errors${wrong.length ? ` (${wrong.join(" | ")})` : ""}`);
     } finally {
       await context.close();
     }
