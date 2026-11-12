@@ -11,7 +11,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { refuseDeleted } from "./account";
 import { align, bordersClear, toFrameWebp } from "./frameImage";
 import { cutCells, fitted, readSheet, startingSheet, unfitted } from "./frameSheet";
-import { eachPage } from "./pages";
+import { eachPage, PAGE_BUDGET_MS } from "./pages";
 import { creditsFor, freeFixLeft, MIN_FRAMES, parsePricing, Pricing, redoCredits } from "./pricing";
 import { Style, STYLE_WORDS } from "./prompts";
 import { enoughWords } from "./sceneWords";
@@ -62,6 +62,8 @@ const KEEP_PHOTO_MS = 7 * 24 * 3600_000;
 const ORPHAN_PHOTO_MS = 24 * 3600_000;
 const ORPHAN_BATCH = 100;
 const KEEP_RESULT_MS = 30 * 24 * 3600_000;
+// Each old job is three Storage clean-ups and a delete, so its pages are small and the time check comes round often
+const RESULT_PAGE = 50;
 const FRAMES_AT_ONCE = 4;
 const TRIES = 3;
 const BORDER_REMAKES = 2;
@@ -902,7 +904,7 @@ export async function cleanUpScenes(deps: Deps): Promise<number> {
       await job.ref.delete();
       removed++;
     }
-  });
+  }, PAGE_BUDGET_MS, RESULT_PAGE);
   await cleanOrphanPhotos(deps);
   return removed;
 }
