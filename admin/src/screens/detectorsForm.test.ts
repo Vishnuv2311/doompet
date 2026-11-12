@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { APPS, boxOf, fromForm, toForm } from "./detectorsForm";
+import { APPS, boxOf, changes, fromForm, toForm } from "./detectorsForm";
 
 describe("detectors form", () => {
   test("an empty document is empty boxes, and sends nothing", () => {
@@ -30,5 +30,19 @@ describe("detectors form", () => {
     expect(boxOf("instagram.pager")).toBe("instagram.pager");
     expect(boxOf("instagram")).toBeNull();
     expect(boxOf("tiktok")).toBeNull();
+  });
+});
+
+describe("what a save changes", () => {
+  const saved = { instagram: { pager: ["a"] }, youtube: { recycler: ["r"] }, facebook: { viewer: ["v"] } };
+  test("names the apps that change and the ones that go back to built-in", () => {
+    const next = { instagram: { pager: ["a", "b"] }, facebook: { viewer: ["v"] }, snapchat: { viewer: ["s"] } };
+    expect(changes(saved, next)).toEqual({ changed: ["Instagram", "Snapchat"], builtIn: ["YouTube"] });
+  });
+  test("nothing changed is nothing listed", () => expect(changes(saved, saved)).toEqual({ changed: [], builtIn: [] }));
+  test("an app that was empty and still is, isn't listed", () => expect(changes({}, { youtube: { of: [" of "] } })).toEqual({ changed: ["YouTube"], builtIn: [] }));
+  test("emptying everything sends every saved app back to built-in", () => expect(changes(saved, {})).toEqual({ changed: [], builtIn: ["Instagram", "YouTube", "Facebook"] }));
+  test("snapchat's page is a label, kept as typed", () => {
+    expect(fromForm({ ...toForm({}), "snapchat.page": "Spotlight snap, \nb" })).toEqual({ snapchat: { page: ["Spotlight snap, ", "b"] } });
   });
 });

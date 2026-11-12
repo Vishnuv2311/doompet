@@ -386,6 +386,7 @@ const sections = [
       await page.getByLabel("Facebook Author button", { exact: true }).fill("");
       await save.click();
       await page.getByRole("alertdialog", { name: "Send to every phone" }).waitFor();
+      check((await page.locator('[data-summary="builtin"]').innerText()).includes("Facebook"), "the confirmation says Facebook goes back to built-in values");
       await page.getByRole("button", { name: "Save detectors" }).click();
       await page.getByText("Saved.").waitFor();
       await page.reload();

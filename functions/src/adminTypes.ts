@@ -186,3 +186,21 @@ export type DetectorsResult = { detectors: unknown; seen: Seen };
 export type SetDetectorsInput = { detectors: unknown; seen: Seen };
 export type DetectorIssue = { field: string; message: string };
 export type CheckDetectorsResult = { problems: DetectorIssue[] };
+
+// One definition each, for the server and the site (this file imports nothing, so the site can use it).
+// The site's own ceiling for the version numbers: inside the app's, so a stray extra zero can't lock everyone out.
+export const MAX_VERSION = 1000000;
+// What the app reads (AppConfig.kt `asVersion`): a whole number from 0 to this, anything else counts as 0.
+export const APP_MAX_VERSION = 2100000000;
+// The code address the site accepts. The app accepts any https://github.com/ address with something after it.
+export const REPO_URL = /^https:\/\/github\.com\/[^/\s]+(\/[^\s]*)?$/;
+export const APP_REPO_PREFIX = "https://github.com/";
+
+// The reel apps and their boxes (docs/remote-config.md), by what each box holds: view ids, labels (matched as text, such as
+// Snapchat's page, a description prefix) or labels with one %s in them.
+export const DETECTOR_APPS: Record<string, { name: string; ids: string[]; labels: string[]; templates: string[] }> = {
+  instagram: { name: "Instagram", ids: ["pager", "video", "caption"], labels: ["reelBy"], templates: [] },
+  youtube: { name: "YouTube", ids: ["recycler", "overlay", "timeBar"], labels: ["channel", "of"], templates: [] },
+  snapchat: { name: "Snapchat", ids: ["container", "viewer", "survey"], labels: ["page"], templates: [] },
+  facebook: { name: "Facebook", ids: [], labels: ["viewer"], templates: ["author"] },
+};

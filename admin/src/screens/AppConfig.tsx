@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppConfigResult, Seen } from "../../../functions/src/adminTypes";
+import { MAX_VERSION, REPO_URL } from "../../../functions/src/adminTypes";
 import { call, type Problem } from "../api";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
@@ -7,8 +8,6 @@ import { ProblemLine } from "../ui/ProblemLine";
 
 const INPUT = "block w-full border border-stone-300 rounded p-2 bg-white text-base";
 const CHANGED = "Changed somewhere else. Reload and try again.";
-const MAX_VERSION = 1000000; // the same limit the server checks
-const REPO = /^https:\/\/github\.com\/[^/\s]+(\/[^\s]*)?$/;
 const WARNING = "Apps below this show only an Update button. Raise it only after the newer version is live on Play for everyone.";
 
 const whole = (s: string) => /^\d+$/.test(s.trim()) && Number(s.trim()) <= MAX_VERSION;
@@ -20,6 +19,7 @@ export function AppConfig() {
   const [min, setMin] = useState("0");
   const [nudge, setNudge] = useState("0");
   const [repo, setRepo] = useState("");
+  const [savedRepo, setSavedRepo] = useState("");
   const [savedKey, setSavedKey] = useState("");
   const [typed, setTyped] = useState("");
   const [asking, setAsking] = useState(false);
@@ -45,6 +45,7 @@ export function AppConfig() {
       setMin(String(r.config.minVersion));
       setNudge(String(r.config.nudgeVersion));
       setRepo(r.config.repoUrl ?? "");
+      setSavedRepo(r.config.repoUrl ?? "");
       setSavedKey(key(String(r.config.minVersion), String(r.config.nudgeVersion), r.config.repoUrl ?? ""));
       setLoaded(true);
     } catch (e) {
@@ -60,8 +61,11 @@ export function AppConfig() {
   const edit = (f: () => void) => { f(); setAsking(false); setDone(false); };
   const minProblem = whole(min) ? null : `A whole number from 0 to ${MAX_VERSION}.`;
   const nudgeProblem = whole(nudge) ? null : `A whole number from 0 to ${MAX_VERSION}.`;
-  const repoProblem = repo.trim() === "" || REPO.test(repo.trim()) ? null : "Start with https://github.com/ and add a path after it.";
-  const valid = !minProblem && !nudgeProblem && !repoProblem;
+  // An address already saved stays as it is, even where this site's rule would refuse it as new (phones use it)
+  const repoKept = repo.trim() !== "" && repo.trim() === savedRepo;
+  const repoRefused = repo.trim() !== "" && !REPO_URL.test(repo.trim());
+  const repoProblem = !repoRefused ? null : repoKept ? "This address is saved and phones use it. This site wouldn't accept it as a new one, so it stays only while you leave it as it is." : "Start with https://github.com/ and add a path after it.";
+  const valid = !minProblem && !nudgeProblem && (!repoRefused || repoKept);
   const changed = key(min, nudge, repo) !== savedKey;
   const raising = valid && Number(min) > savedMin;
 
@@ -75,6 +79,7 @@ export function AppConfig() {
       setSeen(r.seen);
       setSavedMin(config.minVersion);
       setSavedKey(key(min, nudge, repo));
+      setSavedRepo(repo.trim());
       setAsking(false);
       setTyped("");
       setDone(true);

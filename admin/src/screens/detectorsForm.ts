@@ -1,54 +1,50 @@
 // The reel detectors' text boxes: one name or label per line. A box left empty isn't sent, so the app uses its built-in
-// value for it (docs/remote-config.md). Pure, so it can be tested.
+// value for it (docs/remote-config.md). Pure, so it can be tested. Which boxes are view ids and which are labels comes from
+// DETECTOR_APPS (adminTypes.ts), the same table the server checks with.
+import { DETECTOR_APPS } from "../../../functions/src/adminTypes";
 
 export type Box = { key: string; label: string; hint: string; builtIn: string[]; kind: "id" | "label" | "template" };
 export type AppBoxes = { id: string; name: string; note?: string; boxes: Box[] };
 
 const IDS = "One view id per line, the newest first. Keep the old one under it so older versions of the app still work. Up to 4. Letters, digits and _ only.";
 const LABELS = "One label per line, up to 30. Spaces at the ends count. This replaces the built-in label, so include the English one too.";
+const PREFIXES = "One description prefix per line, up to 30, up to 60 characters. A page matches when its description starts with one. Spaces at the ends count.";
+const FB_VIEWER = "One label per line, up to 30. Spaces at the ends count.";
+const FB_AUTHOR = "One label per line, up to 30. Each has exactly one %s where the name goes, with other text beside it.";
 
-export const APPS: AppBoxes[] = [
-  {
-    id: "instagram",
-    name: "Instagram",
-    boxes: [
-      { key: "pager", label: "Reel pager (view id)", hint: IDS, builtIn: ["clips_viewer_view_pager"], kind: "id" },
-      { key: "video", label: "Video container (view id)", hint: IDS, builtIn: ["clips_video_container"], kind: "id" },
-      { key: "caption", label: "Caption (view id)", hint: IDS, builtIn: ["clips_caption_component"], kind: "id" },
-      { key: "reelBy", label: "How a reel describes itself", hint: LABELS, builtIn: ["Reel by "], kind: "label" },
-    ],
-  },
-  {
-    id: "youtube",
-    name: "YouTube",
-    boxes: [
-      { key: "recycler", label: "Shorts list (view id)", hint: IDS, builtIn: ["reel_recycler"], kind: "id" },
-      { key: "overlay", label: "Player overlay (view id)", hint: IDS, builtIn: ["reel_player_overlay_root"], kind: "id" },
-      { key: "timeBar", label: "Time bar (view id)", hint: IDS, builtIn: ["reel_time_bar"], kind: "id" },
-      { key: "channel", label: "Channel button", hint: LABELS, builtIn: ["Go to channel "], kind: "label" },
-      { key: "of", label: "Time bar separator", hint: LABELS, builtIn: [" of "], kind: "label" },
-    ],
-  },
-  {
-    id: "snapchat",
-    name: "Snapchat",
-    boxes: [
-      { key: "container", label: "Spotlight container (view id)", hint: IDS, builtIn: ["spotlight_container"], kind: "id" },
-      { key: "viewer", label: "Viewer (view id)", hint: IDS, builtIn: ["opera_viewer"], kind: "id" },
-      { key: "page", label: "Page (view id)", hint: IDS, builtIn: ["opera_content_index"], kind: "id" },
-      { key: "survey", label: "Survey (view id)", hint: IDS, builtIn: ["spotlight_cta_survey"], kind: "id" },
-    ],
-  },
-  {
-    id: "facebook",
-    name: "Facebook",
-    note: "These are added to the built-in languages.",
-    boxes: [
-      { key: "viewer", label: "Reel viewer description", hint: "One label per line, up to 30. Spaces at the ends count.", builtIn: ["Reels tab details", "Reel details"], kind: "label" },
-      { key: "author", label: "Author button", hint: "One label per line, up to 30. Each has exactly one %s where the name goes, with other text beside it.", builtIn: ["View %s's reels"], kind: "template" },
-    ],
-  },
-];
+// Text for each box; the table says what kind it is
+const TEXT: Record<string, { label: string; hint?: string; builtIn: string[] }> = {
+  "instagram.pager": { label: "Reel pager (view id)", builtIn: ["clips_viewer_view_pager"] },
+  "instagram.video": { label: "Video container (view id)", builtIn: ["clips_video_container"] },
+  "instagram.caption": { label: "Caption (view id)", builtIn: ["clips_caption_component"] },
+  "instagram.reelBy": { label: "How a reel describes itself", builtIn: ["Reel by "] },
+  "youtube.recycler": { label: "Shorts list (view id)", builtIn: ["reel_recycler"] },
+  "youtube.overlay": { label: "Player overlay (view id)", builtIn: ["reel_player_overlay_root"] },
+  "youtube.timeBar": { label: "Time bar (view id)", builtIn: ["reel_time_bar"] },
+  "youtube.channel": { label: "Channel button", builtIn: ["Go to channel "] },
+  "youtube.of": { label: "Time bar separator", builtIn: [" of "] },
+  "snapchat.container": { label: "Spotlight container (view id)", builtIn: ["spotlight_container"] },
+  "snapchat.viewer": { label: "Viewer (view id)", builtIn: ["opera_viewer"] },
+  "snapchat.page": { label: "Page (description prefix)", hint: PREFIXES, builtIn: ["opera_content_index"] },
+  "snapchat.survey": { label: "Survey (view id)", builtIn: ["spotlight_cta_survey"] },
+  "facebook.viewer": { label: "Reel viewer description", hint: FB_VIEWER, builtIn: ["Reels tab details", "Reel details"] },
+  "facebook.author": { label: "Author button", hint: FB_AUTHOR, builtIn: ["View %s's reels"] },
+};
+
+const NOTES: Record<string, string> = { facebook: "These are added to the built-in languages." };
+
+export const APPS: AppBoxes[] = Object.entries(DETECTOR_APPS).map(([id, spec]) => {
+  const keys: [string, Box["kind"]][] = [...spec.ids.map((k) => [k, "id"] as [string, Box["kind"]]), ...spec.labels.map((k) => [k, "label"] as [string, Box["kind"]]), ...spec.templates.map((k) => [k, "template"] as [string, Box["kind"]])];
+  return {
+    id,
+    name: spec.name,
+    note: NOTES[id],
+    boxes: keys.map(([key, kind]) => {
+      const t = TEXT[`${id}.${key}`];
+      return { key, kind, label: t.label, builtIn: t.builtIn, hint: t.hint ?? (kind === "id" ? IDS : LABELS) };
+    }),
+  };
+});
 
 export type Form = Record<string, string>; // "instagram.pager" -> text
 export type Detectors = Record<string, Record<string, string[]>>;
@@ -86,6 +82,21 @@ export function fromForm(form: Form): Detectors {
     if (Object.keys(fields).length) out[app.id] = fields;
   }
   return out;
+}
+
+// What a save does, by app: the ones whose lists change, and the ones that had lists and now have none, so they go back to
+// the app's built-in values (an app left out is removed from the document).
+export function changes(saved: Detectors, next: Detectors): { changed: string[]; builtIn: string[] } {
+  const changed: string[] = [];
+  const builtIn: string[] = [];
+  for (const app of APPS) {
+    const was = saved[app.id];
+    const now = next[app.id];
+    if (!now) {
+      if (was) builtIn.push(app.name);
+    } else if (JSON.stringify(was ?? null) !== JSON.stringify(now)) changed.push(app.name);
+  }
+  return { changed, builtIn };
 }
 
 // What the screen can send, as text, so two documents compare

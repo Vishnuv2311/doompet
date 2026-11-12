@@ -59,6 +59,7 @@ The values above are the built-in ones, except Facebook's, which are only the En
 - `instagram.reelBy`: how a reel's video describes itself ("Reel by name. ...").
 - `youtube.channel`: the channel button's description ("Go to channel @name").
 - `youtube.of`: the time bar's separator ("0:05 of 0:31").
+- `snapchat.page`: not a view id. It is a label list: the start of the page's content description (matched with `startsWith`), up to 30 entries of up to 60 characters, any text. Only `container`, `viewer` and `survey` are view ids.
 - `facebook.viewer`: the full-screen reel's description: "Reels tab details" on the Reels tab, "Reel details" for a reel opened from the feed or a profile. Facebook strips its view ids, so the viewer is found by layout (the full-screen nodes) and this label confirms it. Facebook's language is its own in-app setting, apart from the phone's.
 - `facebook.author`: the author's button, with `%s` for the name ("View %s's reels", "%s की रील्स देखें"). Exactly one `%s`, with words around it. Spaces next to `%s` don't matter.
 

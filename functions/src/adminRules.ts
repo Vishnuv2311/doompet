@@ -1,5 +1,6 @@
 // What the admin website's review operations check and show. Pure: no Firestore reads, no sharp, no googleapis.
 import type { DocumentData } from "firebase-admin/firestore";
+import { DETECTOR_APPS, MAX_VERSION, REPO_URL } from "./adminTypes";
 import type { DetectorIssue, ListingView, MarketReportView, MessageView, SceneReportView, Screening, SubmissionView, ThreadView } from "./adminTypes";
 import { MIN_FRAMES } from "./pricing";
 import { MAX_FRAMES } from "./sceneCheck";
@@ -263,17 +264,15 @@ export function pricingProblems(next: unknown, current: unknown): string[] {
 
 // docs/remote-config.md "config/app". The limits are the site's own, inside what the app reads (AppConfig.kt: 0 to Play's
 // 2,100,000,000 for the numbers; a https://github.com/ address with a path): a typo of an extra zero can't lock everyone out.
-export const MAX_VERSION = 1000000;
-const REPO_URL = /^https:\/\/github\.com\/[^/\s]+(\/[^\s]*)?$/;
-
-export function appConfigProblems(raw: unknown): string[] {
+// `kept` is the address already saved: the same text is let through, because the app accepts what the stricter rule refuses.
+export function appConfigProblems(raw: unknown, kept?: unknown): string[] {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return ["The app settings are missing."];
   const c = raw as Record<string, unknown>;
   const version = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_VERSION;
   const out: string[] = [];
   if (!version(c.minVersion)) out.push(`The lowest allowed version must be a whole number from 0 to ${MAX_VERSION}.`);
   if (!version(c.nudgeVersion)) out.push(`The version to nudge below must be a whole number from 0 to ${MAX_VERSION}.`);
-  if (c.repoUrl !== undefined && (typeof c.repoUrl !== "string" || !REPO_URL.test(c.repoUrl))) out.push("The code address must start with https://github.com/ and have a path after it.");
+  if (c.repoUrl !== undefined && (typeof c.repoUrl !== "string" || (!REPO_URL.test(c.repoUrl) && c.repoUrl !== kept))) out.push("The code address must start with https://github.com/ and have a path after it.");
   return out;
 }
 
@@ -284,14 +283,7 @@ const CONTROL = /[\u0000-\u001F\u007F-\u009F]/;
 const MAX_IDS = 4;
 const MAX_LABELS = 30;
 const MAX_LABEL = 60;
-export const DETECTOR_APPS: Record<string, { name: string; ids: string[]; labels: string[]; templates: string[] }> = {
-  instagram: { name: "Instagram", ids: ["pager", "video", "caption"], labels: ["reelBy"], templates: [] },
-  youtube: { name: "YouTube", ids: ["recycler", "overlay", "timeBar"], labels: ["channel", "of"], templates: [] },
-  snapchat: { name: "Snapchat", ids: ["container", "viewer", "page", "survey"], labels: [], templates: [] },
-  facebook: { name: "Facebook", ids: [], labels: ["viewer"], templates: ["author"] },
-};
-
-const blank = (s: string) => !/\S/.test(s) && !s.includes("﻿"); // Kotlin's isNotBlank counts U+FEFF as text
+const blank = (s: string) => !/\S/.test(s) && !s.includes("\uFEFF"); // Kotlin's isNotBlank counts U+FEFF as text
 
 // Every problem, each with the box (such as "instagram.pager") it belongs to
 export function detectorIssues(raw: unknown): DetectorIssue[] {

@@ -4,7 +4,7 @@ import { call, type Problem } from "../api";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { ProblemLine } from "../ui/ProblemLine";
-import { APPS, boxOf, canon, fromForm, toForm, type Form } from "./detectorsForm";
+import { APPS, boxOf, canon, changes, fromForm, toForm, type Detectors, type Form } from "./detectorsForm";
 
 const AREA = "block w-full border border-stone-300 rounded p-2 bg-white text-base font-mono";
 const CHANGED = "Changed somewhere else. Reload and try again.";
@@ -15,7 +15,7 @@ type Checked = { key: string; issues: DetectorIssue[] } | null;
 export function Detectors() {
   const [loaded, setLoaded] = useState(false);
   const [seen, setSeen] = useState<Seen>(null);
-  const [savedKey, setSavedKey] = useState("");
+  const [savedDoc, setSavedDoc] = useState<Detectors>({});
   const [form, setForm] = useState<Form>(toForm({}));
   const [checked, setChecked] = useState<Checked>(null);
   const [checkProblem, setCheckProblem] = useState<Problem | string | null>(null);
@@ -40,7 +40,7 @@ export function Detectors() {
       const f = toForm(r.detectors);
       setSeen(r.seen);
       setForm(f);
-      setSavedKey(canon(fromForm(f)));
+      setSavedDoc(fromForm(f));
       setChecked(null);
       setCheckProblem(null);
       setLoaded(true);
@@ -77,9 +77,10 @@ export function Detectors() {
 
   const current = checked && checked.key === key ? checked : null;
   const issues = current?.issues ?? [];
-  const changed = key !== savedKey;
+  const changed = key !== canon(savedDoc);
   const ready = changed && !!current && issues.length === 0;
-  const loose = issues.filter((i) => !boxOf(i.field));
+  const summary = changes(savedDoc, doc);
+  const loose =issues.filter((i) => !boxOf(i.field));
 
   const edit = (name: string, text: string) => { setForm({ ...form, [name]: text }); setReview(false); setDone(false); };
 
@@ -90,7 +91,7 @@ export function Detectors() {
     try {
       const r = await call<{ seen: Seen }>("setDetectors", { detectors: doc, seen });
       setSeen(r.seen);
-      setSavedKey(key);
+      setSavedDoc(doc);
       setReview(false);
       setDone(true);
     } catch (e) {
@@ -140,6 +141,8 @@ export function Detectors() {
         {review && ready ? (
           <div role="alertdialog" aria-label="Send to every phone" className="border border-red-300 rounded-lg p-3 my-2 bg-white">
             <p className="font-semibold">Send these to every phone?</p>
+            {summary.changed.length ? <p className="text-sm my-1" data-summary="changed">New lists for: {summary.changed.join(", ")}.</p> : null}
+            {summary.builtIn.length ? <p className="text-sm my-1" data-summary="builtin">Back to the app's built-in values (the boxes are empty): {summary.builtIn.join(", ")}.</p> : null}
             <p className="text-sm my-1">A wrong name here can stop reels being counted until it is fixed. Check each name against a real dump first.</p>
             <div className="flex gap-2 flex-wrap">
               <Button danger busy={busy} onClick={send}>Save detectors</Button>

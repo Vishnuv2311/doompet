@@ -2,7 +2,8 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import type { Op } from "./admin";
 import { saveConfig, updateTimeOf } from "./adminConfig";
-import { appConfigProblems, DETECTOR_APPS, detectorIssues, detectorProblems, marketConfigProblems, pricingProblems } from "./adminRules";
+import { appConfigProblems, detectorIssues, detectorProblems, marketConfigProblems, pricingProblems } from "./adminRules";
+import { APP_MAX_VERSION, APP_REPO_PREFIX, DETECTOR_APPS } from "./adminTypes";
 import type { AppConfigDoc, AppConfigResult, CheckDetectorsResult, CheckPricingResult, DetectorsResult, MarketConfigResult, PriceRow, PricingDoc, PricingResult, Seen } from "./adminTypes";
 import { parseMarketConfig } from "./marketEdit";
 import { creditsFor } from "./pricing";
@@ -85,8 +86,10 @@ export function pricingFields(p: PricingDoc): Record<string, unknown> {
   };
 }
 
-const REPO_URL = /^https:\/\/github\.com\/[^/\s]+(\/[^\s]*)?$/;
-const wholeNumber = (v: unknown): number => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : 0);
+// Read exactly as the app does (AppConfig.kt `asVersion`): a whole number from 0 to Play's ceiling, anything else is 0 (no floor)
+const wholeNumber = (v: unknown): number => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= APP_MAX_VERSION ? (v as number) : 0);
+// The address the app uses (AppConfig.kt `isGithubAddress`)
+const appAcceptsRepo = (v: unknown): v is string => typeof v === "string" && v.startsWith(APP_REPO_PREFIX) && v.length > APP_REPO_PREFIX.length;
 
 const getAppConfig: Op = {
   write: false,
@@ -94,7 +97,7 @@ const getAppConfig: Op = {
     const snap = await db.doc("config/app").get();
     const d = snap.data() ?? {};
     const config: AppConfigDoc = { minVersion: wholeNumber(d.minVersion), nudgeVersion: wholeNumber(d.nudgeVersion) };
-    if (typeof d.repoUrl === "string" && REPO_URL.test(d.repoUrl)) config.repoUrl = d.repoUrl;
+    if (appAcceptsRepo(d.repoUrl)) config.repoUrl = d.repoUrl; // as stored, so a save can't take away an address phones use
     const result: AppConfigResult = { config, seen: updateTimeOf(snap) };
     return result;
   },
@@ -105,12 +108,17 @@ const setAppConfig: Op = {
   async run(deps, input, ctx) {
     const seen = input.seen;
     if (seen !== null && typeof seen !== "string") throw new HttpsError("invalid-argument", "Reload the settings and try again.");
-    const problem = appConfigProblems(input.config)[0];
+    // The address is judged again below against the saved one; here only its type and the numbers
+    const sent = (input.config as { repoUrl?: unknown } | null)?.repoUrl;
+    const problem = appConfigProblems(input.config, sent)[0];
     if (problem) throw new HttpsError("invalid-argument", problem);
     const c = input.config as AppConfigDoc;
-    // repoUrl undefined: the field is removed, so the app uses its built-in address
+    // repoUrl undefined (the box was cleared): the field is removed, so the app uses its built-in address
     const fields = { minVersion: c.minVersion, nudgeVersion: c.nudgeVersion, repoUrl: c.repoUrl };
     return saveConfig(deps, "app", seen as Seen, fields, ctx, (current) => {
+      // An address the site's rule refuses is let through only if it is the one already saved
+      const bad = appConfigProblems(input.config, current?.repoUrl)[0];
+      if (bad) throw new HttpsError("invalid-argument", bad);
       // Raising the floor locks out older apps: the number has to be typed. Compared with the saved value, after the stale test.
       if (c.minVersion > wholeNumber(current?.minVersion) && input.confirmMin !== c.minVersion) {
         throw new HttpsError("failed-precondition", "Type the version number to lock out older apps.");

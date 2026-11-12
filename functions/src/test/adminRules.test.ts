@@ -5,7 +5,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { allowedFile, appConfigProblems, decisionProblem, detectorIssues, detectorProblems, flagged, marketConfigProblems, pricingProblems, submissionView, threadView } from "../adminRules";
 import { parseMarketConfig } from "../marketEdit";
 import { pricingFields } from "../adminSettings";
-import type { PricingDoc } from "../adminTypes";
+import { APP_MAX_VERSION, MAX_VERSION, type PricingDoc } from "../adminTypes";
 import { parsePricing } from "../pricing";
 
 test("what counts as flagged", () => {
@@ -219,4 +219,21 @@ test("the app settings' limits", () => {
   assert.ok(p({ repoUrl: "https://github.com/a b" }).length > 0);
   assert.ok(p({ repoUrl: "https://gitlab.com/a/b" }).length > 0);
   assert.ok(appConfigProblems(null).length > 0);
+});
+
+test("snapchat's page is a description prefix (a label list), as the app reads it", () => {
+  const ok = (page: unknown) => detectorProblems({ snapchat: { page } }).length === 0;
+  assert.ok(ok(["opera_content_index"]));
+  assert.ok(ok(["Spotlight snap, "]), "a prefix with a space and punctuation");
+  assert.ok(ok(["x".repeat(60)]));
+  assert.ok(!ok(["x".repeat(61)]), "61 characters are dropped by the app, so refused");
+  assert.ok(ok(Array.from({ length: 30 }, (_, i) => `p${i}`)), "more than 4 entries, up to 30");
+  assert.ok(!ok(Array.from({ length: 31 }, (_, i) => `p${i}`)));
+  assert.ok(!ok(["  "]));
+  assert.ok(!ok([]));
+  assert.ok(detectorProblems({ snapchat: { viewer: ["has space"] } }).length > 0, "the other Snapchat boxes stay view ids");
+});
+test("the app's version limit and the site's differ on purpose", () => {
+  assert.equal(MAX_VERSION, 1000000);
+  assert.equal(APP_MAX_VERSION, 2100000000);
 });

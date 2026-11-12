@@ -243,3 +243,36 @@ test("checkDetectors lists every problem with its box and writes nothing", async
   assert.deepEqual(r.problems.map((p: { field: string }) => p.field).sort(), ["facebook.author", "instagram.pager"]);
   assert.equal((await db.doc("config/detectors").get()).exists, false);
 });
+
+test("a stored floor the app ignores doesn't let the real floor rise untyped", async () => {
+  await db.doc("config/app").set({ minVersion: 3000000000, nudgeVersion: 0 });
+  const read = await run({ op: "getAppConfig" });
+  assert.equal(read.config.minVersion, 0, "the app reads 3e9 as no floor");
+  await assert.rejects(run({ op: "setAppConfig", seen: read.seen, config: { minVersion: 10, nudgeVersion: 0 } }), { code: "failed-precondition" });
+  await run({ op: "setAppConfig", seen: read.seen, config: { minVersion: 10, nudgeVersion: 0 }, confirmMin: 10 });
+  assert.equal((await db.doc("config/app").get()).get("minVersion"), 10);
+  // a stored non-integer reads as 0 as well
+  await db.doc("config/app").set({ minVersion: 5.5, nudgeVersion: 0 });
+  const again = await run({ op: "getAppConfig" });
+  await assert.rejects(run({ op: "setAppConfig", seen: again.seen, config: { minVersion: 1, nudgeVersion: 0 } }), { code: "failed-precondition" });
+});
+
+test("a stored address the app accepts is shown and kept, whatever the site's stricter rule says", async () => {
+  await db.doc("config/app").set({ minVersion: 0, nudgeVersion: 1, repoUrl: "https://github.com//x" });
+  const read = await run({ op: "getAppConfig" });
+  assert.equal(read.config.repoUrl, "https://github.com//x");
+  await run({ op: "setAppConfig", seen: read.seen, config: { ...read.config, nudgeVersion: 2 } });
+  assert.deepEqual((await db.doc("config/app").get()).data(), { minVersion: 0, nudgeVersion: 2, repoUrl: "https://github.com//x" });
+  // a different bad address is still refused
+  const next = await run({ op: "getAppConfig" });
+  await assert.rejects(run({ op: "setAppConfig", seen: next.seen, config: { ...next.config, repoUrl: "https://github.com//y" } }), { code: "invalid-argument" });
+  await assert.rejects(run({ op: "setAppConfig", seen: next.seen, config: { ...next.config, repoUrl: 5 } }), { code: "invalid-argument" });
+  // an address the app would drop isn't shown
+  await db.doc("config/app").set({ minVersion: 0, nudgeVersion: 1, repoUrl: "http://github.com/a" });
+  assert.equal((await run({ op: "getAppConfig" })).config.repoUrl, undefined);
+});
+
+test("snapchat's page saves as a label list", async () => {
+  await run({ op: "setDetectors", seen: null, detectors: { snapchat: { page: ["Spotlight snap, ", "a", "b", "c", "d", "e"] } } });
+  assert.deepEqual((await db.doc("config/detectors").get()).get("snapchat"), { page: ["Spotlight snap, ", "a", "b", "c", "d", "e"] });
+});
