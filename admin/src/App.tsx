@@ -4,6 +4,8 @@ import { auth, DEV } from "./firebase";
 import { OFFLINE } from "./problem";
 import { parseRoute, routeHash, type Route } from "./route";
 import { Home, useCounts } from "./screens/Home";
+import { Queue } from "./screens/Queue";
+import { Submission } from "./screens/Submission";
 import { Button } from "./ui/Button";
 import { ProblemLine } from "./ui/ProblemLine";
 
@@ -98,7 +100,15 @@ function Shell() {
         <span className="grow" />
         <Button onClick={() => signOut(auth)}>Sign out</Button>
       </nav>
-      {route.screen === "home" ? <Home counts={counts} problem={problem} /> : <p>This screen isn't built yet.</p>}
+      {route.screen === "home" ? (
+        <Home counts={counts} problem={problem} />
+      ) : route.screen === "queue" ? (
+        <Queue />
+      ) : route.screen === "submission" && route.id ? (
+        <Submission id={route.id} />
+      ) : (
+        <p>This screen isn't built yet.</p>
+      )}
     </div>
   );
 }
