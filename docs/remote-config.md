@@ -4,6 +4,10 @@ Two Firestore documents that steer copies of the Android app already on phones, 
 
 The app reads both when it opens (at most every 6 hours) and twice a day in the background (`health/DailyCheck`). It caches the last answer in `filesDir/remote/`, so a change reaches a phone within about 12 hours, or at once if the user opens the app after the 6-hour spacing. A missing document means "use the built-in values". A field that is missing, of the wrong type or out of range also keeps its built-in value. A typo can't stop counting or lock anyone out, except through a wrong `minVersion` number itself.
 
+## Access
+
+The admin website reads and writes both documents through the `admin` function (`functions/src/admin*.ts`), which checks the `admin` claim on every call. The rules are unchanged: anyone reads, no client writes.
+
 ## `config/app`
 
 | Field | Type | Meaning |
@@ -59,6 +63,7 @@ The values above are the built-in ones, except Facebook's, which are only the En
 - `instagram.reelBy`: how a reel's video describes itself ("Reel by name. ...").
 - `youtube.channel`: the channel button's description ("Go to channel @name").
 - `youtube.of`: the time bar's separator ("0:05 of 0:31").
+- `snapchat.page`: not a view id. It is a label list: the start of the page's content description (matched with `startsWith`), with the same limits as every label list: at most 30 entries (the app reads only the first 30), each at most 60 characters, not blank (a blank prefix would match every description) and with no control characters; an entry that breaks one is dropped, and a list left empty keeps the built-in one. Only `container`, `viewer` and `survey` are view ids.
 - `facebook.viewer`: the full-screen reel's description: "Reels tab details" on the Reels tab, "Reel details" for a reel opened from the feed or a profile. Facebook strips its view ids, so the viewer is found by layout (the full-screen nodes) and this label confirms it. Facebook's language is its own in-app setting, apart from the phone's.
 - `facebook.author`: the author's button, with `%s` for the name ("View %s's reels", "%s की रील्स देखें"). Exactly one `%s`, with words around it. Spaces next to `%s` don't matter.
 

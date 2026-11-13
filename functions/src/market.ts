@@ -6,6 +6,8 @@ import { DocumentData, DocumentReference, FieldValue, Timestamp } from "firebase
 import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { refuseDeleted } from "./account";
+import { editProblem, MAX_IDEA, MAX_NAME, MAX_SETS, parseMarketConfig, whole } from "./marketEdit";
+import type { MarketConfig, Problem } from "./marketEdit";
 import { BATCH, checkedFolder, creatorId, isId, isRemoval, uploadFile } from "./marketIds";
 import { cleanScene, cleanUpload, DecodeError, frameHashes, readUpload } from "./marketPack";
 import { buildPack } from "./scenePack";
@@ -17,39 +19,7 @@ export interface MarketDeps extends Pick<Deps, "db" | "bucket" | "now" | "flagge
   notifyMarket(uid: string, submissionId: string, status: "live" | "refused" | "removed"): Promise<void>;
 }
 
-// The admin portal edits config/market
-export interface MarketConfig {
-  collections: { id: string; label: string; order: number }[];
-  termsVersion: number;
-  maxWaiting: number;
-  maxPerDay: number;
-}
-
-const DEFAULTS = { termsVersion: 0, maxWaiting: 3, maxPerDay: 10 };
 const RENAME_CHUNK = 400;
-
-const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
-const text = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
-
-// A bad field takes its default; a bad collection is dropped. A collection's order is a whole number, as the app reads it.
-export function parseMarketConfig(raw: unknown): MarketConfig {
-  const c = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const collections: MarketConfig["collections"] = [];
-  if (Array.isArray(c.collections)) {
-    for (const item of c.collections) {
-      const o = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
-      if (text(o.id) && text(o.label) && typeof o.order === "number" && Number.isInteger(o.order)) {
-        collections.push({ id: o.id, label: o.label, order: o.order });
-      }
-    }
-  }
-  return {
-    collections,
-    termsVersion: whole(c.termsVersion) ? c.termsVersion : DEFAULTS.termsVersion,
-    maxWaiting: whole(c.maxWaiting) && c.maxWaiting > 0 ? c.maxWaiting : DEFAULTS.maxWaiting,
-    maxPerDay: whole(c.maxPerDay) && c.maxPerDay > 0 ? c.maxPerDay : DEFAULTS.maxPerDay,
-  };
-}
 
 export const HANDLE = /^[a-z0-9_.]{3,20}$/;
 
@@ -61,7 +31,8 @@ export const reservedHandle = (handle: string): boolean => {
   return RESERVED.some((w) => bare.includes(w));
 };
 
-export { creatorId };
+export { creatorId, parseMarketConfig };
+export type { MarketConfig };
 
 // Claims a handle (case doesn't matter, it is stored lowercase) and records the version of the rules the app showed
 // (`termsVersion`, the app's RULES_VERSION) as `marketTerms`. A version below config.termsVersion is refused with
@@ -137,8 +108,6 @@ export type SubmissionStatus = "checking" | "waiting" | "approved" | "live" | "r
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MADE_WITH = ["our_ai", "your_ai", "other"];
-const MAX_NAME = 40;
-const MAX_IDEA = 500;
 const DAY_MS = 24 * 3600_000;
 const SCREEN_AT_ONCE = 8;
 const COPIED_SHARE = 0.8;
@@ -422,7 +391,6 @@ export async function sweepChecking(deps: MarketDeps, now: number): Promise<void
 
 const marketFile = (listingId: string, revision: number) => `market/${listingId}/r${revision}.doompet`;
 const marketStill = (listingId: string, revision: number, n: number) => `market/${listingId}/r${revision}/s${n}.webp`;
-const MAX_SETS = 20;
 const NOTICE_LEASE_MS = 5 * 60_000;
 const GONE = "The scene it replaces isn't in the market any more.";
 const NEWER = "A newer version of this scene was published.";
@@ -483,17 +451,6 @@ async function reserve(deps: MarketDeps, ref: DocumentReference): Promise<Reserv
     tx.update(ref, { listingId: replaces, revision });
     return { listingId: replaces, revision };
   });
-}
-
-// What a reviewer's edits must satisfy before anything is published
-type Problem = "name" | "idea" | "rank" | "sets";
-function editProblem(sub: { name: unknown; idea: unknown; rank: unknown; sets: unknown }, collections: Set<string>): Problem | null {
-  const { name, idea, rank, sets } = sub;
-  if (typeof name !== "string" || name !== name.trim() || name.length < 1 || name.length > MAX_NAME) return "name";
-  if (idea !== undefined && (typeof idea !== "string" || idea.length > MAX_IDEA)) return "idea";
-  if (rank !== undefined && (typeof rank !== "number" || !Number.isInteger(rank))) return "rank";
-  if (sets !== undefined && (!Array.isArray(sets) || sets.length > MAX_SETS || sets.some((x) => typeof x !== "string" || !collections.has(x)))) return "sets";
-  return null;
 }
 
 // The checked copy a submission's check left (`files` and `cleanHashes`, written together); null when it has none

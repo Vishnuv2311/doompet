@@ -14,6 +14,7 @@ import { cleanUpMarket, deleteMarketAccount, reportListing } from "../../marketC
 import { MAX_ANON_REPORTS } from "../../reports";
 import { dayKey, rollUp, statsOf } from "../../marketUses";
 import { bucket, db, fileExists, hookedDb, newUser, uploadPack } from "./fakes";
+import { submissionView } from "../../adminRules";
 
 const deps = (flagged: MarketDeps["flagged"] = async () => false): MarketDeps => ({
   db, bucket, now: () => 1_000_000, flagged,
@@ -227,12 +228,25 @@ const scene: SceneFile = {
   clips: { calm: { frames: [0, 1], fps: 2 }, hurt: { frames: [2, 1], fps: 2 }, dead: { frames: [3, 4], fps: 1 } },
   stages: [{ from: 0, idle: "calm" }, { from: 0.5, idle: "hurt" }, { from: 1, idle: "dead" }],
 };
-const image = (shade: number) =>
-  sharp({ create: { width: 64, height: 48, channels: 4, background: { r: shade & 255, g: shade >> 8, b: 40, alpha: 0.5 } } }).webp({ lossless: true }).toBuffer();
+// A shade is a colour (4 bits a channel, 16 levels apart, so the server's lossy re-encode can't merge two shades)
+// on a picture size drawn once per run. Shades never repeat within a run; a leftover from an earlier run on a
+// reused emulator would need the same size too.
+const family = { width: 32 + Math.floor(Math.random() * 256), height: 24 + Math.floor(Math.random() * 64) };
+const image = (shade: number) => {
+  const level = (shift: number) => ((shade >> shift) & 15) * 16 + 8;
+  return sharp({
+    create: { ...family, channels: 4, background: { r: level(0), g: level(4), b: level(8), alpha: 0.5 } },
+  }).webp({ lossless: true }).toBuffer();
+};
 // Distinct pictures for each test, so copy checks never meet another test's frames
+let nextShade = Math.floor(Math.random() * 4096);
+let shadesUsed = 0;
 const freshShades = () => {
-  const base = Math.floor(Math.random() * 60000);
-  return [0, 1, 2, 3, 4].map((i) => base + i);
+  shadesUsed += 5;
+  if (shadesUsed > 4096) throw new Error("test shades ran out in one run");
+  const base = nextShade;
+  nextShade += 5;
+  return [0, 1, 2, 3, 4].map((i) => (base + i) % 4096);
 };
 
 // A pack as the phone exports it; `swap` replaces a frame's bytes (the manifest still hashes them)
@@ -531,6 +545,19 @@ test("a flagged frame is recorded, not refused", async () => {
   assert.equal(doc.status, "waiting");
   assert.equal(doc.screening.frames.length, scene.frames.length);
   assert.equal(doc.screening.name, false);
+});
+
+test("the admin view of a real check names the flagged frames by file", async () => {
+  const shades = freshShades();
+  const pictures = await Promise.all(shades.map(image));
+  const m = await maker({ pack: await pack({}, shades) });
+  const verdict = async (i: { text?: string; image?: Buffer }) =>
+    i.image?.equals(pictures[1]) ? true : i.image?.equals(pictures[3]) ? ("violence" as const) : false;
+  const doc = await checked(m, { ...market().d, flagged: verdict });
+  assert.equal(doc.status, "waiting");
+  const v = submissionView(m.f.submissionId, doc);
+  assert.deepEqual(v.screening!.frames, [{ frame: "f001.webp", flag: "flagged" }, { frame: "f003.webp", flag: "violence" }]);
+  assert.equal(v.flagged, true);
 });
 
 // Seeds listing frames for the first `count` shades under `creator`; returns the listing id

@@ -14,11 +14,13 @@ import { getMessaging } from "firebase-admin/messaging";
 import { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions";
 import { defineSecret, defineString } from "firebase-functions/params";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import OpenAI from "openai";
+import { runAdmin, verifiedAuth } from "./admin";
+import { fileErrorOf, serveFile } from "./adminFile";
 import { refuseUsedToken } from "./appCheck";
 import { AccountDeps, deleteAccount as removeAccount, grantPurchase, refuseDeleted, sweepDeleted, voidPurchase } from "./account";
 import type { MarketDeps } from "./market";
@@ -246,6 +248,50 @@ export const refreshSceneIdeas = onSchedule(
 export const reportScene = onCall({ enforceAppCheck: true, consumeAppCheckToken: true, region: "us-central1" }, (req) => {
   refuseUsedToken(req.app);
   return fileReport({ db, now: () => Date.now() }, req.auth?.uid, req.data);
+});
+
+// The admin website's one door (admin.ts). No App Check: the site is signed in with an account that has the admin claim.
+// The dev server's origin is allowed only in the emulator.
+const ADMIN_ORIGINS = [
+  "https://doompet-admin.web.app",
+  "https://doompet-admin.firebaseapp.com",
+  ...(process.env.FUNCTIONS_EMULATOR === "true" ? ["http://127.0.0.1:5195"] : []),
+];
+// The ID token is verified again with revocation checked, so removing an admin takes effect at once.
+export const admin = onCall({ region: "us-central1", cors: ADMIN_ORIGINS }, async (req) =>
+  runAdmin(
+    { db, bucket: bucket(), now: () => Date.now() },
+    await verifiedAuth(req.rawRequest.headers.authorization, (t) => getAuth().verifyIdToken(t, true) as unknown as Promise<Record<string, unknown>>),
+    req.data,
+  ));
+
+// A reviewer's scene files (packs and stills), streamed with the same revoked-token check. adminFile.ts has the rules.
+export const adminFile = onRequest({ region: "us-central1", cors: ADMIN_ORIGINS }, async (req, res) => {
+  if (req.method !== "GET") {
+    res.set("Allow", "GET").status(405).end();
+    return;
+  }
+  try {
+    const answer = await serveFile(
+      { bucket: bucket(), verify: (t) => getAuth().verifyIdToken(t, true) as unknown as Promise<Record<string, unknown>> },
+      req.headers.authorization,
+      req.query.path,
+    );
+    res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    if (answer.status !== 200) {
+      res.status(answer.status).end();
+      return;
+    }
+    res.status(200).set("Content-Type", answer.type);
+    answer.stream.on("error", (e) => {
+      logger.error("adminFile", { error: fileErrorOf(e) });
+      res.destroy();
+    });
+    answer.stream.pipe(res);
+  } catch (e) {
+    logger.error("adminFile", { error: fileErrorOf(e) });
+    res.status(500).end();
+  }
 });
 
 // Talk to DoomPet: feedback without an account, by a thread id and secret the phone makes. Never reads req.auth; see
