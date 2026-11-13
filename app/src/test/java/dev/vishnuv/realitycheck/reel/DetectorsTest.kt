@@ -35,6 +35,16 @@ class DetectorsTest {
         assertNotEquals(youtube("youtube_shorts_1"), youtube("youtube_shorts_2"))
     }
 
+    @Test fun `youtube 21_45 shorts, with no overlay root, are identified`() {
+        val one = youtube("youtube_shorts_v21_1")?.fingerprint
+        assertNotNull(one)
+        assertNotEquals(one, youtube("youtube_shorts_v21_2")?.fingerprint)
+    }
+
+    @Test fun `youtube 21_45 ad is on the player but not counted`() {
+        assertEquals(ReelScreen(null), youtube("youtube_shorts_v21_ad"))
+    }
+
     @Test fun `youtube home is not the shorts player`() {
         assertNull(youtube("youtube_home"))
     }

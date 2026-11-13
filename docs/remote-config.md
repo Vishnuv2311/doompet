@@ -36,7 +36,7 @@ Labels are lists of strings (up to 60 characters, up to 30 of them), and every l
   },
   "youtube": {
     "recycler": ["reel_recycler"],
-    "overlay": ["reel_player_overlay_root"],
+    "overlay": ["reel_player_overlay_root", "reel_player_page_container"],
     "timeBar": ["reel_time_bar"],
     "channel": ["Go to channel "],
     "of": [" of "]
