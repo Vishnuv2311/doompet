@@ -78,8 +78,12 @@ data class YouTubeShorts(val ids: YouTubeIds) : ReelDetector {
         val channel = overlay.firstLabel { node ->
             node.description?.let { d -> ids.channel.firstOrNull { d.startsWith(it) }?.let { d.removePrefix(it) } }
         } ?: overlay.firstLabel { node -> node.description?.let(::channelHandle) } ?: return ReelScreen(null)
-        val duration = ids.timeBar.find(root, prefix).firstOrNull()
-            ?.firstLabel { node -> node.description?.let { d -> ids.of.firstNotNullOfOrNull { d.substringAfter(it, "").ifEmpty { null } } } }
+        // As a short lands, the time bar is briefly gone: a read then would give the channel alone, and the next one
+        // the channel and duration, so one short would count twice. Read again once it's back. A time bar in a
+        // language with no listed separator still counts by the channel alone.
+        val bar = ids.timeBar.find(root, prefix).firstOrNull()?.takeIf { it.firstLabel { n -> n.description } != null }
+            ?: return ReelScreen(null, swiping = true)
+        val duration = bar.firstLabel { node -> node.description?.let { d -> ids.of.firstNotNullOfOrNull { d.substringAfter(it, "").ifEmpty { null } } } }
         return ReelScreen(listOfNotNull(channel, duration).joinToString("|"))
     }
 }

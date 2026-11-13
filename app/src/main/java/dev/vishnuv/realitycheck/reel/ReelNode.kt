@@ -23,7 +23,7 @@ interface ReelNode {
 
 // The app is showing its reel viewer. fingerprint identifies the reel on screen; null when it can't be
 // told apart right now (a panel covers it, or it is still loading). swiping: null because two pages show mid-swipe,
-// so a read once the pager settles will tell the reel apart.
+// or a short has just landed without its time bar, so a read moments later will tell the reel apart.
 data class ReelScreen(val fingerprint: String?, val swiping: Boolean = false)
 
 // Reads the reel app's screen; null when it isn't showing its reel viewer

@@ -41,6 +41,11 @@ class DetectorsTest {
         assertNotEquals(one, youtube("youtube_shorts_v21_2")?.fingerprint)
     }
 
+    @Test fun `a short that just landed, with no time bar yet, is read again rather than counted by its channel alone`() {
+        val landing = DumpNode.load("youtube_shorts_v21_1") { it.replace(Regex("""content-desc="\d+ minutes? [^"]* of [^"]*""""), "content-desc=\"\"") }
+        assertEquals(ReelScreen(null, swiping = true), YouTubeShortsDetector.read(landing, DumpNode.PHONE))
+    }
+
     @Test fun `youtube 21_45 ad is on the player but not counted`() {
         assertEquals(ReelScreen(null), youtube("youtube_shorts_v21_ad"))
     }
