@@ -55,7 +55,7 @@ sealed class StatEvent(val name: String, val params: Map<String, Any> = emptyMap
 
     // Once per reel app per finished day (health/DetectHealth): whether its detector worked, so a reel app update
     // that breaks counting shows up as a jump for that app version. app: our short name (instagram, youtube,
-    // snapchat, facebook); app_version: the reel app's version name; result: counted, viewer_only or not_found. No counts.
+    // snapchat, facebook, tiktok, douyin, tiktok_lite, instagram_lite, facebook_lite, youtube_kids, revanced); app_version: the reel app's version name; result: counted, viewer_only or not_found. No counts.
     class DetectCheck(app: String, appVersion: String, result: String) : StatEvent(
         "detect_check",
         mapOf("app" to app, "app_version" to appVersion.take(36), "result" to result),

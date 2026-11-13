@@ -24,5 +24,8 @@
     <string name="record_youtube_shorts">YouTube Shorts</string>
     <string name="record_snapchat_spotlight">Snapchat Spotlight</string>
     <string name="record_facebook_reels">Facebook Reels</string>
+    <string name="record_instagram_lite_reels">Instagram Lite Reels</string>
+    <string name="record_facebook_lite_reels">Facebook Lite Reels</string>
+    <string name="record_youtube_kids_shorts">YouTube Kids Shorts</string>
     <string name="record_reels_per_day_this_week">Reels per day this week against the limit of %1$s. The days are read in the grid above.</string>
 </resources>

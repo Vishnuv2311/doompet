@@ -29,9 +29,21 @@ const TEXT: Record<string, { label: string; hint?: string; builtIn: string[] }> 
   "snapchat.survey": { label: "Survey (view id)", builtIn: ["spotlight_cta_survey"] },
   "facebook.viewer": { label: "Reel viewer description", hint: FB_VIEWER, builtIn: ["Reels tab details", "Reel details"] },
   "facebook.author": { label: "Author button", hint: FB_AUTHOR, builtIn: ["View %s's reels"] },
+  "tiktok.player": { label: "Video player (view id)", builtIn: ["player_view"] },
+  "tiktokLite.player": { label: "Video player (view id)", builtIn: ["simplayer_api_player_view"] },
+  "instagramLite.player": { label: "Video player (view id)", builtIn: ["video_view"] },
+  "instagramLite.top": { label: "Screen the reel list starts at the top of (view id)", builtIn: ["main_layout"] },
+  "facebookLite.player": { label: "Video player (view id)", builtIn: ["video_view"] },
 };
 
-const NOTES: Record<string, string> = { facebook: "These are added to the built-in languages." };
+const PLAYER = "Read from other open-source reel blockers, not yet checked on a phone.";
+const NOTES: Record<string, string> = {
+  facebook: "These are added to the built-in languages.",
+  tiktok: `${PLAYER} Also used for TikTok Asia and Douyin.`,
+  tiktokLite: PLAYER,
+  instagramLite: PLAYER,
+  facebookLite: PLAYER,
+};
 
 export const APPS: AppBoxes[] = Object.entries(DETECTOR_APPS).map(([id, spec]) => {
   const keys: [string, Box["kind"]][] = [...spec.ids.map((k) => [k, "id"] as [string, Box["kind"]]), ...spec.labels.map((k) => [k, "label"] as [string, Box["kind"]]), ...spec.templates.map((k) => [k, "template"] as [string, Box["kind"]])];

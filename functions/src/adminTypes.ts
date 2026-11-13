@@ -212,4 +212,9 @@ export const DETECTOR_APPS: Record<string, { name: string; ids: string[]; labels
   youtube: { name: "YouTube", ids: ["recycler", "overlay", "timeBar"], labels: ["channel", "of"], templates: [] },
   snapchat: { name: "Snapchat", ids: ["container", "viewer", "survey"], labels: ["page"], templates: [] },
   facebook: { name: "Facebook", ids: [], labels: ["viewer"], templates: ["author"] },
+  // Known by their player alone (PlayerReels); Instagram Lite's top is the view its reel list starts at the top of
+  tiktok: { name: "TikTok", ids: ["player"], labels: [], templates: [] },
+  tiktokLite: { name: "TikTok Lite", ids: ["player"], labels: [], templates: [] },
+  instagramLite: { name: "Instagram Lite", ids: ["player", "top"], labels: [], templates: [] },
+  facebookLite: { name: "Facebook Lite", ids: ["player"], labels: [], templates: [] },
 };

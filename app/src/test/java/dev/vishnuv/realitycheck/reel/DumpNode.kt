@@ -10,6 +10,9 @@ class DumpNode(
     override val description: String?,
     override val bounds: Box,
     private val children: List<DumpNode>,
+    override val className: String? = null,
+    override val clickable: Boolean = false,
+    override val scrollable: Boolean = false,
 ) : ReelNode {
     override var parent: DumpNode? = null
         private set
@@ -52,6 +55,9 @@ class DumpNode(
                 description = e.getAttribute("content-desc").ifEmpty { null },
                 bounds = Box(l, t, r, b),
                 children = e.childElements().map(::parse),
+                className = e.getAttribute("class").ifEmpty { null },
+                clickable = e.getAttribute("clickable") == "true",
+                scrollable = e.getAttribute("scrollable") == "true",
             )
         }
 

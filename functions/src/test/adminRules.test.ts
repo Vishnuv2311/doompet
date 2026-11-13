@@ -220,7 +220,7 @@ const EXAMPLE = {
 test("the documented detectors pass", () => assert.deepEqual(detectorProblems(EXAMPLE), []));
 test("detectors the site refuses", () => {
   const bad = (d: unknown) => detectorProblems(d).length > 0;
-  assert.ok(bad({ tiktok: {} }));
+  assert.ok(bad({ vine: {} }));
   assert.ok(bad({ instagram: { pager: [] } }));
   assert.ok(bad({ instagram: { pager: ["a", "b", "c", "d", "e"] } }));
   assert.ok(bad({ instagram: { pager: ["has space"] } }));
@@ -250,8 +250,8 @@ test("detector limits match the app's reader", () => {
   assert.ok(bad([]));
 });
 test("each detector problem names the box it belongs to", () => {
-  const issues = detectorIssues({ instagram: { pager: [] }, facebook: { author: ["View reels"] }, tiktok: {} });
-  assert.deepEqual(issues.map((i) => i.field).sort(), ["facebook.author", "instagram.pager", "tiktok"]);
+  const issues = detectorIssues({ instagram: { pager: [] }, facebook: { author: ["View reels"] }, vine: {} });
+  assert.deepEqual(issues.map((i) => i.field).sort(), ["facebook.author", "instagram.pager", "vine"]);
 });
 test("the app settings' checks", () => {
   assert.deepEqual(appConfigProblems({ minVersion: 0, nudgeVersion: 6, repoUrl: "https://github.com/Vishnuv2311/RealityCheck" }), []);

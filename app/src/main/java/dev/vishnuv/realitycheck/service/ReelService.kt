@@ -546,6 +546,9 @@ private class AndroidNode(private val info: AccessibilityNodeInfo) : ReelNode {
     override val viewId: String? get() = info.viewIdResourceName
     override val text: String? get() = info.text?.toString()
     override val description: String? get() = info.contentDescription?.toString()
+    override val className: String? get() = info.className?.toString()
+    override val clickable: Boolean get() = info.isClickable
+    override val scrollable: Boolean get() = info.isScrollable
     override val bounds: Box by lazy { Rect().also(info::getBoundsInScreen).let { Box(it.left, it.top, it.right, it.bottom) } }
     override val childCount: Int get() = info.childCount
     override fun child(index: Int): ReelNode? = info.getChild(index)?.let(::AndroidNode)

@@ -22,7 +22,7 @@ Event: `update_asked` with `kind` `required` or `nudge`.
 
 ## `config/detectors`
 
-What the reel detectors (`reel/Detectors.kt`) look for. When Instagram, YouTube, Snapchat or Facebook renames a view in an update, or a language's label isn't covered, counting stops silently. Fix it here, then fix the built-in default in `reel/DetectorConfig.kt` in the next release.
+What the reel detectors (`reel/Detectors.kt`) look for. When Instagram, YouTube, Snapchat, Facebook, TikTok or one of the Lite apps renames a view in an update, or a language's label isn't covered, counting stops silently. Fix it here, then fix the built-in default in `reel/DetectorConfig.kt` in the next release.
 
 View ids are the part after `:id/` (letters, digits, `_`, up to 100).
 
@@ -54,7 +54,11 @@ Labels are lists of strings (up to 60 characters, up to 30 of them), and every l
   "facebook": {
     "viewer": ["Reels tab details", "Reel details"],
     "author": ["View %s's reels"]
-  }
+  },
+  "tiktok": { "player": ["player_view"] },
+  "tiktokLite": { "player": ["simplayer_api_player_view"] },
+  "instagramLite": { "player": ["video_view"], "top": ["main_layout"] },
+  "facebookLite": { "player": ["video_view"] }
 }
 ```
 
@@ -65,6 +69,10 @@ The values above are the built-in ones, except Facebook's, which are only the En
 - `youtube.of`: the time bar's separator ("0:05 of 0:31").
 - `snapchat.page`: not a view id. It is a label list: the start of the page's content description (matched with `startsWith`), with the same limits as every label list: at most 30 entries (the app reads only the first 30), each at most 60 characters, not blank (a blank prefix would match every description) and with no control characters; an entry that breaks one is dropped, and a list left empty keeps the built-in one. Only `container`, `viewer` and `survey` are view ids.
 - `facebook.viewer`: the full-screen reel's description: "Reels tab details" on the Reels tab, "Reel details" for a reel opened from the feed or a profile. Facebook strips its view ids, so the viewer is found by layout (the full-screen nodes) and this label confirms it. Facebook's language is its own in-app setting, apart from the phone's.
+- `tiktok.player`, `tiktokLite.player`, `instagramLite.player`, `facebookLite.player`: the video player's view id, one per page (`PlayerReels`). These apps are known by their player alone. The ids come from other open-source reel blockers (Scrolless, 2026-11-11), not from dumps of our own, so these are the first boxes to check when `detect_check` shows `not_found` for one of them. `tiktok` also serves TikTok Asia (`com.ss.android.ugc.trill`) and Douyin (`com.ss.android.ugc.aweme`), each under its own package's prefix. A reel is the words on its page with the counters left out, so there are no labels to translate.
+- How each viewer is told from the app's other screens is code (`PlayerViewer`), not config: TikTok's player fills the screen; Facebook Lite's fills a view group that can't be clicked, in a scrolling list (its feed posts can be clicked).
+- `instagramLite.top`: the view the reel list must start at the top of. Instagram Lite plays its feed, Explore and Stories through the same `video_view`; only the Reels list has no header above it. Only Instagram Lite has this box; a `top` sent for another app is ignored.
+- YouTube Kids (`com.google.android.apps.youtube.kids`) and ReVanced (`app.revanced.android.youtube`) use the `youtube` boxes, looked up under their own package (ReVanced's under YouTube's too).
 - `facebook.author`: the author's button, with `%s` for the name ("View %s's reels", "%s की रील्स देखें"). Exactly one `%s`, with words around it. Spaces next to `%s` don't matter.
 
 **Facebook's lists are added to the built-in ones, not instead of them.** The built-in lists cover English, Hindi, Malayalam, Tamil, Urdu, Bengali, Telugu, Marathi, Gujarati, Punjabi, Assamese, Nepali (Reels tab only), Spanish, Portuguese, Arabic, French, Vietnamese and Thai, so send only a new language's labels. Adding labels costs nothing per read: the viewer's label is looked up in a set.
@@ -75,7 +83,7 @@ These are translated by the apps. A phone in a language with no listed label is 
 
 Each day, every reel app that was used logs one `detect_check` event (`health/DetectHealth`) with these parameters:
 
-- `app`: `instagram`, `youtube`, `snapchat` or `facebook`.
+- `app`: `instagram`, `youtube`, `snapchat`, `facebook`, `tiktok` (TikTok and TikTok Asia), `douyin`, `tiktok_lite`, `instagram_lite`, `facebook_lite`, `youtube_kids` or `revanced`.
 - `app_version`: that app's version name.
 - `result`:
   - `counted`: at least one reel was counted.

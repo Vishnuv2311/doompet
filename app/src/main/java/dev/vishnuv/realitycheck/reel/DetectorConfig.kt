@@ -207,11 +207,25 @@ data class FacebookLabels(
     ),
 )
 
+/**
+ * An app whose reel viewer is known by its video player's view id alone (PlayerReels). player: the player, one per
+ * page. top: only for an app whose reel list starts at the top of a view (PlayerViewer.LIST_AT_TOP, Instagram Lite),
+ * that view. The ids come from another open-source reel blocker (Scrolless, 2026-11-11), not from our own dumps.
+ */
+data class PlayerIds(
+    val player: ViewIds,
+    val top: ViewIds? = null,
+)
+
 data class DetectorConfig(
     val instagram: InstagramIds = InstagramIds(),
     val youtube: YouTubeIds = YouTubeIds(),
     val snapchat: SnapchatIds = SnapchatIds(),
     val facebook: FacebookLabels = FacebookLabels(),
+    val tiktok: PlayerIds = PlayerIds(ViewIds("player_view")),
+    val tiktokLite: PlayerIds = PlayerIds(ViewIds("simplayer_api_player_view")),
+    val instagramLite: PlayerIds = PlayerIds(ViewIds("video_view"), top = ViewIds("main_layout")),
+    val facebookLite: PlayerIds = PlayerIds(ViewIds("video_view")),
 ) {
     companion object {
         private val VIEW_ID = Regex("[A-Za-z0-9_]{1,100}")
@@ -234,6 +248,7 @@ data class DetectorConfig(
             val y = YouTubeIds()
             val s = SnapchatIds()
             val f = FacebookLabels()
+            val d = DetectorConfig()
             return DetectorConfig(
                 InstagramIds(
                     pager = ig.id("pager") ?: i.pager,
@@ -259,8 +274,18 @@ data class DetectorConfig(
                     viewer = (f.viewer + fb.labels("viewer").orEmpty()).distinct(),
                     author = (f.author + fb.labels("author").orEmpty().filter(::goodTemplate)).distinct(),
                 ),
+                tiktok = doc["tiktok"].asMap().player(d.tiktok),
+                tiktokLite = doc["tiktokLite"].asMap().player(d.tiktokLite),
+                instagramLite = doc["instagramLite"].asMap().player(d.instagramLite),
+                facebookLite = doc["facebookLite"].asMap().player(d.facebookLite),
             )
         }
+
+        // top is read only where the built-in one has it: it decides how the viewer is found, not only a name
+        private fun Map<*, *>.player(built: PlayerIds) = PlayerIds(
+            player = id("player") ?: built.player,
+            top = built.top?.let { id("top") ?: it },
+        )
 
         private fun Any?.asMap(): Map<*, *> = this as? Map<*, *> ?: emptyMap<String, Any>()
 

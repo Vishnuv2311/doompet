@@ -95,6 +95,20 @@ class DetectorConfigTest {
         assertEquals(FacebookLabels().author + "%s রিল দেখুন", c.facebook.author)
     }
 
+    @Test fun `the player apps' ids can be renamed from the server`() {
+        val c = DetectorConfig.parse(
+            mapOf(
+                "tiktok" to mapOf("player" to listOf("player_view_v2", "player_view"), "top" to "main_layout"),
+                "tiktokLite" to mapOf("player" to "bad id!"),
+                "instagramLite" to mapOf("top" to "root_layout"),
+            ),
+        )
+        assertEquals(PlayerIds(ViewIds("player_view_v2", "player_view")), c.tiktok)
+        assertEquals(DetectorConfig().tiktokLite, c.tiktokLite)
+        assertEquals(PlayerIds(ViewIds("video_view"), top = ViewIds("root_layout")), c.instagramLite)
+        assertEquals(DetectorConfig().facebookLite, c.facebookLite)
+    }
+
     @Test fun `statistics name reel apps without their package`() {
         assertEquals("instagram", Detectors.shortName(Detectors.INSTAGRAM))
         assertEquals("facebook", Detectors.shortName(Detectors.FACEBOOK))

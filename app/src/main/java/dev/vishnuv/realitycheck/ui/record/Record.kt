@@ -158,8 +158,11 @@ fun dayDescription(d: RecordDay, locale: Locale = Locale.getDefault()): String {
 
 fun feedLabel(packageName: String): String = when (packageName) {
     "com.instagram.android" -> str(R.string.record_instagram_reels)
-    "com.google.android.youtube" -> str(R.string.record_youtube_shorts)
+    "com.google.android.youtube", "app.revanced.android.youtube" -> str(R.string.record_youtube_shorts)
     "com.snapchat.android" -> str(R.string.record_snapchat_spotlight)
     "com.facebook.katana" -> str(R.string.record_facebook_reels)
+    "com.instagram.lite" -> str(R.string.record_instagram_lite_reels)
+    "com.facebook.lite" -> str(R.string.record_facebook_lite_reels)
+    "com.google.android.apps.youtube.kids" -> str(R.string.record_youtube_kids_shorts)
     else -> appLabel(packageName)
 }

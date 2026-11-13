@@ -3,6 +3,7 @@ package dev.vishnuv.realitycheck.reel
 data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val area: Long get() = if (right > left && bottom > top) (right - left).toLong() * (bottom - top) else 0L
     val height: Int get() = if (right > left && bottom > top) bottom - top else 0
+    val width: Int get() = if (right > left && bottom > top) right - left else 0
 
     fun intersect(other: Box) = Box(maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom))
 }
@@ -14,6 +15,11 @@ interface ReelNode {
     val viewId: String?
     val text: String?
     val description: String?
+    // The class the view reports to accessibility ("androidx.viewpager.widget.ViewPager"); read only where a detector
+    // needs to know a list or a text box
+    val className: String? get() = null
+    val clickable: Boolean get() = false
+    val scrollable: Boolean get() = false
     val bounds: Box
     val childCount: Int
     fun child(index: Int): ReelNode?

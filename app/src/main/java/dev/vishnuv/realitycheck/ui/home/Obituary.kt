@@ -9,6 +9,13 @@ fun appLabel(packageName: String): String = when (packageName) {
     "com.google.android.youtube" -> "YouTube"
     "com.snapchat.android" -> "Snapchat"
     "com.facebook.katana" -> "Facebook"
+    "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> "TikTok"
+    "com.ss.android.ugc.aweme" -> "Douyin"
+    "com.zhiliaoapp.musically.go" -> "TikTok Lite"
+    "com.instagram.lite" -> "Instagram Lite"
+    "com.facebook.lite" -> "Facebook Lite"
+    "com.google.android.apps.youtube.kids" -> "YouTube Kids"
+    "app.revanced.android.youtube" -> "YouTube"
     else -> packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
 }
 

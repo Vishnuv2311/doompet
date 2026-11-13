@@ -311,7 +311,7 @@ export function detectorIssues(raw: unknown): DetectorIssue[] {
   const out: DetectorIssue[] = [];
   for (const [app, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!Object.prototype.hasOwnProperty.call(DETECTOR_APPS, app)) {
-      out.push({ field: app, message: `"${app}" isn't a reel app here. Use instagram, youtube, snapchat or facebook.` });
+      out.push({ field: app, message: `"${app}" isn't a reel app here. Use ${Object.keys(DETECTOR_APPS).join(", ")}.` });
       continue;
     }
     const spec = DETECTOR_APPS[app];

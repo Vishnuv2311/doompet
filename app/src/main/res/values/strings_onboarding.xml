@@ -24,7 +24,7 @@
     <string name="system_warning_view_and_perform_actions">View and perform actions</string>
     <string name="system_warning_it_can_track_your_interactions">It can track your interactions with an app or a hardware sensor, and interact with apps on your behalf.</string>
     <string name="accessibility_to_see_reels_needs_accessibility">To see reels, %1$s needs Accessibility</string>
-    <string name="accessibility_reads_what_s_on_screen">Reads what\'s on screen in Instagram, Facebook, YouTube and Snapchat</string>
+    <string name="accessibility_reads_what_s_on_screen">Reads what\'s on screen in Instagram, Facebook, YouTube, Snapchat and TikTok</string>
     <string name="accessibility_never_reads_what_you_type">Never reads what you type.</string>
     <string name="accessibility_in_other_apps_only_sees">" In other apps it only sees which app is open."</string>
     <string name="accessibility_counts_stay_on_this_phone">Counts stay on this phone.</string>
