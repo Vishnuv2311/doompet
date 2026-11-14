@@ -3,6 +3,7 @@ package dev.vishnuv.realitycheck.ui.shop
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import dev.vishnuv.realitycheck.cloud.ShopNote
 import dev.vishnuv.realitycheck.cloud.clearAdding
+import dev.vishnuv.realitycheck.cloud.noteAfterClose
 import dev.vishnuv.realitycheck.cloud.purchaseNote
 import dev.vishnuv.realitycheck.util.english
 import org.junit.Assert.assertEquals
@@ -46,11 +47,42 @@ class ShopCopyTest {
     }
 
     @Test fun addedFromSettings() {
-        assertEquals(ShopView(true, 5, null, "credits_5", true, ShopButton.DONE), shopView(null, 14, ShopNote.Added(5, "credits_5"), canGo = false))
+        assertEquals(ShopView(true, 5, null, "credits_5", true, ShopButton.DONE, balance = 14), shopView(null, 14, ShopNote.Added(5, "credits_5"), canGo = false))
     }
 
     @Test fun addedFromMakeGoes() {
-        assertEquals(ShopView(true, 5, null, "credits_5", true, ShopButton.GO), shopView(2, 6, ShopNote.Added(5, "credits_5"), canGo = true))
+        assertEquals(ShopView(true, 5, null, "credits_5", true, ShopButton.GO, balance = 6), shopView(2, 6, ShopNote.Added(5, "credits_5"), canGo = true))
+    }
+
+    // The account's balance can lag the grant; the server's answer says what the balance is now
+    @Test fun staleBalanceUsesServers() {
+        val view = shopView(12, 10, ShopNote.Added(5, "credits_5", balance = 15), canGo = true)
+        assertEquals(ShopView(true, 5, null, "credits_5", true, ShopButton.GO, balance = 15), view)
+        assertEquals(10, view.from)
+        assertEquals(14, shopView(null, 9, ShopNote.Added(5, "credits_5", balance = 14), canGo = false).balance)
+        // A newer live balance (another purchase since) wins
+        assertEquals(20, shopView(null, 20, ShopNote.Added(5, "credits_5", balance = 14), canGo = false).balance)
+    }
+
+    // Covered without a purchase (the balance loaded late, a refund came): a way forward, not buy buttons alone
+    @Test fun coveredWithoutPurchase() {
+        assertEquals(ShopView(false, null, null, null, true, ShopButton.GO), shopView(2, 30, null, canGo = true))
+        assertEquals(ShopButton.DONE, shopView(2, 30, ShopNote.Redeem, canGo = false).button)
+    }
+
+    // "Or without buying" goes only once a purchase covered the price; still short, fewer frames may fit now
+    @Test fun routesStayWhileShort() {
+        assertTrue(showsRoutes(shopView(12, 10, ShopNote.Added(5, "credits_5", balance = 10), canGo = true)))
+        assertFalse(showsRoutes(shopView(2, 6, ShopNote.Added(5, "credits_5"), canGo = true)))
+        assertTrue(showsRoutes(shopView(2, 1, null, canGo = false)))
+    }
+
+    // Closing the sheet (or turning the phone) while adding keeps the spinner for the next open; anything else goes
+    @Test fun closingKeepsOnlyAdding() {
+        assertEquals(ShopNote.Adding("credits_5"), noteAfterClose(ShopNote.Adding("credits_5")))
+        assertNull(noteAfterClose(ShopNote.Added(5, "credits_5")))
+        assertNull(noteAfterClose(ShopNote.Redeem))
+        assertNull(noteAfterClose(null))
     }
 
     @Test fun coveredButNoGo() {
@@ -58,7 +90,9 @@ class ShopCopyTest {
     }
 
     @Test fun boughtTooLittle() {
-        assertEquals(ShopView(false, null, null, null, true, ShopButton.DONE), shopView(12, 10, ShopNote.Added(5, "credits_5"), canGo = true))
+        assertEquals(ShopView(false, null, null, null, true, ShopButton.DONE, balance = 10), shopView(12, 10, ShopNote.Added(5, "credits_5"), canGo = true))
+        // The title says the server's newer balance, not the account's stale one
+        assertEquals(11, shopView(12, 8, ShopNote.Added(3, "credits_5", balance = 11), canGo = true).balance)
     }
 
     // The account hasn't answered yet: no number is guessed

@@ -52,19 +52,33 @@ data class ShopView(
     val pricesOn: Boolean,
     /** Null: no button. */
     val button: ShopButton?,
-)
+    /** The balance to show with [bigBalance]. */
+    val balance: Int? = null,
+) {
+    /** Where the number rolls from: the balance before this purchase. */
+    val from: Int? get() = if (balance != null && chip != null) balance - chip else null
+}
+
+// "Or without buying" goes once a purchase covered the price; while still short, fewer frames may fit now
+fun showsRoutes(view: ShopView): Boolean = !view.bigBalance
 
 // While adding: a spinner on the bought pack and no other price to tap. Once added and the balance covers what's needed
 // (always, with no price): the balance big, a tick on that pack, and Done or the screen's own button. Added but still
-// short: the sheet as before, with Done. canGo: the screen gave its own start.
-fun shopView(need: Int?, have: Int?, note: ShopNote?, canGo: Boolean): ShopView = when (note) {
-    is ShopNote.Adding -> ShopView(false, null, note.productId, null, false, null)
-    is ShopNote.Added -> {
-        val covered = have != null && (need == null || have >= need)
-        if (covered) ShopView(true, note.credits, null, note.productId, true, if (need != null && canGo) ShopButton.GO else ShopButton.DONE)
-        else ShopView(false, null, null, null, true, ShopButton.DONE)
+// short: the sheet as before, with Done. Covered with no purchase (the balance loaded late, a refund came): the
+// screen's own button, so there's a way forward. The balance after a purchase is the newer of the account's and the
+// server's answer, since the account's copy can lag. canGo: the screen gave its own start.
+fun shopView(need: Int?, have: Int?, note: ShopNote?, canGo: Boolean): ShopView {
+    fun covers(balance: Int?) = balance != null && (need == null || balance >= need)
+    val go = if (canGo) ShopButton.GO else ShopButton.DONE
+    return when (note) {
+        is ShopNote.Adding -> ShopView(false, null, note.productId, null, false, null)
+        is ShopNote.Added -> {
+            val balance = listOfNotNull(have, note.balance).maxOrNull()
+            if (covers(balance)) ShopView(true, note.credits, null, note.productId, true, if (need != null) go else ShopButton.DONE, balance)
+            else ShopView(false, null, null, null, true, ShopButton.DONE, balance)
+        }
+        else -> ShopView(false, null, null, null, true, if (need != null && covers(have)) go else null)
     }
-    else -> ShopView(false, null, null, null, true, null)
 }
 
 // What the shop says after a tap or a purchase, in the sheet or in the pill

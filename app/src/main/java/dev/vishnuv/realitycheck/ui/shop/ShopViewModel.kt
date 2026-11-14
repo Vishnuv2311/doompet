@@ -88,7 +88,7 @@ class ShopViewModel @Inject constructor(private val shop: Shop, private val acco
         }
     }
 
-    fun dismissMessage() = shop.dismissMessage()
+    fun sheetClosed() = shop.sheetClosed()
 
     fun sheetShown() = shop.sheetShown()
 

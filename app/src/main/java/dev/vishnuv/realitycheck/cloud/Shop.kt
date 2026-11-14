@@ -48,7 +48,8 @@ data class Pack(
 sealed interface ShopNote {
     /** Paid; the server is adding the credits. Set only by Play's answer to a purchase made now, never by a start or return redeem. */
     data class Adding(val productId: String) : ShopNote
-    data class Added(val credits: Int, val productId: String) : ShopNote
+    /** [balance] is the server's balance right after the grant (null: it didn't say), ahead of the account's own copy. */
+    data class Added(val credits: Int, val productId: String, val balance: Int? = null) : ShopNote
     /** Buying needs an account. */
     data object SignIn : ShopNote
     /** The shop's own sign-in didn't work (closing the picker isn't this). */
@@ -76,6 +77,10 @@ fun purchaseNote(responseCode: Int, anyPending: Boolean, bought: String?): ShopN
 // A redeem of productId that ended without saying anything (granted before, or signed out mid-way) takes its own
 // "adding" away, so the spinner can't stay; any other note stays
 internal fun clearAdding(note: ShopNote?, productId: String): ShopNote? = if (note == ShopNote.Adding(productId)) null else note
+
+// What a closing sheet leaves behind: "adding" stays, so a sheet opened again (or rebuilt after turning the phone)
+// still shows the purchase on its way; the pill never says it. Anything else was seen and goes.
+internal fun noteAfterClose(note: ShopNote?): ShopNote? = note as? ShopNote.Adding
 
 // How long to wait before trying a failed redeem again in this session (the attempt that failed, from 0); null: stop
 // trying until the app comes back or starts again
@@ -136,6 +141,9 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     fun show(note: ShopNote) {
         _message.value = note
     }
+
+    // A packs sheet closed: its note goes, except a purchase still being added (noteAfterClose)
+    fun sheetClosed() = _message.update(::noteAfterClose)
 
     private val _sheets = MutableStateFlow(0)
     // How many packs sheets are open; a sheet shows the message itself, so the activity's dialog waits
@@ -224,9 +232,9 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
                     var failed = 0
                     while (true) {
                         val result = runCatching { redeemOne(productId, purchase.purchaseToken) }
-                        val granted = result.getOrNull()
-                        if (granted != null) {
-                            if (granted > 0) _message.value = ShopNote.Added(granted, productId)
+                        val answer = result.getOrNull()
+                        if (answer != null) {
+                            if (answer.granted > 0) _message.value = ShopNote.Added(answer.granted, productId, answer.balance)
                             break
                         }
                         val error = result.exceptionOrNull()
@@ -248,15 +256,19 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
         }
     }
 
-    // Asks the server to grant one purchase's credits; returns how many it granted now (0: granted before)
-    private suspend fun redeemOne(productId: String, purchaseToken: String): Int {
+    private class Redeemed(val granted: Int, val balance: Int?)
+
+    // Asks the server to grant one purchase's credits: how many it granted now (0: granted before), and the balance
+    // after, which can arrive before the account's own copy does
+    private suspend fun redeemOne(productId: String, purchaseToken: String): Redeemed {
         val answer = FirebaseFunctions.getInstance().getHttpsCallable("redeemPurchase")
             .call(mapOf("productId" to productId, "purchaseToken" to purchaseToken)).await()
         // The server consumes it too; consuming here as well covers a failure there
         suspendCancellableCoroutine { cont ->
             client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(purchaseToken).build()) { _, _ -> cont.resume(Unit) }
         }
-        return ((answer.getData() as Map<*, *>)["granted"] as? Number)?.toInt() ?: 0
+        val data = answer.getData() as Map<*, *>
+        return Redeemed((data["granted"] as? Number)?.toInt() ?: 0, (data["credits"] as? Number)?.toInt())
     }
 
     private suspend fun connect(): Boolean = connecting.withLock {

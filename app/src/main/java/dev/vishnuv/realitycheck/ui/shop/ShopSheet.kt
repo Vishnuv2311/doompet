@@ -43,7 +43,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -105,21 +104,17 @@ fun ShopSheet(
     val loaded by model.packsLoaded.collectAsState()
     val message by model.message.collectAsState()
     val view = shopView(need, have, message, canGo = go != null)
-    // The balance when the purchase began, so the number rolls up from it even when the new balance arrived first
-    var before by rememberSaveable { mutableStateOf<Int?>(null) }
-    val adding = message is ShopNote.Adding
-    LaunchedEffect(adding) { if (adding) before = have }
-    // Shows the old balance for one frame, then the live one, which RollingNumber rolls to
+    // Shows the balance before this purchase for one frame, then the new one, which RollingNumber rolls to
     var shown by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(view.bigBalance, have) {
+    LaunchedEffect(view.bigBalance, view.balance) {
         if (!view.bigBalance) {
             shown = null
             return@LaunchedEffect
         }
         if (shown == null) withFrameNanos { }
-        shown = have
+        shown = view.balance
     }
-    val balance = if (view.bigBalance) shown ?: before ?: have else null
+    val balance = if (view.bigBalance) shown ?: view.from else view.balance ?: have
     // Something happened: credits arrived
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(message) { if (message is ShopNote.Added) haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
@@ -137,7 +132,7 @@ fun ShopSheet(
         model.sheetShown()
         onDispose {
             model.sheetGone()
-            model.dismissMessage()
+            model.sheetClosed()
         }
     }
     ShopSheetContent(
@@ -237,11 +232,11 @@ private fun ShopBody(
                 view.chip?.let { AddedChip(it) }
             }
         } else {
-            Text(text(shopTitle(need, have)), style = titleStyle, color = c.textPrimary)
+            Text(text(shopTitle(need, balance)), style = titleStyle, color = c.textPrimary)
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text(if (big && note != null) shopNoteText(note) else shopLine(need, have)),
+            text(if (big && note != null) shopNoteText(note) else shopLine(need, balance)),
             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
             color = c.textSecondary,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -299,8 +294,8 @@ private fun ShopBody(
                 RcPrimaryButton(stringResource(R.string.background_done), onDone, Modifier.fillMaxWidth())
             }
         }
-        // Ways around buying stop mattering once a purchase came in
-        if (routes.isNotEmpty() && view.button == null) {
+        // Ways around buying stop mattering once a purchase covered the price
+        if (routes.isNotEmpty() && showsRoutes(view)) {
             Spacer(Modifier.height(20.dp))
             Text(stringResource(R.string.shop_or_without_buying), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             Spacer(Modifier.height(6.dp))
