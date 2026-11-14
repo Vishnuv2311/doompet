@@ -102,7 +102,6 @@ fun ShopSheet(
             model.dismissMessage()
         }
     }
-    LaunchedEffect(need, have) { if (shouldClose(need, have)) onDismiss() }
     ShopSheetContent(
         need = need,
         have = have,

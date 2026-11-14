@@ -31,14 +31,39 @@ class ShopCopyTest {
         assertEquals("Make it free with your own AI" to "ChatGPT, Gemini or any AI that draws", routeText(FreeRoute.YourAi).let { english(it.first) to english(it.second) })
     }
 
-    @Test fun closesOnceCovered() {
-        assertFalse(shouldClose(2, 1)); assertTrue(shouldClose(2, 2)); assertFalse(shouldClose(2, null)); assertFalse(shouldClose(null, 9))
-    }
-
     // The balance is unknown until the account answers; the title says what is needed and not a guess at what is held
     @Test fun unknownBalance() {
         assertEquals("You need 2 credits.", english(shopTitle(2, null)))
-        assertTrue(shouldClose(2, 3))
+    }
+
+    @Test fun beforeAnyPurchase() {
+        assertEquals(ShopView(false, null, null, null, true, null), shopView(null, 9, null, canGo = false))
+        assertEquals(ShopView(false, null, null, null, true, null), shopView(2, 1, ShopNote.Redeem, canGo = false))
+    }
+
+    @Test fun addingLocksPrices() {
+        assertEquals(ShopView(false, null, "credits_5", null, false, null), shopView(null, 9, ShopNote.Adding("credits_5"), canGo = false))
+    }
+
+    @Test fun addedFromSettings() {
+        assertEquals(ShopView(true, 5, null, "credits_5", true, ShopButton.DONE), shopView(null, 14, ShopNote.Added(5, "credits_5"), canGo = false))
+    }
+
+    @Test fun addedFromMakeGoes() {
+        assertEquals(ShopView(true, 5, null, "credits_5", true, ShopButton.GO), shopView(2, 6, ShopNote.Added(5, "credits_5"), canGo = true))
+    }
+
+    @Test fun coveredButNoGo() {
+        assertEquals(ShopButton.DONE, shopView(2, 6, ShopNote.Added(5, "credits_5"), canGo = false).button)
+    }
+
+    @Test fun boughtTooLittle() {
+        assertEquals(ShopView(false, null, null, null, true, ShopButton.DONE), shopView(12, 10, ShopNote.Added(5, "credits_5"), canGo = true))
+    }
+
+    // The account hasn't answered yet: no number is guessed
+    @Test fun addedWithUnknownBalanceKeepsTitle() {
+        assertFalse(shopView(null, null, ShopNote.Added(5, "credits_5"), canGo = false).bigBalance)
     }
 
     @Test fun notes() {

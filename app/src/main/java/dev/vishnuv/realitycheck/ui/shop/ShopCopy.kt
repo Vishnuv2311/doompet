@@ -36,9 +36,36 @@ fun routeText(route: FreeRoute): Pair<Txt, Txt> = when (route) {
     FreeRoute.YourAi -> txt(R.string.shop_make_it_free) to txt(R.string.shop_any_ai)
 }
 
-// The sheet closes by itself once the balance covers the price (a purchase arrived). It stays open while the
-// balance is unknown and when there is no price.
-fun shouldClose(need: Int?, have: Int?): Boolean = need != null && have != null && have >= need
+/** The full-width button under the packs after a purchase: close the sheet, or start what the screen was about to. */
+enum class ShopButton { DONE, GO }
+
+/** What the sheet draws, before, during and after a purchase. */
+data class ShopView(
+    /** The title is the balance, rolling, with a "+[chip]" pill. */
+    val bigBalance: Boolean,
+    val chip: Int?,
+    /** The product whose price shows a spinner. */
+    val spinnerOn: String?,
+    /** The product whose price became a tick. */
+    val tickOn: String?,
+    /** Prices take taps. */
+    val pricesOn: Boolean,
+    /** Null: no button. */
+    val button: ShopButton?,
+)
+
+// While adding: a spinner on the bought pack and no other price to tap. Once added and the balance covers what's needed
+// (always, with no price): the balance big, a tick on that pack, and Done or the screen's own button. Added but still
+// short: the sheet as before, with Done. canGo: the screen gave its own start.
+fun shopView(need: Int?, have: Int?, note: ShopNote?, canGo: Boolean): ShopView = when (note) {
+    is ShopNote.Adding -> ShopView(false, null, note.productId, null, false, null)
+    is ShopNote.Added -> {
+        val covered = have != null && (need == null || have >= need)
+        if (covered) ShopView(true, note.credits, null, note.productId, true, if (need != null && canGo) ShopButton.GO else ShopButton.DONE)
+        else ShopView(false, null, null, null, true, ShopButton.DONE)
+    }
+    else -> ShopView(false, null, null, null, true, null)
+}
 
 // What the shop says after a tap or a purchase, in the sheet or in the pill
 fun shopNoteText(note: ShopNote): Txt = when (note) {
