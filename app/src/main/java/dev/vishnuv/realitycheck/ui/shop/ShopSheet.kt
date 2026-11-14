@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +40,19 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import dev.vishnuv.realitycheck.ui.components.RcAccentButton
+import dev.vishnuv.realitycheck.ui.components.RcPrimaryButton
+import dev.vishnuv.realitycheck.ui.components.RollingNumber
+import dev.vishnuv.realitycheck.util.plural
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,9 +83,14 @@ import dev.vishnuv.realitycheck.ui.theme.RcTheme
 // What one pack row shows. rate is null when there's no honest price a credit; best is set on one row at most.
 internal data class PackLine(val productId: String, val credits: Int, val price: String, val rate: String?, val best: Boolean)
 
+/** What the screen under the sheet starts once a purchase covers its price, with that screen's own words ("Make scene · 2 credits"). */
+data class ShopGo(val label: String, val onGo: () -> Unit)
+
 // The app's one packs sheet. With a price (need) it is the "not enough credits" sheet over the composer and Fix;
 // with need = null it is Settings' "Buy credits". Nothing is pre-selected, and "Best value" goes only on the
-// lowest rate a credit, when it is clearly lower than every other (bestValueIndex).
+// lowest rate a credit, when it is clearly lower than every other (bestValueIndex). After a purchase it says so
+// itself (shopView): a spinner on the pack while the server adds the credits, then the balance rolling up, a tick and
+// one button. It never closes by itself.
 @Composable
 fun ShopSheet(
     need: Int?,
@@ -80,11 +98,31 @@ fun ShopSheet(
     routes: List<FreeRoute>,
     onRoute: (FreeRoute) -> Unit,
     onDismiss: () -> Unit,
+    go: ShopGo? = null,
     model: ShopViewModel = hiltViewModel(),
 ) {
     val packs by model.packs.collectAsState()
     val loaded by model.packsLoaded.collectAsState()
     val message by model.message.collectAsState()
+    val view = shopView(need, have, message, canGo = go != null)
+    // The balance when the purchase began, so the number rolls up from it even when the new balance arrived first
+    var before by rememberSaveable { mutableStateOf<Int?>(null) }
+    val adding = message is ShopNote.Adding
+    LaunchedEffect(adding) { if (adding) before = have }
+    // Shows the old balance for one frame, then the live one, which RollingNumber rolls to
+    var shown by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(view.bigBalance, have) {
+        if (!view.bigBalance) {
+            shown = null
+            return@LaunchedEffect
+        }
+        if (shown == null) withFrameNanos { }
+        shown = have
+    }
+    val balance = if (view.bigBalance) shown ?: before ?: have else null
+    // Something happened: credits arrived
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(message) { if (message is ShopNote.Added) haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val lines = remember(packs, locale) {
@@ -108,6 +146,9 @@ fun ShopSheet(
         lines = lines,
         loaded = loaded,
         note = message,
+        view = view,
+        balance = balance,
+        go = go,
         routes = routes,
         onBuy = { line ->
             val pack: Pack? = packs.firstOrNull { it.productId == line.productId }
@@ -135,6 +176,9 @@ internal fun ShopSheetContent(
     lines: List<PackLine>,
     loaded: Boolean,
     note: ShopNote?,
+    view: ShopView,
+    balance: Int?,
+    go: ShopGo?,
     routes: List<FreeRoute>,
     onBuy: (PackLine) -> Unit,
     onRoute: (FreeRoute) -> Unit,
@@ -145,8 +189,15 @@ internal fun ShopSheetContent(
 ) {
     val c = RcTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // Done and the screen's own button slide the sheet away first, then act
+    val closeThen: (() -> Unit) -> Unit = { after -> scope.launch { state.hide() }.invokeOnCompletion { after() } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = c.sheet) {
-        ShopBody(need, have, lines, loaded, note, routes, onBuy, onRoute, onRetry, onNoteAction, canSignIn)
+        ShopBody(
+            need, have, lines, loaded, note, view, balance, routes, onBuy, onRoute, onRetry, onNoteAction, canSignIn,
+            onDone = { closeThen(onDismiss) },
+            go = go?.let { g -> ShopGo(g.label) { closeThen(g.onGo) } },
+        )
     }
 }
 
@@ -158,14 +209,20 @@ private fun ShopBody(
     lines: List<PackLine>,
     loaded: Boolean,
     note: ShopNote?,
+    view: ShopView,
+    balance: Int?,
     routes: List<FreeRoute>,
     onBuy: (PackLine) -> Unit,
     onRoute: (FreeRoute) -> Unit,
     onRetry: () -> Unit,
     onNoteAction: (ShopNoteAction) -> Unit,
     canSignIn: Boolean,
+    onDone: () -> Unit,
+    go: ShopGo?,
 ) {
     val c = RcTheme.colors
+    // Credits just arrived: the balance is the title and the note ("Added 5 credits") is the line under it
+    val big = view.bigBalance && balance != null
     Column(
         Modifier
             .fillMaxWidth()
@@ -173,9 +230,22 @@ private fun ShopBody(
             .padding(horizontal = RcDimens.ScreenPadding)
             .padding(bottom = 16.dp),
     ) {
-        Text(text(shopTitle(need, have)), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), color = c.textPrimary)
+        val titleStyle = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
+        if (big) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RollingNumber(balance, style = titleStyle, color = c.textPrimary, format = { str(plural(R.plurals.shop_credits, it)) })
+                view.chip?.let { AddedChip(it) }
+            }
+        } else {
+            Text(text(shopTitle(need, have)), style = titleStyle, color = c.textPrimary)
+        }
         Spacer(Modifier.height(6.dp))
-        Text(text(shopLine(need, have)), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+        Text(
+            text(if (big && note != null) shopNoteText(note) else shopLine(need, have)),
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            color = c.textSecondary,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
         Spacer(Modifier.height(16.dp))
         when {
             !loaded -> Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
@@ -192,11 +262,14 @@ private fun ShopBody(
                 onAction = onRetry,
             )
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                lines.forEach { PackRow(it, onBuy) }
+                lines.forEach {
+                    PackRow(it, onBuy, spinner = it.productId == view.spinnerOn, tick = it.productId == view.tickOn, enabled = view.pricesOn)
+                }
             }
         }
-        // What a purchase did ("Added 5 credits"), in plain words
-        if (note != null && !isProblem(note)) {
+        // What a purchase is doing or did ("Adding your credits…", "Added 5 credits"), in plain words, unless the
+        // title already says it
+        if (note != null && !isProblem(note) && !big) {
             Text(
                 text(shopNoteText(note)),
                 style = MaterialTheme.typography.bodyMedium,
@@ -217,7 +290,17 @@ private fun ShopBody(
             },
             onAction = action?.let { { onNoteAction(it) } },
         )
-        if (routes.isNotEmpty()) {
+        // After a purchase: Done, or what the screen under the sheet was about to do, with its price
+        view.button?.let { button ->
+            Spacer(Modifier.height(16.dp))
+            if (button == ShopButton.GO && go != null) {
+                RcAccentButton(go.label, go.onGo, Modifier.fillMaxWidth())
+            } else {
+                RcPrimaryButton(stringResource(R.string.background_done), onDone, Modifier.fillMaxWidth())
+            }
+        }
+        // Ways around buying stop mattering once a purchase came in
+        if (routes.isNotEmpty() && view.button == null) {
             Spacer(Modifier.height(20.dp))
             Text(stringResource(R.string.shop_or_without_buying), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             Spacer(Modifier.height(6.dp))
@@ -229,8 +312,26 @@ private fun ShopBody(
     }
 }
 
+// The "+5" by the new balance
 @Composable
-private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
+private fun AddedChip(credits: Int) {
+    val c = RcTheme.colors
+    Box(
+        Modifier.clip(CircleShape).background(c.live.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            stringResource(R.string.shop_added_chip, credits),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+            color = c.live,
+            maxLines = 1,
+        )
+    }
+}
+
+// spinner: the server is adding this pack's credits. tick: they arrived. enabled = false: no price takes a tap.
+@Composable
+private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit, spinner: Boolean = false, tick: Boolean = false, enabled: Boolean = true) {
     val c = RcTheme.colors
     Row(
         Modifier
@@ -264,6 +365,15 @@ private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
                 }
             }
         }
+        if (tick) {
+            Box(
+                Modifier.minimumInteractiveComponentSize().size(44.dp).clip(CircleShape).background(c.badge),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onBadge, modifier = Modifier.size(22.dp))
+            }
+            return@Row
+        }
         val press = rememberRcPress()
         Box(
             // 44 dp to look at; minimumInteractiveComponentSize makes the touch target 48 dp
@@ -274,11 +384,19 @@ private fun PackRow(line: PackLine, onBuy: (PackLine) -> Unit) {
                 .defaultMinSize(minWidth = 92.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(c.ink)
-                .rcButton(stringResource(R.string.shop_buy_credits_for, line.credits, line.price), press = press) { onBuy(line) }
+                .rcButton(stringResource(R.string.shop_buy_credits_for, line.credits, line.price), enabled = enabled, press = press) { onBuy(line) }
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(line.price, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = c.onInk, maxLines = 1)
+            if (spinner) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp).semantics { contentDescription = str(R.string.shop_adding_credits) },
+                    color = c.onInk,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Text(line.price, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = c.onInk, maxLines = 1)
+            }
         }
     }
 }
@@ -320,12 +438,42 @@ private val PREVIEW_LINES = listOf(
 private val PREVIEW_ROUTES = listOf(FreeRoute.FewerFrames(10, 1), FreeRoute.YourAi)
 
 @Composable
-private fun PreviewSheet(dark: Boolean, need: Int?, have: Int?, lines: List<PackLine>, loaded: Boolean = true, message: ShopNote? = null, routes: List<FreeRoute>) =
-    DoomPetTheme(darkTheme = dark) {
-        Box(Modifier.background(RcTheme.colors.sheet).fillMaxWidth().padding(top = 16.dp)) {
-            ShopBody(need, have, lines, loaded, message, routes, onBuy = {}, onRoute = {}, onRetry = {}, onNoteAction = {}, canSignIn = true)
-        }
+private fun PreviewSheet(
+    dark: Boolean,
+    need: Int?,
+    have: Int?,
+    lines: List<PackLine>,
+    loaded: Boolean = true,
+    message: ShopNote? = null,
+    routes: List<FreeRoute>,
+    go: ShopGo? = null,
+) = DoomPetTheme(darkTheme = dark) {
+    Box(Modifier.background(RcTheme.colors.sheet).fillMaxWidth().padding(top = 16.dp)) {
+        val view = shopView(need, have, message, canGo = go != null)
+        ShopBody(
+            need, have, lines, loaded, message, view, balance = have, routes, onBuy = {}, onRoute = {}, onRetry = {}, onNoteAction = {},
+            canSignIn = true, onDone = {}, go = go,
+        )
     }
+}
+
+@Preview(name = "Adding, light", widthDp = 390)
+@Composable
+private fun AddingLight() = PreviewSheet(false, null, 9, PREVIEW_LINES, message = ShopNote.Adding("credits_5"), routes = emptyList())
+
+@Preview(name = "Added, light", widthDp = 390)
+@Composable
+private fun AddedLight() = PreviewSheet(false, null, 14, PREVIEW_LINES, message = ShopNote.Added(5, "credits_5"), routes = emptyList())
+
+@Preview(name = "Added, dark", widthDp = 390)
+@Composable
+private fun AddedDark() = PreviewSheet(true, null, 14, PREVIEW_LINES, message = ShopNote.Added(5, "credits_5"), routes = emptyList())
+
+@Preview(name = "Added from Make, light", widthDp = 390)
+@Composable
+private fun AddedFromMakeLight() = PreviewSheet(
+    false, 2, 6, PREVIEW_LINES, message = ShopNote.Added(5, "credits_5"), routes = PREVIEW_ROUTES, go = ShopGo("Make scene · 2 credits") {},
+)
 
 @Preview(name = "Not enough, light", widthDp = 390)
 @Composable

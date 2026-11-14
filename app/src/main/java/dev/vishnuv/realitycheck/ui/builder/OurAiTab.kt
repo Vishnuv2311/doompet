@@ -94,6 +94,7 @@ import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.components.tile
 import dev.vishnuv.realitycheck.ui.components.tileLine
 import dev.vishnuv.realitycheck.ui.shop.FreeRoute
+import dev.vishnuv.realitycheck.ui.shop.ShopGo
 import dev.vishnuv.realitycheck.ui.shop.ShopSheet
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
@@ -270,6 +271,8 @@ fun OurAiTab(
                 }
             },
             onDismiss = { shopOpen = false },
+            // Once a purchase covers the price, the sheet's button makes the scene, its price on it like Make's own
+            go = if (action == MakeAction.MAKE) ShopGo(makeButtonText(state)) { shopOpen = false; model.make() } else null,
         )
     }
     // A paid scene that failed stops the person once, when the failure comes; the card stays after

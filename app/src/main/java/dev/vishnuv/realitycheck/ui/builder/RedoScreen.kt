@@ -78,6 +78,7 @@ import dev.vishnuv.realitycheck.ui.components.RcTextAction
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
 import dev.vishnuv.realitycheck.ui.components.rcButton
 import dev.vishnuv.realitycheck.ui.components.rcContentWidth
+import dev.vishnuv.realitycheck.ui.shop.ShopGo
 import dev.vishnuv.realitycheck.ui.shop.ShopSheet
 import dev.vishnuv.realitycheck.ui.theme.DoomPetTheme
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
@@ -134,7 +135,15 @@ fun RedoScreen(
     if (previewing) ScenePreviewDialog(prepare = model::preview, onDismiss = { previewing = false })
     val price = state.price
     if (showShop && price != null) {
-        ShopSheet(need = price, have = state.credits, routes = emptyList(), onRoute = {}, onDismiss = { showShop = false })
+        ShopSheet(
+            need = price,
+            have = state.credits,
+            routes = emptyList(),
+            onRoute = {},
+            onDismiss = { showShop = false },
+            // Once a purchase covers the price, the sheet's button remakes the frames, its price on it like Fix's own
+            go = if (state.action == RedoAction.REMAKE) ShopGo(remakeButtonText(state)) { showShop = false; model.remake() } else null,
+        )
     }
 }
 
