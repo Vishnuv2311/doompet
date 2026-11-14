@@ -4,12 +4,15 @@
     <string name="shop_didnt_load">The shop didn\'t load.</string>
     <string name="shop_sign_in_to_buy">Sign in to buy credits.</string>
     <string name="shop_sign_in">Sign in</string>
-    <string name="shop_paid_credits_later">Paid. Your credits arrive next time you open DoomPet.</string>
+    <string name="shop_paid_credits_later">Paid. Credits on the way.</string>
     <string name="shop_payment_pending">Payment pending. Credits come when it clears.</string>
     <string name="shop_payment_failed">Payment didn\'t go through.</string>
     <string name="shop_or_without_buying">Or without buying</string>
     <string name="shop_credits">%1$s credits</string>
     <string name="shop_best_value">Best value</string>
+    <!-- After a purchase (ShopSheet): while the server adds the credits, and the chip by the new balance -->
+    <string name="shop_adding_credits">Adding your credits…</string>
+    <string name="shop_added_chip">+%1$d</string>
     <string name="shop_buy_credits_for">Buy %1$s credits for %2$s</string>
     <!-- ShopCopy -->
     <plurals name="shop_credits">

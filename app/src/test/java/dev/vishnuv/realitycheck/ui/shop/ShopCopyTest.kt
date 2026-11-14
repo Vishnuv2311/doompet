@@ -2,6 +2,7 @@ package dev.vishnuv.realitycheck.ui.shop
 
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import dev.vishnuv.realitycheck.cloud.ShopNote
+import dev.vishnuv.realitycheck.cloud.clearAdding
 import dev.vishnuv.realitycheck.cloud.purchaseNote
 import dev.vishnuv.realitycheck.util.english
 import org.junit.Assert.assertEquals
@@ -41,13 +42,15 @@ class ShopCopyTest {
     }
 
     @Test fun notes() {
-        assertEquals("Added 5 credits", english(shopNoteText(ShopNote.Added(5))))
+        assertEquals("Added 5 credits", english(shopNoteText(ShopNote.Added(5, "credits_5"))))
+        assertEquals("Adding your credits…", english(shopNoteText(ShopNote.Adding("credits_5"))))
         assertEquals("Sign in to buy credits.", english(shopNoteText(ShopNote.SignIn)))
         assertEquals("Couldn't sign in.", english(shopNoteText(ShopNote.SignInFailed)))
-        assertEquals("Paid. Your credits arrive next time you open DoomPet.", english(shopNoteText(ShopNote.Redeem)))
+        assertEquals("Paid. Credits on the way.", english(shopNoteText(ShopNote.Redeem)))
         assertEquals("Payment pending. Credits come when it clears.", english(shopNoteText(ShopNote.Pending)))
         assertEquals("Payment didn't go through.", english(shopNoteText(ShopNote.Failed)))
-        assertFalse(isProblem(ShopNote.Added(5)))
+        assertFalse(isProblem(ShopNote.Added(5, "credits_5")))
+        assertFalse(isProblem(ShopNote.Adding("credits_5")))
         assertTrue(isProblem(ShopNote.Failed))
     }
 
@@ -57,16 +60,26 @@ class ShopCopyTest {
         assertEquals(ShopNoteAction.BUY_AGAIN, shopNoteAction(ShopNote.Failed))
         assertNull(shopNoteAction(ShopNote.Pending))
         assertNull(shopNoteAction(ShopNote.Redeem))
-        assertNull(shopNoteAction(ShopNote.Added(5)))
+        assertNull(shopNoteAction(ShopNote.Added(5, "credits_5")))
+        assertNull(shopNoteAction(ShopNote.Adding("credits_5")))
     }
 
-    // What Play's answer shows: cancelling and a plain purchase say nothing here (the grant says Added)
+    // What Play's answer shows: a plain purchase says it is adding (the grant then says Added); cancelling says nothing
     @Test fun purchaseAnswers() {
-        assertNull(purchaseNote(BillingResponseCode.OK, anyPending = false))
-        assertEquals(ShopNote.Pending, purchaseNote(BillingResponseCode.OK, anyPending = true))
-        assertNull(purchaseNote(BillingResponseCode.USER_CANCELED, anyPending = false))
-        assertEquals(ShopNote.Redeem, purchaseNote(BillingResponseCode.ITEM_ALREADY_OWNED, anyPending = false))
+        assertEquals(ShopNote.Adding("credits_5"), purchaseNote(BillingResponseCode.OK, anyPending = false, bought = "credits_5"))
+        assertNull(purchaseNote(BillingResponseCode.OK, anyPending = false, bought = null))
+        assertEquals(ShopNote.Pending, purchaseNote(BillingResponseCode.OK, anyPending = true, bought = "credits_5"))
+        assertNull(purchaseNote(BillingResponseCode.USER_CANCELED, anyPending = false, bought = null))
+        assertEquals(ShopNote.Redeem, purchaseNote(BillingResponseCode.ITEM_ALREADY_OWNED, anyPending = false, bought = null))
         listOf(BillingResponseCode.ERROR, BillingResponseCode.NETWORK_ERROR, BillingResponseCode.SERVICE_UNAVAILABLE, BillingResponseCode.BILLING_UNAVAILABLE)
-            .forEach { assertEquals(ShopNote.Failed, purchaseNote(it, anyPending = false)) }
+            .forEach { assertEquals(ShopNote.Failed, purchaseNote(it, anyPending = false, bought = null)) }
+    }
+
+    // A redeem that ends without a result takes its own spinner away, and nothing else
+    @Test fun addingClearsOnlyItsOwn() {
+        assertNull(clearAdding(ShopNote.Adding("credits_5"), "credits_5"))
+        assertEquals(ShopNote.Adding("credits_15"), clearAdding(ShopNote.Adding("credits_15"), "credits_5"))
+        assertEquals(ShopNote.Added(5, "credits_5"), clearAdding(ShopNote.Added(5, "credits_5"), "credits_5"))
+        assertNull(clearAdding(null, "credits_5"))
     }
 }

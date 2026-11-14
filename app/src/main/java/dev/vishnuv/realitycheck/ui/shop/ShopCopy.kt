@@ -43,6 +43,7 @@ fun shouldClose(need: Int?, have: Int?): Boolean = need != null && have != null 
 // What the shop says after a tap or a purchase, in the sheet or in the pill
 fun shopNoteText(note: ShopNote): Txt = when (note) {
     is ShopNote.Added -> txt(R.string.shop_added_credits, note.credits)
+    is ShopNote.Adding -> txt(R.string.shop_adding_credits)
     ShopNote.SignIn -> txt(R.string.shop_sign_in_to_buy)
     ShopNote.SignInFailed -> txt(R.string.account_couldnt_sign_in)
     ShopNote.Redeem -> txt(R.string.shop_paid_credits_later)
@@ -50,8 +51,8 @@ fun shopNoteText(note: ShopNote): Txt = when (note) {
     ShopNote.Failed -> txt(R.string.shop_payment_failed)
 }
 
-/** A good outcome reads as plain words; the rest get the problem mark. */
-fun isProblem(note: ShopNote): Boolean = note !is ShopNote.Added
+/** A good outcome, or one on its way, reads as plain words; the rest get the problem mark. */
+fun isProblem(note: ShopNote): Boolean = note !is ShopNote.Added && note !is ShopNote.Adding
 
 /** The button the sheet offers with a note, if any. */
 enum class ShopNoteAction { SIGN_IN, BUY_AGAIN }

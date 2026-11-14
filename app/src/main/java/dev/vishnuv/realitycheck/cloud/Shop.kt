@@ -46,7 +46,9 @@ data class Pack(
 
 /** What the shop has to say after a tap or a purchase; ShopCopy has the words. */
 sealed interface ShopNote {
-    data class Added(val credits: Int) : ShopNote
+    /** Paid; the server is adding the credits. Set only by Play's answer to a purchase made now, never by a start or return redeem. */
+    data class Adding(val productId: String) : ShopNote
+    data class Added(val credits: Int, val productId: String) : ShopNote
     /** Buying needs an account. */
     data object SignIn : ShopNote
     /** The shop's own sign-in didn't work (closing the picker isn't this). */
@@ -59,14 +61,21 @@ sealed interface ShopNote {
     data object Failed : ShopNote
 }
 
-/** What Play's purchase answer means to the person (null: say nothing). Cancelling stays silent. */
-fun purchaseNote(responseCode: Int, anyPending: Boolean): ShopNote? = when (responseCode) {
-    BillingClient.BillingResponseCode.OK -> if (anyPending) ShopNote.Pending else null
+/**
+ * What Play's purchase answer means to the person (null: say nothing). Cancelling stays silent. [bought] is the product
+ * of the purchase that went through, which the server is now adding.
+ */
+fun purchaseNote(responseCode: Int, anyPending: Boolean, bought: String?): ShopNote? = when (responseCode) {
+    BillingClient.BillingResponseCode.OK -> if (anyPending) ShopNote.Pending else bought?.let(ShopNote::Adding)
     BillingClient.BillingResponseCode.USER_CANCELED -> null
     // Bought before and not consumed yet: the shop redeems it at once
     BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> ShopNote.Redeem
     else -> ShopNote.Failed
 }
+
+// A redeem of productId that ended without saying anything (granted before, or signed out mid-way) takes its own
+// "adding" away, so the spinner can't stay; any other note stays
+internal fun clearAdding(note: ShopNote?, productId: String): ShopNote? = if (note == ShopNote.Adding(productId)) null else note
 
 // How long to wait before trying a failed redeem again in this session (the attempt that failed, from 0); null: stop
 // trying until the app comes back or starts again
@@ -90,7 +99,8 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     private val client: BillingClient = BillingClient.newBuilder(context)
         .setListener { result, purchases ->
             val list = purchases.orEmpty()
-            purchaseNote(result.responseCode, list.any { it.purchaseState == Purchase.PurchaseState.PENDING })?.let { _message.value = it }
+            val bought = list.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }?.products?.firstOrNull()
+            purchaseNote(result.responseCode, list.any { it.purchaseState == Purchase.PurchaseState.PENDING }, bought)?.let { _message.value = it }
             if (result.responseCode == BillingClient.BillingResponseCode.OK) redeem(list)
             // Bought before and still not granted: redeem it now, not only at the next start
             if (result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) scope.launch { redeemOwned() }
@@ -216,7 +226,7 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
                         val result = runCatching { redeemOne(productId, purchase.purchaseToken) }
                         val granted = result.getOrNull()
                         if (granted != null) {
-                            if (granted > 0) _message.value = ShopNote.Added(granted)
+                            if (granted > 0) _message.value = ShopNote.Added(granted, productId)
                             break
                         }
                         val error = result.exceptionOrNull()
@@ -232,6 +242,7 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
                     }
                 } finally {
                     redeeming.remove(purchase.purchaseToken)
+                    _message.update { clearAdding(it, productId) }
                 }
             }
         }

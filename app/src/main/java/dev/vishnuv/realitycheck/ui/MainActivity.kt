@@ -84,6 +84,7 @@ import dev.vishnuv.realitycheck.feedback.unread
 import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.OurAi
 import dev.vishnuv.realitycheck.cloud.Shop
+import dev.vishnuv.realitycheck.cloud.ShopNote
 import dev.vishnuv.realitycheck.data.AppCount
 import dev.vishnuv.realitycheck.data.LimitDayDao
 import dev.vishnuv.realitycheck.data.PickedScene
@@ -268,7 +269,8 @@ class MainViewModel @Inject constructor(
     val labLoaded = _labLoaded.asStateFlow()
     // What the shop last did ("Added 5 credits"), shown on whatever screen is open
     // Not while a packs sheet is open: it shows the message itself
-    val shopMessage = combine(shop.message, shop.sheets) { message, sheets -> message.takeIf { sheets == 0 } }
+    // "Adding your credits…" belongs to the open sheet only; no pill ever says it
+    val shopMessage = combine(shop.message, shop.sheets) { message, sheets -> message.takeIf { sheets == 0 && it !is ShopNote.Adding } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // The first screen of this launch, decided once. Its writes are made before it's emitted, so nothing is
