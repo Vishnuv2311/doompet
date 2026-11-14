@@ -96,6 +96,12 @@ internal fun redeemRetryable(functionsCode: String?): Boolean =
 // The app coming back looks for unredeemed purchases at most this often
 internal const val RETURN_CHECK_MS = 60_000L
 
+// Opening the shop wakes the server at most this often; an idle server stays up longer than this
+internal const val WARM_EVERY_MS = 5 * 60_000L
+
+// Whether opening the shop now should wake the server ([lastAt] null: not woken in this run)
+internal fun warmDue(lastAt: Long?, now: Long): Boolean = lastAt == null || now - lastAt >= WARM_EVERY_MS
+
 // Credit packs through Google Play (one-time, consumable). The server checks every purchase with Play
 // and grants its credits; only then is it consumed so it can be bought again.
 @Singleton
@@ -122,6 +128,8 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
     private var ownedCheckedAt = Long.MIN_VALUE
     // Purchases whose "credits come later" note was shown in this run, so a try on each return doesn't say it again
     private val toldLater = mutableSetOf<String>()
+    // When the server was last woken (elapsedRealtime). Only touched on the main thread.
+    private var warmedAt: Long? = null
 
     private val _packs = MutableStateFlow<List<Pack>>(emptyList())
     // Empty until the packs exist in Play Console (and on phones without Play)
@@ -177,6 +185,19 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
         if (ownedCheckedAt != Long.MIN_VALUE && now - ownedCheckedAt < RETURN_CHECK_MS) return
         ownedCheckedAt = now
         scope.launch { redeemOwned() }
+    }
+
+    // The shop opened, so a purchase may follow: wakes redeemPurchase now, because a cold server takes about 13 s to
+    // grant and a warm one about 2. Signed in only (it needs an account), at most every WARM_EVERY_MS; the answer and
+    // any failure are ignored. Call on the main thread.
+    fun warmUp() {
+        if (account.uid == null) return
+        val now = SystemClock.elapsedRealtime()
+        if (!warmDue(warmedAt, now)) return
+        warmedAt = now
+        scope.launch {
+            runCatching { FirebaseFunctions.getInstance().getHttpsCallable("redeemPurchase").call(mapOf("warm" to true)).await() }
+        }
     }
 
     // Redeems what Play says is bought and not yet consumed

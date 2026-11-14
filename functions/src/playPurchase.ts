@@ -36,3 +36,18 @@ export function playFailure(e: unknown): HttpsError {
   if (status !== undefined && status >= 400 && status < 500) return new HttpsError("failed-precondition", "Play doesn't know this purchase");
   return new HttpsError("unavailable", "Couldn't reach Play");
 }
+
+// The app's call when the shop opens ({ warm: true }), so the purchase that may follow finds the server ready
+export function isWarmUp(data: unknown): boolean {
+  return (data as { warm?: unknown } | null | undefined)?.warm === true;
+}
+
+// make's result, made on the first call and shared after; a failure is forgotten, so the next call tries again
+export function keepOnce<T>(make: () => Promise<T>): () => Promise<T> {
+  let kept: Promise<T> | undefined;
+  return () =>
+    (kept ??= make().catch((e) => {
+      kept = undefined;
+      throw e;
+    }));
+}

@@ -46,6 +46,7 @@ class ShopViewModel @Inject constructor(private val shop: Shop, private val acco
 
     // Loads the packs afresh (prices and what's on offer change), and redeems anything bought but not yet granted
     fun open() {
+        shop.warmUp()
         if (refresh?.isActive == true) return
         refreshing.value = true
         refresh = viewModelScope.launch {

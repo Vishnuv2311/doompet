@@ -29,7 +29,7 @@ import { isRemoval } from "./marketIds";
 import { countUse, rollUp } from "./marketUses";
 import { openaiIdeas, openaiServices } from "./openaiDeps";
 import { eachPage } from "./pages";
-import { checkPurchase, playFailure } from "./playPurchase";
+import { checkPurchase, isWarmUp, keepOnce, playFailure } from "./playPurchase";
 import { packCredits, parsePricing } from "./pricing";
 import { cleanUpFeedback, deleteThread, readReplies, replyArrived, sendMessage } from "./feedback";
 import { isPermanentPushError } from "./pushErrors";
@@ -65,14 +65,14 @@ async function notify(uid: string, jobId: string, status: string, type = "job") 
     .catch((e) => logger.warn("Push failed", { jobId, error: String(e) }));
 }
 
-// Loaded only here: googleapis costs about 130 MiB, and every function loads this file on a 256 MiB instance by default
-async function playPublisher() {
+// Loaded only here: googleapis costs about 130 MiB, and every function loads this file on a 256 MiB instance by default.
+// Made once per instance with its token, since loading it takes seconds; a warm-up call makes it before a purchase.
+const playPublisher = keepOnce(async () => {
   const { google } = await import("googleapis");
-  return google.androidpublisher({
-    version: "v3",
-    auth: new google.auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] }),
-  });
-}
+  const auth = new google.auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] });
+  await auth.getAccessToken();
+  return google.androidpublisher({ version: "v3", auth });
+});
 
 // Grants a credit pack bought in the app. Google Play is asked whether the purchase is real and whether it
 // was made for this account (the app tags each purchase with accountTag(uid)); each purchase token is
@@ -80,6 +80,11 @@ async function playPublisher() {
 export const redeemPurchase = onCall({ enforceAppCheck: true, region: "us-central1", memory: "512MiB" }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in first");
+  // The shop opened: Firestore, googleapis and Play's token are readied now, so a grant takes about 2 s, not 13 cold
+  if (isWarmUp(req.data)) {
+    await Promise.all([db.collection("config").doc("pricing").get(), playPublisher()]);
+    return { warm: true };
+  }
   const productId = String(req.data?.productId ?? "");
   const token = String(req.data?.purchaseToken ?? "");
   const credits = packCredits(parsePricing((await db.collection("config").doc("pricing").get()).data()), productId);

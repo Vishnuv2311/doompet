@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HttpsError } from "firebase-functions/v2/https";
-import { checkPurchase, playFailure } from "../playPurchase";
+import { checkPurchase, isWarmUp, keepOnce, playFailure } from "../playPurchase";
 
 const good = { purchaseState: 0, obfuscatedExternalAccountId: "tag", productId: "credits_5" };
 const refused = (code: string) => (e: unknown) => e instanceof HttpsError && e.code === code;
@@ -57,4 +57,27 @@ test("a status only on the response is read too", () => {
   const e = playError(undefined);
   (e.response as { status?: number }).status = 410;
   assert.equal(playFailure(e).code, "failed-precondition");
+});
+
+test("only a plain warm flag is a warm-up", () => {
+  assert.equal(isWarmUp({ warm: true }), true);
+  assert.equal(isWarmUp({ warm: "true" }), false);
+  assert.equal(isWarmUp({ productId: "credits_5", purchaseToken: "t" }), false);
+  assert.equal(isWarmUp(null), false);
+  assert.equal(isWarmUp(undefined), false);
+});
+
+test("the Play client is made once and made again after a failure", async () => {
+  let made = 0;
+  let fail = true;
+  const get = keepOnce(async () => {
+    made++;
+    if (fail) throw new Error("no token");
+    return made;
+  });
+  await assert.rejects(get());
+  fail = false;
+  assert.equal(await get(), 2);
+  assert.equal(await get(), 2);
+  assert.equal(made, 2);
 });
