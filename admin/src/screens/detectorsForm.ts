@@ -19,7 +19,7 @@ const TEXT: Record<string, { label: string; hint?: string; builtIn: string[] }> 
   "instagram.caption": { label: "Caption (view id)", builtIn: ["clips_caption_component"] },
   "instagram.reelBy": { label: "How a reel describes itself", builtIn: ["Reel by "] },
   "youtube.recycler": { label: "Shorts list (view id)", builtIn: ["reel_recycler"] },
-  "youtube.overlay": { label: "Player overlay (view id)", builtIn: ["reel_player_overlay_root"] },
+  "youtube.overlay": { label: "Player overlay (view id)", builtIn: ["reel_player_overlay_root", "reel_player_page_container"] },
   "youtube.timeBar": { label: "Time bar (view id)", builtIn: ["reel_time_bar"] },
   "youtube.channel": { label: "Channel button", builtIn: ["Go to channel "] },
   "youtube.of": { label: "Time bar separator", builtIn: [" of "] },

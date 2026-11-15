@@ -1,5 +1,17 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { APPS, boxOf, changes, fromForm, toForm } from "./detectorsForm";
+
+// A saved box replaces the app's own list, so a box must show all of it: someone who pastes what they see and adds
+// one id mustn't switch a built-in id off (YouTube 21.45 is found only by the overlay's second id).
+describe("the built-in view ids shown are the app's", () => {
+  const kotlin = readFileSync("../app/src/main/java/dev/vishnuv/realitycheck/reel/DetectorConfig.kt", "utf8");
+  const inApp = [...kotlin.matchAll(/ViewIds\(("[^)]*")\)/g)].map((m) => JSON.stringify([...m[1].matchAll(/"([^"]*)"/g)].map((s) => s[1])));
+  const shown = APPS.flatMap((a) => a.boxes.filter((b) => b.kind === "id").map((b) => JSON.stringify(b.builtIn)));
+  test("the app's file was read", () => expect(inApp.length).toBeGreaterThan(8));
+  test("every list in the app is shown whole", () => expect(inApp.filter((l) => !shown.includes(l))).toEqual([]));
+  test("every list shown is one the app has", () => expect(shown.filter((l) => !inApp.includes(l))).toEqual([]));
+});
 
 describe("detectors form", () => {
   test("an empty document is empty boxes, and sends nothing", () => {
