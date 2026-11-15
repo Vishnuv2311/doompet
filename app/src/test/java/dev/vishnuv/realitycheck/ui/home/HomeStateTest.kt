@@ -107,6 +107,18 @@ class HomeStateTest {
         assertEquals(158f + 187f / 2, spot.centerY, 0.01f)
     }
 
+    // A pet at its end is lifted a tenth of its size toward the light, but never out of its slot: when it fills the
+    // slot (a big font) a full lift put its head over the "Watching your reels" pill
+    @Test fun aLiftedPetStaysUnderThePill() {
+        val roomy = petSpot(158f, 301f, 844f, 210f)
+        assertEquals(21f, deadLift(roomy, slotTop = 158f, share = 0.1f), 0.01f)
+        val tight = petSpot(158f, 187f, 640f, 210f)
+        assertEquals(0f, deadLift(tight, slotTop = 158f, share = 0.1f), 0.01f)
+        // Some room, less than a tenth: it takes what there is
+        val some = PetSpot(centerY = 158f + 100f + 8f, size = 200f)
+        assertEquals(8f, deadLift(some, slotTop = 158f, share = 0.1f), 0.01f)
+    }
+
     // Landscape can't fit: the slot keeps its minimum and the home scrolls
     @Test fun landscapeKeepsAMinimum() =
         assertEquals(120, stageSlot(viewport = 360, top = 158, below = 170, doors = 80, gap = 16, maxPet = 210, minSlot = 120))

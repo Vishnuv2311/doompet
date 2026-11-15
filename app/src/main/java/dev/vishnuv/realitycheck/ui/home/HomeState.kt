@@ -78,6 +78,11 @@ fun petSpot(slotTop: Float, slotHeight: Float, viewport: Float, maxPet: Float): 
     return PetSpot((viewport * PET_Y).coerceIn(slotTop + size / 2, slotTop + slotHeight - size / 2), size)
 }
 
+// How far a dead pet is lifted toward the light: a share of its size, but never past the top of its slot, where the
+// pill is. With a big font or a short screen the pet fills the slot, and a full lift put it over the pill.
+fun deadLift(spot: PetSpot, slotTop: Float, share: Float): Float =
+    min(spot.size * share, spot.centerY - spot.size / 2 - slotTop).coerceAtLeast(0f)
+
 // The widget draws its art with room around it, so the home's pet is larger than the overlay's to read as
 // large as the mockup's
 const val PET_MAX_DP = 260

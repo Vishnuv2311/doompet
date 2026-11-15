@@ -189,6 +189,8 @@ fun NightHome(
     var spot by remember { mutableStateOf<PetSpot?>(null) }
     // Where the obituary card starts, so the light is gone by then
     var floor by remember { mutableFloatStateOf(0f) }
+    // Where the stage slot starts: a lifted pet stops there, under the pill
+    var slotTop by remember { mutableFloatStateOf(0f) }
     BoxWithConstraints(
         modifier.fillMaxSize().background(c.stageEdge)
             // Seen on the way down and never consumed, so whatever was touched still gets it
@@ -205,7 +207,7 @@ fun NightHome(
             spot?.let { s ->
                 with(density) {
                     // A dead pet lies at the bottom of its box; lifted, it lies in the light, clear of the card
-                    val lift = if (today.dead) s.size * DEAD_LIFT else 0f
+                    val lift = if (today.dead) deadLift(s, slotTop, DEAD_LIFT) else 0f
                     Stage(
                         prepare, today.count, today.limit, today.dead, stageDescription(today),
                         petY = (s.centerY - lift).toDp(), petSize = s.size.toDp(),
@@ -225,6 +227,7 @@ fun NightHome(
                             val maxPet = with(density) { maxPetDp.dp.toPx() }
                             spot = petSpot(coords.positionInParent().y, coords.size.height.toFloat(), viewport.toFloat(), maxPet)
                             floor = coords.positionInParent().y + coords.size.height
+                            slotTop = coords.positionInParent().y
                         },
                     )
                 },
@@ -271,7 +274,7 @@ fun NightHome(
             )
             // Over the page, so no text covers it
             spot?.let { s ->
-                val lift = if (today.dead) s.size * DEAD_LIFT else 0f
+                val lift = if (today.dead) deadLift(s, slotTop, DEAD_LIFT) else 0f
                 val dealText = deal?.limit?.let { if (it == 1) stringResource(R.string.home_deal_one) else stringResource(R.string.home_deal, it) }
                 StageBubble(dealText, dealShown, petTop = s.centerY - lift - s.size / 2, petSize = s.size, modifier = Modifier.matchParentSize())
                 StageBubble(stringResource(R.string.home_good_morning), greetShown && !today.dead, petTop = s.centerY - lift - s.size / 2, petSize = s.size, modifier = Modifier.matchParentSize())
