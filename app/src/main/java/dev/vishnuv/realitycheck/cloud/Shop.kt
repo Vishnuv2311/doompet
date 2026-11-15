@@ -78,6 +78,14 @@ fun purchaseNote(responseCode: Int, anyPending: Boolean, bought: String?): ShopN
 // "adding" away, so the spinner can't stay; any other note stays
 internal fun clearAdding(note: ShopNote?, productId: String): ShopNote? = if (note == ShopNote.Adding(productId)) null else note
 
+// The note once the server has answered for a purchase: what it added now, or, when it had added it on an earlier try
+// whose answer never arrived (granted 0), no more "credits on the way", because they're in
+internal fun noteAfterAnswer(note: ShopNote?, granted: Int, productId: String, balance: Int?): ShopNote? = when {
+    granted > 0 -> ShopNote.Added(granted, productId, balance)
+    note == ShopNote.Redeem -> null
+    else -> note
+}
+
 // What a closing sheet leaves behind: "adding" stays, so a sheet opened again (or rebuilt after turning the phone)
 // still shows the purchase on its way; the pill never says it. Anything else was seen and goes.
 internal fun noteAfterClose(note: ShopNote?): ShopNote? = note as? ShopNote.Adding
@@ -255,7 +263,7 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
                         val result = runCatching { redeemOne(productId, purchase.purchaseToken) }
                         val answer = result.getOrNull()
                         if (answer != null) {
-                            if (answer.granted > 0) _message.value = ShopNote.Added(answer.granted, productId, answer.balance)
+                            _message.update { noteAfterAnswer(it, answer.granted, productId, answer.balance) }
                             break
                         }
                         val error = result.exceptionOrNull()

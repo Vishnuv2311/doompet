@@ -3,6 +3,7 @@ package dev.vishnuv.realitycheck.ui.shop
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import dev.vishnuv.realitycheck.cloud.ShopNote
 import dev.vishnuv.realitycheck.cloud.clearAdding
+import dev.vishnuv.realitycheck.cloud.noteAfterAnswer
 import dev.vishnuv.realitycheck.cloud.noteAfterClose
 import dev.vishnuv.realitycheck.cloud.purchaseNote
 import dev.vishnuv.realitycheck.util.english
@@ -140,5 +141,17 @@ class ShopCopyTest {
         assertEquals(ShopNote.Adding("credits_15"), clearAdding(ShopNote.Adding("credits_15"), "credits_5"))
         assertEquals(ShopNote.Added(5, "credits_5"), clearAdding(ShopNote.Added(5, "credits_5"), "credits_5"))
         assertNull(clearAdding(null, "credits_5"))
+    }
+
+    // A try that works after "Paid. Credits on the way." ends that note, also when the server had already added the
+    // credits on the try whose answer was lost (it then answers 0)
+    @Test fun anAnswerEndsCreditsOnTheWay() {
+        assertNull(noteAfterAnswer(ShopNote.Redeem, granted = 0, productId = "credits_5", balance = 14))
+        assertEquals(ShopNote.Added(5, "credits_5", 14), noteAfterAnswer(ShopNote.Redeem, 5, "credits_5", 14))
+        assertEquals(ShopNote.Added(5, "credits_5", 14), noteAfterAnswer(ShopNote.Adding("credits_5"), 5, "credits_5", 14))
+        // Granted before, nothing was said: the spinner is clearAdding's to take away, and other notes stay
+        assertEquals(ShopNote.Adding("credits_5"), noteAfterAnswer(ShopNote.Adding("credits_5"), 0, "credits_5", 14))
+        assertEquals(ShopNote.Failed, noteAfterAnswer(ShopNote.Failed, 0, "credits_5", null))
+        assertNull(noteAfterAnswer(null, 0, "credits_5", null))
     }
 }
