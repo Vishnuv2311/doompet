@@ -67,6 +67,7 @@ internal class DebugDump(
                 .attr("package", n.packageName)
                 .attr("content-desc", n.contentDescription)
                 .attr("selected", n.isSelected.toString())
+                .attr("clickable", n.isClickable.toString())
                 .attr("scrollable", n.isScrollable.toString())
                 .attr("bounds", "[${r.left},${r.top}][${r.right},${r.bottom}]")
                 .append(">")
