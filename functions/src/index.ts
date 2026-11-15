@@ -62,7 +62,7 @@ async function notify(uid: string, jobId: string, status: string, type = "job") 
   if (typeof token !== "string") return;
   await getMessaging()
     .send({ token, data: { type, jobId, status }, android: { priority: "high" } })
-    .catch((e) => logger.warn("Push failed", { jobId, error: String(e) }));
+    .catch((e) => logger.warn("Push failed", { jobId, error: e instanceof Error ? e.name : "unknown", code: (e as { code?: unknown })?.code }));
 }
 
 // Loaded only here: googleapis costs about 130 MiB, and every function loads this file on a 256 MiB instance by default.
