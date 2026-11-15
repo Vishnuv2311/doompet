@@ -82,6 +82,19 @@ test("a roll-up drops days 14 or more old", async () => {
   assert.deepEqual(Object.keys(days).sort(), [daysAgo(13), today].sort());
 });
 
+test("a capped burst stays capped in the roll-up that drops its day", async () => {
+  await clearUses();
+  const a = await listing("live");
+  // 5000 uses in one day counted as 100; that day is 14 days old now, so this roll-up drops it
+  await uses(a).set({ total: 5010, days: { [today]: 10, [daysAgo(14)]: 5000 }, excess: { [daysAgo(14)]: 4900 } });
+  await rollUp(deps);
+  assert.equal((await db.collection("listings").doc(a).get()).get("uses"), 110);
+  assert.equal((await uses(a).get()).get("trimmed"), 4900);
+  // The next roll-up says the same, from trimmed alone
+  await rollUp(deps);
+  assert.equal((await db.collection("listings").doc(a).get()).get("uses"), 110);
+});
+
 test("a listing that isn't live gets nothing written, and one that isn't there loses its counts", async () => {
   await clearUses();
   const removed = await listing("removed");

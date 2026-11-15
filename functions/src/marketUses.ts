@@ -153,20 +153,22 @@ export async function rollUp(deps: Deps): Promise<number> {
         seen++;
         const days = (doc.get("days") ?? {}) as Record<string, number>;
         const frozen = (doc.get("excess") ?? {}) as Record<string, number>;
-        const stats = statsOf(doc.get("total"), days, today, doc.get("trimmed"), frozen);
         const stale = staleDays(days, today);
         // Finished days (before today) whose excess isn't stored yet: stored now, and never worked out again
         const excess = excessOf(days, today, frozen);
+        // A dropped day's excess moves into trimmed, so the total stays capped after the day is gone. The stats of
+        // this run count it too: the day is already too old for statsOf, and trimmed doesn't hold it until the write.
+        const dropped = stale.reduce((all, key) => all + (excess[key] ?? 0), 0);
+        const trimmed = doc.get("trimmed");
+        const stats = statsOf(doc.get("total"), days, today, (goodCount(trimmed) ? trimmed : 0) + dropped, frozen);
         const freeze = Object.keys(excess).filter((key) => key !== today && !(key in frozen) && !stale.includes(key));
         if (sameStats(doc.get("rolled"), stats) && stale.length === 0 && freeze.length === 0) continue;
-        changed.push({ doc, stats, stale, excess, freeze });
+        changed.push({ doc, stats, stale, excess, freeze, dropped });
       }
       if (changed.length === 0) return;
       const listings = await db.getAll(...changed.map((c) => db.collection("listings").doc(c.doc.id)));
       const batch = db.batch();
-      changed.forEach(({ doc, stats, stale, excess, freeze }, i) => {
-        // A dropped day's excess moves into trimmed, so the total stays capped after the day is gone
-        const dropped = stale.reduce((all, key) => all + (excess[key] ?? 0), 0);
+      changed.forEach(({ doc, stats, stale, excess, freeze, dropped }, i) => {
         // Listing documents are kept as records, so a missing one was deleted and its counts go too
         if (!listings[i].exists) {
           batch.delete(doc.ref);
