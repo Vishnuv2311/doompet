@@ -10,8 +10,9 @@ import dev.vishnuv.realitycheck.scene.SceneRef
 
 /**
  * The app's one way into Google Analytics for Firebase and Crashlytics. Debug builds send nothing (the manifest
- * also turns both SDKs' own collection off there); profile and release builds do. Until [start] runs, as in JVM
- * tests, every call does nothing, so code that logs needs no fakes. Calls are cheap and safe from any thread.
+ * also turns both SDKs' own collection off there), nor does a profile build made with -PnoStats; other profile
+ * builds and release builds do. Until [start] runs, as in JVM tests, every call does nothing, so code that logs
+ * needs no fakes. Calls are cheap and safe from any thread.
  */
 object Stats {
     private const val TAG = "Stats"
@@ -20,7 +21,7 @@ object Stats {
 
     // From Application.onCreate, before anything logs
     fun start(context: Context) {
-        if (BuildConfig.DEBUG) return
+        if (!BuildConfig.STATS_ON) return
         sink = FirebaseSink(context.applicationContext)
     }
 

@@ -19,6 +19,13 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// Whether a build reports at all: Firebase Analytics, Crashlytics and Meta's SDK through the manifest's ${statsOn},
+// and our own calls through BuildConfig.STATS_ON
+fun com.android.build.api.dsl.VariantDimension.stats(on: Boolean) {
+    manifestPlaceholders["statsOn"] = on.toString()
+    buildConfigField("boolean", "STATS_ON", on.toString())
+}
+
 android {
     namespace = "dev.vishnuv.realitycheck"
     compileSdk = 37
@@ -32,8 +39,8 @@ android {
         versionName = (findProperty("versionName") as String?) ?: "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Firebase Analytics and Crashlytics collect (AndroidManifest.xml); off for debug below
-        manifestPlaceholders["statsOn"] = "true"
+        // Firebase Analytics, Crashlytics and Meta's SDK collect (AndroidManifest.xml); off for debug below
+        stats(true)
     }
 
     signingConfigs {
@@ -56,9 +63,9 @@ android {
     }
 
     buildTypes {
-        // Testing on our own phones stays out of the crash reports and statistics
+        // Testing on our own phones stays out of the crash reports, the statistics and Meta's install numbers
         debug {
-            manifestPlaceholders["statsOn"] = "false"
+            stats(false)
         }
         release {
             isMinifyEnabled = true
@@ -77,6 +84,9 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+            // -PnoStats: for runs that install this build fresh on an emulator (tools/smoke/release_smoke.sh), which
+            // would otherwise count as an install and a new user each time. The release build never reads it.
+            if (project.hasProperty("noStats")) stats(false)
         }
     }
     // The Motion Lab's test scenes (tools/motion-lab/to_app.py), never in release

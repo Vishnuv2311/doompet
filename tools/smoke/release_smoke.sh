@@ -4,12 +4,25 @@
 # only shows up at runtime; neither the JVM tests nor the R8 build itself catch it.
 #
 # Usage: tools/smoke/release_smoke.sh [apk]   (default: app/build/outputs/apk/profile/app-profile.apk)
+# Build it with `./gradlew assembleProfile -PnoStats`: each run is a fresh install that turns tracking on, so a
+# build that reports would count as an install and a new user in Analytics and in Meta's ad numbers.
 # Uses $ANDROID_SERIAL or the only device. Run on an emulator, never the shared Pixel 8: it uninstalls the app.
 set -euo pipefail
 APK="${1:-app/build/outputs/apk/profile/app-profile.apk}"
 PKG=dev.vishnuv.realitycheck
 SERVICE="$PKG/$PKG.service.ReelService"
 adb() { command adb ${ANDROID_SERIAL:+-s "$ANDROID_SERIAL"} "$@"; }
+
+# Refuses a build that reports, when the SDK's aapt2 is at hand to read the APK's manifest
+aapt2="$(ls "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"/build-tools/*/aapt2 2>/dev/null | tail -1 || true)"
+if [[ -n "$aapt2" ]]; then
+  manifest="$("$aapt2" dump xmltree --file AndroidManifest.xml "$APK")"
+  if grep -A1 firebase_analytics_collection_enabled <<<"$manifest" | grep -q 'value(0x[0-9a-f]*)=true'; then
+    echo "This build reports statistics; refusing. Build it with: ./gradlew assembleProfile -PnoStats" >&2; exit 2
+  fi
+else
+  echo "smoke: no aapt2 found, so not checked that this build was made with -PnoStats" >&2
+fi
 
 qemu="$(adb shell getprop ro.kernel.qemu | tr -d '\r')$(adb shell getprop ro.boot.qemu | tr -d '\r')"
 if [[ "$qemu" != *1* ]]; then

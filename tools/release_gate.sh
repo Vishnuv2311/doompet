@@ -13,7 +13,8 @@ step "Android: unit tests, lint, R8 build"
 if [[ -n "${ANDROID_SERIAL:-}" ]]; then
   step "Android: instrumented tests and release smoke on $ANDROID_SERIAL"
   ./gradlew connectedDebugAndroidTest
-  ./gradlew assembleProfile
+  # The smoke's build reports nothing, so its fresh install doesn't count as one
+  ./gradlew assembleProfile -PnoStats
   tools/smoke/release_smoke.sh
 else
   step "SKIPPED instrumented tests and release smoke (no ANDROID_SERIAL)"

@@ -63,8 +63,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           # The instrumented tests (Room migrations, the block editor, the keep-running steps) first, on the debug
-          # build; then the minified app, which the smoke script installs over it
-          script: ./gradlew connectedDebugAndroidTest && ./gradlew assembleProfile && tools/smoke/release_smoke.sh
+          # build; then the minified app, which the smoke script installs over it (-PnoStats: a smoke run must not
+          # count as an install)
+          script: ./gradlew connectedDebugAndroidTest && ./gradlew assembleProfile -PnoStats && tools/smoke/release_smoke.sh
 
   # The iPhone app (ios/): Xcode 26, iOS 26 simulator. No parallel clones: they cost disk.
   ios:
