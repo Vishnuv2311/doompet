@@ -69,6 +69,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.AnimatedContent
+import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -76,6 +77,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -614,6 +617,13 @@ class MainViewModel @Inject constructor(
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
+
+    // This activity is exported, and Android would hand the starting intent's extras to every ViewModel as its
+    // saved state's defaults: another app could then plant a block editor draft, or crash the app (and the reel
+    // service with it) with an extra that can't be read. No ViewModel takes anything from the intent; followIntent
+    // reads what DoomPet's own notices send.
+    override val defaultViewModelCreationExtras: CreationExtras
+        get() = MutableCreationExtras(super.defaultViewModelCreationExtras).apply { set(DEFAULT_ARGS_KEY, Bundle.EMPTY) }
     private val trackingOn = mutableStateOf(false)
     private val usageOn = mutableStateOf(false)
     // Goes up on every resume, for what's checked when the user comes back (a grant made in Settings, the review)

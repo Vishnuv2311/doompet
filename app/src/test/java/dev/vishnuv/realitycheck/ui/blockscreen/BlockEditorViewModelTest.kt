@@ -12,6 +12,7 @@ import dev.vishnuv.realitycheck.blockscreen.BlockDesign
 import dev.vishnuv.realitycheck.blockscreen.BlockScreens
 import dev.vishnuv.realitycheck.blockscreen.DesignFont
 import dev.vishnuv.realitycheck.blockscreen.Owner
+import dev.vishnuv.realitycheck.blockscreen.toJson
 import dev.vishnuv.realitycheck.blockscreen.PALETTE
 import dev.vishnuv.realitycheck.blockscreen.Pill
 import dev.vishnuv.realitycheck.blockscreen.TextLayer
@@ -267,6 +268,19 @@ class BlockEditorViewModelTest {
         assertEquals(layers, again.state.value.design!!.layers)
         assertTrue(again.state.value.shared)
         assertTrue(again.dirty)
+    }
+
+    // The saved name becomes a directory name, so one that isn't a package name brings nothing back (saved state
+    // could once be filled from another app's intent extras)
+    @Test fun aSavedDraftUnderABadNameIsIgnored() = runTest(dispatcher) {
+        val planted = design("Planted").toJson()
+        val bad = model(SavedStateHandle(mapOf("block_editor.pkg" to "../../files", "block_editor.design" to planted)))
+        advanceUntilIdle()
+        assertEquals(null, bad.state.value.design)
+        // The same draft under a real package name does come back, so the test would notice the keys changing
+        val good = model(SavedStateHandle(mapOf("block_editor.pkg" to pkg, "block_editor.design" to planted)))
+        advanceUntilIdle()
+        assertEquals("Planted", good.state.value.design!!.layers.single().text)
     }
 
     @Test fun photoDraftSurvivesRecreation() = runTest(dispatcher) {

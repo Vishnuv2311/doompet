@@ -458,6 +458,8 @@ class BlockEditorViewModel internal constructor(
 
     // False when there is no draft to bring back (none saved yet, or one that no longer reads)
     private fun restore(pkg: String): Boolean {
+        // The name becomes a directory name here too, so a saved one is held to the same rule as an opened one
+        if (!PACKAGE_NAME.matches(pkg)) return false
         val saved = savedState.get<String>(KEY_DESIGN)?.let(::parseDesign) ?: return false
         packageName = pkg
         undo = UndoStack()
