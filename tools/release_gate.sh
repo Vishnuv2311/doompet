@@ -25,4 +25,7 @@ step "Server: unit tests"
 step "Server: jobs, market and rules on the emulators"
 (cd functions && npm run test:emulator)
 
-step "All checks passed"
+step "Admin website: tests and build"
+(cd admin && npm test && npm run build)
+
+step "All checks passed (the iPhone app's tests aren't run here: see the xcodebuild line in CLAUDE.md)"

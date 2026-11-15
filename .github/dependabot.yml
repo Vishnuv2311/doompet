@@ -21,6 +21,14 @@ updates:
     groups:
       firebase:
         patterns: ["firebase*", "@firebase/*"]
+  - package-ecosystem: npm
+    directory: /admin
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      firebase:
+        patterns: ["firebase*", "@firebase/*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
