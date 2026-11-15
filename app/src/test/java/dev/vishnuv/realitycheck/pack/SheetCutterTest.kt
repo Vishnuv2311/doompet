@@ -34,6 +34,17 @@ class SheetCutterTest {
 
     private fun ok(cut: Cut) = (cut as Cut.Ok).frames
 
+    // A 1 px picture shared into the builder threw from the cutter, and the builder then crashed at every open,
+    // because what's shared in is kept on disk
+    @Test fun `a picture too small to cut is a problem, not a crash`() {
+        for (side in 1..2) {
+            assertEquals(Cut.Bad(CutProblem.Empty(1, 1)), SheetCutter.fromSheets(listOf(picture(side, side))))
+            assertTrue(SheetCutter.fromPictures(listOf(picture(side, side))) is Cut.Bad)
+        }
+        assertEquals(Cut.Bad(CutProblem.Empty(2, 1)), SheetCutter.fromSheets(listOf(sheet(), picture(1, 1))))
+        assertTrue(SheetCutter.fromSheets(listOf(picture(3, 3))) is Cut.Bad)
+    }
+
     @Test fun `a sheet becomes 9 frames with the background gone`() {
         val frames = ok(SheetCutter.fromSheets(listOf(sheet())))
         assertEquals(9, frames.size)

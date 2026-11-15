@@ -151,15 +151,26 @@ class YourAiViewModel @Inject constructor(
         val files = s.images
         cutting = viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
-                val maxPx = if (added is Added.Sets) SHEET_PX else PICTURE_PX
-                val pictures = files.mapIndexed { i, f -> readArgb(f, maxPx) ?: return@withContext Result.failure<Cut.Ok>(Problem(wontOpenProblem(i + 1))) }
-                when (val cut = when (added) {
-                    is Added.Sets -> SheetCutter.fromSheets(pictures)
-                    is Added.Singles -> SheetCutter.fromPictures(pictures)
-                    else -> SheetCutter.backgroundsOnly(pictures)
-                }) {
-                    is Cut.Ok -> Result.success(cut)
-                    is Cut.Bad -> Result.failure(Problem(cutProblem(cut.problem)))
+                // The pictures are kept on disk and cut again at every open of the builder, so one the cutter can't
+                // take (or too many for memory) must end as a problem with Remove, never as a crash that comes back
+                try {
+                    val maxPx = if (added is Added.Sets) SHEET_PX else PICTURE_PX
+                    val pictures = files.mapIndexed { i, f -> readArgb(f, maxPx) ?: return@withContext Result.failure<Cut.Ok>(Problem(wontOpenProblem(i + 1))) }
+                    when (val cut = when (added) {
+                        is Added.Sets -> SheetCutter.fromSheets(pictures)
+                        is Added.Singles -> SheetCutter.fromPictures(pictures)
+                        else -> SheetCutter.backgroundsOnly(pictures)
+                    }) {
+                        is Cut.Ok -> Result.success(cut)
+                        is Cut.Bad -> Result.failure(Problem(cutProblem(cut.problem)))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Stats.error("pictures not cut", e)
+                    Result.failure(Problem(wontOpenProblem(1)))
+                } catch (_: OutOfMemoryError) {
+                    Result.failure(Problem(wontOpenProblem(1)))
                 }
             }
             result.onSuccess { cut ->

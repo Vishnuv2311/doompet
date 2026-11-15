@@ -24,6 +24,12 @@ class SceneDraftTest {
         assertEquals("Test", ok("Here is your scene:\n```json\n$text\n```\nSay next when ready.").scene.name)
     }
 
+    // A zip's plan is kept on disk and read at every open of the builder, so this crashed it each time
+    @Test fun `brackets nested far too deep are a problem, not a crash`() {
+        assertTrue(bad("{\"a\":" + "[".repeat(200_000) + "}").isNotEmpty())
+        assertTrue(bad("{\"frames\":" + "[".repeat(200_000) + "]".repeat(200_000) + "}").isNotEmpty())
+    }
+
     @Test fun `words with no JSON are a problem, not a crash`() {
         assertTrue(bad("not json at all").isNotEmpty())
         assertTrue(bad("{ this is broken").isNotEmpty())

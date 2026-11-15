@@ -30,6 +30,10 @@ fun readSceneText(pasted: String): SceneText {
         Json.parseToJsonElement(pasted.substring(start, end + 1)) as? JsonObject
     } catch (_: SerializationException) {
         null
+    } catch (_: StackOverflowError) {
+        // Brackets nested thousands deep: the parser recurses once per bracket. The text is kept on disk (a shared
+        // zip's plan), so a crash here came back at every open of the builder.
+        null
     } ?: return SceneText.Bad(listOf(NOT_A_SCENE))
     val frames = root["frames"] as? JsonArray ?: return SceneText.Bad(listOf(str(R.string.scene_draft_it_has_no_list_of)))
     val named = JsonArray(frames.indices.map { JsonPrimitive("f%03d.webp".format(it)) })

@@ -33,6 +33,8 @@ object SheetCutter {
         val cells = mutableListOf<Piece>()
         sheets.forEachIndexed { i, sheet ->
             if (sheet.w.toFloat() / sheet.h !in 0.8f..1.25f) return Cut.Bad(CutProblem.NotSquare(i + 1))
+            // Too small to hold 3 by 3 squares (a 1 px picture): there's no line to cut at, so nothing is drawn in it
+            if (sheet.w < 3 || sheet.h < 3) return Cut.Bad(CutProblem.Empty(i + 1, 1))
             val keyed = keyOut(sheet) ?: return Cut.Bad(CutProblem.NotPlain(i + 1))
             val xs = splits(columnCounts(keyed, 0, 0, keyed.w, keyed.h))
             val ys = splits(rowCounts(keyed, 0, 0, keyed.w, keyed.h))
