@@ -86,8 +86,10 @@ nonisolated struct Ledger {
     func recordHit(_ n: Int, at now: Date) -> Int {
         let hits = max(hits(on: now), n)
         let day = Self.dayKey(now, calendar: calendar)
-        defaults.set(day, forKey: Key.hitsDay)
+        // The count before its day: stopped between the two, a new day reads 0 hits (its mark fires again later),
+        // never yesterday's count under today's date, which could read as dead
         defaults.set(hits, forKey: Key.hits)
+        defaults.set(day, forKey: Key.hitsDay)
         if CatDay(hits: hits, limitMinutes: limitMinutes).dead { defaults.set(day, forKey: Key.lastDeadDay) }
         return hits
     }
