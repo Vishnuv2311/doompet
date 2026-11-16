@@ -13,11 +13,13 @@ struct AppsScreen: View {
     @State private var minutes: Int
     @State private var picking = false
     @Environment(\.dismiss) private var dismiss
+    private let showsEarlier: Bool
 
     init(mode: Mode, selection: FamilyActivitySelection, minutes: Int,
          onDone: @escaping (FamilyActivitySelection, Int) -> Void) {
         self.mode = mode
         self.onDone = onDone
+        showsEarlier = PicksCopy.showsEarlierLine(inSetup: mode == .onboarding, setupStart: Ledger.shared.setupStart(on: .now))
         _selection = State(initialValue: selection)
         _minutes = State(initialValue: minutes)
     }
@@ -60,7 +62,7 @@ struct AppsScreen: View {
                 }
             }
             .padding(.top, 18)
-            HitsCard(minutes: minutes, count: count)
+            HitsCard(minutes: minutes, count: count, showsEarlier: showsEarlier)
                 .padding(.top, 18)
         } actions: {
             Button(mode == .onboarding ? "Continue" : "Save") { onDone(selection, minutes) }
@@ -108,6 +110,7 @@ private struct PicksCard: View {
 private struct HitsCard: View {
     let minutes: Int
     let count: Int
+    let showsEarlier: Bool
 
     var body: some View {
         let hits = CatDay(hits: 0, limitMinutes: minutes).limitHits
@@ -121,7 +124,7 @@ private struct HitsCard: View {
             }
             .accessibilityHidden(true)
             Text(PicksCopy.hitsLine(minutes)).tSm(.t1)
-            Text(PicksCopy.endLine(minutes, count: count) + " " + PicksCopy.earlierLine).tSm()
+            Text(PicksCopy.endLine(minutes, count: count) + (showsEarlier ? " " + PicksCopy.earlierLine : "")).tSm()
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

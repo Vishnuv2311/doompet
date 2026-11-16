@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import DoomPet
 
@@ -28,5 +29,12 @@ struct PicksCopyTests {
     /// The marks count from midnight, so the screen says so before the person taps Continue
     @Test func earlierMinutesCount() {
         #expect(PicksCopy.earlierLine == "Minutes already spent today count too.")
+    }
+
+    /// IOS-09: setup said it, but on setup day the count starts at the setup minute
+    @Test func earlierLineOnlyAfterSetupDay() {
+        #expect(!PicksCopy.showsEarlierLine(inSetup: true, setupStart: nil))
+        #expect(!PicksCopy.showsEarlierLine(inSetup: false, setupStart: .now))
+        #expect(PicksCopy.showsEarlierLine(inSetup: false, setupStart: nil))
     }
 }

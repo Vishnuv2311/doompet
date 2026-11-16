@@ -24,6 +24,10 @@ nonisolated enum PicksCopy {
     // The marks count the day from midnight, so time already spent today hurts Cat as soon as the limit is set
     static let earlierLine = "Minutes already spent today count too."
 
+    /// Whether earlierLine is true. Not in setup, which makes today setup day, nor on setup day ([setupStart] is the setup
+    /// minute then): until midnight the count starts at that minute, so the minutes before it don't count.
+    static func showsEarlierLine(inSetup: Bool, setupStart: Date?) -> Bool { !inSetup && setupStart == nil }
+
     static func endLine(_ minutes: Int, count: Int) -> String {
         let lock = switch count {
         case ...1: "it locks"
