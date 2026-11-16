@@ -99,6 +99,20 @@ test("a flagged handle is refused", async () => {
   assert.equal((await db.collection("users").doc(uid).get()).get("handle"), undefined);
 });
 
+// BUG-51: moderation ran first on every call, so one account could loop it
+test("moderation isn't asked for a handle someone holds, nor for the caller's own again", async () => {
+  await setTerms();
+  let asked = 0;
+  const counting = deps(async () => { asked++; return false; });
+  const uid = await newUser(0);
+  const h = handle();
+  await joinMarket(counting, uid, { handle: h, termsVersion: 2 });
+  assert.equal(asked, 1);
+  assert.equal(await code(joinMarket(counting, await newUser(0), { handle: h, termsVersion: 2 })), "already-exists");
+  assert.deepEqual(await joinMarket(counting, uid, { handle: h, termsVersion: 2 }), { handle: h });
+  assert.equal(asked, 1);
+});
+
 test("changing handle frees the old one and renames live listings", async () => {
   await setTerms();
   const uid = await newUser(0);

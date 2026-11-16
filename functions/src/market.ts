@@ -49,11 +49,16 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
   if (!HANDLE.test(handle)) throw new HttpsError("invalid-argument", "Use 3 to 20 letters, numbers, dots or underscores");
   const accepted = data.termsVersion;
   if (!whole(accepted)) throw new HttpsError("invalid-argument", "Accept the terms");
-  if (reservedHandle(handle) || (await deps.flagged({ text: handle }))) throw new HttpsError("invalid-argument", "Pick another handle");
+  if (reservedHandle(handle)) throw new HttpsError("invalid-argument", "Pick another handle");
 
   const { db } = deps;
   const userRef = db.collection("users").doc(uid);
   const claim = db.collection("handles").doc(handle);
+  // Before moderation, which is a paid call that shares its rate limit with paid jobs: a handle someone else holds is
+  // refused at once (the transaction below checks again), and the caller's own was screened when they claimed it
+  const held = await claim.get();
+  if (held.exists && held.get("uid") !== uid) throw new HttpsError("already-exists", "That handle is taken");
+  if (!held.exists && (await deps.flagged({ text: handle }))) throw new HttpsError("invalid-argument", "Pick another handle");
   const releasing = await db.runTransaction(async (tx) => {
     await refuseDeleted(tx, db, uid);
     const config = parseMarketConfig((await tx.get(db.collection("config").doc("market"))).data());
