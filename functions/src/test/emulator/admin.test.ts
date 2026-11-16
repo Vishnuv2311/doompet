@@ -7,7 +7,9 @@ const deps: AdminDeps = { db, bucket, now: () => 1_800_000_000_000 };
 const boss = { uid: "boss", token: { admin: true } };
 const fake: Record<string, Op> = {
   read: { write: false, run: async () => ({ n: 1 }) },
-  save: { write: true, run: async (_d, _i, ctx) => { ctx.note({ before: 1 }); return { ok: true }; } },
+  save: { write: true, run: async (_d, i, ctx) => { ctx.target(String(i.id)); ctx.note({ before: 1 }); return { ok: true }; } },
+  // Takes no id, so whatever the input carries isn't its target
+  config: { write: true, run: async () => ({ ok: true }) },
 };
 
 test("a signed-out or plain account is refused before any operation runs", async () => {
@@ -23,6 +25,14 @@ test("a write leaves one log entry and a read leaves none", async () => {
   const log = await db.collection("adminLog").get();
   assert.equal(log.size, 1);
   assert.deepEqual({ ...log.docs[0].data(), at: 0 }, { at: 0, by: "boss", op: "save", target: "x1", before: 1 });
+});
+
+// BUG-50: the entry named input.id ?? input.jobId, whatever the operation had checked or written
+test("the log names only the target the operation checked", async () => {
+  await runAdmin(deps, boss, { op: "config", id: { not: "an id" }, jobId: "someone-else" }, fake);
+  const log = (await db.collection("adminLog").get()).docs.map((d) => d.data()).filter((l) => l.op === "config");
+  assert.equal(log.length, 1);
+  assert.equal(log[0].target, null);
 });
 
 test("a failed write logs nothing", async () => {

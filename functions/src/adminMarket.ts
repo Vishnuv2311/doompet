@@ -98,8 +98,10 @@ function sentProblem(edits: Record<string, unknown>, shelves: Set<string>): stri
 const decide: Op = {
   write: true,
   async run({ db }, input, ctx) {
-    const ref = db.doc(`submissions/${idOf(input)}`);
-    const status = await db.runTransaction(async (tx) => {
+    const id = idOf(input);
+    ctx.target(id);
+    const ref = db.doc(`submissions/${id}`);
+    const set = await db.runTransaction(async (tx) => {
       const [sub, config] = await Promise.all([tx.get(ref), tx.get(db.doc("config/market"))]);
       if (!sub.exists) throw new HttpsError("not-found", "That submission isn't there.");
       const stored = sub.data()!;
@@ -107,20 +109,24 @@ const decide: Op = {
       if (stored.status !== "waiting" && !(stuck && input.status === "refused")) throw noLonger();
       const problem = decisionProblem(input, stored, shelvesOf(config.data()));
       if (problem) throw bad(problem);
-      tx.update(ref, { status: input.status, ...given(input, input.status === "refused" ? ["reason", "note"] : ["note", ...EDITS]) });
-      return input.status;
+      const fields = { status: input.status, ...given(input, input.status === "refused" ? ["reason", "note"] : ["note", ...EDITS]) };
+      tx.update(ref, fields);
+      return fields;
     });
-    ctx.note({ status });
+    ctx.note({ status: set.status, after: set });
     return OK;
   },
 };
 
 const fixSubmission: Op = {
   write: true,
-  async run({ db }, input) {
-    const ref = db.doc(`submissions/${idOf(input)}`);
+  async run({ db }, input, ctx) {
+    const id = idOf(input);
+    ctx.target(id);
+    const ref = db.doc(`submissions/${id}`);
     const edits = given(input, EDITS);
     if (Object.keys(edits).length === 0) throw bad(NOTHING);
+    ctx.note({ after: edits });
     await db.runTransaction(async (tx) => {
       const [sub, config] = await Promise.all([tx.get(ref), tx.get(db.doc("config/market"))]);
       if (!sub.exists) throw new HttpsError("not-found", "That submission isn't there.");
@@ -138,8 +144,11 @@ const BACK: Record<string, string> = { not_checked: "checking", no_handle: "wait
 
 const requeue: Op = {
   write: true,
-  async run({ db }, input) {
-    const ref = db.doc(`submissions/${idOf(input)}`);
+  async run({ db }, input, ctx) {
+    const id = idOf(input);
+    ctx.target(id);
+    ctx.note({ after: { status: input.to } });
+    const ref = db.doc(`submissions/${id}`);
     await db.runTransaction(async (tx) => {
       const sub = await tx.get(ref);
       if (!sub.exists) throw new HttpsError("not-found", "That submission isn't there.");
@@ -176,10 +185,13 @@ const listings: Op = {
 
 const editListing: Op = {
   write: true,
-  async run({ db }, input) {
-    const ref = db.doc(`listings/${listingId(input)}`);
+  async run({ db }, input, ctx) {
+    const id = listingId(input);
+    ctx.target(id);
+    const ref = db.doc(`listings/${id}`);
     const edits = given(input, ["rank", "sets"]);
     if (Object.keys(edits).length === 0) throw bad(NOTHING);
+    ctx.note({ after: edits });
     await db.runTransaction(async (tx) => {
       const [snap, config] = await Promise.all([tx.get(ref), tx.get(db.doc("config/market"))]);
       if (!snap.exists) throw noListing();
@@ -195,8 +207,10 @@ const editListing: Op = {
 
 const removeListing: Op = {
   write: true,
-  async run({ db }, input) {
-    const ref = db.doc(`listings/${listingId(input)}`);
+  async run({ db }, input, ctx) {
+    const id = listingId(input);
+    ctx.target(id);
+    const ref = db.doc(`listings/${id}`);
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) throw noListing();

@@ -43,9 +43,11 @@ const thread: Op = {
 
 const reply: Op = {
   write: true,
-  async run({ db }, input) {
+  async run({ db }, input, ctx) {
     const { id, replyId, text } = input as Partial<ReplyInput>;
     const tid = threadId(id);
+    // The reply's text isn't logged: it is in the thread
+    ctx.target(tid);
     if (typeof replyId !== "string" || !isId(replyId)) throw bad();
     if (typeof text !== "string") throw bad();
     const trimmed = text.trim();
@@ -65,10 +67,13 @@ const reply: Op = {
 
 const setThreadStatus: Op = {
   write: true,
-  async run({ db }, input) {
-    const ref = db.collection("feedback").doc(threadId(input.id));
+  async run({ db }, input, ctx) {
+    const tid = threadId(input.id);
+    ctx.target(tid);
+    const ref = db.collection("feedback").doc(tid);
     const status = input.status;
     if (typeof status !== "string" || !STATUSES.includes(status)) throw bad();
+    ctx.note({ after: { status } });
     try {
       await ref.update({ status });
     } catch (e) {
@@ -95,10 +100,12 @@ const sceneReports: Op = {
 
 const markSceneReport: Op = {
   write: true,
-  async run({ db }, input) {
+  async run({ db }, input, ctx) {
     const { jobId, reviewed } = input as Partial<MarkSceneReportInput>;
     if (typeof jobId !== "string" || jobId.length < 1 || jobId.length > 128 || jobId.includes("/")) throw bad();
     if (typeof reviewed !== "boolean") throw bad();
+    ctx.target(jobId);
+    ctx.note({ after: { reviewed } });
     const ref = db.collection("sceneReports").doc(jobId);
     // Read and marked together, so a report filed meanwhile is either in reviewedTotal or opens the report again
     await db.runTransaction(async (tx) => {

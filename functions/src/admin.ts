@@ -12,7 +12,8 @@ type Bucket = ReturnType<ReturnType<typeof getStorage>["bucket"]>;
 
 export type AdminDeps = { db: Firestore; bucket: Bucket; now(): number };
 export type Auth = { uid: string; token: Record<string, unknown> } | undefined;
-export type Ctx = { by: string; note(extra: Record<string, unknown>): void };
+// note: what the log entry adds (the values set). target: the id the operation checked and wrote to, which the entry names.
+export type Ctx = { by: string; note(extra: Record<string, unknown>): void; target(id: string): void };
 export type Op = { write: boolean; run(deps: AdminDeps, input: Record<string, unknown>, ctx: Ctx): Promise<unknown> };
 
 // The callable framework decodes the ID token without checking revocation, so the admin function checks it itself:
@@ -41,9 +42,11 @@ export async function runAdmin(deps: AdminDeps, auth: Auth, data: unknown, ops: 
   if (typeof name !== "string" || !Object.hasOwn(ops, name)) throw new HttpsError("invalid-argument", "That isn't something the admin can do.");
   const op = ops[name];
   const extra: Record<string, unknown> = {};
-  const result = await op.run(deps, input, { by: auth.uid, note: (e) => Object.assign(extra, e) });
+  // Only an id the operation itself checked is named; the raw input's could be anything, or not the one written
+  let target: string | null = null;
+  const ctx: Ctx = { by: auth.uid, note: (e) => Object.assign(extra, e), target: (id) => { target = id; } };
+  const result = await op.run(deps, input, ctx);
   if (op.write) {
-    const target = input.id ?? input.jobId ?? null;
     await deps.db.collection("adminLog").add({ ...extra, at: Timestamp.fromMillis(deps.now()), by: auth.uid, op: name, target });
   }
   return result;

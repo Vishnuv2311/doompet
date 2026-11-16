@@ -52,6 +52,10 @@ test("approving writes the status and the edits in one write", async () => {
   const s = (await db.doc("submissions/s1").get()).data()!;
   assert.deepEqual([s.status, s.name, s.sets, s.rank], ["approved", "Wet Cat", ["animals"], 3]);
   assert.equal("reason" in s, false);
+  // BUG-50: the log says what the decision set, under the id that was checked
+  const log = (await db.collection("adminLog").get()).docs.map((d) => d.data()).find((l) => l.op === "decide")!;
+  assert.equal(log.target, "s1");
+  assert.deepEqual(log.after, { status: "approved", name: "Wet Cat", sets: ["animals"], rank: 3 });
 });
 
 test("a shelf that doesn't exist stops an approval and changes nothing", async () => {
@@ -160,6 +164,8 @@ test("a live listing's rank and shelves can change; a shelf that doesn't exist i
   await run({ op: "editListing", id: "l1", rank: 4, sets: ["animals"] });
   const d = (await db.doc("listings/l1").get()).data()!;
   assert.deepEqual([d.rank, d.sets, d.name], [4, ["animals"], "Cat"]);
+  const log = (await db.collection("adminLog").get()).docs.map((x) => x.data()).filter((l) => l.op === "editListing");
+  assert.deepEqual(log.map((l) => [l.target, l.after]), [["l1", { rank: 4, sets: ["animals"] }]]);
   await assert.rejects(run({ op: "editListing", id: "l1", sets: ["gone"] }), { code: "invalid-argument" });
   await assert.rejects(run({ op: "editListing", id: "l1", rank: 1.5 }), { code: "invalid-argument" });
   assert.equal((await db.doc("listings/l1").get()).get("rank"), 4);
