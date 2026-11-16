@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui.home
 
+import android.animation.ValueAnimator
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -72,6 +73,17 @@ class PetSizeSheetTest {
         }
         val first = sample()
         rule.mainClock.advanceTimeBy(4_000)
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            // Remove animations is on, as on CI's emulator: the reel skips its pan on purpose,
+            // so the landscape holds still, playing or not. (An assumption would show as a failure in AGP's report.)
+            assertEquals(first, sample())
+            rule.onNodeWithContentDescription("Pause preview").performClick()
+            rule.mainClock.advanceTimeBy(3_000)
+            rule.onNodeWithContentDescription("Play preview").performClick()
+            rule.mainClock.advanceTimeBy(3_000)
+            assertEquals(first, sample())
+            return
+        }
         assertNotEquals(first, sample())
         rule.onNodeWithContentDescription("Pause preview").performClick()
         rule.mainClock.advanceTimeBy(100)
