@@ -59,7 +59,7 @@ struct RootView: View {
             model.refresh()
             // Again just after midnight, so a screen left open rolls over to the new day
             while !Task.isCancelled {
-                let midnight = Calendar.current.nextDate(after: .now, matching: DateComponents(hour: 0, minute: 0),
+                let midnight = Calendar.autoupdatingCurrent.nextDate(after: .now, matching: DateComponents(hour: 0, minute: 0),
                                                          matchingPolicy: .nextTime) ?? .now.addingTimeInterval(3600)
                 try? await Task.sleep(for: .seconds(max(midnight.timeIntervalSinceNow, 0) + 1))
                 model.refresh()

@@ -25,7 +25,7 @@ nonisolated enum HomeCopy {
 
     static func obituary(limitMinutes: Int) -> String { "\(limitMinutes) minutes. Back at midnight." }
 
-    static func date(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+    static func date(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .autoupdatingCurrent) -> String {
         date.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.abbreviated).day().month(.abbreviated))
     }
 }

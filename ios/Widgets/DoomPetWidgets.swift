@@ -29,7 +29,7 @@ struct CatProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<CatEntry>) -> Void) {
         Manrope.register()
         let ledger = Ledger.shared
-        let entries = WidgetFace.dates(after: .now, calendar: .current).map { CatEntry(date: $0, face: .make(ledger: ledger, at: $0)) }
+        let entries = WidgetFace.dates(after: .now, calendar: .autoupdatingCurrent).map { CatEntry(date: $0, face: .make(ledger: ledger, at: $0)) }
         completion(Timeline(entries: entries, policy: .never))
     }
 }

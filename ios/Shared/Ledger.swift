@@ -7,7 +7,7 @@ nonisolated struct Ledger {
     static let appGroup = "group.dev.vishnuv.realitycheck"
     static let defaultMinutes = 45
 
-    static var shared: Ledger { Ledger(defaults: UserDefaults(suiteName: appGroup)!, calendar: .current) }
+    static var shared: Ledger { Ledger(defaults: UserDefaults(suiteName: appGroup)!, calendar: .autoupdatingCurrent) }
 
     private let defaults: UserDefaults
     private let calendar: Calendar

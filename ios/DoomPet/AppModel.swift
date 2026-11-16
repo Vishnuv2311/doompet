@@ -101,7 +101,7 @@ final class AppModel {
         #endif
         guard onboarded, case .alive = homeState else { return false }
         guard ReviewRule.due(setupAt: ledger.setupAt, now: now, lastDeadDay: ledger.lastDeadDay, catAlive: true,
-                             asks: reviews.count, lastAsked: reviews.last, calendar: .current) else { return false }
+                             asks: reviews.count, lastAsked: reviews.last, calendar: .autoupdatingCurrent) else { return false }
         reviews.record(now)
         return true
     }
@@ -114,7 +114,7 @@ final class AppModel {
         #endif
         guard onboarded, case .alive = homeState else { return false }
         guard GoodMorning.due(setupAt: ledger.setupAt, now: now, lastDeadDay: ledger.lastDeadDay, catAlive: true,
-                              lastShown: reviews.greeted, calendar: .current) else { return false }
+                              lastShown: reviews.greeted, calendar: .autoupdatingCurrent) else { return false }
         reviews.greet(now)
         return true
     }

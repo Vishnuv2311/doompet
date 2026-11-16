@@ -234,7 +234,7 @@ private struct MinutesToday: View {
 
     private var report: some View {
         // No devices: only this iPhone, where the hits are counted
-        let today = Calendar.current.dateInterval(of: .day, for: .now)!
+        let today = Calendar.autoupdatingCurrent.dateInterval(of: .day, for: .now)!
         return DeviceActivityReport(.totalActivity, filter: DeviceActivityFilter(
             segment: .daily(during: today), applications: selection.applicationTokens,
             categories: selection.categoryTokens, webDomains: selection.webDomainTokens))

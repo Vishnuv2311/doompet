@@ -44,7 +44,7 @@ struct LimitKeeper {
     /// Setup day's marks, from the setup minute; on any other day there are none
     private static func monitorSetup(_ setupStart: Date?, _ selection: FamilyActivitySelection, minutes: Int,
                                      center: DeviceActivityCenter) throws {
-        guard let setupStart, let schedule = LimitPlan.setupSchedule(from: setupStart, calendar: .current) else {
+        guard let setupStart, let schedule = LimitPlan.setupSchedule(from: setupStart, calendar: .autoupdatingCurrent) else {
             center.stopMonitoring([LimitPlan.setupActivity])
             return
         }
