@@ -222,6 +222,14 @@ object PetWidgets {
 
 // What the launcher calls: widgets added, resized, removed
 class PetWidgetReceiver : AppWidgetProvider() {
+    // Exported for the launcher, so any app can send it an update. On Android 8 to 12 the first read of the extras
+    // loads them all, and one holding a class this app doesn't have throws, which would take the process (the reel
+    // service with it) down. Such an intent isn't the launcher's, so it is dropped. From Android 13 extras load lazily.
+    override fun onReceive(context: Context, intent: Intent) {
+        if (!extrasReadable(intent)) return
+        super.onReceive(context, intent)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         PetWidgets.forget()
         PetWidgets.refresh(context)
@@ -241,6 +249,9 @@ class PetWidgetReceiver : AppWidgetProvider() {
         PetWidgets.bookMidnight(context)
     }
 }
+
+// Whether the intent's extras can be read; a bundle that won't unparcel (BadParcelableException, a missing class) can't
+internal fun extrasReadable(intent: Intent): Boolean = runCatching { intent.extras?.size() }.isSuccess
 
 // The app's own broadcasts (not exported): the midnight alarm and "the widget was added"
 class PetWidgetEvents : BroadcastReceiver() {
