@@ -115,7 +115,7 @@ export function AppConfig() {
       <Field label="Code address" hint="Where About's Read the code card opens. Leave empty to use the app's own address." problem={repoProblem}>
         <input aria-label="Code address" className={INPUT} value={repo} placeholder="https://github.com/Vishnuv2311/RealityCheck" onChange={(e) => edit(() => setRepo(e.target.value))} />
       </Field>
-      <p className="text-xs text-stone-600">A version number is the app's versionCode (6 is "2.0"). Phones pick up a change within about 12 hours.</p>
+      <p className="text-xs text-stone-600">A version number is the app's versionCode, as Play Console lists it. Phones pick up a change within about 12 hours.</p>
 
       <div className="my-4">
         <ProblemLine problem={problem} />
