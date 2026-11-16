@@ -74,7 +74,8 @@ class AccountDeleter @Inject constructor(private val account: Account, private v
             market.forgetAccount()
             ourAi.forgetAccount()
         }
-        override suspend fun signOut() = account.signOut()
+        // The server has deleted the account's document; emptying its push token would write it again
+        override suspend fun signOut() = account.signOut(forgetPush = false)
     }
 
     init {

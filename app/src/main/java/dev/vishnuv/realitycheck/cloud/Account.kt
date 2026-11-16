@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import dev.vishnuv.realitycheck.stats.StatEvent
 import dev.vishnuv.realitycheck.stats.Stats
 
@@ -107,7 +108,19 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
         Stats.log(StatEvent.SignedIn)
     }
 
-    suspend fun signOut() {
+    // [forgetPush]: empty the account's push token first, so its job and market pushes stop reaching this phone (the rules
+    // let the app write only a string there, and the server skips an empty one). Not after deleting the account: its
+    // document is gone by then, and the write would make it again. Offline, the write waits in Firestore's queue under
+    // this account; signing out doesn't wait for it longer than FORGET_PUSH_MS.
+    suspend fun signOut(forgetPush: Boolean = true) {
+        val uid = uid
+        if (forgetPush && uid != null) {
+            // So signing in to this account again saves the token again
+            prefs.edit().remove(SAVED_TOKEN).apply()
+            withTimeoutOrNull(FORGET_PUSH_MS) {
+                runCatching { userDoc(uid).set(mapOf("fcmToken" to ""), SetOptions.merge()).await() }
+            }
+        }
         auth.signOut()
         runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
     }
@@ -131,6 +144,7 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
 
     private companion object {
         const val SAVED_TOKEN = "saved_token"
+        const val FORGET_PUSH_MS = 5_000L
         // deleteAccount's timeoutSeconds in functions/src/index.ts
         const val DELETE_TIMEOUT_S = 300L
     }

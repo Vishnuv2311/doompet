@@ -59,7 +59,8 @@ const uploadPath = (uid: string, jobId: string) => `uploads/${uid}/${jobId}`;
 // A data message to the user's phone; the app downloads the images itself
 async function notify(uid: string, jobId: string, status: string, type = "job") {
   const token = (await db.collection("users").doc(uid).get()).get("fcmToken");
-  if (typeof token !== "string") return;
+  // Empty: the app signed out of this account (Account.signOut)
+  if (typeof token !== "string" || !token) return;
   await getMessaging()
     .send({ token, data: { type, jobId, status }, android: { priority: "high" } })
     .catch((e) => logger.warn("Push failed", { jobId, error: e instanceof Error ? e.name : "unknown", code: (e as { code?: unknown })?.code }));
@@ -327,7 +328,8 @@ const market = () => import("./market");
 // app saves a fresh one on its next start). A passing failure throws: notices are at-least-once, so the caller retries.
 async function notifyMarket(uid: string, submissionId: string, status: string) {
   const token = (await db.collection("users").doc(uid).get()).get("fcmToken");
-  if (typeof token !== "string") return;
+  // Empty: the app signed out of this account (Account.signOut)
+  if (typeof token !== "string" || !token) return;
   try {
     await getMessaging().send({ token, data: { kind: "market", submissionId, status }, android: { priority: "high" } });
   } catch (e) {
