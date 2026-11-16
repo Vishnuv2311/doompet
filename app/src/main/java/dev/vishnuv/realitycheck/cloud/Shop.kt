@@ -101,6 +101,14 @@ private val REDEEM_RETRY_MS = listOf(5_000L, 20_000L, 60_000L)
 internal fun redeemRetryable(functionsCode: String?): Boolean =
     functionsCode !in setOf("INVALID_ARGUMENT", "PERMISSION_DENIED", "FAILED_PRECONDITION", "UNAUTHENTICATED")
 
+// Whether the account signed in now ([uid]) may redeem a purchase Play holds with this tag; buy() tags each purchase
+// with accountTag. One another account made on this phone is refused by the server as not this account's, so it isn't
+// sent: it waits for that account to sign in here again. One without a tag (none comes from buy()) is the server's to judge.
+internal fun mayRedeem(tag: String?, uid: String?): Boolean = tag == null || (uid != null && tag == Shop.accountTag(uid))
+
+// When the only purchases waiting are another account's, nothing is on its way to this one: "credits on the way" goes
+internal fun noteWithoutOthers(note: ShopNote?): ShopNote? = if (note == ShopNote.Redeem) null else note
+
 // The app coming back looks for unredeemed purchases at most this often
 internal const val RETURN_CHECK_MS = 60_000L
 
@@ -250,8 +258,10 @@ class Shop @Inject constructor(@ApplicationContext context: Context, private val
 
     // Each purchase is redeemed on its own, so one waiting to try again doesn't hold up the next
     private fun redeem(purchases: List<Purchase>) = scope.launch {
-        for (purchase in purchases) {
-            if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) continue
+        val paid = purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        val (mine, others) = paid.partition { mayRedeem(it.accountIdentifiers?.obfuscatedAccountId, account.uid) }
+        if (mine.isEmpty() && others.isNotEmpty()) _message.update(::noteWithoutOthers)
+        for (purchase in mine) {
             val productId = purchase.products.firstOrNull() ?: continue
             // Only touched on the main thread (the scope's dispatcher). The token stays in it through the retries, so
             // a start or a return meanwhile doesn't redeem it a second time.
