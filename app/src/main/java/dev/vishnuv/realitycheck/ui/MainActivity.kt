@@ -1,5 +1,6 @@
 package dev.vishnuv.realitycheck.ui
 
+import dev.vishnuv.realitycheck.util.ForeignReads
 import dev.vishnuv.realitycheck.util.isSharedByAnotherApp
 import dev.vishnuv.realitycheck.util.str
 import android.Manifest
@@ -513,7 +514,7 @@ class MainViewModel @Inject constructor(
             // Another app's provider may never answer: the read gives up after IMPORT_TIMEOUT_MS
             val result = withContext(Dispatchers.IO) {
                 withTimeoutOrNull(IMPORT_TIMEOUT_MS) {
-                    runInterruptible {
+                    runInterruptible(ForeignReads) {
                         runCatching { context.contentResolver.openInputStream(uri)?.use { PackReader.read(it) } }.getOrNull()
                     }
                 } ?: PackRead.Rejected("couldn't open the file", PackProblem.DAMAGED)

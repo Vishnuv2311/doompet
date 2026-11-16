@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.annotation.WorkerThread
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.vishnuv.realitycheck.pack.ZipImages
+import dev.vishnuv.realitycheck.util.ForeignReads
 import dev.vishnuv.realitycheck.util.isSharedByAnotherApp
 import java.io.File
 import java.util.UUID
@@ -49,7 +50,7 @@ class ImageInbox @Inject constructor(@ApplicationContext private val context: Co
             if (_images.value.size >= MAX_IMAGES || used >= MAX_TOTAL_BYTES) break
             val target = File(dir, "$INCOMING${UUID.randomUUID()}")
             val copied = withTimeoutOrNull(READ_TIMEOUT_MS) {
-                runInterruptible { runCatching { copy(context.contentResolver, uri, target, minOf(MAX_BYTES, MAX_TOTAL_BYTES - used)) }.getOrNull() }
+                runInterruptible(ForeignReads) { runCatching { copy(context.contentResolver, uri, target, minOf(MAX_BYTES, MAX_TOTAL_BYTES - used)) }.getOrNull() }
             } == true
             if (!copied) {
                 target.delete()
