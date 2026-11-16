@@ -9,6 +9,10 @@ on:
   workflow_dispatch:
   workflow_call:
 
+# The token only reads the code; nothing here writes to the repository
+permissions:
+  contents: read
+
 # github.workflow is the caller's name when called, so a release's own run never cancels a push run, or the reverse
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -132,7 +136,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
-      - run: npm install -g firebase-tools
+      # Pinned, so a breaking release of the CLI can't fail every run (15.18.0 ran this suite on 16 Nov)
+      - run: npm install -g firebase-tools@15.18.0
       - run: npm run test:emulator
         env:
           JAVA_HOME_21: ${{ env.JAVA_HOME }}
