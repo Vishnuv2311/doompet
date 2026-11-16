@@ -706,8 +706,9 @@ class MainActivity : ComponentActivity() {
         savingPack = savedInstanceState?.getString(SAVING_PACK)
         importLeavesBuilder = savedInstanceState?.getBoolean(IMPORT_LEAVES_BUILDER) == true
         window.setBackgroundDrawable(ColorDrawable(windowBackground(startDark)))
-        // After a rotation the intent is the one that started the activity; its route is already on the saved stack
-        if (savedInstanceState == null) followIntent(intent)
+        // After a rotation the intent is the one that started the activity; its route is already on the saved stack.
+        // Reopened from Recents after Back closed it, Android starts it again with that same old intent; nothing new was asked.
+        if (followsStartIntent(savedInstanceState != null, intent?.flags ?: 0)) followIntent(intent)
         // A scene the user chose to add that couldn't be installed
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -1457,6 +1458,11 @@ private const val SCREEN_OUT_MS = 200
 private const val STILL_WARM_MS = 1_500L
 // How long a shared pack's provider gets to hand over the file
 private const val IMPORT_TIMEOUT_MS = 60_000L
+
+// Whether a fresh onCreate follows its intent's asks: not after a rotation or process death (restored), and not when
+// Recents started it again with the intent it was first opened with (a notice, a share, a file)
+internal fun followsStartIntent(restored: Boolean, flags: Int): Boolean =
+    !restored && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 // A happy moment's screen change and animation finish before Play's review sheet comes up
 private const val REVIEW_SETTLE_MS = 1_200L
 
