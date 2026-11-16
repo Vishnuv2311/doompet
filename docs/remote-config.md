@@ -2,7 +2,7 @@
 
 Two Firestore documents that steer copies of the Android app already on phones, with no app release. Anyone can read them (`firebase/firestore.rules`); no client can write them. Edit them in the Firebase console or from the admin website.
 
-The app reads both when it opens (at most every 6 hours) and twice a day in the background (`health/DailyCheck`). It caches the last answer in `filesDir/remote/`, so a change reaches a phone within about 12 hours, or at once if the user opens the app after the 6-hour spacing. A missing document means "use the built-in values". A field that is missing, of the wrong type or out of range also keeps its built-in value. A typo can't stop counting or lock anyone out, except through a wrong `minVersion` number itself.
+The app reads both when it opens (at most every 6 hours) and twice a day in the background (`health/DailyCheck`). It caches the last answer in `filesDir/remote/`, so a change reaches a phone within about 12 hours, or at once if the user opens the app after the 6-hour spacing. A missing document means "use the built-in values". A field that is missing, of the wrong type or out of range also keeps its built-in value. A typo can't stop counting or lock anyone out, except through a wrong `minVersion` number itself; while the update screen shows, the app reads again every minute, so a corrected number lifts it within a minute.
 
 ## Access
 

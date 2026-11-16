@@ -22,6 +22,15 @@ class RefreshDueTest {
         assertTrue(refreshDue(now, lastRead = readLongAgo, lastTry = now - RETRY_AFTER_MS, force = false))
     }
 
+    // BUG-47: a floor set by mistake and corrected kept the update screen up for 6 h
+    @Test fun `on the update screen the config is read again within a minute`() {
+        val readJustNow = now - 1
+        assertFalse(refreshDue(now, lastRead = readJustNow, lastTry = now - BLOCKED_REFRESH_MS + 1, force = false, blocked = true))
+        assertTrue(refreshDue(now, lastRead = readJustNow, lastTry = now - BLOCKED_REFRESH_MS, force = false, blocked = true))
+        // Not blocked: the long spacing, as before
+        assertFalse(refreshDue(now, lastRead = readJustNow, lastTry = now - BLOCKED_REFRESH_MS, force = false, blocked = false))
+    }
+
     @Test fun `force skips both spacings`() {
         assertTrue(refreshDue(now, lastRead = now, lastTry = now, force = true))
     }

@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.reel.DetectorConfig
 import dev.vishnuv.realitycheck.stats.Stats
 import java.io.File
@@ -48,7 +49,7 @@ class RemoteConfigs @Inject constructor(@ApplicationContext private val context:
     /** Fetches both documents from the server. [force] skips the spacing; the daily job uses it. */
     suspend fun refresh(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (!refreshDue(now, lastRead, lastTry, force)) return
+        if (!refreshDue(now, lastRead, lastTry, force, blocked = _app.value.mustUpdate(BuildConfig.VERSION_CODE))) return
         lastTry = now
         val app = fetch(APP)?.also { _app.value = AppConfig.parse(it) }
         val detectors = fetch(DETECTORS)?.also { _detectors.value = DetectorConfig.parse(it) }
@@ -99,10 +100,12 @@ class RemoteConfigs @Inject constructor(@ApplicationContext private val context:
 
 internal const val MIN_REFRESH_MS = 6 * 60 * 60 * 1000L
 internal const val RETRY_AFTER_MS = 5 * 60 * 1000L
+internal const val BLOCKED_REFRESH_MS = 60 * 1000L
 
-// Spaced from the last full read, and a failed try is retried after a few minutes (not on every open)
-internal fun refreshDue(now: Long, lastRead: Long, lastTry: Long, force: Boolean): Boolean =
-    force || (now - lastRead >= MIN_REFRESH_MS && now - lastTry >= RETRY_AFTER_MS)
+// Spaced from the last full read, and a failed try is retried after a few minutes (not on every open). [blocked]: the
+// update screen shows (below config/app's floor), so a floor set by mistake and corrected is read within a minute, not 6 h.
+internal fun refreshDue(now: Long, lastRead: Long, lastTry: Long, force: Boolean, blocked: Boolean = false): Boolean =
+    force || (blocked && now - lastTry >= BLOCKED_REFRESH_MS) || (now - lastRead >= MIN_REFRESH_MS && now - lastTry >= RETRY_AFTER_MS)
 
 // Firestore values (strings, numbers, booleans, lists, maps) to JSON and back; anything else is dropped
 internal fun toJson(v: Any?): JsonElement = when (v) {

@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.notes.PetNotes
 import dev.vishnuv.realitycheck.widget.PetWidgets
+import dev.vishnuv.realitycheck.remote.BLOCKED_REFRESH_MS
 import dev.vishnuv.realitycheck.remote.RemoteConfigs
 import dev.vishnuv.realitycheck.ui.update.UpdateRequiredScreen
 import dev.vishnuv.realitycheck.ui.update.Updates
@@ -758,6 +759,15 @@ class MainActivity : ComponentActivity() {
             // Below config/app's floor nothing else is shown (RemoteConfigs, Updates)
             val appConfig by remote.app.collectAsStateWithLifecycle()
             if (appConfig.mustUpdate(BuildConfig.VERSION_CODE)) {
+                // While it shows, a floor corrected on the server lifts it within a minute (RemoteConfigs.refreshDue)
+                LaunchedEffect(Unit) {
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        while (true) {
+                            remote.refresh()
+                            delay(BLOCKED_REFRESH_MS)
+                        }
+                    }
+                }
                 DoomPetTheme(darkTheme = dark) {
                     Surface(Modifier.fillMaxSize()) { UpdateRequiredScreen { lifecycleScope.launch { updates.startRequired() } } }
                 }
