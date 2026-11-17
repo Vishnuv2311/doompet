@@ -1,0 +1,46 @@
+name: Reel not counted
+description: DoomPet doesn't count reels, or counts them wrong, in a reel app
+labels: [detector]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please don't attach screenshots, screen recordings or tree dumps of your feed: they show other people's names and posts.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Reel app
+      options: [Instagram, Instagram Lite, YouTube, YouTube Kids, Snapchat, Facebook, Facebook Lite, TikTok, TikTok Lite, Other]
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Reel app version
+      description: Settings > Apps > the app > App details
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language the reel app is in
+    validations:
+      required: true
+  - type: input
+    id: doompet-version
+    attributes:
+      label: DoomPet version
+      description: Settings > About in DoomPet
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Phone and Android version
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: For example "nothing is counted on the Reels tab", "each reel counts twice", "the pet shows on the home feed".
+    validations:
+      required: true
