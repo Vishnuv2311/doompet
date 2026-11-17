@@ -1,6 +1,6 @@
 // The home page: one pet per visit, hit by reels in the hero, the scroll story, See for yourself,
 // the App limits phone and the reels-a-year number. Loops run only while on screen, never with reduced motion.
-import { LIMIT, pickPet, loadScene, preload, Pet, Volley, bubbleFor } from './story.js';
+import { LIMIT, pickPet, loadScene, preload, Pet, Volley, bubbleFor, beat, headsUpOn } from './story.js';
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, root = document) => root.querySelector(s);
@@ -89,6 +89,97 @@ function initHero() {
   }, () => {});
 }
 
+// ---------- the scroll story: 30 reels, the limit, then midnight ----------
+// Notification cards that pile up behind the phone: side, top (cqh), nudge (px), app colour, app, title, line
+const ALERTS = [
+  ['L', 26, 0, 'feed', 'Feed', 'New reel for you', 'From someone you follow'],
+  ['R', 30, 6, 'clips', 'Clips', 'Trending now', 'Everyone is watching it'],
+  ['L', 46, 10, 'chat', 'Chat', 'Someone replied', '"wait what"'],
+  ['R', 50, 0, 'shop', 'Shop', 'Back in stock', 'Only 3 left'],
+  ['L', 64, 4, 'feed', 'Feed', '41 new reactions', 'On a reel you liked'],
+  ['R', 68, 12, 'clips', 'Clips', 'Because you watched 20', 'Here are 20 more'],
+  ['L', 36, 22, 'shop', 'Shop', 'Ends tonight', "Don't miss it"],
+  ['R', 40, 26, 'chat', 'Chat', 'You were tagged', 'In a reel'],
+];
+
+function initStory() {
+  const story = $('#how'), root = $('#mix');
+  story.classList.add('live');
+  const ph = phone(root, LIMIT);
+  $('.hu', ph.banner).textContent = `One more and ${visit.label} takes the last hit.`;
+  $('.meter .who', root).textContent = visit.label;
+  const pet = petIn(ph.petBox), v = new Volley(pet, LIMIT);
+  let scene = null;
+
+  const nfs = $('.nfs', root);
+  const cards = ALERTS.map(([side, y, nudge, cls, app, title, line]) => {
+    const d = el('div', 'nf', nfs);
+    d.style.top = `${y}cqh`;
+    d.style.left = side === 'L'
+      ? `max(4px, calc(50cqw - var(--pw) * .32 - var(--cw) - ${nudge}px - max(0px, (100cqw - 420px) * .14)))`
+      : `min(calc(100cqw - var(--cw) - 4px), calc(50cqw + var(--pw) * .32 + ${nudge}px + max(0px, (100cqw - 420px) * .14)))`;
+    const h = el('div', 'h', d);
+    el('i', cls, h);
+    h.append(app);
+    el('time', '', h).textContent = 'now';
+    el('b', '', d).textContent = title;
+    d.append(line);
+    return d;
+  });
+
+  const rotEls = $$('.rot', root), fresh = [$('.sun', root), ...$$('.flower', root)];
+  const bar = $('.meter .bar2 i', root), num = $('.meter .num', root);
+  const h2 = $('.cap h2', root), cap = $('.cap p', root);
+  const say = (title, line, count) => {
+    if (h2.textContent !== title) h2.textContent = title;
+    const text = count === undefined ? line : `${count} reels today`;
+    if (cap.textContent !== text) {
+      cap.textContent = '';
+      if (count === undefined) cap.textContent = line;
+      else { el('b', '', cap).textContent = count; cap.append(' reels today'); }
+    }
+  };
+  let hopped = false;
+
+  const update = () => {
+    const span = story.offsetHeight - innerHeight;
+    const p = span > 0 ? Math.min(1, Math.max(0, -story.getBoundingClientRect().top / span)) : 0;
+    const b = beat(p, LIMIT);
+    if (scene) v.set(b.count);
+    rotEls.forEach((e) => { e.style.opacity = b.rot.toFixed(3); });
+    fresh.forEach((e) => { e.style.opacity = (1 - b.rot).toFixed(3); });
+    root.classList.toggle('rotten', b.rot > 0.5);
+    const health = Math.round(100 - (b.count / LIMIT) * 100);
+    bar.style.transform = `scaleX(${health / 100})`;
+    bar.classList.toggle('amber', health <= 60 && health > 30);
+    bar.classList.toggle('red', health <= 30);
+    num.textContent = `${health}%`;
+    ph.reels.style.transform = `translateY(${-(b.k === 'reset' ? 0 : b.count) * 100}%)`;
+    ph.pill.textContent = `${b.count}/${LIMIT}`;
+    ph.pill.classList.toggle('hot', b.count >= LIMIT * 0.8);
+    ph.banner.classList.toggle('on', headsUpOn(b, LIMIT));
+    ph.night.classList.toggle('on', b.k === 'reset' && p < 0.88);
+    const shown = b.k === 'rot' ? Math.ceil(b.rot * cards.length * 1.05) : b.k === 'limit' ? cards.length : 0;
+    cards.forEach((c, i) => c.classList.toggle('on', i < shown));
+    if (b.k === 'intro') say(`This is your ${visit.name}`, 'Now watch what 30 reels do to it.');
+    if (b.k === 'rot') say(`This is your ${visit.name} on reels`, '', b.count);
+    if (b.k === 'limit') say(`Your ${visit.name} ${visit.ending}.`, 'That was your daily limit.');
+    if (b.k === 'reset') say("Midnight. It's back.", 'Keep it under 30 tomorrow.');
+    if (b.k === 'reset' && p >= 0.88) { if (!hopped) { hop(ph.petBox); hopped = true; } } else hopped = false;
+  };
+
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { ticking = false; update(); });
+  };
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', onScroll);
+  update();
+  ready.then((s) => { scene = s; pet.use(s); update(); }, () => {});
+}
+
 // ---------- final: the pet, fresh, hops when it comes into view ----------
 function initFinal() {
   const box = $('#finalPet');
@@ -134,5 +225,6 @@ function initChrome() {
 
 initChrome();
 initHero();
+initStory();
 initFinal();
 

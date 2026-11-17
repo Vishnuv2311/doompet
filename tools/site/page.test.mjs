@@ -235,3 +235,105 @@ test('a slow scene plays once it arrives', async () => {
     assert.deepEqual(errors, []);
   } finally { await close(); await s.close(); }
 });
+
+// ---------- the scroll story ----------
+
+const toStory = async (page, p) => {
+  await page.evaluate((p) => {
+    const s = document.querySelector('#how');
+    scrollTo({ top: s.offsetTop + p * (s.offsetHeight - innerHeight), behavior: 'instant' });
+  }, p);
+  await page.waitForTimeout(400);
+};
+const story = (page) => page.evaluate(() => {
+  const m = document.querySelector('#mix');
+  return {
+    h2: m.querySelector('.cap h2').textContent,
+    p: m.querySelector('.cap p').textContent,
+    meter: m.querySelector('.meter .num').textContent,
+    who: m.querySelector('.meter .who').textContent,
+    pill: m.querySelector('.pill').textContent,
+    headsUp: m.querySelector('.banner').classList.contains('on'),
+    banner: m.querySelector('.banner').textContent,
+    cards: m.querySelectorAll('.nf').length,
+    cardsOn: m.querySelectorAll('.nf.on').length,
+    night: m.querySelector('.night').classList.contains('on'),
+  };
+});
+
+for (const [width, height] of [[390, 844], [1280, 800]]) {
+  test(`story beats at ${width}`, async () => {
+    const { page, errors, csp, close } = await open('/?pet=wet_cat', { width, height });
+    try {
+      await page.waitForFunction(() => document.querySelector('#how').classList.contains('live'));
+      await toStory(page, 0.02);
+      let s = await story(page);
+      assert.equal(s.h2, 'This is your kitten');
+      assert.equal(s.p, 'Now watch what 30 reels do to it.');
+      assert.equal(s.meter, '100%');
+      assert.equal(s.who, 'Kitten');
+
+      await toStory(page, 0.35);
+      s = await story(page);
+      assert.equal(s.h2, 'This is your kitten on reels');
+      assert.equal(s.p, '15 reels today');
+      assert.equal(s.pill, '15/30');
+      assert.equal(s.meter, '50%');
+
+      await toStory(page, 0.585);
+      assert.equal((await story(page)).headsUp, false);
+
+      await toStory(page, 0.6);
+      s = await story(page);
+      assert.equal(s.headsUp, true);
+      assert.ok(s.banner.includes('Last reel.'), s.banner);
+      assert.ok(s.banner.includes('One more and Kitten takes the last hit.'), s.banner);
+
+      await toStory(page, 0.7);
+      s = await story(page);
+      assert.equal(s.h2, "Your kitten isn't okay.");
+      assert.equal(s.p, 'That was your daily limit.');
+      assert.equal(s.cards, 8);
+      assert.equal(s.cardsOn, 8);
+      assert.equal(s.headsUp, true);
+
+      await toStory(page, 0.8);
+      s = await story(page);
+      assert.equal(s.night, true);
+      assert.equal(await page.locator('#mix .night .clock').textContent(), '12:00');
+      assert.equal(s.h2, "Midnight. It's back.");
+      assert.equal(s.p, 'Keep it under 30 tomorrow.');
+      assert.equal(s.headsUp, false);
+      assert.equal(s.pill, '0/30');
+
+      assert.deepEqual(errors, []);
+      assert.deepEqual(csp, []);
+    } finally { await close(); }
+  });
+}
+
+test('story: the baby is very sick at the limit', async () => {
+  const { page, close } = await open('/?pet=baby');
+  try {
+    await page.waitForFunction(() => document.querySelector('#how').classList.contains('live'));
+    await toStory(page, 0.7);
+    assert.equal((await story(page)).h2, 'Your baby is very sick.');
+  } finally { await close(); }
+});
+
+test('story: jumping back leaves no shot behind', async () => {
+  const { page, close } = await open('/?pet=wet_cat');
+  try {
+    await page.waitForFunction(() => document.querySelector('#how').classList.contains('live'));
+    await scrollToEl(page, '#how', 'start');
+    await page.waitForFunction(() => document.querySelector('#mix img.pet').getAttribute('src') === '/scenes/wet_cat/f000.webp');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const s = document.querySelector('#how'); scrollTo({ top: s.offsetTop + 0.5 * (s.offsetHeight - innerHeight), behavior: 'instant' }); });
+    await page.waitForTimeout(60);
+    await page.evaluate(() => { const s = document.querySelector('#how'); scrollTo({ top: s.offsetTop, behavior: 'instant' }); });
+    await page.waitForTimeout(2500);
+    assert.equal(await page.locator('#mix .thrown').count(), 0);
+    assert.equal(await petSrc(page, '#mix img.pet'), '/scenes/wet_cat/f000.webp');
+    assert.equal((await story(page)).pill, '0/30');
+  } finally { await close(); }
+});
