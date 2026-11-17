@@ -26,7 +26,10 @@
       "@id": "https://doompet.app/#org",
       "name": "DoomPet",
       "url": "https://doompet.app/",
-      "logo": "https://doompet.app/img/icon.png"
+      "logo": "https://doompet.app/img/icon.png",
+      "sameAs": [
+        "https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck"
+      ]
     },
     {
       "@type": "WebSite",
@@ -35,6 +38,19 @@
       "url": "https://doompet.app/",
       "publisher": {
         "@id": "https://doompet.app/#org"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://doompet.app/#page",
+      "url": "https://doompet.app/",
+      "name": "DoomPet: Stop Doomscrolling",
+      "dateModified": "2026-11-17",
+      "isPartOf": {
+        "@id": "https://doompet.app/#site"
+      },
+      "about": {
+        "@id": "https://doompet.app/#app"
       }
     },
     {
@@ -53,7 +69,8 @@
       },
       "publisher": {
         "@id": "https://doompet.app/#org"
-      }
+      },
+      "@id": "https://doompet.app/#app"
     },
     {
       "@type": "FAQPage",
@@ -104,6 +121,7 @@
 }
   </script>
   <link rel="icon" href="/img/icon.png" type="image/png">
+  <link rel="alternate" type="text/markdown" href="/llms.txt" title="DoomPet, in plain text for AI assistants">
   <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
   <link rel="preload" href="/fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/home.css">

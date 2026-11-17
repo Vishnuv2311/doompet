@@ -1,0 +1,52 @@
+# DoomPet
+
+> DoomPet is a free Android app against doomscrolling. A small pet sits on top of short-video feeds and takes a hit for every reel you scroll. Stay under your daily limit and it's fine; reach it and the pet is done for the day. At midnight it's back.
+
+Last updated: 2026-11-17
+
+## Facts
+
+- Platform: Android, on Google Play. There is no iPhone app yet; it's coming.
+- Price: free, with no ads. Only scenes made with Our AI use credits, which you buy in the app.
+- Works on: Instagram Reels, YouTube Shorts, Facebook Reels and Snapchat Spotlight.
+- Daily limit: 30 reels to start. Change it any time.
+- Pets: a baby and mosquitoes, a kitten and water balloons, a duckling and a tiny phone, a puppy and bees, or a brain that goes darker with every swipe. They never die: at the limit the baby is very sick and the others aren't okay.
+- App limits: give any app a daily timer. When it runs out, the app closes until midnight, behind a stop screen you design with your own photo and words, like "Go study." Open in 5s gives 15 more minutes, at most 3 times a day for each app.
+- Your own scene: Our AI makes one from a few words or a photo (uses credits). Your AI sends DoomPet's prompt to the AI app you already use (free). The market has scenes other people made, each checked by a person (free to use).
+- Also in the app: a record of your pet's face for the last 28 days with each day's count, a home screen widget, a morning report, and a heads-up before your last reel.
+- Privacy: DoomPet uses Android's Accessibility service, which you turn on yourself. To count a reel it reads a few labels on screen, like who posted it, and turns them into a code in memory. The labels are never saved or sent. Reel counts, limits and scenes stay on your phone. It never reads what you type.
+
+## How it works
+
+1. Pick a pet.
+2. Set a daily limit.
+3. Open your feed. Your pet sits on top and counts every reel. At midnight it's fresh again.
+
+## Questions
+
+### Can DoomPet see what I watch?
+
+No. To count a reel it reads a few labels on screen, like who posted it, and turns them into a code in memory. The labels are never saved or sent. Only the number of reels stays, on your phone.
+
+### Which apps does it work on?
+
+Instagram Reels, YouTube Shorts, Facebook Reels and Snapchat Spotlight.
+
+### What happens at my limit?
+
+Your pet is done for the day: very sick or not okay, never gone. Nothing is blocked unless you set an app limit. At midnight it's back.
+
+### Does it cost anything?
+
+DoomPet is free, with no ads. Only Our AI scenes use credits, which you buy in the app.
+
+### Is there an iPhone app?
+
+Not yet. It's coming.
+
+## Links
+
+- [DoomPet on Google Play](https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck&utm_source=doompet.app&utm_campaign=llms): install the app
+- [Home page](https://doompet.app/): how it works, with the pets
+- [Privacy policy](https://doompet.app/privacy): what the app reads, what stays on your phone and what leaves it
+- [Delete your account](https://doompet.app/delete): in the app or without it

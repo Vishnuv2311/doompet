@@ -692,3 +692,36 @@ test('search: fonts and pictures are cached for a week', async () => {
   const scene = await fetch(server.url + '/scenes/baby/f000.webp');
   assert.equal(scene.headers.get('cache-control'), null, 'scene frames keep the default: their names stay the same when a scene changes');
 });
+
+// ---------- AI assistants ----------
+
+test('AI: llms.txt states the facts and the FAQ as the page does', async () => {
+  const res = await fetch(server.url + '/llms.txt');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /^text\/plain/);
+  const txt = await res.text();
+  assert.match(txt, /^# DoomPet\n\n> /);
+  for (const fact of ['Android', 'Google Play', 'free, with no ads', 'Instagram Reels, YouTube Shorts, Facebook Reels and Snapchat Spotlight', '30 reels', 'https://doompet.app/privacy', 'https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck']) {
+    assert.ok(txt.includes(fact), `llms.txt should say: ${fact}`);
+  }
+  for (const not of ['TikTok', 'Lite', 'battery', 'rating', 'review']) assert.ok(!txt.includes(not), `llms.txt should not say: ${not}`);
+  const { page, close } = await open('/', { width: 1280, height: 800 });
+  try {
+    const faq = await page.$$eval('#faq details', (ds) => ds.map((d) => [d.querySelector('summary').textContent, d.querySelector('p').textContent]));
+    for (const [q, a] of faq) assert.ok(txt.includes(`### ${q}\n\n${a}\n`), `llms.txt FAQ: ${q}`);
+    assert.equal(await page.locator('link[rel="alternate"][href="/llms.txt"]').count(), 1, 'the home page links llms.txt');
+  } finally { await close(); }
+});
+
+test('AI: structured data dates the page and ties DoomPet to its Play listing', async () => {
+  const { page, close } = await open('/', { width: 1280, height: 800 });
+  try {
+    const graph = (await page.$eval('script[type="application/ld+json"]', (x) => JSON.parse(x.textContent)))['@graph'];
+    const of = (t) => graph.find((n) => n['@type'] === t);
+    const map = await (await fetch(server.url + '/sitemap.xml')).text();
+    const homeMod = map.match(/<loc>https:\/\/doompet\.app\/<\/loc><lastmod>([^<]+)<\/lastmod>/)[1];
+    assert.equal(of('WebPage').dateModified, homeMod, 'the page and the sitemap agree on the date');
+    assert.ok(of('Organization').sameAs.includes('https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck'));
+    assert.equal(of('WebPage').about['@id'], of('MobileApplication')['@id']);
+  } finally { await close(); }
+});
