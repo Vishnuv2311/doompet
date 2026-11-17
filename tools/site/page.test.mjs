@@ -337,3 +337,84 @@ test('story: jumping back leaves no shot behind', async () => {
     assert.equal((await story(page)).pill, '0/30');
   } finally { await close(); }
 });
+
+// ---------- See for yourself, the scene tiles and reels a year ----------
+
+const slide = (page, sel, value) => page.evaluate(([sel, value]) => {
+  const r = document.querySelector(sel);
+  r.value = String(value);
+  r.dispatchEvent(new Event('input', { bubbles: true }));
+}, [sel, value]);
+const seeState = (page) => page.evaluate(() => [document.querySelector('#seeN').textContent, document.querySelector('#seeState').textContent]);
+const chosen = (page) => page.$$eval('#seeChips .chip.on', (cs) => cs.map((c) => c.textContent));
+
+test('see for yourself: the slider', async () => {
+  const { page, close } = await open('/?pet=wet_cat');
+  try {
+    await scrollToEl(page, '.seeit');
+    await page.waitForTimeout(500);
+    for (const [n, state] of [[0, 'Fine'], [15, 'Not doing well'], [30, "Kitten isn't okay"]]) {
+      await slide(page, '#seeRange', n);
+      assert.deepEqual(await seeState(page), [String(n), state]);
+    }
+  } finally { await close(); }
+});
+
+test('see for yourself: a chip loads its pet only when tapped', async () => {
+  const { page, errors, close } = await open('/?pet=wet_cat');
+  try {
+    const asked = [];
+    page.on('request', (r) => { if (r.url().endsWith('/scenes/brain/scene.json')) asked.push(r.url()); });
+    assert.deepEqual(await page.$$eval('#seeChips .chip', (cs) => cs.map((c) => c.textContent)), ['Baby', 'Kitten', 'Duckling', 'Puppy', 'Brain']);
+    assert.deepEqual(await chosen(page), ['Kitten']);
+    await scrollToEl(page, '.seeit');
+    await page.waitForTimeout(500);
+    assert.equal(asked.length, 0);
+    await page.click('#seeChips .chip[data-pet="brain"]');
+    assert.deepEqual(await chosen(page), ['Brain']);
+    await page.waitForFunction(() => document.querySelector('#seePet img.pet').getAttribute('src').startsWith('/scenes/brain/'));
+    await page.waitForTimeout(300);
+    assert.equal(asked.length, 1);
+    await slide(page, '#seeRange', 30);
+    assert.equal((await seeState(page))[1], "Brain isn't okay");
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('see for yourself: rapid chips end on the last one tapped', async () => {
+  const s = await startServer({ delay: { '/scenes/baby/scene.json': 1500 } });
+  const { page, close } = await openPage(s.url + '/?pet=wet_cat', { width: 390, height: 844 });
+  try {
+    await scrollToEl(page, '.seeit');
+    await page.waitForTimeout(500);
+    await page.click('#seeChips .chip[data-pet="baby"]');
+    await page.click('#seeChips .chip[data-pet="duckling"]');
+    await page.waitForTimeout(2500); // the baby lands at about 1.6 s, after the duckling
+    assert.deepEqual(await chosen(page), ['Duckling']);
+    assert.ok((await petSrc(page, '#seePet img.pet')).startsWith('/scenes/duckling/'));
+  } finally { await close(); await s.close(); }
+});
+
+test('your own scene: four pets and a tile for yours', async () => {
+  const { page, close } = await open('/');
+  try {
+    assert.deepEqual(await page.$$eval('#tiles img', (is) => is.map((i) => i.getAttribute('src'))),
+      ['/scenes/baby/f000.webp', '/scenes/wet_cat/f000.webp', '/scenes/duckling/f000.webp', '/scenes/stung_dog/f000.webp']);
+    assert.equal(await page.locator('#tiles .tile.add').textContent(), '+ Yours');
+  } finally { await close(); }
+});
+
+for (const reducedMotion of [false, true]) {
+  test(`reels a year${reducedMotion ? ', reduced motion' : ''}`, async () => {
+    const { page, close } = await open('/', { reducedMotion });
+    try {
+      await scrollToEl(page, '.calc');
+      assert.equal(await page.locator('.calc .perday').textContent(), '60 a day');
+      assert.equal(await page.locator('#year').textContent(), '21,900');
+      await slide(page, '#perDay', 100);
+      assert.equal(await page.locator('#perDayN').textContent(), '100');
+      await page.waitForTimeout(reducedMotion ? 60 : 600);
+      assert.equal(await page.locator('#year').textContent(), '36,500');
+    } finally { await close(); }
+  });
+}

@@ -1,6 +1,6 @@
 // The home page: one pet per visit, hit by reels in the hero, the scroll story, See for yourself,
 // the App limits phone and the reels-a-year number. Loops run only while on screen, never with reduced motion.
-import { LIMIT, pickPet, loadScene, preload, Pet, Volley, bubbleFor, beat, headsUpOn } from './story.js';
+import { PETS, LIMIT, pickPet, loadScene, preload, Pet, Volley, bubbleFor, beat, headsUpOn, stageIdx, stateFor } from './story.js';
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, root = document) => root.querySelector(s);
@@ -180,6 +180,77 @@ function initStory() {
   ready.then((s) => { scene = s; pet.use(s); update(); }, () => {});
 }
 
+// ---------- See for yourself: five chips and a slider; a chip's frames load on its tap ----------
+function initSeeIt() {
+  const box = $('#seePet'), chips = $$('#seeChips .chip'), range = $('#seeRange');
+  const n = $('#seeN'), state = $('#seeState'), img = $('img.pet', box);
+  const pet = petIn(box);
+  const scenes = new Map([[visit.id, ready]]);
+  let chosen = visit, v = null;
+
+  const show = () => {
+    const count = +range.value;
+    n.textContent = count;
+    const s = stateFor(count, LIMIT, chosen);
+    state.textContent = s.text;
+    state.className = `state ${s.tone}`;
+  };
+  const mark = () => chips.forEach((c) => {
+    const on = c.dataset.pet === chosen.id;
+    c.classList.toggle('on', on);
+    c.setAttribute('aria-pressed', String(on));
+  });
+  const choose = (info) => {
+    chosen = info;
+    mark();
+    show();
+    pet.stop();
+    v = null;
+    img.src = `/scenes/${info.id}/f000.webp`;
+    if (!scenes.has(info.id)) scenes.set(info.id, loadScene(info.id).then(async (s) => { await preload(s); return s; }));
+    scenes.get(info.id).then((scene) => {
+      if (chosen !== info) return; // another chip was tapped while this one loaded
+      pet.use(scene);
+      v = new Volley(pet, LIMIT);
+      v.count = v.landed = +range.value;
+      pet.idle(stageIdx(scene, v.count, LIMIT));
+    }, () => {});
+  };
+
+  chips.forEach((c) => c.addEventListener('click', () => {
+    const info = PETS.find((p) => p.id === c.dataset.pet);
+    if (info && info !== chosen) choose(info);
+  }));
+  range.addEventListener('input', () => { if (v) v.set(+range.value); show(); });
+  mark();
+  show();
+  ready.then((scene) => {
+    if (chosen !== visit) return;
+    pet.use(scene);
+    v = new Volley(pet, LIMIT);
+    v.count = v.landed = +range.value;
+    pet.idle(stageIdx(scene, v.count, LIMIT));
+  }, () => {});
+}
+
+// ---------- reels a year, from the visitor's own number ----------
+function initYear() {
+  const r = $('#perDay'), d = $('#perDayN'), y = $('#year');
+  let shown = +r.value * 365, raf = 0;
+  const roll = (to) => {
+    cancelAnimationFrame(raf);
+    const from = shown, t0 = performance.now(), ms = reduce ? 0 : 450;
+    const step = (now) => {
+      const u = ms ? Math.min(1, (now - t0) / ms) : 1;
+      shown = Math.round(from + (to - from) * (1 - Math.pow(1 - u, 3)));
+      y.textContent = shown.toLocaleString('en-US');
+      if (u < 1) raf = requestAnimationFrame(step);
+    };
+    if (reduce) step(t0); else raf = requestAnimationFrame(step);
+  };
+  r.addEventListener('input', () => { d.textContent = r.value; roll(+r.value * 365); });
+}
+
 // ---------- final: the pet, fresh, hops when it comes into view ----------
 function initFinal() {
   const box = $('#finalPet');
@@ -226,5 +297,7 @@ function initChrome() {
 initChrome();
 initHero();
 initStory();
+initSeeIt();
+initYear();
 initFinal();
 
