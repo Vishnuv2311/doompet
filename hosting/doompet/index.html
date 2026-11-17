@@ -3,90 +3,214 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DoomPet</title>
-  <meta name="description" content="A small pet sits on top of Instagram Reels and YouTube Shorts and takes a hit for every reel you scroll. At your daily limit it dies. At midnight it comes back.">
-  <link rel="canonical" href="https://doompet.web.app/">
+  <title>DoomPet: Stop Doomscrolling</title>
+  <meta name="description" content="A pet takes a hit for every reel you scroll. Quit scrolling, limit screen time.">
+  <link rel="canonical" href="https://doompet.app/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="DoomPet">
-  <meta property="og:description" content="A pet that takes a hit for every reel you scroll.">
-  <meta property="og:url" content="https://doompet.web.app/">
-  <meta property="og:image" content="https://doompet.web.app/img/cat-healthy.webp">
-  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0E0E0F" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="/img/cat-healthy.webp" type="image/webp">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap">
-  <link rel="stylesheet" href="/site.css">
+  <meta property="og:site_name" content="DoomPet">
+  <meta property="og:title" content="DoomPet: Stop Doomscrolling">
+  <meta property="og:description" content="A pet takes a hit for every reel you scroll. Quit scrolling, limit screen time.">
+  <meta property="og:url" content="https://doompet.app/">
+  <meta property="og:image" content="https://doompet.app/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A pet on a reel, and the words: Every reel you scroll hits your pet.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#FFFFFF">
+  <link rel="icon" href="/img/icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/home.css">
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">Skip to content</a>
 
-  <header class="bar">
-    <a class="brand" href="/"><img src="/img/cat-healthy.webp" alt="" width="32" height="32">DoomPet</a>
-    <nav aria-label="Site"><a href="/privacy">Privacy</a></nav>
-  </header>
+<header class="bar" id="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="/img/icon.png" alt="" width="30" height="30">DoomPet</a>
+    <nav aria-label="Site">
+      <a class="l" href="#how">How it works</a>
+      <a class="l" href="#faq">Questions</a>
+      <a class="btn" href="https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck&amp;utm_source=doompet.app&amp;utm_campaign=home">Get the app</a>
+    </nav>
+  </div>
+</header>
 
-  <main id="main">
-    <section class="hero">
-      <div class="stage">
-        <img src="/img/cat-healthy.webp" alt="DoomPet's cat, fluffy and unhurt, sitting in a spotlight" width="512" height="512" fetchpriority="high">
+<main id="main">
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Every reel you scroll <em>hits your pet.</em></h1>
+      <p class="lede">A pet sits on your reels and takes a hit for each one. Stay under your limit and it's fine.</p>
+      <div class="cta" id="heroCta">
+        <a class="btn" href="https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck&amp;utm_source=doompet.app&amp;utm_campaign=home"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#34C759" d="M4 3.5l10.2 8.5L4 20.5z"/><path fill="#FFD24A" d="M14.2 12l3.2-2.7 2.9 1.7c.9.5.9 1.5 0 2l-2.9 1.7z"/><path fill="#5AC8FA" d="M4 3.5l13.4 5.8-3.2 2.7z"/><path fill="#FF3B5C" d="M4 20.5l10.2-8.5 3.2 2.7z"/></svg>Get it on Google Play</a>
+        <span class="small">Free · iPhone soon</span>
       </div>
-      <h1>A pet that takes a hit for every reel you scroll.</h1>
-      <p class="lede">DoomPet sits on top of Instagram Reels and YouTube Shorts. Each reel you scroll hits it. At your daily limit it dies, and at midnight it comes back.</p>
-      <div class="actions">
-        <a class="btn" href="https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck">Get it on Google Play</a>
-        <a class="quiet" href="/privacy">Privacy policy</a>
+    </div>
+    <div class="hero-stage" id="heroStage" aria-hidden="true">
+      <div class="phone"><div class="screen">
+        <div class="reels"></div>
+        <span class="pill">0/30</span>
+        <div class="petbox"><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" fetchpriority="high"></div>
+      </div></div>
+      <div class="bubble" id="bubble">Ow.</div>
+    </div>
+  </div>
+</section>
+
+<div class="apps reveal">
+  <p>Works on</p>
+  <ul><li>Instagram Reels</li><li>YouTube Shorts</li><li>Facebook Reels</li><li>Snapchat Spotlight</li></ul>
+</div>
+
+<section class="story" id="how" aria-label="What 30 reels do to your pet">
+  <div class="mix" id="mix">
+    <div class="sky"></div><div class="sky rot"></div><div class="sun"></div>
+    <span class="cloud c1"></span><span class="cloud c2"></span>
+    <div class="hill"></div><div class="hill rot"></div>
+    <span class="flower f1"></span><span class="flower f2"></span><span class="flower f3"></span><span class="flower f4"></span>
+    <div class="meter"><span class="who">Your pet</span><span class="bar2"><i></i></span><span class="num">100%</span></div>
+    <div class="nfs"></div>
+    <div class="phone"><div class="screen">
+      <div class="reels"></div>
+      <span class="pill">0/30</span>
+      <div class="petbox"><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" loading="lazy"></div>
+      <div class="banner" role="status"><div class="h"><img src="/img/icon.png" alt="">DoomPet · now</div><b>Last reel.</b><span class="hu">One more and your pet takes the last hit.</span></div>
+      <div class="night"><div class="clock">12:00</div><div class="day">Midnight</div></div>
+    </div></div>
+    <div class="cap"><h2>This is your <span class="petname">pet</span></h2><p>Now watch what 30 reels do to it.</p></div>
+  </div>
+</section>
+
+<section class="band soft">
+  <div class="wrap">
+    <div class="head2 reveal"><span class="eyebrow">See for yourself</span><h2>Drag it. Watch it hurt.</h2><p>Every built-in pet gets worse as the reels add up.</p></div>
+    <div class="seeit reveal">
+      <div class="chips" id="seeChips">
+        <button class="chip" type="button" data-pet="baby">Baby</button>
+        <button class="chip on" type="button" data-pet="wet_cat" aria-pressed="true">Kitten</button>
+        <button class="chip" type="button" data-pet="duckling">Duckling</button>
+        <button class="chip" type="button" data-pet="stung_dog">Puppy</button>
+        <button class="chip" type="button" data-pet="brain">Brain</button>
       </div>
-    </section>
+      <div class="petbox" id="seePet"><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" loading="lazy"></div>
+      <div class="count-big"><span id="seeN">0</span><small>reels</small></div>
+      <div class="state green" id="seeState" aria-live="polite">Fine</div>
+      <input class="range" id="seeRange" type="range" min="0" max="30" value="0" aria-label="Reels scrolled">
+      <div class="ends"><span>0</span><span>Your limit: 30</span></div>
+    </div>
+  </div>
+</section>
 
-    <section class="day" aria-labelledby="day-title">
-      <h2 id="day-title">One day, one pet</h2>
-      <p>You pick the daily limit. It starts at 30 reels.</p>
-      <ol>
-        <li>
-          <div class="stage"><img src="/img/cat-healthy.webp" alt="The cat, unhurt" width="512" height="512" loading="lazy"></div>
-          <span class="count">0 reels</span>
-          <span class="note">Fresh at midnight</span>
-        </li>
-        <li>
-          <div class="stage"><img src="/img/cat-hurt.webp" alt="The cat, bandaged and crying" width="512" height="512" loading="lazy"></div>
-          <span class="count">18 reels</span>
-          <span class="note">Not doing well</span>
-        </li>
-        <li>
-          <div class="stage cold"><img src="/img/cat-dead.webp" alt="The cat lying flat with crosses for eyes" width="512" height="512" loading="lazy"></div>
-          <span class="count">30 reels</span>
-          <span class="note">Your limit</span>
-        </li>
-      </ol>
-    </section>
+<section class="band">
+  <div class="wrap">
+    <div class="head2 reveal"><span class="eyebrow">How it works</span><h2>Three steps. Then scroll like always.</h2></div>
+    <div class="steps">
+      <div class="step reveal"><span class="n">1</span><h3>Pick a pet</h3><p>A baby, a kitten, a duckling, a puppy or a brain. Or make your own.</p></div>
+      <div class="step reveal"><span class="n">2</span><h3>Set a daily limit</h3><p>30 reels to start. Change it any time.</p></div>
+      <div class="step reveal"><span class="n">3</span><h3>Open your feed</h3><p>Your pet sits on top and counts every reel. At midnight it's fresh again.</p></div>
+    </div>
+  </div>
+</section>
 
-    <section class="make" aria-labelledby="make-title">
-      <h2 id="make-title">Put something else in the spotlight</h2>
-      <p>A scene can be anything that can take a hit: your car, a snowman, a houseplant.</p>
-      <dl>
-        <div>
-          <dt>Our AI</dt>
-          <dd>Describe it in a few words, add a photo if you like, and DoomPet makes the scene for you. It costs credits, which you buy in the app.</dd>
+<section class="band soft">
+  <div class="wrap split">
+    <div class="reveal">
+      <span class="eyebrow">App limits</span>
+      <h2>When time's up, the app closes.</h2>
+      <p>Give any app a daily timer. When it runs out, the app shuts until midnight, behind a stop screen you design.</p>
+      <ul><li>Your photo, your words: "Go study."</li><li>Need a little longer? Open in 5s gives 15 more minutes, 3 times a day.</li></ul>
+    </div>
+    <div class="reveal"><div class="block" id="limitsPhone" role="img" aria-label="A reels app, then DoomPet's stop screen over it: Go study. Future you is waiting."><div class="in" aria-hidden="true">
+      <div class="ig">
+        <div class="feed">
+          <div class="rl r0"><img src="/img/reel-skate.jpg" alt="" loading="lazy"></div>
+          <div class="rl r1"><img src="/img/reel-meadow.jpg" alt="" loading="lazy"></div>
+          <div class="rl r2"><img src="/img/reel-surf.jpg" alt="" loading="lazy"></div>
         </div>
-        <div>
-          <dt>Your AI</dt>
-          <dd>Copy DoomPet's prompt into the AI app you already use, then bring the pictures back. No credits needed.</dd>
+        <div class="sb"><span>9:41</span><i></i></div>
+        <div class="tb"><b>Reels</b><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="4"/><circle cx="12" cy="13" r="3.6"/><path d="M8.5 6l1.4-2.2h4.2L15.5 6"/></svg></div>
+        <div class="rail">
+          <div class="heart"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.6-4.6-9.4-9.3C1.3 7.8 3.4 4.5 6.8 4.5c2.2 0 3.7 1.3 4.4 2.7.7-1.4 2.2-2.7 4.4-2.7 3.4 0 5.5 3.3 4.2 6.7-1.8 4.7-9.4 9.3-9.4 9.3z"/></svg><span class="n">48.2K</span></div>
+          <div><svg viewBox="0 0 24 24"><path d="M20.5 11.6a8.4 8.4 0 0 1-12.5 7.3L3.5 20l1.3-4.3a8.4 8.4 0 1 1 15.7-4.1z"/></svg><span class="c">1,204</span></div>
+          <div><svg viewBox="0 0 24 24"><path d="M21 3.5 10.6 13.9M21 3.5l-6.6 17-3.8-6.6L4 10.1z"/></svg></div>
+          <div><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r=".9"/><circle cx="12" cy="12" r=".9"/><circle cx="19" cy="12" r=".9"/></svg></div>
         </div>
-        <div>
-          <dt>Built in</dt>
-          <dd>A cat, a dog, a bunny, a panda and a car come with the app.</dd>
+        <div class="who"><div class="row"><span class="av"></span><span class="h">sk8.daily</span><span class="fl">Follow</span></div><p class="cap">golden hour push</p><div class="au">♪ original audio</div></div>
+        <div class="prog"><i></i></div>
+        <div class="nav">
+          <svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.8l8.5 6.7V20h-5.6v-5.6H9.1V20H3.5z"/></svg>
+          <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m15.8 15.8 4.7 4.7"/></svg>
+          <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/></svg>
+          <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="#fff"/><path d="m10 8.6 5.2 3.4-5.2 3.4z" fill="#000" stroke="#000"/></svg>
+          <span class="me"></span>
         </div>
-      </dl>
-    </section>
-  </main>
+      </div>
+      <div class="dim"></div>
+      <div class="stop">
+        <img class="photo" src="/img/stop-graduate.jpg" alt="" loading="lazy">
+        <div class="go">Go study.</div>
+        <div class="fy">Future you<br>is waiting.</div>
+        <div class="acts"><div class="close">Close Short videos</div><div class="open">Open in 5s</div><div class="chg">Change the limit</div></div>
+      </div>
+    </div></div></div>
+  </div>
+</section>
 
-  <footer class="foot">
-    <span>DoomPet for Android</span>
-    <a href="/privacy">Privacy policy</a>
-    <a href="/delete">Delete your account</a>
-    <a href="https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck">Google Play</a>
-  </footer>
+<section class="band">
+  <div class="wrap">
+    <div class="head2 reveal"><span class="eyebrow">Your own scene</span><h2>Put anything in the spotlight.</h2><p>Your car, a snowman, your boss's plant. If it can take a hit, it can be a scene.</p></div>
+    <div class="tiles reveal" id="tiles">
+      <div class="tile"><img src="/scenes/baby/f000.webp" alt="Baby" width="384" height="384" loading="lazy"></div>
+      <div class="tile"><img src="/scenes/wet_cat/f000.webp" alt="Kitten" width="384" height="384" loading="lazy"></div>
+      <div class="tile"><img src="/scenes/duckling/f000.webp" alt="Duckling" width="384" height="384" loading="lazy"></div>
+      <div class="tile"><img src="/scenes/stung_dog/f000.webp" alt="Puppy" width="384" height="384" loading="lazy"></div>
+      <div class="tile add">+ Yours</div>
+    </div>
+    <div class="ways">
+      <div class="way reveal"><h3>Our AI</h3><p>Write a few words or add a photo. DoomPet makes the scene. Uses credits.</p></div>
+      <div class="way reveal"><h3>Your AI</h3><p>Send DoomPet's prompt to the AI app you already use, bring the pictures back. Free.</p></div>
+      <div class="way reveal"><h3>The market</h3><p>Scenes other people made, checked by a person. Free to use.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band soft">
+  <div class="wrap calc reveal">
+    <label for="perDay">How many reels a day?</label>
+    <div class="perday"><span id="perDayN">60</span> a day</div>
+    <input class="range" id="perDay" type="range" min="10" max="300" step="10" value="60">
+    <div class="year" id="year" aria-live="polite">21,900</div>
+    <div class="under">reels a year.</div>
+    <p class="small">Your <span class="petname">pet</span> would feel every one.</p>
+  </div>
+</section>
+
+<section class="band" id="faq">
+  <div class="wrap faq">
+    <div class="head2 reveal"><h2>Questions</h2></div>
+    <details><summary>Can DoomPet see what I watch?</summary><p>No. To count a reel it reads a few labels on screen, like who posted it, and turns them into a code in memory. The labels are never saved or sent. Only the number of reels stays, on your phone.</p></details>
+    <details><summary>Which apps does it work on?</summary><p>Instagram Reels, YouTube Shorts, Facebook Reels and Snapchat Spotlight.</p></details>
+    <details><summary>What happens at my limit?</summary><p>Your pet is done for the day: very sick or not okay, never gone. Nothing is blocked unless you set an app limit. At midnight it's back.</p></details>
+    <details><summary>Does it cost anything?</summary><p>DoomPet is free, with no ads. Only Our AI scenes use credits, which you buy in the app.</p></details>
+    <details><summary>Is there an iPhone app?</summary><p>Not yet. It's coming.</p></details>
+  </div>
+</section>
+
+<section class="final" id="get">
+  <div class="petbox reveal" id="finalPet"><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" loading="lazy"></div>
+  <h2 class="reveal">Your <span class="petname">pet</span> will thank you.</h2>
+  <p class="reveal">Free on Google Play.</p>
+  <a class="btn orange reveal" href="https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck&amp;utm_source=doompet.app&amp;utm_campaign=home">Get it on Google Play</a>
+</section>
+</main>
+
+<footer>
+  <div class="wrap"><span>© 2026 DoomPet</span><a href="/privacy">Privacy</a><a href="/delete">Delete your account</a><a href="https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck&amp;utm_source=doompet.app&amp;utm_campaign=home">Google Play</a></div>
+</footer>
+
+<div class="dock" id="dock"><img src="/img/icon.png" alt="" width="40" height="40"><div><b>DoomPet</b><span>Free on Google Play</span></div><a class="btn orange" href="https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck&amp;utm_source=doompet.app&amp;utm_campaign=home">Get</a></div>
+
+<script type="module" src="/js/home.js"></script>
 </body>
 </html>
