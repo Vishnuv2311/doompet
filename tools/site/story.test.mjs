@@ -1,0 +1,141 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PETS, LIMIT, pickPet, stageIdx, beat, headsUpOn, stateFor, bubbleFor, Volley } from '../../hosting/doompet/js/story.js';
+
+const scene = (id) => JSON.parse(readFileSync(new URL(`../../hosting/doompet/scenes/${id}/scene.json`, import.meta.url), 'utf8'));
+const pet = (id) => PETS.find((p) => p.id === id);
+
+test('the five pets, their names and endings', () => {
+  assert.deepEqual(PETS.map((p) => [p.id, p.name, p.label, p.ending]), [
+    ['baby', 'baby', 'Baby', 'is very sick'],
+    ['wet_cat', 'kitten', 'Kitten', "isn't okay"],
+    ['duckling', 'duckling', 'Duckling', "isn't okay"],
+    ['stung_dog', 'puppy', 'Puppy', "isn't okay"],
+    ['brain', 'brain', 'Brain', "isn't okay"],
+  ]);
+  assert.equal(LIMIT, 30);
+});
+
+test('pickPet: ?pet= wins when it names a pet, else random', () => {
+  assert.equal(pickPet('?pet=brain', () => 0.99).id, 'brain');
+  assert.equal(pickPet('?pet=car', () => 0).id, 'baby');
+  assert.equal(pickPet('', () => 0.99).id, 'brain');
+});
+
+test('stageIdx: the last stage whose from is reached', () => {
+  const baby = scene('baby');
+  assert.deepEqual([7, 8, 29, 30].map((n) => stageIdx(baby, n, 30)), [0, 1, 3, 4]);
+});
+
+test('beat: intro, the reels, the limit, midnight', () => {
+  assert.equal(beat(0, 30).k, 'intro');
+  assert.deepEqual([beat(0.35, 30).k, beat(0.35, 30).count], ['rot', 15]);
+  assert.equal(beat(0.6, 30).count, 29);
+  assert.equal(beat(0.585, 30).count, 28);
+  assert.deepEqual([beat(0.7, 30).k, beat(0.7, 30).count], ['limit', 30]);
+  const r = beat(0.8, 30);
+  assert.deepEqual([r.k, r.count], ['reset', 0]);
+  assert.ok(Math.abs(r.rot - 0.5) < 1e-9);
+});
+
+test('headsUpOn: from one reel before the limit until midnight', () => {
+  assert.equal(headsUpOn(beat(0.585, 30), 30), false);
+  assert.equal(headsUpOn(beat(0.6, 30), 30), true);
+  assert.equal(headsUpOn(beat(0.7, 30), 30), true);
+  assert.equal(headsUpOn(beat(0.8, 30), 30), false);
+});
+
+test('stateFor: the See for yourself line and its colour', () => {
+  const kitten = pet('wet_cat');
+  assert.deepEqual(stateFor(0, 30, kitten), { text: 'Fine', tone: 'green' });
+  assert.deepEqual(stateFor(9, 30, kitten), { text: 'A bit hurt', tone: 'green' });
+  assert.deepEqual(stateFor(10, 30, kitten), { text: 'Not doing well', tone: 'amber' });
+  assert.deepEqual(stateFor(20, 30, kitten), { text: 'Really not okay', tone: 'red' });
+  assert.deepEqual(stateFor(30, 30, kitten), { text: "Kitten isn't okay", tone: 'red' });
+  assert.equal(stateFor(30, 30, pet('baby')).text, 'Baby is very sick');
+});
+
+test('bubbleFor: the hero pet speaks up', () => {
+  assert.equal(bubbleFor(1), 'Ow.');
+  assert.equal(bubbleFor(3), 'Ow.');
+  assert.equal(bubbleFor(4), 'Ouch.');
+  assert.equal(bubbleFor(6), 'Ouch.');
+  assert.equal(bubbleFor(7), 'Please stop.');
+  assert.equal(bubbleFor(8), 'Please stop.');
+});
+
+test('Volley: one shot at a time, the next shows the newest stage', () => {
+  const sc = scene('wet_cat');
+  const fake = { sc, shots: [], idles: [], shoot(f, done) { this.shots.push(f()); this.done = done; }, idle(s) { this.idles.push(s); } };
+  const v = new Volley(fake, 30);
+  v.set(5);
+  assert.equal(fake.shots.length, 1);
+  v.set(12);
+  assert.equal(fake.shots.length, 1);
+  fake.done();
+  assert.equal(fake.shots.length, 2);
+  assert.equal(fake.shots[1], stageIdx(sc, 12, 30));
+  fake.done();
+  v.set(3);
+  assert.equal(fake.shots.length, 2);
+  assert.equal(fake.idles.at(-1), stageIdx(sc, 3, 30));
+});
+
+// A box and image that stand in for the DOM, enough for Pet
+const fakeBox = () => {
+  const cls = new Set(), kids = [];
+  const img = { src: '' };
+  return {
+    img, kids, cls, clientWidth: 100, clientHeight: 100, offsetWidth: 100,
+    querySelector: (s) => (s === 'img.pet' ? img : null),
+    classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) },
+    appendChild: (el) => { kids.push(el); el.remove = () => kids.splice(kids.indexOf(el), 1); },
+  };
+};
+const urls = (sc, id) => ({ ...sc, id, frames: sc.frames.map((f) => `/scenes/${id}/${f}`) });
+const idleFrame = (sc, st) => sc.frames[sc.clips[sc.stages[st].idle].frames[0]];
+
+test('Pet: use shows the stage-0 idle frame', async () => {
+  const { Pet } = await import('../../hosting/doompet/js/story.js');
+  const sc = urls(scene('wet_cat'), 'wet_cat');
+  const box = fakeBox(), p = new Pet(box);
+  p.use(sc);
+  assert.equal(box.img.src, idleFrame(sc, 0));
+  assert.equal(p.sc, sc);
+  p.stop();
+});
+
+test('Pet: still pets change in place, with no jolt and no wait', async () => {
+  const { Pet } = await import('../../hosting/doompet/js/story.js');
+  const sc = urls(scene('wet_cat'), 'wet_cat');
+  const box = fakeBox(), p = new Pet(box);
+  p.still = true;
+  p.use(sc);
+  let done = false;
+  p.shoot(() => 5, () => { done = true; });
+  assert.equal(done, true);
+  assert.equal(box.cls.has('jolt'), false);
+  assert.equal(box.kids.length, 0);
+  assert.equal(box.img.src, idleFrame(sc, 5));
+  p.stop();
+});
+
+test('Pet: stop takes a thrown thing off and cancels its hit', async () => {
+  const { Pet } = await import('../../hosting/doompet/js/story.js');
+  globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+  globalThis.document = { createElement: () => ({ style: {}, className: '', src: '' }) };
+  const sc = urls(scene('wet_cat'), 'wet_cat');
+  const box = fakeBox(), p = new Pet(box);
+  p.use(sc);
+  let done = false;
+  p.shoot(() => 3, () => { done = true; });
+  assert.equal(box.kids.length, 1);
+  p.stop();
+  assert.equal(box.kids.length, 0);
+  await new Promise((r) => setTimeout(r, 900));
+  assert.equal(done, false);
+  assert.equal(box.cls.has('jolt'), false);
+  delete globalThis.requestAnimationFrame;
+  delete globalThis.document;
+});
