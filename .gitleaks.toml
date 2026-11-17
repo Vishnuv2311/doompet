@@ -1,0 +1,24 @@
+# Secret scan for CI and before publishing: gitleaks' default rules, plus the values that ship inside the app or the
+# website and so aren't secrets (Firebase web API keys; Meta's client token). Allow by file and rule, never by
+# turning a rule off.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Firebase config, shipped in every APK and in the admin site's bundle"
+targetRules = ["gcp-api-key", "generic-api-key"]
+paths = [
+  '''(^|/)app/google-services\.json$''',
+  '''(^|/)admin/src/firebaseConfig\.ts$''',
+]
+
+[[allowlists]]
+description = "Meta app id and client token, shipped in every APK"
+paths = ['''(^|/)app/src/main/res/values/meta\.xml$''']
+
+# A signing keystore or its passwords never belong in the repository (release signing reads an untracked
+# keystore.properties)
+[[rules]]
+id = "signing-keystore"
+description = "Android signing keystore or keystore.properties"
+path = '''(^|/)([^/]+\.(jks|keystore|p12)|keystore\.properties)$'''

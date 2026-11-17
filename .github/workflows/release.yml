@@ -1,9 +1,10 @@
 # A tag like v2.1.0 builds the signed release AAB and uploads it to Play's internal track, where it can be
 # promoted (with a staged rollout) in the Play Console. The versionCode is 100 + the run number, so it only grows.
 #
-# Secrets (repository settings): KEYSTORE_BASE64 (the upload key, base64), KEYSTORE_PASSWORD, KEY_ALIAS,
+# Secrets (the "play" environment, or repository settings): KEYSTORE_BASE64 (the upload key, base64), KEYSTORE_PASSWORD, KEY_ALIAS,
 # KEY_PASSWORD, and PLAY_SERVICE_ACCOUNT_JSON (a service account invited in the Play Console with release rights).
-# The committed keystore.properties is never used here: the job writes its own from the secrets.
+# The job writes its own keystore.properties from the secrets.
+# It runs only in the maintainer's repositories, never in a fork, and the secrets aren't given to pull requests.
 # Actions are pinned to commit SHAs, because this job holds the signing key and the Play account. Dependabot updates them.
 #
 # Nothing uploads unless every CI job passes on the tagged commit (ci.yml, called below), the ref is a v tag
@@ -26,6 +27,8 @@ jobs:
 
   android:
     needs: checks
+    if: github.repository == 'Vishnuv2311/doompet' || github.repository == 'Vishnuv2311/RealityCheck'
+    environment: play
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
