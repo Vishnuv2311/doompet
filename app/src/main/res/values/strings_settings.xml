@@ -35,7 +35,7 @@
     <string name="settings_dark">Dark</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_tells_you_when_a_scene">Tells you when a scene is ready</string>
-    <string name="settings_asha_k_gmail_com">asha.k@example.com</string>
+    <string name="settings_sample_email">asha.k@example.com</string>
     <string name="settings_12_credits">12 credits</string>
     <string name="settings_on">On</string>
     <string name="settings_licences">Open-source licences</string>

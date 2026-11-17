@@ -3,12 +3,15 @@
 // Usage: node gen.mjs scenes/<id>.json   (writes out/<id>/<slot>.png, skips slots already made)
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 const file = process.argv[2], id = basename(file, '.json');
 const scene = JSON.parse(readFileSync(file, 'utf8')), o = scene.recipe;
 const OUT = join('out', id); mkdirSync(OUT, { recursive: true });
-const KEY = execSync('firebase functions:secrets:access OPENAI_API_KEY --project reality-check-36679', { cwd: '~/Dev/Android/RealityCheck', stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+const KEY = execSync('firebase functions:secrets:access OPENAI_API_KEY --project reality-check-36679', { cwd: REPO, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
 const MODEL = 'gpt-image-2.5-flare', QUALITY = 'medium';
 const RULES = 'Bold flat cartoon sticker style. Transparent background: nothing else in the picture, no ground, shadow, text or frame. Cartoonish, no blood or gore.';
 const SAME = 'Keep exactly the same character, camera, angle, size and position as the given image, so they line up when swapped.';

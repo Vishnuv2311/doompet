@@ -358,7 +358,7 @@ private fun PreviewSettings(dark: Boolean, accessibilityOn: Boolean, hidden: Int
             ),
             account = {
                 SettingsGroup {
-                    GroupRow(title = stringResource(R.string.account_section_signed_in_with_google), subtitle = stringResource(R.string.settings_asha_k_gmail_com), trailing = { RcChevron() }, onClick = {})
+                    GroupRow(title = stringResource(R.string.account_section_signed_in_with_google), subtitle = stringResource(R.string.settings_sample_email), trailing = { RcChevron() }, onClick = {})
                     GroupRow(title = stringResource(R.string.settings_12_credits), subtitle = stringResource(R.string.account_section_spent_on_our_ai_scenes), trailing = { PillButton(stringResource(R.string.account_section_buy_credits), ink = true) {} })
                 }
             },

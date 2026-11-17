@@ -1,7 +1,7 @@
 #!/bin/zsh
 # One Codex image: gen.sh <name> "<what to draw>" [reference images under tools/scenes/brain/...]
 # Saves tools/scenes/brain/art/<name>.png. Run from anywhere.
-cd ~/Dev/Android/RealityCheck
+cd "${0:A:h}/../../.."
 name=$1; what=$2; shift 2
 args=()
 for f in "$@"; do args+=(-i "tools/scenes/brain/$f"); done

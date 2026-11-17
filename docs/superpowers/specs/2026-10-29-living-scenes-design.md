@@ -100,7 +100,7 @@ Changes:
 2. **New slot list** (`prompts.ts`): VICTIM (from the photo), WOKEN (if ASLEEP), HURT and FINAL (edits of VICTIM), THROWN, MARK, STAYS, THROWER (fresh). Prompts are built from the recipe's image prompts plus the existing style rules and SAME_FRAME. The thrown prompt adds "pointing straight up" when pointFirst. Real outputs from the lab run are in the scratchpad and show the edits keep the character.
 3. **Rate limits.** The OpenAI account allows 20 images a minute. A job makes up to 8, so concurrent jobs must queue; retry 429s with backoff (the lab script waited 8 to 16 s).
 4. **Credits.** Still 1 credit per job. Refund when no image was billed, or when a required slot fails (see "Calls made"). Moderation on the recipe text too (the story and prompts), not only the user's words. `startJob` takes a free description (instead of the 60-character subject and thrown fields), an optional photo, and the style.
-5. **Cost.** About 8 images at medium quality plus two text calls. The owner chose 1 credit; the credit-pack prices in Play Console must be checked against this (the spec's rule: $4.99 of credits funds at most $1 of backend cost).
+5. **Cost.** About 8 images at medium quality plus two text calls. The owner chose 1 credit; the credit-pack prices in Play Console must be checked against this.
 6. **Output.** The job document gets the recipe JSON alongside the image paths. `ResultsWorker` downloads both.
 
 ## Pack format
