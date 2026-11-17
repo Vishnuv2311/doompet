@@ -45,7 +45,12 @@ jobs:
           else range="origin/${DEFAULT_BRANCH:-main}..HEAD"
           fi
           echo "Scanning $range"
+          echo "range=$range" >> "$GITHUB_ENV"
           ./gitleaks git --no-banner --redact --config .gitleaks.toml --log-opts="$range" .
+      - name: No keystore files in the new commits
+        run: |
+          found="$(git log --format= --name-only --diff-filter=AMR "$range" | grep -E '(^|/)([^/]+\.(jks|keystore|p12|pfx)|keystore\.properties)$' | sort -u || true)"
+          if [ -n "$found" ]; then echo "::error::Keystore files committed: $found"; exit 1; fi
 
   android:
     runs-on: ubuntu-latest

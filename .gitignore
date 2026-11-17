@@ -37,6 +37,9 @@ fastlane/test_output/
 .firebase/
 app/release/
 *.jks
+*.keystore
+*.p12
+*.pfx
 keystore.properties
 prelaunch-audit/
 design-preview/
