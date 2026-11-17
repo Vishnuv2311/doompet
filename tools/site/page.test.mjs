@@ -74,7 +74,7 @@ for (const [width, height] of [[1280, 800], [390, 844]]) {
     const { page, errors, csp, close } = await open('/', { width, height });
     try {
       await page.waitForTimeout(500);
-      assert.deepEqual(errors.filter((e) => !e.includes('/js/home.js')), []);
+      assert.deepEqual(errors, []);
       assert.deepEqual(csp, []);
     } finally { await close(); }
   });
@@ -117,4 +117,121 @@ test('no inline styles or scripts', async () => {
   assert.doesNotMatch(html, /\sstyle=/);
   assert.doesNotMatch(html, /<style/);
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)[^>]*>/);
+});
+
+// ---------- the page script: the visit's pet, hero loop and chrome ----------
+
+const NAMES = ['baby', 'kitten', 'duckling', 'puppy', 'brain'];
+const scrollToY = (page, y) => page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), y);
+const scrollToEl = (page, sel, at = 'center') => page.evaluate(([sel, at]) => {
+  const r = document.querySelector(sel).getBoundingClientRect();
+  const y = scrollY + r.top + (at === 'center' ? r.height / 2 - innerHeight / 2 : 0);
+  scrollTo({ top: y, behavior: 'instant' });
+}, [sel, at]);
+// Scrolls down the whole page in half screens, so every rise-in has been seen
+const scrollThrough = async (page) => {
+  const h = await page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y < h; y += 400) { await scrollToY(page, y); await page.waitForTimeout(60); }
+  await page.waitForTimeout(900);
+};
+const petSrc = (page, sel) => page.locator(sel).evaluate((img) => img.getAttribute('src') || '');
+const visibleHeadings = (page) => page.evaluate(() => [...document.querySelectorAll('h1, h2')].filter((el) => {
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return false;
+  for (let e = el; e; e = e.parentElement) if (getComputedStyle(e).opacity !== '1') return false;
+  return true;
+}).length);
+
+test('one pet everywhere', async () => {
+  const { page, close } = await open('/?pet=duckling');
+  try {
+    const names = await page.$$eval('.petname', (els) => els.map((e) => e.textContent));
+    assert.ok(names.length >= 3);
+    for (const n of names) assert.equal(n, 'duckling');
+    await page.waitForFunction(() => document.querySelector('#heroStage img.pet').getAttribute('src').startsWith('/scenes/duckling/'));
+    await scrollToEl(page, '#finalPet');
+    await page.waitForFunction(() => document.querySelector('#finalPet img.pet').getAttribute('src').startsWith('/scenes/duckling/'));
+  } finally { await close(); }
+  const second = await open('/');
+  try {
+    const names = await second.page.$$eval('.petname', (els) => els.map((e) => e.textContent));
+    assert.equal(new Set(names).size, 1);
+    assert.ok(NAMES.includes(names[0]), names[0]);
+  } finally { await second.close(); }
+});
+
+test('hero loop: a swipe, a hit and a word from the pet', async () => {
+  const { page, close } = await open('/?pet=wet_cat');
+  try {
+    await page.waitForFunction(() => document.querySelector('#bubble').textContent === 'Ow.' && document.querySelector('#bubble').classList.contains('on')
+      && document.querySelector('#heroStage .pill').textContent === '3/30', null, { timeout: 2500 });
+  } finally { await close(); }
+});
+
+test('reduced motion: the hero stays still', async () => {
+  const { page, close } = await open('/?pet=wet_cat', { reducedMotion: true });
+  try {
+    await page.evaluate(() => { window.__bubbled = false; new MutationObserver(() => { if (document.querySelector('#bubble').classList.contains('on')) window.__bubbled = true; }).observe(document.querySelector('#bubble'), { attributes: true }); });
+    await page.waitForTimeout(4000);
+    assert.equal(await page.locator('#heroStage .pill').textContent(), '0/30');
+    assert.equal(await page.evaluate(() => window.__bubbled), false);
+  } finally { await close(); }
+});
+
+test('dock: on phones, only between the hero button and the end, never over the story', async () => {
+  const { page, close } = await open('/');
+  try {
+    const on = async () => { await page.waitForTimeout(400); return page.evaluate(() => document.querySelector('#dock').classList.contains('on')); };
+    assert.equal(await on(), false, 'at the top');
+    await scrollToEl(page, '.seeit');
+    assert.equal(await on(), true, 'at See for yourself');
+    await page.evaluate(() => { const s = document.querySelector('#how'); scrollTo({ top: s.offsetTop + s.offsetHeight / 2 - innerHeight / 2, behavior: 'instant' }); });
+    assert.equal(await on(), false, 'in the story');
+    await scrollToEl(page, '#get');
+    assert.equal(await on(), false, 'at the end');
+  } finally { await close(); }
+  const wide = await open('/', { width: 1280, height: 800 });
+  try {
+    await scrollToEl(wide.page, '.seeit');
+    await wide.page.waitForTimeout(400);
+    assert.equal(await wide.page.evaluate(() => getComputedStyle(document.querySelector('#dock')).display), 'none');
+  } finally { await wide.close(); }
+});
+
+test('rise-in: only what starts below the fold is armed', async () => {
+  const { page, close } = await open('/', { width: 1280, height: 800 });
+  try {
+    assert.equal(await page.evaluate(() => document.querySelector('.apps').classList.contains('armed')), false);
+    assert.equal(await page.evaluate(() => document.querySelector('#faq .head2').classList.contains('armed')), true);
+    assert.equal(await page.evaluate(() => document.querySelector('#faq .head2').classList.contains('in')), false);
+    await scrollToEl(page, '#faq .head2');
+    await page.waitForFunction(() => document.querySelector('#faq .head2').classList.contains('in'), null, { timeout: 2000 });
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => document.querySelector('.apps').classList.contains('armed')), false);
+  } finally { await close(); }
+});
+
+test('a scene that fails to load breaks nothing', async () => {
+  const s = await startServer({ delay: { '/scenes/': 'fail' } });
+  const { page, errors, csp, close } = await openPage(s.url + '/', { width: 390, height: 844 });
+  try {
+    await page.waitForTimeout(2500);
+    await scrollThrough(page);
+    assert.deepEqual(errors.filter((e) => !e.startsWith('Failed to load resource')), []);
+    assert.deepEqual(csp, []);
+    const total = await page.evaluate(() => document.querySelectorAll('h1, h2').length);
+    assert.equal(await visibleHeadings(page), total);
+    const links = await page.$$eval('a[href*="play.google.com"]', (as) => as.map((a) => a.href));
+    assert.ok(links.length >= 5 && links.every((h) => h === PLAY));
+  } finally { await close(); await s.close(); }
+});
+
+test('a slow scene plays once it arrives', async () => {
+  const s = await startServer({ delay: { '/scenes/': 3000 } });
+  const { page, errors, close } = await openPage(s.url + '/?pet=duckling', { width: 390, height: 844 });
+  try {
+    await page.waitForFunction(() => document.querySelector('#heroStage img.pet').getAttribute('src').startsWith('/scenes/duckling/'), null, { timeout: 5000 });
+    await page.waitForTimeout(500);
+    assert.deepEqual(errors, []);
+  } finally { await close(); await s.close(); }
 });
