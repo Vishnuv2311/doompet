@@ -72,6 +72,16 @@ export class Pet {
     this.t = null;
     this.gen = 0;
     this.sprite = null;
+    this.off = false; // paused while off screen: an idle loop rests on its first frame
+    this.halted = false;
+  }
+
+  pause() { this.off = true; }
+
+  resume() {
+    if (!this.off) return;
+    this.off = false;
+    if (this.halted && this.sc) { this.halted = false; this.idle(this.st); }
   }
 
   use(scene) {
@@ -94,6 +104,7 @@ export class Pet {
     if (this.still) { this.img.src = this.sc.frames[c.frames[0]]; done && done(); return; }
     let i = 0;
     const step = () => {
+      if (loop && this.off) { this.img.src = this.sc.frames[c.frames[0]]; this.halted = true; return; }
       this.img.src = this.sc.frames[c.frames[i]];
       i++;
       if (i >= c.frames.length) {
@@ -109,6 +120,7 @@ export class Pet {
   idle(st) {
     if (!this.sc) return;
     this.st = st;
+    this.halted = false;
     this.run(this.sc.stages[st].idle, true);
   }
 
@@ -116,7 +128,7 @@ export class Pet {
     if (!this.sc) return;
     this.st = st;
     if (this.still) { this.idle(st); done && done(); return; }
-    this.box.classList.remove('jolt');
+    this.box.classList.remove('jolt', 'hop'); // a .hop left on the box would win over .jolt
     void this.box.offsetWidth;
     this.box.classList.add('jolt');
     this.run(this.sc.stages[st].hit, false, () => { this.idle(st); done && done(); });

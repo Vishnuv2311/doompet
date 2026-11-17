@@ -15,12 +15,16 @@ const firstFrame = `/scenes/${visit.id}/f000.webp`;
 const ready = loadScene(visit.id).then(async (scene) => { await preload(scene); return scene; });
 ready.catch(() => {}); // a scene that won't load leaves the pets as they are
 
-// A pet in a box, still under reduced motion, playing the visit's scene once it is ready
+// A pet in a box, still under reduced motion, resting while off screen, playing the visit's scene once it is ready.
+// The markup's kitten is only for visitors without the script (it sits in <noscript>), so the image is made here.
 function petIn(box) {
+  const img = el('img', 'pet', box);
+  img.alt = '';
+  img.width = img.height = 384;
+  img.src = firstFrame;
   const pet = new Pet(box);
   pet.still = reduce;
-  const img = $('img.pet', box);
-  if (img) img.src = firstFrame;
+  whileSeen(box, 0, () => pet.resume(), () => pet.pause());
   return pet;
 }
 
@@ -176,6 +180,7 @@ function initStory() {
   };
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', onScroll);
+  whileSeen(story, 0, () => root.classList.remove('away'), () => root.classList.add('away')); // clouds rest off screen
   update();
   ready.then((s) => { scene = s; pet.use(s); update(); }, () => {});
 }
@@ -183,7 +188,7 @@ function initStory() {
 // ---------- See for yourself: five chips and a slider; a chip's frames load on its tap ----------
 function initSeeIt() {
   const box = $('#seePet'), chips = $$('#seeChips .chip'), range = $('#seeRange');
-  const n = $('#seeN'), state = $('#seeState'), img = $('img.pet', box);
+  const n = $('#seeN'), state = $('#seeState');
   const pet = petIn(box);
   const scenes = new Map([[visit.id, ready]]);
   let chosen = visit, v = null;
@@ -206,7 +211,7 @@ function initSeeIt() {
     show();
     pet.stop();
     v = null;
-    img.src = `/scenes/${info.id}/f000.webp`;
+    $('img.pet', box).src = `/scenes/${info.id}/f000.webp`;
     if (!scenes.has(info.id)) scenes.set(info.id, loadScene(info.id).then(async (s) => { await preload(s); return s; }));
     scenes.get(info.id).then((scene) => {
       if (chosen !== info) return; // another chip was tapped while this one loaded

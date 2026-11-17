@@ -228,10 +228,17 @@ test('a scene that fails to load breaks nothing', async () => {
 
 test('a slow scene plays once it arrives', async () => {
   const s = await startServer({ delay: { '/scenes/': 3000 } });
-  const { page, errors, close } = await openPage(s.url + '/?pet=duckling', { width: 390, height: 844 });
+  const { page, errors, close } = await openPage('about:blank', { width: 390, height: 844 });
   try {
-    await page.waitForFunction(() => document.querySelector('#heroStage img.pet').getAttribute('src').startsWith('/scenes/duckling/'), null, { timeout: 5000 });
-    await page.waitForTimeout(500);
+    // The load event waits for the frames too, so time this from the moment the page is parsed
+    await page.goto(s.url + '/?pet=duckling', { waitUntil: 'domcontentloaded' });
+    // The scene and its frames are still on their way: no swipe, no hit
+    await page.waitForTimeout(2000);
+    assert.equal(await page.locator('#heroStage .pill').textContent(), '0/30');
+    assert.equal(await page.evaluate(() => document.querySelector('#heroStage .petbox').classList.contains('jolt')), false);
+    // Once it has arrived the loop plays as usual
+    await page.waitForFunction(() => document.querySelector('#heroStage .pill').textContent === '3/30', null, { timeout: 20000 });
+    assert.ok((await petSrc(page, '#heroStage img.pet')).startsWith('/scenes/duckling/'));
     assert.deepEqual(errors, []);
   } finally { await close(); await s.close(); }
 });
@@ -472,5 +479,85 @@ test('App limits phone: reduced motion shows the stop screen and holds still', a
     await page.waitForTimeout(3000);
     s = await limits(page);
     assert.deepEqual([s.stop, s.open], [true, 'Open in 5s']);
+  } finally { await close(); }
+});
+
+// ---------- fixes from the final review ----------
+
+test('only the visit\'s pet loads on the first screen', async () => {
+  const { page, close } = await open('/?pet=baby');
+  try {
+    await page.waitForTimeout(2000);
+    const kitten = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/scenes/wet_cat/')));
+    assert.deepEqual(kitten, []);
+    assert.ok((await petSrc(page, '#heroStage img.pet')).startsWith('/scenes/baby/'));
+  } finally { await close(); }
+});
+
+test('see for yourself: a throw never widens the page', async () => {
+  const { page, close } = await open('/?pet=stung_dog', { width: 320, height: 780 });
+  try {
+    await scrollToEl(page, '.seeit');
+    await page.waitForTimeout(2000);
+    const [widest, iw] = await page.evaluate(async () => {
+      let widest = 0;
+      const t0 = performance.now(), r = document.querySelector('#seeRange');
+      r.value = '5';
+      r.dispatchEvent(new Event('input', { bubbles: true }));
+      while (performance.now() - t0 < 2500) {
+        widest = Math.max(widest, document.documentElement.scrollWidth);
+        await new Promise((ok) => requestAnimationFrame(ok));
+      }
+      return [widest, innerWidth];
+    });
+    assert.ok(widest <= iw, `scrollWidth reached ${widest} at ${iw}`);
+  } finally { await close(); }
+});
+
+test('nothing moves off screen', async () => {
+  const { page, close } = await open('/?pet=baby');
+  try {
+    await page.waitForTimeout(1500);
+    const changes = await page.evaluate(async () => {
+      const imgs = ['#mix img.pet', '#seePet img.pet', '#finalPet img.pet'].map((s) => document.querySelector(s));
+      let n = 0;
+      const obs = new MutationObserver((ms) => { n += ms.length; });
+      imgs.forEach((i) => obs.observe(i, { attributes: true, attributeFilter: ['src'] }));
+      await new Promise((ok) => setTimeout(ok, 3500));
+      obs.disconnect();
+      return n;
+    });
+    assert.equal(changes, 0, 'off-screen pets changed frames');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#mix .cloud')).animationPlayState), 'paused');
+    await scrollToEl(page, '#how', 'start');
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#mix .cloud')).animationPlayState), 'running');
+  } finally { await close(); }
+});
+
+test('the story\'s decorations stay out of the way of screen readers', async () => {
+  const { page, close } = await open('/');
+  try {
+    assert.equal(await page.locator('#mix [role="status"], #mix [aria-live]').count(), 0);
+    for (const sel of ['#mix .nfs', '#mix .phone', '#mix .sky', '#mix .hill']) {
+      assert.equal(await page.locator(sel).first().evaluate((e) => e.closest('[aria-hidden="true"]') !== null), true, sel);
+    }
+  } finally { await close(); }
+});
+
+test('a hit after a hop still squashes the pet', async () => {
+  const { page, close } = await open('/?pet=wet_cat');
+  try {
+    await page.waitForFunction(() => document.querySelector('#heroStage .pill').textContent === '3/30', null, { timeout: 5000 });
+    await page.evaluate(() => {
+      const b = document.querySelector('#heroStage .petbox');
+      window.__anims = [];
+      b.addEventListener('animationstart', (e) => { if (e.target === b) window.__anims.push(e.animationName); });
+      b.classList.add('hop');
+    });
+    await page.waitForFunction(() => document.querySelector('#heroStage .pill').textContent === '6/30', null, { timeout: 4000 });
+    await page.waitForTimeout(1500);
+    const names = await page.evaluate(() => window.__anims);
+    assert.ok(names.includes('jolt'), `started: ${names.join(', ')}`);
   } finally { await close(); }
 });

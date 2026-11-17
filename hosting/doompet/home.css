@@ -113,6 +113,7 @@ h1, h2, h3 { letter-spacing: -.02em; margin: 0; }
 .mix .cloud::after { width: 30%; height: 140%; left: 50%; bottom: 20%; }
 .mix .cloud.c1 { top: 12cqh; width: 120px; animation-duration: 70s; }
 .mix .cloud.c2 { top: 22cqh; width: 90px; animation-duration: 95s; animation-delay: -50s; }
+.mix.away .cloud { animation-play-state: paused; }
 @keyframes drift { from { transform: translateX(-30cqw); } to { transform: translateX(130cqw); } }
 .mix .hill { position: absolute; left: -12%; right: -12%; bottom: -50px; height: 36cqh; border-radius: 50% 50% 0 0 / 46% 46% 0 0; background: linear-gradient(#71C678, #4A9F51); }
 .mix .hill.rot { background: linear-gradient(#9b9690, #6a6560); opacity: 0; }
@@ -152,7 +153,8 @@ section.band.soft { background: var(--soft); }
 .head2 h2 { font-size: clamp(30px, 4.6vw, 46px); line-height: 1.06; font-weight: 800; margin-top: 8px; }
 .head2 p { color: var(--t2); font-size: 18px; line-height: 1.45; margin: 12px 0 0; }
 
-/* see for yourself */
+/* see for yourself: the band clips a throw, so it never widens the page */
+section.band.see { overflow: hidden; }
 .seeit { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 28px; padding: 22px 20px 26px; box-shadow: 0 20px 50px rgba(0, 0, 0, .07); text-align: center; }
 .chips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .chip { font: inherit; font-size: 13px; font-weight: 800; color: var(--t1); background: var(--card); border: 0; border-radius: 99px; padding: 8px 13px; cursor: pointer; transition: transform .35s var(--press), background .2s; }

@@ -89,7 +89,7 @@ const fakeBox = () => {
   return {
     img, kids, cls, clientWidth: 100, clientHeight: 100, offsetWidth: 100,
     querySelector: (s) => (s === 'img.pet' ? img : null),
-    classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) },
+    classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c) },
     appendChild: (el) => { kids.push(el); el.remove = () => kids.splice(kids.indexOf(el), 1); },
   };
 };
@@ -138,4 +138,47 @@ test('Pet: stop takes a thrown thing off and cancels its hit', async () => {
   assert.equal(box.cls.has('jolt'), false);
   delete globalThis.requestAnimationFrame;
   delete globalThis.document;
+});
+
+test('Pet: a hit squashes even after a hop', async () => {
+  const { Pet } = await import('../../hosting/doompet/js/story.js');
+  const sc = urls(scene('wet_cat'), 'wet_cat');
+  const box = fakeBox(), p = new Pet(box);
+  p.use(sc);
+  box.cls.add('hop');
+  p.hit(1, () => {});
+  assert.equal(box.cls.has('jolt'), true);
+  assert.equal(box.cls.has('hop'), false, 'a later .hop rule would win over .jolt');
+  p.stop();
+});
+
+test('Pet: a paused idle loop stops at the end of its round and resumes', async () => {
+  const { Pet } = await import('../../hosting/doompet/js/story.js');
+  const sc = { id: 't', frames: ['a', 'b'], clips: { idle: { frames: [0, 1], fps: 50 } }, stages: [{ from: 0, idle: 'idle', hit: 'idle' }] };
+  const box = fakeBox(), p = new Pet(box);
+  p.use(sc);
+  p.pause();
+  await new Promise((r) => setTimeout(r, 120));
+  let changes = 0, last = box.img.src;
+  const watch = setInterval(() => { if (box.img.src !== last) { changes++; last = box.img.src; } }, 5);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(changes, 0, 'no frames while paused');
+  p.resume();
+  await new Promise((r) => setTimeout(r, 200));
+  clearInterval(watch);
+  assert.ok(changes >= 3, `frames again after resume (${changes})`);
+  p.stop();
+});
+
+test('Pet: a shot still finishes while paused', async () => {
+  const { Pet } = await import('../../hosting/doompet/js/story.js');
+  const sc = { id: 't', frames: ['a', 'b'], clips: { idle: { frames: [0, 1], fps: 50 }, hit: { frames: [1, 1], fps: 50 } }, stages: [{ from: 0, idle: 'idle', hit: 'hit' }] };
+  const box = fakeBox(), p = new Pet(box);
+  p.use(sc);
+  p.pause();
+  let done = false;
+  p.hit(0, () => { done = true; });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(done, true);
+  p.stop();
 });

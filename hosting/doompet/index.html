@@ -21,6 +21,8 @@
   <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
   <link rel="preload" href="/fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/home.css">
+  <link rel="modulepreload" href="/js/home.js">
+  <link rel="modulepreload" href="/js/story.js">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -51,7 +53,7 @@
       <div class="phone"><div class="screen">
         <div class="reels"></div>
         <span class="pill">0/30</span>
-        <div class="petbox"><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" fetchpriority="high"></div>
+        <div class="petbox"><noscript><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384"></noscript></div>
       </div></div>
       <div class="bubble" id="bubble">Ow.</div>
     </div>
@@ -65,24 +67,26 @@
 
 <section class="story" id="how" aria-label="What 30 reels do to your pet">
   <div class="mix" id="mix">
-    <div class="sky"></div><div class="sky rot"></div><div class="sun"></div>
-    <span class="cloud c1"></span><span class="cloud c2"></span>
-    <div class="hill"></div><div class="hill rot"></div>
-    <span class="flower f1"></span><span class="flower f2"></span><span class="flower f3"></span><span class="flower f4"></span>
+    <div class="scenery" aria-hidden="true">
+      <div class="sky"></div><div class="sky rot"></div><div class="sun"></div>
+      <span class="cloud c1"></span><span class="cloud c2"></span>
+      <div class="hill"></div><div class="hill rot"></div>
+      <span class="flower f1"></span><span class="flower f2"></span><span class="flower f3"></span><span class="flower f4"></span>
+    </div>
     <div class="meter"><span class="who">Your pet</span><span class="bar2"><i></i></span><span class="num">100%</span></div>
-    <div class="nfs"></div>
-    <div class="phone"><div class="screen">
+    <div class="nfs" aria-hidden="true"></div>
+    <div class="phone" aria-hidden="true"><div class="screen">
       <div class="reels"></div>
       <span class="pill">0/30</span>
-      <div class="petbox"><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" loading="lazy"></div>
-      <div class="banner" role="status"><div class="h"><img src="/img/icon.png" alt="">DoomPet · now</div><b>Last reel.</b><span class="hu">One more and your pet takes the last hit.</span></div>
+      <div class="petbox"><noscript><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" loading="lazy"></noscript></div>
+      <div class="banner"><div class="h"><img src="/img/icon.png" alt="">DoomPet · now</div><b>Last reel.</b><span class="hu">One more and your pet takes the last hit.</span></div>
       <div class="night"><div class="clock">12:00</div><div class="day">Midnight</div></div>
     </div></div>
     <div class="cap"><h2>This is your <span class="petname">pet</span></h2><p>Now watch what 30 reels do to it.</p></div>
   </div>
 </section>
 
-<section class="band soft">
+<section class="band soft see">
   <div class="wrap">
     <div class="head2 reveal"><span class="eyebrow">See for yourself</span><h2>Drag it. Watch it hurt.</h2><p>Every built-in pet gets worse as the reels add up.</p></div>
     <div class="seeit reveal">
@@ -93,7 +97,7 @@
         <button class="chip" type="button" data-pet="stung_dog">Puppy</button>
         <button class="chip" type="button" data-pet="brain">Brain</button>
       </div>
-      <div class="petbox" id="seePet"><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" loading="lazy"></div>
+      <div class="petbox" id="seePet"><noscript><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" loading="lazy"></noscript></div>
       <div class="count-big"><span id="seeN">0</span><small>reels</small></div>
       <div class="state green" id="seeState" aria-live="polite">Fine</div>
       <input class="range" id="seeRange" type="range" min="0" max="30" value="0" aria-label="Reels scrolled">
@@ -198,7 +202,7 @@
 </section>
 
 <section class="final" id="get">
-  <div class="petbox reveal" id="finalPet"><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" loading="lazy"></div>
+  <div class="petbox reveal" id="finalPet"><noscript><img class="pet" src="/scenes/wet_cat/f000.webp" alt="" width="384" height="384" loading="lazy"></noscript></div>
   <h2 class="reveal">Your <span class="petname">pet</span> will thank you.</h2>
   <p class="reveal">Free on Google Play.</p>
   <a class="btn orange reveal" href="https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck&amp;utm_source=doompet.app&amp;utm_campaign=home">Get it on Google Play</a>
