@@ -20,6 +20,10 @@ export interface MarketDeps extends Pick<Deps, "db" | "bucket" | "now" | "flagge
 }
 
 const RENAME_CHUNK = 400;
+// Each new handle is screened by moderation, a paid call that shares its rate limit with paid jobs, so an account gets
+// JOIN_SCREENS of them per JOIN_WINDOW_MS (BUG-51)
+export const JOIN_SCREENS = 5;
+export const JOIN_WINDOW_MS = 10 * 60_000;
 
 export const HANDLE = /^[a-z0-9_.]{3,20}$/;
 
@@ -42,6 +46,21 @@ export type { MarketConfig };
 // still display (impersonation). So: claim the new handle and remember the old ones in users/{uid}.handleReleasing,
 // rename the listings, then free each remembered claim, but only if it is still this uid's. A failure part-way
 // leaves the old claim reserved, and a retry (the same call) finishes the rename and the release.
+// Counts one screening in users/{uid}.joinScreens ({ start, count }: the window's start in ms and the screenings in it),
+// or refuses with details { reason: "join_spacing" } when the window is used up. A transaction, so parallel calls
+// can't all see room.
+async function spendScreening(db: MarketDeps["db"], userRef: DocumentReference, uid: string, now: number): Promise<void> {
+  await db.runTransaction(async (tx) => {
+    await refuseDeleted(tx, db, uid);
+    const seen = (await tx.get(userRef)).get("joinScreens") as { start?: unknown; count?: unknown } | undefined;
+    const start = typeof seen?.start === "number" ? seen.start : 0;
+    const count = typeof seen?.count === "number" ? seen.count : 0;
+    const fresh = now - start >= JOIN_WINDOW_MS || now < start;
+    if (!fresh && count >= JOIN_SCREENS) throw new HttpsError("resource-exhausted", "Too many tries. Wait a few minutes", { reason: "join_spacing" });
+    tx.set(userRef, { joinScreens: fresh ? { start: now, count: 1 } : { start, count: count + 1 } }, { merge: true });
+  });
+}
+
 export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): Promise<{ handle: string }> {
   const data = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   if (typeof data.handle !== "string") throw new HttpsError("invalid-argument", "Pick a handle");
@@ -58,7 +77,10 @@ export async function joinMarket(deps: MarketDeps, uid: string, raw: unknown): P
   // refused at once (the transaction below checks again), and the caller's own was screened when they claimed it
   const held = await claim.get();
   if (held.exists && held.get("uid") !== uid) throw new HttpsError("already-exists", "That handle is taken");
-  if (!held.exists && (await deps.flagged({ text: handle }))) throw new HttpsError("invalid-argument", "Pick another handle");
+  if (!held.exists) {
+    await spendScreening(db, userRef, uid, deps.now());
+    if (await deps.flagged({ text: handle })) throw new HttpsError("invalid-argument", "Pick another handle");
+  }
   const releasing = await db.runTransaction(async (tx) => {
     await refuseDeleted(tx, db, uid);
     const config = parseMarketConfig((await tx.get(db.collection("config").doc("market"))).data());

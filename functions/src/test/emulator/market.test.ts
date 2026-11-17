@@ -113,6 +113,37 @@ test("moderation isn't asked for a handle someone holds, nor for the caller's ow
   assert.equal(asked, 1);
 });
 
+// BUG-51: one account trying new handles in a loop spent a moderation call each time
+test("an account gets 5 handle screenings per 10 minutes", async () => {
+  await setTerms();
+  let asked = 0;
+  let now = 5_000_000;
+  const timed: MarketDeps = { ...deps(async () => { asked++; return true; }), now: () => now };
+  const uid = await newUser(0);
+  for (let i = 0; i < 5; i++) assert.equal(await code(joinMarket(timed, uid, { handle: handle(), termsVersion: 2 })), "invalid-argument");
+  assert.equal(asked, 5);
+  const err = await joinMarket(timed, uid, { handle: handle(), termsVersion: 2 }).then(() => null, (e: HttpsError) => e);
+  assert.equal(err?.code, "resource-exhausted");
+  assert.deepEqual(err?.details, { reason: "join_spacing" });
+  assert.equal(asked, 5);
+  // Another account isn't held up, and the caller's own handle needs no screening
+  assert.equal(await code(joinMarket(timed, await newUser(0), { handle: handle(), termsVersion: 2 })), "invalid-argument");
+  assert.equal(asked, 6);
+  now += 10 * 60_000;
+  assert.equal(await code(joinMarket(timed, uid, { handle: handle(), termsVersion: 2 })), "invalid-argument");
+  assert.equal(asked, 7);
+});
+
+test("re-joining with the handle you hold isn't counted against the screenings", async () => {
+  await setTerms();
+  let now = 9_000_000;
+  const timed: MarketDeps = { ...deps(), now: () => now };
+  const uid = await newUser(0);
+  const h = handle();
+  await joinMarket(timed, uid, { handle: h, termsVersion: 2 });
+  for (let i = 0; i < 8; i++) assert.deepEqual(await joinMarket(timed, uid, { handle: h, termsVersion: 2 }), { handle: h });
+});
+
 test("changing handle frees the old one and renames live listings", async () => {
   await setTerms();
   const uid = await newUser(0);
@@ -135,8 +166,8 @@ test("the old handle stays reserved until listings are renamed", async () => {
   await joinMarket(deps(), uid, { handle: first, termsVersion: 2 });
   const live = randomUUID();
   await db.collection("listings").doc(live).set({ creator: creatorId(uid), handle: first, status: "live" });
-  // The rename fails once
-  const flaky = hookedDb(async (call) => { if (call === 2) throw new Error("blip"); });
+  // The rename fails once (calls: 1 screening the new handle, 2 claim, 3 rename)
+  const flaky = hookedDb(async (call) => { if (call === 3) throw new Error("blip"); });
   await assert.rejects(joinMarket({ ...deps(), db: flaky }, uid, { handle: second, termsVersion: 2 }), /blip/);
   assert.equal(await code(joinMarket(deps(), await newUser(0), { handle: first, termsVersion: 2 })), "already-exists");
   assert.equal((await db.collection("listings").doc(live).get()).get("handle"), first);
@@ -163,7 +194,7 @@ test("an older call can't release or rename over a newer one", async () => {
   const gate = new Promise<void>((r) => { open = r; });
   let reached!: () => void;
   const paused = new Promise<void>((r) => { reached = r; });
-  const slow = hookedDb(async (call) => { if (call === 2) { reached(); await gate; } });
+  const slow = hookedDb(async (call) => { if (call === 3) { reached(); await gate; } });
   const first = joinMarket({ ...deps(), db: slow }, uid, { handle: b, termsVersion: 2 });
   await paused;
   await joinMarket(deps(), uid, { handle: a, termsVersion: 2 });
@@ -181,10 +212,10 @@ test("a handle a live listing still shows is not released", async () => {
   const a = handle("moth"), b = handle("nadia");
   await joinMarket(deps(), uid, { handle: a, termsVersion: 2 });
   await db.collection("listings").doc(randomUUID()).set({ creator: creatorId(uid), handle: a, status: "live" });
-  // Calls: 1 claim, 2 rename, 3 release. A listing under the old handle appears just before the release.
+  // Calls: 1 screening the new handle, 2 claim, 3 rename, 4 release. A listing under the old handle appears just before the release.
   const late = randomUUID();
   const hooked = hookedDb(async (call) => {
-    if (call === 3) await db.collection("listings").doc(late).set({ creator: creatorId(uid), handle: a, status: "live" });
+    if (call === 4) await db.collection("listings").doc(late).set({ creator: creatorId(uid), handle: a, status: "live" });
   });
   await joinMarket({ ...deps(), db: hooked }, uid, { handle: b, termsVersion: 2 });
   assert.equal((await db.collection("handles").doc(a).get()).get("uid"), uid);
@@ -208,7 +239,7 @@ test("a rename that read an old handle can't put it on listings", async () => {
   const gate = new Promise<void>((r) => { open = r; });
   let reached!: () => void;
   const paused = new Promise<void>((r) => { reached = r; });
-  const slow = hookedDb(async (call) => { if (call === 2) { reached(); await gate; } });
+  const slow = hookedDb(async (call) => { if (call === 3) { reached(); await gate; } });
   const first = joinMarket({ ...deps(), db: slow }, uid, { handle: b, termsVersion: 2 });
   await paused;
   await joinMarket(deps(), uid, { handle: a, termsVersion: 2 });
