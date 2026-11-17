@@ -31,7 +31,7 @@ Fetched by Gradle at build time, not stored in this repository (versions in `gra
 
 Fetched by npm (versions in each `package.json` and `package-lock.json`):
 
-- `functions/`: `firebase-admin`, `firebase-functions`, `googleapis` (Apache License 2.0); `openai`, `fflate` (MIT); `sharp` (Apache License 2.0), whose prebuilt libvips binary is under the LGPL 3.0.
+- `functions/`: `firebase-admin`, `googleapis`, `openai` (Apache License 2.0); `firebase-functions`, `fflate` (MIT); `sharp` (Apache License 2.0), whose prebuilt libvips binary is under the LGPL 3.0.
 - `admin/`: React, React DOM (MIT); Firebase JS SDK (Apache License 2.0); `fflate` (MIT).
 
 ## Facts read from other projects

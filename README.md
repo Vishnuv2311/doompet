@@ -14,7 +14,7 @@ On Android, DoomPet is an accessibility service. That is the only way an app can
 
 - **What it reads.** Window changes in every app, so it knows which app is in front (App Limits needs this too, which is why `res/xml/reel_service.xml` lists no `packageNames`). It reads the screen only while a supported reel app is in front: Instagram, YouTube (and YouTube Kids), Snapchat, Facebook, TikTok, and the Lite versions of TikTok, Instagram and Facebook. It looks up a few view ids and reads the author and caption of the reel on screen.
 - **What it keeps.** A hash of each reel's author and caption, in memory, so a reel counts once a day, and a count per day in a local database. The text itself is never stored or logged.
-- **What leaves the phone.** No reel counts, captions, app names or limits. The statistics events (Firebase Analytics and Crashlytics, `stats/StatEvent.kt`) carry none of them; the one event about a day's reels is `limit_reached`, at most once a day, with no number. The privacy page lists every event.
+- **What leaves the phone.** No reel counts, captions, daily limits or package names. The statistics events (Firebase Analytics and Crashlytics, `stats/StatEvent.kt`) carry none of them. Once a day per reel app, one event says whether counting worked in it, with that app's name and version; the one event about a day's reels is `limit_reached`, at most once a day, with no number; a saved App Limit sends its minutes, never the app. The privacy page lists every event.
 
 The iPhone app works differently: Apple doesn't let apps see other apps' screens, so it uses Screen Time's App Limits and minutes instead of reels.
 
