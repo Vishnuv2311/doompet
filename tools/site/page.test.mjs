@@ -418,3 +418,59 @@ for (const reducedMotion of [false, true]) {
     } finally { await close(); }
   });
 }
+
+// ---------- the App limits phone ----------
+
+const limits = (page) => page.evaluate(() => {
+  const r = document.querySelector('#limitsPhone');
+  return { stop: r.querySelector('.stop').classList.contains('on'), open: r.querySelector('.open').textContent, ready: r.querySelector('.open').classList.contains('ready'), handle: r.querySelector('.h').textContent };
+});
+// Waits until `ms` after t0 (the moment the phone was scrolled into view)
+const until = async (page, t0, ms) => { const left = t0 + ms - Date.now(); if (left > 0) await page.waitForTimeout(left); };
+
+test('App limits phone: the stop screen comes fast, then counts down', async () => {
+  const { page, close } = await open('/');
+  try {
+    await scrollToEl(page, '#limitsPhone');
+    const t0 = Date.now();
+    await until(page, t0, 300);
+    assert.equal((await limits(page)).stop, false, 'not yet at 0.3 s');
+    await until(page, t0, 2000);
+    assert.equal((await limits(page)).stop, true, 'up by 2 s');
+    await until(page, t0, 3400);
+    assert.equal((await limits(page)).open, 'Open in 4s');
+    await until(page, t0, 7200);
+    const s = await limits(page);
+    assert.deepEqual([s.open, s.ready], ['Open', true]);
+    assert.equal(await page.evaluate(() => document.body.textContent.includes('closes in 1 minute')), false);
+  } finally { await close(); }
+});
+
+test('App limits phone: starts over after being scrolled away', async () => {
+  const { page, close } = await open('/');
+  try {
+    await scrollToEl(page, '#limitsPhone');
+    await page.waitForTimeout(1000);
+    assert.equal((await limits(page)).handle, 'wild.meadow');
+    await scrollToY(page, 0);
+    await page.waitForTimeout(3000);
+    await scrollToEl(page, '#limitsPhone');
+    await page.waitForTimeout(300);
+    const s = await limits(page);
+    assert.equal(s.handle, 'sk8.daily');
+    assert.equal(s.stop, false);
+  } finally { await close(); }
+});
+
+test('App limits phone: reduced motion shows the stop screen and holds still', async () => {
+  const { page, close } = await open('/', { reducedMotion: true });
+  try {
+    await scrollToEl(page, '#limitsPhone');
+    await page.waitForTimeout(200);
+    let s = await limits(page);
+    assert.deepEqual([s.stop, s.open], [true, 'Open in 5s']);
+    await page.waitForTimeout(3000);
+    s = await limits(page);
+    assert.deepEqual([s.stop, s.open], [true, 'Open in 5s']);
+  } finally { await close(); }
+});

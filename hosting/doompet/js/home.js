@@ -251,6 +251,56 @@ function initYear() {
   r.addEventListener('input', () => { d.textContent = r.value; roll(+r.value * 365); });
 }
 
+// ---------- App limits: a reels app plays, then the "Go study." stop screen covers it ----------
+// As the app: no warning before the first stop screen, and Open counts down a second a step.
+const REELS = [['sk8.daily', 'golden hour push', '48.2K', '1,204'], ['wild.meadow', 'wait for the sun', '212K', '3,881'], ['swell.report', 'cleanest set this year', '91.5K', '2,047']];
+
+function initLimits() {
+  const root = $('#limitsPhone');
+  const q = (s) => $(s, root);
+  const scr = q('.in'), feed = q('.feed'), heart = q('.heart'), dim = q('.dim'), stop = q('.stop');
+  const close = q('.close'), open = q('.open'), prog = q('.prog i'), h = q('.h'), cap = q('.cap'), n = q('.n'), c = q('.c');
+  let timers = [], running = false;
+  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+  const show = (i) => {
+    feed.style.transform = `translateY(${-i * 100}%)`;
+    [h.textContent, cap.textContent, n.textContent, c.textContent] = REELS[i];
+    heart.classList.remove('on');
+    prog.classList.remove('run');
+    void prog.offsetWidth;
+    prog.classList.add('run');
+  };
+  const covered = () => { prog.classList.remove('run'); dim.classList.add('on'); stop.classList.add('on'); };
+  const reset = () => {
+    feed.style.transition = 'none';
+    show(0);
+    void feed.offsetWidth;
+    feed.style.transition = '';
+    dim.classList.remove('on');
+    stop.classList.remove('on', 'away');
+    close.classList.remove('press');
+    open.textContent = 'Open in 5s';
+    open.classList.remove('ready');
+    scr.classList.remove('off');
+  };
+  const loop = () => {
+    reset();
+    at(450, () => show(1));
+    at(800, () => { heart.classList.add('on'); n.textContent = '212K'; });
+    at(1500, covered);
+    for (let s = 4; s >= 0; s--) at(1900 + (5 - s) * 1000, () => { open.textContent = s ? `Open in ${s}s` : 'Open'; open.classList.toggle('ready', !s); });
+    at(7700, () => close.classList.add('press'));
+    at(7900, () => { close.classList.remove('press'); stop.classList.add('away'); dim.classList.remove('on'); scr.classList.add('off'); });
+    at(8600, loop);
+  };
+  if (reduce) { show(1); covered(); return; }
+  whileSeen(root, 0.35, () => { if (running) return; running = true; loop(); }, () => {
+    running = false;
+    timers.forEach(clearTimeout);
+    timers = [];
+  });
+}
+
 // ---------- final: the pet, fresh, hops when it comes into view ----------
 function initFinal() {
   const box = $('#finalPet');
@@ -299,5 +349,6 @@ initHero();
 initStory();
 initSeeIt();
 initYear();
+initLimits();
 initFinal();
 
