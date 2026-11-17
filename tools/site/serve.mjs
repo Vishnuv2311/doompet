@@ -57,10 +57,10 @@ export async function startServer({ root = join(ROOT, 'hosting/doompet'), port =
       const clean = path.replace(/(\/index)?\.html$|\/index$/, '') || '/';
       res.writeHead(301, { Location: clean }); res.end(); return;
     }
-    const file = await resolveFile(root, path);
-    const status = file ? 200 : 404;
-    const body = await readFile(file || join(root, '404.html'));
-    res.writeHead(status, { 'Content-Type': TYPES[extname(file || '.html')] || 'application/octet-stream' });
+    const found = await resolveFile(root, path);
+    const file = found || join(root, '404.html');
+    const body = await readFile(file);
+    res.writeHead(found ? 200 : 404, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' });
     res.end(req.method === 'HEAD' ? undefined : body);
   });
   await new Promise((r) => server.listen(port, '127.0.0.1', r));

@@ -26,6 +26,11 @@ export async function openPage(url, { width, height, reducedMotion = false, java
   await page.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (e) => window.__cspViolation(`${e.violatedDirective} ${e.blockedURI}`));
   });
-  await page.goto(url, { waitUntil: 'load' });
+  try {
+    await page.goto(url, { waitUntil: 'load' });
+  } catch (e) {
+    await browser.close();
+    throw e;
+  }
   return { page, errors, csp, close: () => browser.close() };
 }
