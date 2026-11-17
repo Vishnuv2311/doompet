@@ -561,3 +561,86 @@ test('a hit after a hop still squashes the pet', async () => {
     assert.ok(names.includes('jolt'), `started: ${names.join(', ')}`);
   } finally { await close(); }
 });
+
+// ---------- second round: fixes and a faster first hit ----------
+
+test('the hero starts once its first frames are in, not the whole scene', async () => {
+  const s = await startServer({ delay: { '/scenes/wet_cat/f005.webp': 8000 } });
+  const { page, close } = await openPage('about:blank', { width: 390, height: 844 });
+  try {
+    await page.goto(s.url + '/?pet=wet_cat', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.querySelector('#heroStage .pill').textContent === '3/30', null, { timeout: 2500 });
+  } finally { await close(); await s.close(); }
+});
+
+test('story meter: amber under 60%, red under 30%', async () => {
+  const { page, close } = await open('/?pet=wet_cat');
+  try {
+    await page.waitForFunction(() => document.querySelector('#how').classList.contains('live'));
+    const tone = async (count) => {
+      await toStory(page, 0.08 + (count / 30) * 0.54);
+      return page.evaluate(() => { const b = document.querySelector('#mix .meter .bar2 i'); return b.classList.contains('red') ? 'red' : b.classList.contains('amber') ? 'amber' : 'green'; });
+    };
+    assert.deepEqual([await tone(12), await tone(13), await tone(21), await tone(22)], ['green', 'amber', 'amber', 'red']);
+  } finally { await close(); }
+});
+
+test('see for yourself: a chip that failed to load tries again on the next tap', async () => {
+  const { page, close } = await open('/?pet=wet_cat');
+  try {
+    let first = true;
+    await page.route('**/scenes/brain/scene.json', (r) => { if (first) { first = false; return r.abort(); } return r.continue(); });
+    await scrollToEl(page, '.seeit');
+    await page.waitForTimeout(400);
+    await page.click('#seeChips .chip[data-pet="brain"]');
+    await page.waitForTimeout(500);
+    await page.click('#seeChips .chip[data-pet="wet_cat"]');
+    await page.click('#seeChips .chip[data-pet="brain"]');
+    await page.waitForFunction(() => /\/scenes\/brain\/f0(0[1-9]|[1-9])/.test(document.querySelector('#seePet img.pet').getAttribute('src')) || document.querySelector('#seePet img.pet').__frame, null, { timeout: 3000 });
+    await slide(page, '#seeRange', 30);
+    await page.waitForTimeout(2500);
+    assert.ok((await petSrc(page, '#seePet img.pet')).startsWith('/scenes/brain/'));
+    assert.notEqual(await petSrc(page, '#seePet img.pet'), '/scenes/brain/f000.webp', 'the brain should have moved to a later stage');
+  } finally { await close(); }
+});
+
+test('reels a year starts from the slider as the browser left it', async () => {
+  const { page, close } = await openPage('about:blank', { width: 390, height: 844 });
+  try {
+    await page.addInitScript(() => {
+      document.addEventListener('readystatechange', () => { if (document.readyState === 'interactive') document.querySelector('#perDay').value = '120'; });
+    });
+    await page.goto(server.url + '/', { waitUntil: 'load' });
+    assert.equal(await page.locator('#perDayN').textContent(), '120');
+    assert.equal(await page.locator('#year').textContent(), '43,800');
+    assert.equal(await page.locator('#perDay').getAttribute('aria-valuetext'), '120 a day, 43,800 reels a year');
+    assert.equal(await page.locator('#year').getAttribute('aria-live'), null);
+  } finally { await close(); }
+});
+
+test('the story writes nothing while it is off screen', async () => {
+  const { page, close } = await open('/?pet=wet_cat');
+  try {
+    await page.waitForTimeout(1200);
+    const n = await page.evaluate(async () => {
+      let n = 0;
+      const obs = new MutationObserver((ms) => { n += ms.length; });
+      obs.observe(document.querySelector('#mix'), { subtree: true, childList: true, characterData: true, attributes: true });
+      const end = document.querySelector('#how').offsetTop - innerHeight - 40; // stay short of the story
+      for (let y = 0; y <= end; y += 20) { scrollTo({ top: y, behavior: 'instant' }); await new Promise((ok) => requestAnimationFrame(ok)); }
+      await new Promise((ok) => setTimeout(ok, 300));
+      obs.disconnect();
+      return n;
+    });
+    assert.equal(n, 0);
+  } finally { await close(); }
+});
+
+test('App limits phone: the next round swipes on to the surfer', async () => {
+  const { page, close } = await open('/');
+  try {
+    await scrollToEl(page, '#limitsPhone');
+    await page.waitForTimeout(9400);
+    assert.equal((await limits(page)).handle, 'swell.report');
+  } finally { await close(); }
+});

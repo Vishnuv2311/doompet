@@ -182,3 +182,127 @@ test('Pet: a shot still finishes while paused', async () => {
   assert.equal(done, true);
   p.stop();
 });
+
+// ---------- second round: fixes and a faster first hit ----------
+
+test('healthTone: green, then amber under 60, then red under 30', async () => {
+  const { healthTone } = await import('../../hosting/doompet/js/story.js');
+  assert.deepEqual([100, 60, 57, 30, 27, 0].map(healthTone), ['green', 'green', 'amber', 'amber', 'red', 'red']);
+});
+
+test('Volley: a reset during a shot still ends on the stage-0 pet', () => {
+  const sc = scene('baby');
+  const fake = { sc, shots: [], idles: [], shoot(f, done) { this.shots.push(f()); this.done = done; }, idle(s) { this.idles.push(s); } };
+  const v = new Volley(fake, 30);
+  v.set(24);
+  v.reset();
+  fake.done();
+  assert.equal(fake.idles.at(-1), 0);
+});
+
+test('Volley: a shot whose count went back down lands with no hit', () => {
+  const sc = scene('wet_cat');
+  const fake = { sc, idles: [], shoot(f, done) { this.land = f; this.done = done; }, idle(s) { this.idles.push(s); } };
+  const v = new Volley(fake, 30);
+  v.set(15);
+  v.set(0);
+  assert.equal(fake.land(), -1);
+  assert.equal(fake.idles.at(-1), stageIdx(sc, 0, 30));
+  let again = false;
+  fake.shoot = () => { again = true; };
+  fake.done();
+  assert.equal(again, false);
+});
+
+// A stand-in for requestAnimationFrame and document.createElement, with a sprite that counts its src writes
+const fakeDom = () => {
+  globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+  const made = [];
+  globalThis.document = { createElement: () => {
+    const sp = { style: {}, className: '', writes: 0, _src: '' };
+    Object.defineProperty(sp, 'src', { get() { return this._src; }, set(v) { this.writes++; this._src = v; } });
+    made.push(sp);
+    return sp;
+  } };
+  return { made, done: () => { delete globalThis.requestAnimationFrame; delete globalThis.document; } };
+};
+
+test('Pet: a shot told not to land takes the thrown thing away, with no hit', async () => {
+  const { Pet } = await import('../../hosting/doompet/js/story.js');
+  const dom = fakeDom();
+  const sc = urls(scene('wet_cat'), 'wet_cat');
+  const box = fakeBox(), p = new Pet(box);
+  p.use(sc);
+  let done = false;
+  p.shoot(() => -1, () => { done = true; });
+  await new Promise((r) => setTimeout(r, 900));
+  assert.equal(done, true);
+  assert.equal(box.cls.has('jolt'), false);
+  assert.equal(box.kids.length, 0);
+  p.stop();
+  dom.done();
+});
+
+test('Pet: the thrown thing changes picture only when its frame changes', async () => {
+  const { Pet } = await import('../../hosting/doompet/js/story.js');
+  const dom = fakeDom();
+  const sc = urls(scene('wet_cat'), 'wet_cat');
+  const p = new Pet(fakeBox());
+  p.use(sc);
+  p.shoot(() => 1, () => {});
+  await new Promise((r) => setTimeout(r, 1400));
+  assert.ok(dom.made[0].writes <= 3, `${dom.made[0].writes} writes`);
+  p.stop();
+  dom.done();
+});
+
+test('firstFrames: what the first shot needs, and no more', async () => {
+  const { firstFrames } = await import('../../hosting/doompet/js/story.js');
+  const sc = urls(scene('baby'), 'baby');
+  const need = new Set([sc.stages[0].idle, sc.stages[0].hit, sc.throw.thrown.clip, sc.throw.after.clip].flatMap((c) => sc.clips[c].frames).map((i) => sc.frames[i]));
+  assert.deepEqual(new Set(firstFrames(sc)), need);
+  assert.ok(firstFrames(sc).length < sc.frames.length);
+  const brain = urls(scene('brain'), 'brain');
+  assert.ok(firstFrames(brain).every((u) => u.startsWith('/scenes/brain/')));
+});
+
+test('preload: frames count as loaded once decoded; a broken one never does', async () => {
+  const { preload } = await import('../../hosting/doompet/js/story.js');
+  globalThis.Image = class { decode() { return this.src.endsWith('bad') ? Promise.reject(new Error('x')) : Promise.resolve(); } };
+  const sc = { frames: ['a', 'b', 'bad'] };
+  await preload(sc, ['a']);
+  assert.deepEqual([...sc.loaded], ['a']);
+  await preload(sc);
+  assert.deepEqual([...sc.loaded].sort(), ['a', 'b']);
+  delete globalThis.Image;
+});
+
+test('Pet: a frame that has not loaded yet is skipped, the last one stays', async () => {
+  const { Pet } = await import('../../hosting/doompet/js/story.js');
+  const sc = { id: 't', frames: ['a', 'b'], loaded: new Set(['a']), clips: { idle: { frames: [0, 1], fps: 50 } }, stages: [{ from: 0, idle: 'idle', hit: 'idle' }] };
+  const box = fakeBox(), p = new Pet(box);
+  p.use(sc);
+  const seen = new Set();
+  const watch = setInterval(() => seen.add(box.img.src), 5);
+  await new Promise((r) => setTimeout(r, 150));
+  clearInterval(watch);
+  assert.deepEqual([...seen], ['a']);
+  sc.loaded.add('b');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(['a', 'b'].includes(box.img.src), true);
+  p.stop();
+});
+
+test('Pet: a frame that arrives late shows as soon as it loads', async () => {
+  const { Pet, preload } = await import('../../hosting/doompet/js/story.js');
+  globalThis.Image = class { decode() { return Promise.resolve(); } };
+  const sc = { id: 't', frames: ['a', 'b'], loaded: new Set(['a']), clips: { idle0: { frames: [0], fps: 1 }, idle1: { frames: [1], fps: 1 } }, stages: [{ from: 0, idle: 'idle0', hit: 'idle0' }, { from: 0.5, idle: 'idle1', hit: 'idle1' }] };
+  const box = fakeBox(), p = new Pet(box);
+  p.use(sc);
+  p.idle(1);
+  assert.equal(box.img.src, 'a', 'b is not in yet');
+  await preload(sc, ['b']);
+  assert.equal(box.img.src, 'b');
+  p.stop();
+  delete globalThis.Image;
+});

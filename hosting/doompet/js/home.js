@@ -1,6 +1,6 @@
 // The home page: one pet per visit, hit by reels in the hero, the scroll story, See for yourself,
 // the App limits phone and the reels-a-year number. Loops run only while on screen, never with reduced motion.
-import { PETS, LIMIT, pickPet, loadScene, preload, Pet, Volley, bubbleFor, beat, headsUpOn, stageIdx, stateFor } from './story.js';
+import { PETS, LIMIT, pickPet, loadScene, preload, firstFrames, Pet, Volley, bubbleFor, beat, headsUpOn, healthTone, stageIdx, stateFor } from './story.js';
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, root = document) => root.querySelector(s);
@@ -12,7 +12,14 @@ $$('.petname').forEach((e) => { e.textContent = visit.name; });
 
 // The visit's scene, loaded once and shared; its first frame shows while the rest load
 const firstFrame = `/scenes/${visit.id}/f000.webp`;
-const ready = loadScene(visit.id).then(async (scene) => { await preload(scene); return scene; });
+// A scene is ready to play once the frames its first shot needs are in; the rest follow in the background,
+// and a pet holds its last frame until the next one arrives.
+const loadPet = (id) => loadScene(id).then(async (scene) => {
+  await preload(scene, firstFrames(scene));
+  preload(scene);
+  return scene;
+});
+const ready = loadPet(visit.id);
 ready.catch(() => {}); // a scene that won't load leaves the pets as they are
 
 // A pet in a box, still under reduced motion, resting while off screen, playing the visit's scene once it is ready.
@@ -42,6 +49,7 @@ function whileSeen(el, threshold, start, stop) {
 
 // A phone's parts, with stand-in reels: bright gradients, two blobs, a rail and caption lines
 const HUES = [['#ff8a5b', '#ffcf5b'], ['#5bc0ff', '#7b5bff'], ['#2fcb6b', '#c8f25b'], ['#ff5b8a', '#ffa05b'], ['#5b6bff', '#5bffd9'], ['#ffd25b', '#ff6b5b'], ['#9b5bff', '#ff5bd2'], ['#5bffa0', '#5bb4ff']];
+const setText = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const el = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
 
 function phone(root, reels) {
@@ -89,7 +97,10 @@ function initHero() {
   ready.then((scene) => {
     pet.use(scene);
     if (reduce) return;
-    whileSeen(stage, 0.2, () => { if (!timer) timer = setInterval(tick, 1800); }, () => { clearInterval(timer); timer = 0; });
+    whileSeen(stage, 0.2, () => {
+      if (timer) return;
+      timer = setTimeout(() => { tick(); timer = setInterval(tick, 1800); }, 600);
+    }, () => { clearTimeout(timer); clearInterval(timer); timer = 0; });
   }, () => {});
 }
 
@@ -155,11 +166,12 @@ function initStory() {
     root.classList.toggle('rotten', b.rot > 0.5);
     const health = Math.round(100 - (b.count / LIMIT) * 100);
     bar.style.transform = `scaleX(${health / 100})`;
-    bar.classList.toggle('amber', health <= 60 && health > 30);
-    bar.classList.toggle('red', health <= 30);
-    num.textContent = `${health}%`;
+    const tone = healthTone(health);
+    bar.classList.toggle('amber', tone === 'amber');
+    bar.classList.toggle('red', tone === 'red');
+    setText(num, `${health}%`);
     ph.reels.style.transform = `translateY(${-(b.k === 'reset' ? 0 : b.count) * 100}%)`;
-    ph.pill.textContent = `${b.count}/${LIMIT}`;
+    setText(ph.pill, `${b.count}/${LIMIT}`);
     ph.pill.classList.toggle('hot', b.count >= LIMIT * 0.8);
     ph.banner.classList.toggle('on', headsUpOn(b, LIMIT));
     ph.night.classList.toggle('on', b.k === 'reset' && p < 0.88);
@@ -172,15 +184,16 @@ function initStory() {
     if (b.k === 'reset' && p >= 0.88) { if (!hopped) { hop(ph.petBox); hopped = true; } } else hopped = false;
   };
 
-  let ticking = false;
+  let ticking = false, seen = false;
   const onScroll = () => {
-    if (ticking) return;
+    if (ticking || !seen) return; // off screen the story has nothing to draw
     ticking = true;
     requestAnimationFrame(() => { ticking = false; update(); });
   };
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', onScroll);
-  whileSeen(story, 0, () => root.classList.remove('away'), () => root.classList.add('away')); // clouds rest off screen
+  // While off screen the clouds rest and nothing is drawn; coming back draws the current beat
+  whileSeen(story, 0, () => { seen = true; root.classList.remove('away'); update(); }, () => { seen = false; root.classList.add('away'); });
   update();
   ready.then((s) => { scene = s; pet.use(s); update(); }, () => {});
 }
@@ -212,14 +225,14 @@ function initSeeIt() {
     pet.stop();
     v = null;
     $('img.pet', box).src = `/scenes/${info.id}/f000.webp`;
-    if (!scenes.has(info.id)) scenes.set(info.id, loadScene(info.id).then(async (s) => { await preload(s); return s; }));
+    if (!scenes.has(info.id)) scenes.set(info.id, loadPet(info.id));
     scenes.get(info.id).then((scene) => {
       if (chosen !== info) return; // another chip was tapped while this one loaded
       pet.use(scene);
       v = new Volley(pet, LIMIT);
       v.count = v.landed = +range.value;
       pet.idle(stageIdx(scene, v.count, LIMIT));
-    }, () => {});
+    }, () => { scenes.delete(info.id); }); // the next tap tries again
   };
 
   chips.forEach((c) => c.addEventListener('click', () => {
@@ -241,19 +254,24 @@ function initSeeIt() {
 // ---------- reels a year, from the visitor's own number ----------
 function initYear() {
   const r = $('#perDay'), d = $('#perDayN'), y = $('#year');
+  const fmt = (n) => n.toLocaleString('en-US');
+  const label = () => r.setAttribute('aria-valuetext', `${r.value} a day, ${fmt(+r.value * 365)} reels a year`);
   let shown = +r.value * 365, raf = 0;
+  d.textContent = r.value; // a browser may bring back the slider where the visitor left it
+  y.textContent = fmt(shown);
+  label();
   const roll = (to) => {
     cancelAnimationFrame(raf);
     const from = shown, t0 = performance.now(), ms = reduce ? 0 : 450;
     const step = (now) => {
       const u = ms ? Math.min(1, (now - t0) / ms) : 1;
       shown = Math.round(from + (to - from) * (1 - Math.pow(1 - u, 3)));
-      y.textContent = shown.toLocaleString('en-US');
+      y.textContent = fmt(shown);
       if (u < 1) raf = requestAnimationFrame(step);
     };
     if (reduce) step(t0); else raf = requestAnimationFrame(step);
   };
-  r.addEventListener('input', () => { d.textContent = r.value; roll(+r.value * 365); });
+  r.addEventListener('input', () => { d.textContent = r.value; label(); roll(+r.value * 365); });
 }
 
 // ---------- App limits: a reels app plays, then the "Go study." stop screen covers it ----------
@@ -265,7 +283,7 @@ function initLimits() {
   const q = (s) => $(s, root);
   const scr = q('.in'), feed = q('.feed'), heart = q('.heart'), dim = q('.dim'), stop = q('.stop');
   const close = q('.close'), open = q('.open'), prog = q('.prog i'), h = q('.h'), cap = q('.cap'), n = q('.n'), c = q('.c');
-  let timers = [], running = false;
+  let timers = [], running = false, round = 0;
   const at = (ms, fn) => timers.push(setTimeout(fn, ms));
   const show = (i) => {
     feed.style.transform = `translateY(${-i * 100}%)`;
@@ -276,9 +294,9 @@ function initLimits() {
     prog.classList.add('run');
   };
   const covered = () => { prog.classList.remove('run'); dim.classList.add('on'); stop.classList.add('on'); };
-  const reset = () => {
+  const reset = (from) => {
     feed.style.transition = 'none';
-    show(0);
+    show(from);
     void feed.offsetWidth;
     feed.style.transition = '';
     dim.classList.remove('on');
@@ -289,9 +307,11 @@ function initLimits() {
     scr.classList.remove('off');
   };
   const loop = () => {
-    reset();
-    at(450, () => show(1));
-    at(800, () => { heart.classList.add('on'); n.textContent = '212K'; });
+    timers = [];
+    const from = round++ % 2; // skate -> meadow, then meadow -> surf
+    reset(from);
+    at(450, () => show(from + 1));
+    at(800, () => heart.classList.add('on'));
     at(1500, covered);
     for (let s = 4; s >= 0; s--) at(1900 + (5 - s) * 1000, () => { open.textContent = s ? `Open in ${s}s` : 'Open'; open.classList.toggle('ready', !s); });
     at(7700, () => close.classList.add('press'));
@@ -299,7 +319,7 @@ function initLimits() {
     at(8600, loop);
   };
   if (reduce) { show(1); covered(); return; }
-  whileSeen(root, 0.35, () => { if (running) return; running = true; loop(); }, () => {
+  whileSeen(root, 0.35, () => { if (running) return; running = true; round = 0; loop(); }, () => {
     running = false;
     timers.forEach(clearTimeout);
     timers = [];

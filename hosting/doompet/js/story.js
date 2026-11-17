@@ -44,6 +44,9 @@ export function stateFor(count, limit, info) {
   return { text: `${info.label} ${info.ending}`, tone: 'red' };
 }
 
+// The story's health meter: green, then amber under 60, then red under 30
+export const healthTone = (health) => (health >= 60 ? 'green' : health >= 30 ? 'amber' : 'red');
+
 export const bubbleFor = (swipe) => (swipe > 6 ? 'Please stop.' : swipe > 3 ? 'Ouch.' : 'Ow.');
 
 export async function loadScene(id, base = '/scenes') {
@@ -53,12 +56,25 @@ export async function loadScene(id, base = '/scenes') {
   return { ...json, id, frames: json.frames.map((f) => `${base}/${id}/${f}`) };
 }
 
-// Fetches and decodes every frame, so a clip never waits on the network. A frame that fails is skipped.
-export async function preload(scene) {
-  await Promise.all(scene.frames.map((src) => {
+// The frames the first shot needs: stage 0's idle and hit, and the thrown thing coming and going
+export function firstFrames(scene) {
+  const clips = [scene.stages[0].idle, scene.stages[0].hit];
+  if (scene.throw) clips.push(scene.throw.thrown.clip, scene.throw.after.clip);
+  return [...new Set(clips.flatMap((c) => (scene.clips[c] ? scene.clips[c].frames : [])).map((i) => scene.frames[i]))];
+}
+
+// Fetches and decodes frames (all of them by default) and marks each in `scene.loaded` once it can show.
+// A pet never switches to a frame that isn't loaded, so a slow or broken frame holds the last one instead of a blank.
+export async function preload(scene, urls = scene.frames) {
+  if (!scene.loaded) scene.loaded = new Set();
+  if (!scene.waiting) scene.waiting = new Set(); // pets waiting on a frame, told as each one arrives
+  await Promise.all(urls.filter((src) => !scene.loaded.has(src)).map((src) => {
     const img = new Image();
     img.src = src;
-    return img.decode().catch(() => {});
+    return img.decode().then(() => {
+      scene.loaded.add(src);
+      scene.waiting.forEach((tell) => tell(src));
+    }, () => {});
   }));
 }
 
@@ -74,6 +90,19 @@ export class Pet {
     this.sprite = null;
     this.off = false; // paused while off screen: an idle loop rests on its first frame
     this.halted = false;
+    // A frame asked for before it loaded shows once it does (unless something newer was asked for since)
+    this.arrived = (src) => {
+      for (const el of [this.img, this.sprite]) if (el && el.__want === src) this.paint(el, src);
+    };
+  }
+
+  // Shows a frame on an image: only once it has loaded, and only when it changes
+  paint(el, url) {
+    el.__want = url;
+    if (el.__frame === url) return;
+    if (this.sc.loaded && !this.sc.loaded.has(url)) return; // hold the last frame; `arrived` paints it later
+    el.__frame = url;
+    el.src = url;
   }
 
   pause() { this.off = true; }
@@ -86,7 +115,10 @@ export class Pet {
 
   use(scene) {
     this.stop();
+    if (this.sc && this.sc.waiting) this.sc.waiting.delete(this.arrived);
     this.sc = scene;
+    if (!scene.waiting) scene.waiting = new Set();
+    scene.waiting.add(this.arrived);
     this.idle(Math.min(this.st, scene.stages.length - 1));
   }
 
@@ -101,11 +133,11 @@ export class Pet {
     clearTimeout(this.t);
     const c = this.sc.clips[clip];
     if (!c) { done && done(); return; }
-    if (this.still) { this.img.src = this.sc.frames[c.frames[0]]; done && done(); return; }
+    if (this.still) { this.paint(this.img, this.sc.frames[c.frames[0]]); done && done(); return; }
     let i = 0;
     const step = () => {
-      if (loop && this.off) { this.img.src = this.sc.frames[c.frames[0]]; this.halted = true; return; }
-      this.img.src = this.sc.frames[c.frames[i]];
+      if (loop && this.off) { this.paint(this.img, this.sc.frames[c.frames[0]]); this.halted = true; return; }
+      this.paint(this.img, this.sc.frames[c.frames[i]]);
       i++;
       if (i >= c.frames.length) {
         if (!loop) { this.t = setTimeout(() => done && done(), 1000 / c.fps); return; }
@@ -126,6 +158,7 @@ export class Pet {
 
   hit(st, done) {
     if (!this.sc) return;
+    if (st < 0) { done && done(); return; } // the count went back down while the shot flew: no hit
     this.st = st;
     if (this.still) { this.idle(st); done && done(); return; }
     this.box.classList.remove('jolt', 'hop'); // a .hop left on the box would win over .jolt
@@ -160,14 +193,16 @@ export class Pet {
       if (gen !== this.gen) return;
       const t = Math.min(1, (now - t0) / ms);
       place(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - th.thrown.lift * Math.sin(Math.PI * t));
-      sp.src = this.sc.frames[fly.frames[Math.floor(now / (1000 / fly.fps)) % fly.frames.length]];
+      this.paint(sp, this.sc.frames[fly.frames[Math.floor(now / (1000 / fly.fps)) % fly.frames.length]]);
       if (t < 1) { requestAnimationFrame(frame); return; }
-      this.hit(stageFn(), done);
+      const st = stageFn();
+      if (st < 0) { sp.remove(); if (this.sprite === sp) this.sprite = null; done && done(); return; }
+      this.hit(st, done);
       const leave = (a0) => (now2) => {
         if (gen !== this.gen) return;
         const u = Math.min(1, (now2 - a0) / (th.after.ms * 0.7));
         place(to[0] + th.after.dx * u, to[1] + th.after.dy * u - th.after.lift * Math.sin(Math.PI * u));
-        sp.src = this.sc.frames[away.frames[Math.min(away.frames.length - 1, Math.floor(u * away.frames.length))]];
+        this.paint(sp, this.sc.frames[away.frames[Math.min(away.frames.length - 1, Math.floor(u * away.frames.length))]]);
         sp.style.opacity = String(1 - u);
         if (u < 1) { requestAnimationFrame(leave(a0)); return; }
         sp.remove();
@@ -196,7 +231,13 @@ export class Volley {
   kick() {
     if (this.busy || this.landed >= this.count) return;
     this.busy = true;
-    this.pet.shoot(() => { this.landed = this.count; return stageIdx(this.pet.sc, this.count, this.limit); }, () => {
+    const from = this.landed;
+    this.pet.shoot(() => {
+      this.landed = this.count;
+      const st = stageIdx(this.pet.sc, this.count, this.limit);
+      if (this.count <= from) { this.pet.idle(st); return -1; } // scrolled back while it flew: it misses
+      return st;
+    }, () => {
       this.busy = false;
       if (this.landed === this.count) return;
       if (this.count < this.landed) { this.landed = this.count; this.pet.idle(stageIdx(this.pet.sc, this.count, this.limit)); }
@@ -204,5 +245,6 @@ export class Volley {
     });
   }
 
-  reset() { this.count = 0; this.landed = 0; if (!this.busy) this.pet.idle(0); }
+  // Back to 0; a shot in flight lands first, and its done then brings the pet back to stage 0
+  reset() { this.count = 0; if (!this.busy) { this.landed = 0; this.pet.idle(0); } }
 }
