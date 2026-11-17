@@ -1,0 +1,260 @@
+# Phrases scrub.py leaves as they are: the reel apps' own labels, which the detectors and DetectorsTest read.
+# Made from the string literals in reel/DetectorConfig.kt and reel/Detectors.kt (split at %s), plus the UI words
+# DetectorsTest rewrites. One phrase per line; a phrase is kept only where it starts and ends at a word's edge.
+# Add a label here before scrubbing a dump whose test needs it. Never add a name, handle or caption.
+
+# Hand-added
+Double tap to play or pause.
+Subscribe to
+Go to channel
+reactions
+reaction
+comments
+comment
+Follow
+Following
+minutes
+minute
+seconds
+second
+of
+Contains:
+Is this video relevant to you?
+Yes
+No
+More videos
+Original audio
+Reels
+Reel
+opera_content_index:
+
+# From the detectors
+"Reels" өтмөгү тууралуу толук маалыматтар
+'in Reels videolarını gör
+'s reels
+-এর রিল দেখুন
+Bekyk
+Besonderhede van Reels-oortjie
+Besonderhede van Reels-video
+Butiran reel
+Butiran tab Reels
+Chi tiết về tab Reels
+Chi tiết về thước phim
+Deleng reele
+Detail reel
+Detail tab reel
+Details tabblad Reels
+Details zum Reel
+Details zum Reels-Tab
+Detajet e skedës së skenës
+Detajet e skenës
+Detalhes da aba Reels
+Detalhes do reel
+Detalhes do separador Reels
+Detalii despre fila Reels
+Detalii reel
+Detaljer om Reels-fanen
+Detalji kartice Reels
+Detalji videokolaža
+Detalles de la pestaña "Reels"
+Detalles de la pestaña Reels
+Detalles del reel
+Dettagli del reel
+Dettagli della tab Reels
+Dhetail reel
+Dhetail tab Reels
+Détails de l’onglet Reels
+Détails du reel
+EditText
+Eeg muuqaallada gaagaaban ee
+Faahfaahinada muuqaalka gaaban
+Faahfaahinada taabka muuqaalada gaagaaban
+Hûrgilîyên hilpekîna reelan
+Hûrgilîyên reelê
+Informasjon om reel
+Information om fliken Reels
+Kelan tiedot
+Kelojen välilehden tiedot
+Lihat reel
+Maelezo ya Kibiringo
+Maelezo ya kichupo cha Vibiringo
+Meediumiklipi üksikasjad
+Mga detalye ng reel
+Mga detalye ng tab ng reels
+Näytä käyttäjän
+Podrobnosti interaktivnega videa
+Podrobnosti karty s reelmi
+Podrobnosti o reele
+Podrobnosti o reelu
+Podrobnosti z karty Reels
+Podrobnosti zavihka Reels
+Pojedinosti o kartici Reels
+Pojedinosti o videouratku
+Prikaži interaktivne videe osebe
+Prikaži videokolaže  osobe
+Prikaži videouratke
+RecyclerView
+Reel by
+Reel details
+Reel tafsilotlari
+Reel 詳情
+Reeldetails
+Reelinfo
+Reels lap adatai
+Reels sahifasi tafsilotlari
+Reels sekmesi detayları
+Reels tab details
+Reels tab-vərəqəsi təfərrüatları
+Reels van
+Reels videolarına bax
+Reels videosu detayları
+Reels videosu təfərrüatları
+Reels видеоларын көру
+Reels видеолорун көрүү
+Reels видеосу тууралуу толук маалыматтар
+Reels видеосы туралы мәлімет
+Reels қойындысының мәліметтері
+Reels ٹیب کی تفصیلات
+Reels टॅब तपशील
+Reels टैब की जानकारी
+Reels ট্যাবের বিশদ বিবরণ
+Reels ਟੈਬ ਦੇ ਵੇਰਵੇ
+Reels ટેબની વિગતો
+Reels ಟ್ಯಾಬ್ ವಿವರಗಳು
+Reels တက်ဘ် အသေးစိတ်
+Reels ဗီဒီယို အသေးစိတ်
+Reels 分頁詳情
+Reels 详情
+Reels 选项卡详情
+Reels 頁籤詳情
+Reels-videó adatai
+Reels-videóinak megtekintése
+Reels-ის ჩანართის დეტალური ინფორმაცია
+Reelên
+Se
+Shiko skenat e
+Szczegóły karty Rolki
+Szczegóły rolki
+Tazama vibiringo vya
+Tingnan ang mga reel ni
+Vaata kasutaja
+Vahekaardi Reels üksikasjad
+Ver os reels de
+Ver reels de
+Vezi reel-urile postate de
+View
+ViewPager
+Visa reels från
+Visualizza i reel di
+Voir les reels de
+Wyświetl rolki
+Xem thước phim của
+Zobrazit reely od
+Zobraziť reely používateľa
+android.view.ViewGroup
+bekijken
+bibîne
+facebookLite
+instagramLite
+kelat
+meediumiklippe
+ning Reels videolarini koʻrish
+reelBy
+s Reels ansehen
+se Reels-video’s
+sine reeler
+tiktokLite
+timeBar
+Žr.
+Δείτε τα reel του χρήστη
+Λεπτομέρειες reel
+Λεπτομέρειες καρτέλας Reels
+Вижте лентите на
+Відомості про вкладку з відео Reels
+Відомості про відео Reels
+Детали за видеоролна
+Детали за картичката Reels
+Детаљи Reels снимка
+Детаљи картице Reels
+Дидани видеоҳои кӯтоҳи
+Звесткі пра відэа Reels
+Звесткі пра ўкладку Reels
+Паглядзець відэа Reels
+Переглянути відео Reels від профілю
+Погледајте Reels снимке корисника
+Подробности за лентата
+Подробности за раздел „Ленти“
+Посмотреть видео Reels
+Прикажи ги видеоролните на
+Сведения о видео Reels
+Сведения о вкладке Reels
+Тафсилоти варақаи Reels
+Тафсилоти видеои кӯтоҳ
+פרטי לשונית Reels
+פרטי סרטון ה-Reels
+צפייה בסרטוני ה-Reels של
+بینینی ڕیڵەکانی
+تفاصيل علامة التبويب ريلز
+تفاصيل مقطع ريلز
+جزئیات برگه حلقه‌های فیلم
+جزئیات حلقه فیلم
+خشتەبەندی وردەکارییەکانی ڕیڵ
+د
+د ریل معلومات
+د ریلز ټب توضیحات
+رِیل کی تفصیلات
+ریلونه وګورئ
+عرض مقاطع ريلز من
+مشاهده حلقه‌های فیلم
+وردەکارییەکانی ڕیڵ
+کی ریلز دیکھیں
+का रिलहरू हेर्नुहोस्
+की रील्स देखें
+यांच्या रील पहा
+रिल ट्याबसम्बन्धी विवरण
+रिलसम्बन्धी विवरण
+रील के बारे में जानकारी
+रीलचा तपशील
+রিলের বিশদ বিবরণ
+ৰ ৰীল চাওক
+ৰীলসমূহৰ টেবৰ সবিশেষ
+ৰীলসমূহৰ সবিশেষ
+ਦੀਆਂ ਰੀਲਾਂ ਦੇਖੋ
+ਰੀਲ ਦੇ ਵੇਰਵੇ
+ની રીલ જુઓ
+રીલની વિગતો
+அவர்களின் ரீல்ஸைப் பார்க்கலாம்
+ரீல் விவரங்கள்
+ரீல்ஸ் பிரிவின் விவரங்கள்
+కు చెందిన రీల్‌లను చూడండి
+రీల్ వివరాలు
+రీల్స్ ట్యాబ్‌ వివరాలు
+ಅವರ ರೀಲ್‌ಗಳನ್ನು ವೀಕ್ಷಿಸಿ
+ರೀಲ್ ವಿವರಗಳು
+എന്നയാളുടെ റീലുകൾ കാണുക
+റീൽ വിശദാംശങ്ങൾ
+റീൽസ് ടാബ് വിശദാംശങ്ങൾ
+ดูคลิป Reels ของ
+รายละเอียดคลิป Reels
+รายละเอียดแท็บ Reels
+ລາຍລະອຽດຄລິບ Reel
+ລາຍລະອຽດແຖບຄລິບ Reel
+ເບິ່ງຄລິບ Reel ຂອງ
+ရဲ့ Reels ဗီဒီယိုတွေကို ကြည့်ရန်
+ფირების ნახვა
+ფირის დეტალური ინფორმაცია
+ព័ត៌មានលម្អិតអំពីផ្ទាំង Reels
+ព័ត៌មានលម្អិត​អំពីវីដេអូខ្លី
+មើល​រីលរបស់
+„Reels“ vaizdo įrašaų skirtuko informacija
+„Reels“ vaizdo įrašo informacija
+„Reels“ vaizdo įrašus
+さんのリール動画を見る
+リールタブの詳細
+リール動画の詳細
+查看
+的 Reel
+的 Reels
+님의 릴스 보기
+릴스 상세 정보
+릴스 탭 상세 정보

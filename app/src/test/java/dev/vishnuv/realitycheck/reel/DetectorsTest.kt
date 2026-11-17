@@ -61,7 +61,7 @@ class DetectorsTest {
     @Test fun `snapchat spotlight snap is identified by its page only`() {
         val fingerprint = snapchat("snapchat_spotlight_1")?.fingerprint
         // Creator then song; the tab bar, the counters and the survey card on this snap are left out
-        assertEquals("Test Author|Contains: Test Author (Jhankar) - Alka Yagnik, Kumar Sanu and P. Sunanda", fingerprint)
+        assertEquals("Gnpwvmlrtrg|Contains: Cvkhcxh Cxoaiu Qjkm Wsvqnvm (Amysmol) - Mavj Mgqqus, Gtsez Bnqj zpg L. Koxqwda", fingerprint)
     }
 
     @Test fun `different snapchat snaps get different fingerprints`() {
@@ -134,8 +134,8 @@ class DetectorsTest {
     @Test fun `facebook reel is identified by its author and caption`() {
         // The caption is whole, from the viewer's description, not the line cut at "... more"
         val fingerprint = facebook("facebook_reel_1")?.fingerprint!!
-        assertTrue(fingerprint.startsWith("Test Author|✅FullPart👉 https://www.google.com/share.google?q=nkRPfBr3M0jNVp09z"))
-        assertTrue(fingerprint.endsWith("#crimepatroldial100"))
+        assertTrue(fingerprint.startsWith("Xdwoce RJT Qrlel|✅EkjsParn👉 kpaey://cqe.hkbbzi.lli/rlihw.hkbbzi?z=aeNLuLg3M0lJTv09z"))
+        assertTrue(fingerprint.endsWith("#mnjghjmysftdbiw100"))
         // Counters and the Follow button are left out
         assertTrue("reactions" !in fingerprint && "Follow" !in fingerprint)
     }
@@ -146,14 +146,14 @@ class DetectorsTest {
     }
 
     @Test fun `a facebook reel opened from the feed is identified too`() {
-        assertEquals("Test Author", facebook("facebook_feed_reel_1")?.fingerprint?.substringBefore('|'))
+        assertEquals("Vzfi Dwzvkek Penwu", facebook("facebook_feed_reel_1")?.fingerprint?.substringBefore('|'))
         assertNotEquals(facebook("facebook_feed_reel_1"), facebook("facebook_feed_reel_2"))
         assertNotNull(facebook("facebook_feed_reel_2")?.fingerprint)
     }
 
     @Test fun `facebook counters and the follow button changing keep the fingerprint`() {
         val later = facebook("facebook_reel_1") {
-            it.replace("95 reactions", "96 reactions").replace("3 comments", "4 comments").replace("Follow Test Author", "Following")
+            it.replace("95 reactions", "96 reactions").replace("3 comments", "4 comments").replace("Follow Xdwoce RJT Qrlel", "Following")
         }
         assertEquals(facebook("facebook_reel_1"), later)
     }
@@ -168,11 +168,11 @@ class DetectorsTest {
 
     @Test fun `facebook in hindi is identified, the name before the label`() {
         val one = facebook("facebook_hindi_reel_1")?.fingerprint!!
-        assertTrue(one.startsWith("Test Author|"))
+        assertTrue(one.startsWith("ufzefry tcgjywh znzdzeadpcl|"))
         assertTrue("रील्स" !in one)
-        assertEquals("Test Author", facebook("facebook_hindi_reel_2")?.fingerprint?.substringBefore('|'))
+        assertEquals("Mdjf 4u", facebook("facebook_hindi_reel_2")?.fingerprint?.substringBefore('|'))
         assertNotEquals(facebook("facebook_hindi_reel_1"), facebook("facebook_hindi_reel_2"))
-        assertEquals(ReelScreen("Test Author|Test Author"), facebook("facebook_hindi_feed_reel"))
+        assertEquals(ReelScreen("Jqfeufq Sscdk|Pammy ejt jczisruz"), facebook("facebook_hindi_feed_reel"))
     }
 
     // One real Facebook per language (dumps/facebook_languages): the Reels tab, and a reel opened from that reel's
