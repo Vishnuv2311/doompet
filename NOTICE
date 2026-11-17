@@ -1,0 +1,12 @@
+DoomPet
+Copyright 2026 the DoomPet authors
+
+The code in this repository is licensed under the Apache License, Version 2.0
+(LICENSE). The pictures, animations and scenes listed in LICENSE-ASSETS are
+under a separate, non-commercial licence.
+
+The name "DoomPet" and its icon are not licensed (Apache License 2.0, section
+6). A fork that is published ships under its own name and icon, with its own
+application id, bundle ids and Firebase project.
+
+Third-party software and fonts are listed in THIRD_PARTY_NOTICES.md.
