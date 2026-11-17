@@ -58,6 +58,7 @@ test('copy', async () => {
       'Instagram Reels, YouTube Shorts, Facebook Reels and Snapchat Spotlight.',
       'Go study.',
       'Close Short videos',
+      'Stop doomscrolling',
     ]) assert.ok(text.includes(s), `missing: ${s}`);
     for (const s of ['battery', 'Battery', 'Lite', 'TikTok', 'closes in 1 minute']) assert.ok(!text.includes(s), `should not say: ${s}`);
   } finally { await close(); }
@@ -116,7 +117,7 @@ test('no inline styles or scripts', async () => {
   const html = await readFile(new URL('../../hosting/doompet/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /\sstyle=/);
   assert.doesNotMatch(html, /<style/);
-  assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)[^>]*>/);
+  assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)(?![^>]*type="application\/ld\+json")[^>]*>/); // data blocks aren't scripts
 });
 
 // ---------- the page script: the visit's pet, hero loop and chrome ----------
@@ -640,7 +641,54 @@ test('App limits phone: the next round swipes on to the surfer', async () => {
   const { page, close } = await open('/');
   try {
     await scrollToEl(page, '#limitsPhone');
-    await page.waitForTimeout(9400);
-    assert.equal((await limits(page)).handle, 'swell.report');
+    await page.waitForFunction(() => document.querySelector('#limitsPhone .h').textContent === 'wild.meadow', null, { timeout: 3000 });
+    // the second round starts at 8.6 s and swipes 0.45 s later
+    await page.waitForFunction(() => document.querySelector('#limitsPhone .h').textContent === 'swell.report', null, { timeout: 15000 });
   } finally { await close(); }
+});
+
+// ---------- search ----------
+
+test('search: structured data says only what the page says', async () => {
+  const { page, csp, close } = await open('/', { width: 1280, height: 800 });
+  try {
+    const blocks = await page.$$eval('script[type="application/ld+json"]', (ss) => ss.map((x) => JSON.parse(x.textContent)));
+    assert.equal(blocks.length, 1);
+    const graph = blocks[0]['@graph'];
+    const of = (t) => graph.find((n) => n['@type'] === t);
+    const app = of('MobileApplication');
+    assert.equal(app.name, 'DoomPet');
+    assert.equal(app.operatingSystem, 'Android');
+    assert.deepEqual([app.offers.price, app.offers.priceCurrency], ['0', 'USD']);
+    assert.equal(app.installUrl, PLAY);
+    for (const made of ['aggregateRating', 'review', 'reviewCount', 'ratingValue']) assert.ok(!(made in app), `no invented ${made}`);
+    assert.equal(of('WebSite').url, 'https://doompet.app/');
+    assert.equal(of('Organization').logo, 'https://doompet.app/img/icon.png');
+    const faq = of('FAQPage').mainEntity;
+    const shown = await page.$$eval('#faq details', (ds) => ds.map((d) => [d.querySelector('summary').textContent, d.querySelector('p').textContent]));
+    assert.deepEqual(faq.map((q) => [q.name, q.acceptedAnswer.text]), shown);
+    assert.deepEqual(csp, []);
+  } finally { await close(); }
+});
+
+test('search: robots.txt and the sitemap', async () => {
+  const robots = await fetch(server.url + '/robots.txt');
+  assert.equal(robots.status, 200);
+  const r = await robots.text();
+  assert.match(r, /^User-agent: \*$/m);
+  assert.doesNotMatch(r, /^Disallow: \/$/m);
+  assert.match(r, /^Sitemap: https:\/\/doompet\.app\/sitemap\.xml$/m);
+  const map = await fetch(server.url + '/sitemap.xml');
+  assert.equal(map.status, 200);
+  const locs = [...(await map.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.deepEqual(locs, ['https://doompet.app/', 'https://doompet.app/privacy', 'https://doompet.app/delete']);
+});
+
+test('search: fonts and pictures are cached for a week', async () => {
+  for (const path of ['/fonts/manrope.woff2', '/img/icon.png', '/img/stop-graduate.jpg']) {
+    const res = await fetch(server.url + path);
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=604800', path);
+  }
+  const scene = await fetch(server.url + '/scenes/baby/f000.webp');
+  assert.equal(scene.headers.get('cache-control'), null, 'scene frames keep the default: their names stay the same when a scene changes');
 });

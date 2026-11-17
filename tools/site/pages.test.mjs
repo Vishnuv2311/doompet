@@ -24,7 +24,11 @@ for (const path of ['/privacy', '/delete', '/nope']) {
       assert.equal(cats, 0);
       assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/img/icon.png');
       assert.equal(await page.locator('.brand img').getAttribute('src'), '/img/icon.png');
-      if (path !== '/nope') assert.equal(await page.locator('meta[property="og:image"]').getAttribute('content'), 'https://doompet.app/img/og.png');
+      if (path !== '/nope') {
+        assert.equal(await page.locator('meta[property="og:image"]').getAttribute('content'), 'https://doompet.app/img/og.png');
+        assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), `https://doompet.app${path}`);
+        assert.equal(await page.locator('meta[property="og:url"]').getAttribute('content'), `https://doompet.app${path}`);
+      }
     } finally { await close(); }
   });
 }

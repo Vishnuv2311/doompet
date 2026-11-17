@@ -17,6 +17,92 @@
   <meta property="og:image:alt" content="A pet on a reel, and the words: Every reel you scroll hits your pet.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#FFFFFF">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://doompet.app/#org",
+      "name": "DoomPet",
+      "url": "https://doompet.app/",
+      "logo": "https://doompet.app/img/icon.png"
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://doompet.app/#site",
+      "name": "DoomPet",
+      "url": "https://doompet.app/",
+      "publisher": {
+        "@id": "https://doompet.app/#org"
+      }
+    },
+    {
+      "@type": "MobileApplication",
+      "name": "DoomPet",
+      "operatingSystem": "Android",
+      "applicationCategory": "LifestyleApplication",
+      "description": "A pet takes a hit for every reel you scroll. Quit scrolling, limit screen time.",
+      "url": "https://doompet.app/",
+      "installUrl": "https://play.google.com/store/apps/details?id=dev.vishnuv.realitycheck&utm_source=doompet.app&utm_campaign=home",
+      "image": "https://doompet.app/img/og.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "publisher": {
+        "@id": "https://doompet.app/#org"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Can DoomPet see what I watch?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. To count a reel it reads a few labels on screen, like who posted it, and turns them into a code in memory. The labels are never saved or sent. Only the number of reels stays, on your phone."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which apps does it work on?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Instagram Reels, YouTube Shorts, Facebook Reels and Snapchat Spotlight."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What happens at my limit?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Your pet is done for the day: very sick or not okay, never gone. Nothing is blocked unless you set an app limit. At midnight it's back."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it cost anything?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "DoomPet is free, with no ads. Only Our AI scenes use credits, which you buy in the app."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is there an iPhone app?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Not yet. It's coming."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
   <link rel="icon" href="/img/icon.png" type="image/png">
   <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
   <link rel="preload" href="/fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
@@ -42,6 +128,7 @@
 <section class="hero">
   <div class="wrap">
     <div>
+      <span class="eyebrow">Stop doomscrolling</span>
       <h1>Every reel you scroll <em>hits your pet.</em></h1>
       <p class="lede">A pet sits on your reels and takes a hit for each one. Stay under your limit and it's fine.</p>
       <div class="cta" id="heroCta">
