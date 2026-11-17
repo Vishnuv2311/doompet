@@ -31,3 +31,19 @@ fastlane/test_output/
 # Admin website
 /admin/dist
 /admin/node_modules
+
+# Private notes, local tools and build output (never in the public repo)
+.agent/
+.firebase/
+app/release/
+*.jks
+keystore.properties
+prelaunch-audit/
+design-preview/
+tools/ios-feedback-lab/
+tools/*/research/
+/.idea/deploymentTargetSelector.xml
+/.idea/appInsightsSettings.xml
+/.idea/deviceManager.xml
+/.idea/markdown.xml
+__pycache__/
