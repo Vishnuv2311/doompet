@@ -30,7 +30,9 @@ struct PicksLine: View {
     var body: some View {
         let picks = Pick.all(in: selection)
         HStack(spacing: 0) {
-            ForEach(Array(picks.prefix(shown).enumerated()), id: \.offset) { index, pick in
+            // Keyed by the pick, not its place: Apple's Label keeps the first token it was given, so a swapped pick
+            // at the same place would keep the old name
+            ForEach(Array(picks.prefix(shown).enumerated()), id: \.element) { index, pick in
                 if index > 0 { Text(", ") }
                 pick.label.labelStyle(.titleOnly)
             }

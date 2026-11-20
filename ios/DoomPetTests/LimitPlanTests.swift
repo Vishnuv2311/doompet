@@ -74,4 +74,12 @@ struct LimitPlanTests {
         #expect(!LimitPlan.lockWanted(picks: 1, hits: 0, limitMinutes: 45))
         #expect(!LimitPlan.lockWanted(picks: 0, hits: 9, limitMinutes: 45))
     }
+
+    /// Setup needs an app to go on; an edit may clear them all, and Cat then watches nothing
+    @Test func savingWithNoPicksOnlyOutsideSetup() {
+        #expect(!LimitPlan.savable(picks: 0, inSetup: true))
+        #expect(LimitPlan.savable(picks: 1, inSetup: true))
+        #expect(LimitPlan.savable(picks: 0, inSetup: false))
+        #expect(LimitPlan.savable(picks: 2, inSetup: false))
+    }
 }

@@ -67,7 +67,7 @@ struct AppsScreen: View {
         } actions: {
             Button(mode == .onboarding ? "Continue" : "Save") { onDone(selection, minutes) }
                 .buttonStyle(OrangeButtonStyle())
-                .disabled(count == 0)
+                .disabled(!LimitPlan.savable(picks: count, inSetup: mode == .onboarding))
         }
         .animation(.snappy(duration: 0.2), value: minutes)
         .sensoryFeedback(.selection, trigger: minutes)

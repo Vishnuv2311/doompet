@@ -46,4 +46,9 @@ nonisolated enum LimitPlan {
     static func lockWanted(picks: Int, hits: Int, limitMinutes: Int) -> Bool {
         picks > 0 && CatDay(hits: hits, limitMinutes: limitMinutes).dead
     }
+
+    /// Setup's Continue needs an app; an edit may clear every pick, which stops the marks and lifts the lock
+    static func savable(picks: Int, inSetup: Bool) -> Bool {
+        picks > 0 || !inSetup
+    }
 }
