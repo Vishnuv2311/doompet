@@ -22,6 +22,13 @@ class HomeStateTest {
         assertEquals("This is fine.", today.status)
     }
 
+    // Listed as on, but the phone stopped the service: "Watching your reels" would be a lie
+    @Test fun stoppedStatus() {
+        val today = Today(18, 30, "Cat", watching = false, stopped = true)
+        assertEquals("Stopped. Turn it off and on", watchingLabel(today))
+        assertEquals("This is fine.", today.status)
+    }
+
     @Test fun hoursAndMinutes() {
         assertEquals("5h 14m", durationText(5 * hour + 14 * minute))
         assertEquals("Back at midnight, in 5h 14m", backAtMidnight(5 * hour + 14 * minute))

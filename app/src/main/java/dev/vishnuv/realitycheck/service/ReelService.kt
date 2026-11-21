@@ -126,6 +126,8 @@ class ReelService : AccessibilityService() {
     private var debugDump: DebugDump? = null
 
     override fun onServiceConnected() {
+        // First, so the widget and Home built below already read it as running
+        ServiceLink.onConnected()
         dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide.onAccessibilityConnected(this)
         if (BuildConfig.DEBUG) debugDump = DebugDump(this, reader) { rootInActiveWindow }.also { it.start() }
         listenForReels(false)
@@ -514,6 +516,7 @@ class ReelService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        ServiceLink.onDisconnected()
         main.removeCallbacksAndMessages(null)
         debugDump?.stop()
         closingNotice.dismiss()

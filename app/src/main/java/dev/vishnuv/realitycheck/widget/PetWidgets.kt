@@ -33,6 +33,7 @@ import dev.vishnuv.realitycheck.ui.home.Today
 import dev.vishnuv.realitycheck.ui.home.millisToMidnight
 import dev.vishnuv.realitycheck.ui.home.endingOf
 import dev.vishnuv.realitycheck.util.PermissionUtils
+import dev.vishnuv.realitycheck.util.Watch
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
@@ -129,7 +130,9 @@ object PetWidgets {
         val limit = d.settings().dailyLimit.first()
         val picked = d.settings().picked.first()
         val name = PetLook.name(picked.ref, d.packs())
-        val face = widgetFace(count, limit, name, PermissionUtils.isReelServiceEnabled(context), context.getString(R.string.widget_not_watching), endingOf(picked.ref))
+        // Listed isn't enough: a service the phone stopped stays listed as on (ServiceLink). The service redraws this
+        // as it connects, so a draw that lands just before then is put right within a moment.
+        val face = widgetFace(count, limit, name, PermissionUtils.watch(context) == Watch.ON, context.getString(R.string.widget_not_watching), endingOf(picked.ref))
         val size = (PICTURE_DP * context.resources.displayMetrics.density).toInt()
         val key = "${picked.ref.encode()}|${picked.framesShown}|${picked.edition}|${face.stage}|$size"
         if (key != pictureKey) {

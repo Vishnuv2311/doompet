@@ -45,6 +45,7 @@
     </plurals>
     <string name="home_state_watching_reel_apps">Watching your reels</string>
     <string name="home_state_not_watching_turn_on_in">Not watching. Turn on in Accessibility</string>
+    <string name="home_state_stopped">Stopped. Turn it off and on</string>
     <string name="home_state_back_at_midnight_in">Back at midnight, in %1$s</string>
     <string name="home_state_health_of">Health %1$s of %2$s</string>
     <string name="obituary_all_on">%1$s, all on %2$s.</string>

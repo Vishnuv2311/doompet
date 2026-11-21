@@ -109,7 +109,7 @@ class PermissionGuideActivity : ComponentActivity() {
             }
         }
         // Accessibility has a service callback (PermissionGuide.onAccessibilityConnected); these two do not
-        if (kind != GuideKind.ACCESSIBILITY) watchForGrant(kind)
+        if (kind == GuideKind.USAGE) watchForGrant(kind)
     }
 
     // Direct mode: the first resume is the "Got it". A later resume outside PiP (restored after process death, or
@@ -186,7 +186,7 @@ class PermissionGuideActivity : ComponentActivity() {
     private fun checkGranted(kind: GuideKind) {
         val granted = when (kind) {
             GuideKind.USAGE -> PermissionUtils.hasUsageStatsPermission(this)
-            GuideKind.ACCESSIBILITY -> false
+            GuideKind.ACCESSIBILITY, GuideKind.RESTART -> false
         }
         if (granted && !returned) {
             returned = true

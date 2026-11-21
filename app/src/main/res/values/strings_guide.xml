@@ -3,6 +3,11 @@
     <!-- Permission guide: steps shown over system Settings. Samsung/Xiaomi labels need checking on real devices. -->
     <string name="guide_title_usage">Turn on Usage access</string>
     <string name="guide_title_accessibility">Turn on DoomPet in Accessibility</string>
+    <string name="guide_title_restart">Turn DoomPet off and on</string>
+    <string name="guide_restart_off">Turn off Use DoomPet</string>
+    <string name="guide_restart_confirm_off">If asked, tap Turn off</string>
+    <string name="guide_restart_on">Turn it on again</string>
+    <string name="guide_samsung_restart_on">Turn it on again, then tap Allow</string>
     <string name="guide_got_it">Got it</string>
     <string name="guide_find_app">Find DoomPet in the list</string>
     <string name="guide_generic_usage_2">Turn on Permit usage access</string>
@@ -21,5 +26,7 @@
     <string name="guide_row_downloaded_apps">Downloaded apps</string>
     <string name="guide_button_allow">Allow</string>
     <string name="guide_button_ok">OK</string>
+    <string name="guide_button_turn_off">Turn off</string>
+    <string name="guide_button_keep_on">Keep on</string>
     <string name="guide_button_deny">Deny</string>
 </resources>

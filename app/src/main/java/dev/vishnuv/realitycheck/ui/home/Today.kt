@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.flow
 // Raising the limit above the count revives the pet, so nothing here is stored.
 // ending: how the scene is at the limit; the baby ends very sick rather than dead (owner's decision 2026-11-05),
 // and the scenes from tools/scenes end hurt
-data class Today(val count: Int, val limit: Int, val name: String, val watching: Boolean, val ending: Ending = Ending.DIES) {
+// stopped: listed as on in Android's settings but not running (the phone stopped it), so not watching either
+data class Today(val count: Int, val limit: Int, val name: String, val watching: Boolean, val ending: Ending = Ending.DIES, val stopped: Boolean = false) {
     val dead: Boolean get() = count >= limit.coerceAtLeast(1)
 
     // 0..4 while alive (the pet's idle poses), 5 when dead

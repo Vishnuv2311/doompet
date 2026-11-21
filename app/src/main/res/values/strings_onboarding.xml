@@ -3,6 +3,7 @@
     <string name="accessibility_then_android_shows_its_own">Then Android shows its own warning, the same for every Accessibility app:</string>
     <string name="accessibility_next_in_settings_find">"Next: in Settings, find "</string>
     <string name="accessibility_and_switch_it_on">" and switch it on."</string>
+    <string name="accessibility_and_turn_it_off_and_on">" and turn it off, then on."</string>
     <string name="pick_every_reel_you_scroll_hits_it">Every reel you scroll hits it.</string>
     <string name="pick_next">Next</string>
     <string name="pick_switch_pet">Pet</string>

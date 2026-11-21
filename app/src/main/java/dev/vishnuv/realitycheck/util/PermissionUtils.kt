@@ -1,12 +1,15 @@
 package dev.vishnuv.realitycheck.util
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import dev.vishnuv.realitycheck.service.ReelService
+import dev.vishnuv.realitycheck.service.ServiceLink
 
 /**
  * Whether [enabled], the value of `enabled_accessibility_services`, lists [ours] (a flattened component name).
@@ -42,11 +45,33 @@ object PermissionUtils {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    // Android can turn the service off after an app update, so this is checked on every resume
+    // Android can turn the service off after an app update, so this is checked on every resume. Listed isn't running:
+    // see watch.
     fun isReelServiceEnabled(context: Context): Boolean {
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
         return serviceListed(enabled, ComponentName(context, ReelService::class.java).flattenToString())
     }
+
+    /**
+     * Whether the service is connected: in this process (ServiceLink), or by Android's own answer, which lists only
+     * services it has bound. Either one is enough, so a slow answer never reads as stopped.
+     */
+    fun isReelServiceRunning(context: Context): Boolean {
+        if (ServiceLink.connected.value) return true
+        val ours = ComponentName(context, ReelService::class.java)
+        val manager = context.getSystemService(AccessibilityManager::class.java) ?: return false
+        return try {
+            manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any { info ->
+                val service = info.resolveInfo?.serviceInfo
+                service?.packageName == ours.packageName && service.name == ours.className
+            }
+        } catch (e: RuntimeException) {
+            // Never say stopped on a failed question
+            true
+        }
+    }
+
+    fun watch(context: Context): Watch = watchOf(isReelServiceEnabled(context), isReelServiceRunning(context))
 
     // extraFlags lets the guide pass CLEAR_TASK so Settings pages from earlier permissions don't stack up behind
     fun launchAccessibilitySettings(context: Context, extraFlags: Int = 0) {

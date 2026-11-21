@@ -165,7 +165,7 @@ fun SettingsContent(
                     GroupRow(
                         title = p.title,
                         subtitle = p.subtitle,
-                        trailing = { if (p.on) OnState() else PillButton(stringResource(R.string.access_turn_on), ink = false, onClick = p.onOpen) },
+                        trailing = { if (p.on) OnState() else PillButton(p.action ?: stringResource(R.string.access_turn_on), ink = false, onClick = p.onOpen) },
                         label = p.label,
                         onClick = p.onOpen,
                     )

@@ -109,6 +109,8 @@ fun AccessibilityScreen(
     onOpenSettings: () -> Unit,
     onNotNow: () -> Unit,
     onBack: () -> Unit,
+    // Listed as on but stopped by the phone: the fix is turning it off and on, not on
+    stopped: Boolean = false,
 ) {
     val c = RcTheme.colors
     // The caller decides what back does: leave, or close this screen
@@ -149,7 +151,7 @@ fun AccessibilityScreen(
                     buildAnnotatedString {
                         append(stringResource(R.string.accessibility_next_in_settings_find))
                         withStyle(SpanStyle(color = c.textPrimary, fontWeight = FontWeight.SemiBold)) { append(stringResource(R.string.app_name)) }
-                        append(stringResource(R.string.accessibility_and_switch_it_on))
+                        append(stringResource(if (stopped) R.string.accessibility_and_turn_it_off_and_on else R.string.accessibility_and_switch_it_on))
                     },
                     style = TextStyle(fontFamily = Manrope, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
                     color = c.textSecondary,

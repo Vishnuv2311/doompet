@@ -174,7 +174,7 @@ private fun MockScreen(step: GuideStep, acted: Boolean, gesture: Gesture?) {
                     TargetRow(step.label, highlighted = step.action == StepAction.TAP_ROW && acted) {
                         if (step.action == StepAction.TOGGLE) {
                             Box(contentAlignment = Alignment.Center) {
-                                RcSwitch(checked = acted, onCheckedChange = null)
+                                RcSwitch(checked = if (step.turnsOff) !acted else acted, onCheckedChange = null)
                                 Finger(gesture)
                             }
                         } else {
@@ -255,8 +255,9 @@ private fun ConfirmDialog(button: Int, acted: Boolean, gesture: Gesture?) {
         Bar(0.8f)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            // Android's turn-off dialog pairs Turn off with Keep on; its grant dialogs with Deny
             Text(
-                stringResource(R.string.guide_button_deny),
+                stringResource(if (button == R.string.guide_button_turn_off) R.string.guide_button_keep_on else R.string.guide_button_deny),
                 style = MaterialTheme.typography.labelLarge,
                 color = c.textSecondary,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

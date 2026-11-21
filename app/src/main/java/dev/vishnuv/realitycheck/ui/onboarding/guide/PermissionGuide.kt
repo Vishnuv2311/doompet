@@ -3,6 +3,7 @@ package dev.vishnuv.realitycheck.ui.onboarding.guide
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import dev.vishnuv.realitycheck.stats.StatEvent
 import dev.vishnuv.realitycheck.stats.Stats
 import dev.vishnuv.realitycheck.ui.MainActivity
@@ -45,19 +46,22 @@ object PermissionGuide {
                 Stats.log(StatEvent.AccessSettingsOpened)
                 PermissionUtils.launchAccessibilitySettings(activity, clear)
             }
+            GuideKind.RESTART -> PermissionUtils.launchAccessibilitySettings(activity, clear)
         }
     }
 
     fun onAccessibilityConnected(context: Context) {
-        if (shouldReturnOnAccessibilityConnect(pending)) returnToApp(context)
+        val kind = pending
+        if (shouldReturnOnAccessibilityConnect(kind)) returnToApp(context, keepRunning = keepRunningAfter(kind, brandOf(Build.MANUFACTURER)))
     }
 
-    // Accessibility services and visible (PiP) activities are both allowed to start activities from the background
-    fun returnToApp(context: Context) {
+    // Accessibility services and visible (PiP) activities are both allowed to start activities from the background.
+    // keepRunning: land on the Keep running steps instead of where the app was.
+    fun returnToApp(context: Context, keepRunning: Boolean = false) {
         context.startActivity(
             Intent(context, MainActivity::class.java).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
+            ).apply { if (keepRunning) putExtra(MainActivity.EXTRA_OPEN_KEEP_RUNNING, true) }
         )
         dismiss()
     }

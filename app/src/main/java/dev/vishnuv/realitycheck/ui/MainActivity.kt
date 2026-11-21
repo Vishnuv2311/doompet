@@ -29,6 +29,8 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -180,6 +182,10 @@ import dev.vishnuv.realitycheck.ui.theme.systemDark
 import dev.vishnuv.realitycheck.ui.theme.windowBackground
 import dev.vishnuv.realitycheck.ui.theme.isDark
 import dev.vishnuv.realitycheck.util.PermissionUtils
+import dev.vishnuv.realitycheck.util.Watch
+import dev.vishnuv.realitycheck.util.bindGraceMs
+import dev.vishnuv.realitycheck.util.settleWatch
+import dev.vishnuv.realitycheck.service.ServiceLink
 import java.io.File
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -189,6 +195,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -627,6 +634,10 @@ class MainActivity : ComponentActivity() {
     override val defaultViewModelCreationExtras: CreationExtras
         get() = MutableCreationExtras(super.defaultViewModelCreationExtras).apply { set(DEFAULT_ARGS_KEY, Bundle.EMPTY) }
     private val trackingOn = mutableStateOf(false)
+    // Listed as on, but the service isn't running: the phone stopped it (ServiceLink). Set after Android has had a
+    // moment to connect it, cleared the moment it connects.
+    private val trackingStopped = mutableStateOf(false)
+    private var watchCheck: Job? = null
     private val usageOn = mutableStateOf(false)
     // Goes up on every resume, for what's checked when the user comes back (a grant made in Settings, the review)
     private val resumes = mutableIntStateOf(0)
@@ -709,6 +720,12 @@ class MainActivity : ComponentActivity() {
         // After a rotation the intent is the one that started the activity; its route is already on the saved stack.
         // Reopened from Recents after Back closed it, Android starts it again with that same old intent; nothing new was asked.
         if (followsStartIntent(savedInstanceState != null, intent?.flags ?: 0)) followIntent(intent)
+        // Update on both connection and disconnection, including while this activity stays visible.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ServiceLink.connected.collect { refreshWatch() }
+            }
+        }
         // A scene the user chose to add that couldn't be installed
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -726,7 +743,7 @@ class MainActivity : ComponentActivity() {
                     delay(REVIEW_SETTLE_MS)
                     if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@collect
                     if (holdsReview(model.card.value)) return@collect
-                    if (model.reviewDueNow(moment, trackingOn.value)) {
+                    if (model.reviewDueNow(moment, trackingOn.value && !trackingStopped.value)) {
                         // The widget card waits for the rest of a day a review was asked for
                         model.refreshCard()
                         requestReview(this@MainActivity)
@@ -919,8 +936,13 @@ class MainActivity : ComponentActivity() {
                             val labScenes by model.labScenes.collectAsStateWithLifecycle()
                             val name = picked?.let { sceneName(it.ref, packs, packsLoaded, labScenes) } ?: SceneChoice.DEFAULT.label
                             // Turning the service off needs no disclosure; turning it on always goes through it
+                            // Stopped: the disclosure first, then the guide to turn it off and on (as the tracking notice does)
                             val openAccessibility: () -> Unit = {
-                                if (trackingOn.value) PermissionUtils.launchAccessibilitySettings(this@MainActivity) else stack.add(Route.Accessibility(false))
+                                when {
+                                    trackingStopped.value -> stack.add(Route.Accessibility(false, stopped = true))
+                                    trackingOn.value -> PermissionUtils.launchAccessibilitySettings(this@MainActivity)
+                                    else -> stack.add(Route.Accessibility(false))
+                                }
                             }
                             var usageSheet by rememberSaveable { mutableStateOf(false) }
                             // Read again on every return, like the other rows (both change in Android's settings or the launcher)
@@ -932,7 +954,7 @@ class MainActivity : ComponentActivity() {
                                 themeMode = mode,
                                 onThemeMode = model::setThemeMode,
                                 permissions = listOf(
-                                    accessibilityRow(trackingOn.value, name, openAccessibility),
+                                    accessibilityRow(trackingOn.value, name, stopped = trackingOn.value && trackingStopped.value, onOpen = openAccessibility),
                                     // Off: the explanation first. On: straight to the guide, to check or turn it off
                                     usageAccessRow(usageOn.value) {
                                         if (usageOn.value) PermissionGuide.open(this@MainActivity, GuideKind.USAGE, showCard = false) else usageSheet = true
@@ -1118,7 +1140,8 @@ class MainActivity : ComponentActivity() {
                             val dailyLimit = limit
                             val rows = perApp
                             if (pick != null && reels != null && dailyLimit != null && rows != null) {
-                                val today = Today(reels, dailyLimit, sceneName(pick.ref, packs, packsLoaded, labScenes), trackingOn.value, endingOf(pick.ref))
+                                val stopped = trackingOn.value && trackingStopped.value
+                                val today = Today(reels, dailyLimit, sceneName(pick.ref, packs, packsLoaded, labScenes), trackingOn.value && !stopped, endingOf(pick.ref), stopped)
                                 // The countdown to midnight only shows while the pet is dead, and ticks only then
                                 val lifecycle = LocalLifecycleOwner.current.lifecycle
                                 val untilMidnight by produceState(millisToMidnight(ZonedDateTime.now()), today.dead) {
@@ -1152,7 +1175,7 @@ class MainActivity : ComponentActivity() {
                                     perApp = rows,
                                     untilMidnight = untilMidnight,
                                     prepare = prepare,
-                                    onTurnOn = { stack.add(Route.Accessibility(false)) },
+                                    onTurnOn = { stack.add(Route.Accessibility(false, stopped = stopped)) },
                                     onScenes = {
                                         petFlight.toScenes(pick.ref, homeStage, scenesModel.peekStill(pick.ref, cardPx), motionOn)
                                         stack.add(Route.Scenes)
@@ -1210,7 +1233,7 @@ class MainActivity : ComponentActivity() {
                                 leaving = true
                                 // The guide opens first: a rotation while the write below runs ends this@MainActivity scope, and the
                                 // guide would be lost (the restored stack is stripped to Home, since onboarding is done)
-                                if (openGuide) PermissionGuide.open(this@MainActivity, GuideKind.ACCESSIBILITY, showCard = false)
+                                if (openGuide) PermissionGuide.open(this@MainActivity, if (current.stopped) GuideKind.RESTART else GuideKind.ACCESSIBILITY, showCard = false)
                                 lifecycleScope.launch {
                                     if (current.firstRun) model.finishOnboarding()
                                     setStack(exitAccessibility(stack.toList(), current.firstRun))
@@ -1224,6 +1247,7 @@ class MainActivity : ComponentActivity() {
                                 onNotNow = { leave(openGuide = false) },
                                 // The first run goes back to Pick, or leaves the app if nothing is under it
                                 onBack = { if (current.firstRun && stack.size <= 1) finish() else pop() },
+                                stopped = current.stopped,
                             )
                         }
                     }
@@ -1344,12 +1368,25 @@ class MainActivity : ComponentActivity() {
         PetWidgets.refresh(this)
     }
 
+    private fun refreshWatch() {
+        trackingOn.value = PermissionUtils.isReelServiceEnabled(this)
+        if (!trackingOn.value || PermissionUtils.isReelServiceRunning(this)) trackingStopped.value = false
+        // "Watching your reels" only while the service runs: Android keeps a stopped one listed as on
+        watchCheck?.cancel()
+        watchCheck = lifecycleScope.launch {
+            val age = SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
+            val watch = settleWatch({ PermissionUtils.watch(this@MainActivity) }) { delay(bindGraceMs(age)) }
+            trackingOn.value = watch != Watch.OFF
+            trackingStopped.value = watch == Watch.STOPPED
+        }
+    }
+
     // Android can turn the service off (updates, force stops), so this is checked on every return
     override fun onResume() {
         super.onResume()
         // Back from Settings, by the guide or by hand: the floating guide has done its job
         PermissionGuide.dismiss()
-        trackingOn.value = PermissionUtils.isReelServiceEnabled(this)
+        refreshWatch()
         usageOn.value = PermissionUtils.hasUsageStatsPermission(this)
         model.resumed()
         resumes.intValue++

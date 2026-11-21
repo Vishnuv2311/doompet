@@ -13,8 +13,11 @@ import kotlin.math.roundToInt
 // The home's words and numbers, kept out of the composables so they can be tested on the JVM
 
 // The pill under the status: the count can be real while nothing is being watched, so the warning goes here
-fun watchingLabel(today: Today): String =
-    if (today.watching) str(R.string.home_state_watching_reel_apps) else str(R.string.home_state_not_watching_turn_on_in)
+fun watchingLabel(today: Today): String = when {
+    today.watching -> str(R.string.home_state_watching_reel_apps)
+    today.stopped -> str(R.string.home_state_stopped)
+    else -> str(R.string.home_state_not_watching_turn_on_in)
+}
 
 // "5h 14m", or "9m" under an hour. Part of a minute counts as one, so it never reads 0m before midnight.
 fun durationText(millis: Long): String {
