@@ -28,4 +28,9 @@ class TestBuildsTest {
     // The unit tests run against the debug build
     @Test
     fun aDebugBuildReportsNothing() = assertFalse(BuildConfig.STATS_ON)
+
+    // Only builds for remote testers (-PtesterBuild) show their version over reel apps; Play's builds never do
+    @Test
+    fun theReleaseWorkflowNeverMakesATesterBuild() =
+        assertFalse("testerBuild" in File("../.github/workflows/release.yml").readText())
 }

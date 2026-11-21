@@ -33,6 +33,7 @@ Stack: Kotlin, custom Views for the overlay, Jetpack Compose (Material 3) for ap
 ./gradlew installDebug                  # install on connected device/emulator
 ./gradlew installProfile                # release code (R8, not debuggable) signed with the debug key; profileable
 ./gradlew bundleRelease                 # signed, minified AAB
+./gradlew bundleRelease -PtesterBuild -PversionCode=N -PversionName=X   # for remote testers: the version shows above the pet (VersionTag); never ship it, rebuild without the flag under a new versionCode
 ./gradlew testDebugUnitTest             # JVM unit tests
 ./gradlew testDebugUnitTest --tests "dev.vishnuv.realitycheck.reel.DetectorsTest"   # single test class
 ./gradlew lint

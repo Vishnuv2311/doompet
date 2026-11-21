@@ -41,6 +41,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Firebase Analytics, Crashlytics and Meta's SDK collect (AndroidManifest.xml); off for debug below
         stats(true)
+        // -PtesterBuild: builds for remote testers show the version above the pet, so their recordings say which
+        // build they ran. Production never passes it (the release workflow doesn't): rebuild without it to ship.
+        buildConfigField("boolean", "TESTER", project.hasProperty("testerBuild").toString())
     }
 
     signingConfigs {

@@ -11,6 +11,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import dev.vishnuv.realitycheck.BuildConfig
 import dev.vishnuv.realitycheck.scene.COUNT_HEIGHT
 import dev.vishnuv.realitycheck.scene.COUNT_OVERLAP
 import dev.vishnuv.realitycheck.scene.CountRoll
@@ -43,6 +44,8 @@ class VictimOverlay(
     private val countBelow = widgetPx - (widgetPx * COUNT_OVERLAP).toInt()
     private val roll = CountRoll()
     private val countView = CountView(context, roll, widgetPx)
+    // Tester builds only: the version above the pet
+    private val tag = if (BuildConfig.TESTER) VersionTag(context) else null
     private val main = Handler(Looper.getMainLooper())
     private val tick = Runnable {
         gestures.tick(SystemClock.uptimeMillis())
@@ -172,6 +175,7 @@ class VictimOverlay(
         scene.show(count, limit)
         host.add(countView, x, y + countBelow, widgetPx, countPx)
         host.add(touch, x, y, widgetPx, widgetPx, touchable = true)
+        tag?.let { tagAt(it).let { (tx, ty) -> host.add(it, tx, ty, it.widthPx, it.heightPx) } }
         showing = true
     }
 
@@ -189,6 +193,7 @@ class VictimOverlay(
         scene.hide()
         host.remove(countView)
         host.remove(touch)
+        tag?.let(host::remove)
         showing = false
     }
 
@@ -210,6 +215,14 @@ class VictimOverlay(
         scene.moveTo(x, y)
         host.move(countView, x, y + countBelow)
         host.move(touch, x, y)
+        tag?.let { tagAt(it).let { (tx, ty) -> host.move(it, tx, ty) } }
+    }
+
+    // Centred above the pet, or under the count when the pet sits at the top
+    private fun tagAt(tag: VersionTag): Pair<Int, Int> {
+        val tx = (x + (widgetPx - tag.widthPx) / 2).coerceIn(0, maxOf(0, host.width - tag.widthPx))
+        val ty = if (y >= tag.heightPx) y - tag.heightPx else y + countBelow + countPx
+        return tx to ty
     }
 
     private fun snapFrame(nowMs: Long): Boolean {
