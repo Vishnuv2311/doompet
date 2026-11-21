@@ -22,7 +22,8 @@ class PlayerReelsTest {
                 Node(viewId = prefix + player, className = "android.widget.FrameLayout", bounds = Box(0, top, 1080, top + 2160).intersect(pager)),
                 Node(text = likes, className = "android.widget.Button", bounds = Box(900, top + 1436, 1080, top + 1460).intersect(pager)),
                 Node(text = "1,204", className = "android.widget.Button", bounds = Box(908, top + 1605, 1071, top + 1628).intersect(pager)),
-                Node(text = author, className = "android.widget.Button", bounds = Box(34, top + 1836, 445, top + 1898).intersect(pager)),
+                // An exposed author ID with an obfuscated caption must still use the page reader.
+                Node(viewId = prefix + "title", text = author, className = "android.widget.Button", bounds = Box(34, top + 1836, 445, top + 1898).intersect(pager)),
                 Node(text = caption, className = "android.widget.TextView", bounds = Box(34, top + 1900, 880, top + 1980).intersect(pager)),
                 Node(text = "original sound - $author", className = "android.widget.TextView", bounds = Box(34, top + 2000, 700, top + 2050).intersect(pager)),
             ),

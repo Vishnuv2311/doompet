@@ -69,4 +69,18 @@ class ReadPacerTest {
         pacer.cancel()
         assertNull(pacer.due)
     }
+
+    @Test fun `continuous content updates stay bounded and still read a completed swipe`() {
+        val reads = mutableListOf<Long>()
+        pacer.onRead(0)
+        for (now in 10L..10_000L step 10) {
+            if (now == 5100L) pacer.onEvent(UiEvent.SWIPE, now)
+            val due = pacer.onEvent(UiEvent.CONTENT, now)!!
+            if (due <= now) {
+                reads += now
+                pacer.onRead(now)
+            }
+        }
+        assertEquals(listOf(1500L, 3000L, 4500L, 5500L, 7000L, 8500L, 10000L), reads)
+    }
 }

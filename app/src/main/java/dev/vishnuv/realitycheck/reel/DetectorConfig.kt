@@ -43,6 +43,7 @@ data class YouTubeIds(
     val recycler: ViewIds = ViewIds("reel_recycler"),
     // YouTube 21.45 (Nov 2026) dropped the overlay root; its channel button sits straight in the page
     val overlay: ViewIds = ViewIds("reel_player_overlay_root", "reel_player_page_container"),
+    // Retained for config wire compatibility with older clients; new clients identify by caption.
     val timeBar: ViewIds = ViewIds("reel_time_bar"),
     val channel: List<String> = listOf("Go to channel "),
     val of: List<String> = listOf(" of "),

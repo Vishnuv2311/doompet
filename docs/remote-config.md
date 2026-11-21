@@ -64,6 +64,8 @@ Labels are lists of strings (up to 60 characters, up to 30 of them), and every l
 
 The values above are the built-in ones, except Facebook's, which are only the English ones of its 73 built-in languages (`FacebookLabels` in `reel/DetectorConfig.kt`).
 
+From 3.0.2, YouTube identity uses the current channel and caption. `timeBar` and `of` remain accepted for compatibility with older clients but do not affect the new detector. Facebook also finds its viewer by shape (Facebook 588 labels it just "Reel"), but only with the author's label inside, so `facebook.author` labels matter for both ways.
+
 - `instagram.reelBy`: how a reel's video describes itself ("Reel by name. ...").
 - `youtube.channel`: the channel button's description ("Go to channel @name").
 - `youtube.of`: the time bar's separator ("0:05 of 0:31").

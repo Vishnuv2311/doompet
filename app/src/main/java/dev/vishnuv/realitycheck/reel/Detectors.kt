@@ -44,8 +44,13 @@ object Detectors {
         REVANCED to YouTubeShorts(c.youtube, listOf(REVANCED, YOUTUBE)),
     )
 
-    // Apps whose reel pager sends no scroll events: moving to the next snap shows only as content changes
-    val contentDriven = setOf(SNAPCHAT)
+    // Some versions replace page content without scrolling the accessible pager. Reads remain paced;
+    // subscribe only while one of these packages is in front. Not Facebook: its Reels list scrolls, and a
+    // playing reel sends dozens of content changes every 10 s (Pixel 8, Facebook 588: 4 reads in 20 s on one reel).
+    val contentDriven = setOf(
+        SNAPCHAT, YOUTUBE, YOUTUBE_KIDS, REVANCED,
+        TIKTOK, TIKTOK_ASIA, DOUYIN, TIKTOK_LITE, FACEBOOK_LITE,
+    )
 
     // Short fixed names for statistics, never the package
     fun shortName(packageName: String): String? = when (packageName) {
@@ -89,10 +94,9 @@ data class InstagramReels(val ids: InstagramIds) : ReelDetector {
     }
 }
 
-// Shorts player: the channel button ("Go to channel @x") lives in reel_player_overlay_root and the
-// time bar reads "<position> of <duration>"; the duration tells two shorts of one channel apart.
-// The comments panel covers the channel button, so a short is only identified while it is unobstructed.
-// packages: whose view ids to look up, in order. YouTube Kids and ReVanced are YouTube's code under another package.
+// Read a settled Short's channel and caption, not the progress bar. Recent versions omit the bar's
+// description, and its late appearance used to change an already-read video's identity. Page position
+// is deliberately not an identity: revisits and ads must not become new reels just because they moved.
 data class YouTubeShorts(val ids: YouTubeIds, val packages: List<String> = listOf(Detectors.YOUTUBE)) : ReelDetector {
     private val prefix = packages.map { "$it:id/" }
 
@@ -100,18 +104,26 @@ data class YouTubeShorts(val ids: YouTubeIds, val packages: List<String> = listO
         val recycler = ids.recycler.find(root, prefix).mostVisible(screen) ?: return null
         val overlays = ids.overlay.find(root, prefix)
         val overlay = overlays.mostVisible(screen) ?: return ReelScreen(null)
-        // The time bar is looked up on its own, so mid-swipe its duration could be the other short's
+        val area = overlay.bounds.intersect(screen)
         if (!onePageShown(overlays.map { it.bounds }, recycler.bounds.intersect(screen))) return ReelScreen(null, swiping = true)
-        val channel = overlay.firstLabel { node ->
-            node.description?.let { d -> ids.channel.firstOrNull { d.startsWith(it) }?.let { d.removePrefix(it) } }
-        } ?: overlay.firstLabel { node -> node.description?.let(::channelHandle) } ?: return ReelScreen(null)
-        // As a short lands, the time bar is briefly gone: a read then would give the channel alone, and the next one
-        // the channel and duration, so one short would count twice. Read again once it's back. A time bar in a
-        // language with no listed separator still counts by the channel alone.
-        val bar = ids.timeBar.find(root, prefix).firstOrNull()?.takeIf { it.firstLabel { n -> n.description } != null }
+        val nodes = overlay.walk(200).filter { it.bounds.intersect(area).area > 0 }.toList()
+        val channel = nodes.firstNotNullOfOrNull { node ->
+            val description = node.description ?: return@firstNotNullOfOrNull null
+            val name = ids.channel.firstOrNull { description.startsWith(it) }?.let { description.removePrefix(it) }
+                ?: channelHandle(description)
+            name?.trim()?.ifEmpty { null }?.let { node to it }
+        } ?: return ReelScreen(null)
+        // The caption is the wide label below the channel, to the left of the action rail. This works
+        // with both the old ViewGroup and the newer Compose View; neither exposes a caption ID.
+        // Take one label, not the whole page (likes, playback, Subscribe and sound controls change).
+        val caption = nodes.asSequence().filter { node ->
+            val box = node.bounds.intersect(area)
+            box.top >= channel.first.bounds.bottom && box.left < area.left + area.width / 4 &&
+                box.width * 10 >= area.width * 4 && box.height * 4 < area.height &&
+                (node.className == "android.view.View" || node.className == "android.view.ViewGroup" || node.className == "android.widget.TextView")
+        }.sortedBy { it.bounds.top }.firstNotNullOfOrNull { it.text?.trim()?.ifEmpty { null } ?: it.description?.trim()?.ifEmpty { null } }
             ?: return ReelScreen(null, swiping = true)
-        val duration = bar.firstLabel { node -> node.description?.let { d -> ids.of.firstNotNullOfOrNull { d.substringAfter(it, "").ifEmpty { null } } } }
-        return ReelScreen(listOfNotNull(channel, duration).joinToString("|"))
+        return ReelScreen("${channel.second}|$caption")
     }
 }
 
@@ -153,31 +165,44 @@ data class FacebookReels(val labels: FacebookLabels) : ReelDetector {
     private val viewerLabels = labels.viewer.toHashSet()
 
     override fun read(root: ReelNode, screen: Box): ReelScreen? {
-        val viewer = viewer(root, screen) ?: return null
+        val (viewer, labelled) = viewer(root, screen) ?: return null
         val author = viewer.firstLabel(AUTHOR_NODES) { node -> node.description?.let { d -> labels.author.firstNotNullOfOrNull { fill(it, d) } } }
+        // A viewer found by its shape alone is a reel only if it holds the author's "View X's reels" button
+        if (!labelled && author == null) return null
         val caption = viewer.parent?.description?.trim()?.ifEmpty { null }
         return ReelScreen(listOfNotNull(author, caption).ifEmpty { null }?.joinToString("|"))
     }
 
-    private fun viewer(root: ReelNode, screen: Box): ReelNode? {
+    // The viewer, and whether its label said so. Facebook 588 (Nov 2026) labels the viewer just "Reel", in no
+    // language we know, so a full-width button in a scrolling list counts too, as Facebook 586's viewer was one.
+    private fun viewer(root: ReelNode, screen: Box): Pair<ReelNode, Boolean>? {
         val half = screen.area / 2
-        val queue = ArrayDeque(listOf(root))
+        val queue = ArrayDeque(listOf(root to false))
         var found: ReelNode? = null
         var foundArea = 0L
+        var shaped: ReelNode? = null
+        var shapedArea = 0L
         var seen = 0
         while (queue.isNotEmpty() && seen++ < MAX_WALK) {
-            val node = queue.removeFirst()
-            val area = node.bounds.intersect(screen).area
+            val (node, inList) = queue.removeFirst()
+            val box = node.bounds.intersect(screen)
             if (node.description in viewerLabels) {
-                if (area > foundArea) {
+                if (box.area > foundArea) {
                     found = node
-                    foundArea = area
+                    foundArea = box.area
                 }
                 continue
             }
-            for (i in 0 until node.childCount) node.child(i)?.takeIf { it.bounds.intersect(screen).area >= half }?.let(queue::addLast)
+            if (inList && node.className == BUTTON && box.width * 10 >= screen.width * 9 && box.area > shapedArea) {
+                shaped = node
+                shapedArea = box.area
+            }
+            val list = inList || (node.scrollable && node.className?.contains("RecyclerView") == true)
+            for (i in 0 until node.childCount) {
+                node.child(i)?.takeIf { it.bounds.intersect(screen).area >= half }?.let { queue.addLast(it to list) }
+            }
         }
-        return found
+        return found?.let { it to true } ?: shaped?.let { it to false }
     }
 
     private companion object {
@@ -194,6 +219,7 @@ data class FacebookReels(val labels: FacebookLabels) : ReelDetector {
         const val MAX_WALK = 80
         // The viewer's subtree is about 50 nodes; the author's button sits about halfway through
         const val AUTHOR_NODES = 120
+        const val BUTTON = "android.widget.Button"
     }
 }
 
@@ -218,8 +244,8 @@ enum class PlayerViewer {
 }
 
 // TikTok (with TikTok Lite and Douyin), Instagram Lite and Facebook Lite. Other open-source reel blockers know their
-// viewers only by the video player's view id; the rest of TikTok's ids are obfuscated. So, as with Snapchat, a reel is
-// the words on its page (the author, the caption, the song), read from the nodes over its player: the pager keeps the
+// viewers by the video player's view id. Prefer TikTok's explicit author/caption IDs when exposed; otherwise a reel is
+// the words on its page (the author, the caption, the song), read from text and descriptions over its player: the pager keeps the
 // neighbouring pages in the tree, off screen, and the bottom bar sits below the player. Like and comment counts change
 // while a reel plays, so a text of counter characters is left out and digits are dropped from the rest.
 // A text box over the player (TikTok's comments sheet, if it shares the reel's window) changes the words on screen, so
@@ -261,11 +287,36 @@ data class PlayerReels(val ids: PlayerIds, val packageName: String, val viewer: 
         val listed = up.zipWithNext().firstOrNull { (_, parent) -> parent.isList() }?.first
         val page = listed ?: up.take(PAGE_FALLBACK + 1).last()
         val area = listed?.bounds?.intersect(screen) ?: shown
+        // TikTok can place these siblings outside the player's wrapper. Look them up directly,
+        // as the open-source counters do, but only after proving a full-screen player is present.
+        if (viewer == PlayerViewer.FILLS_SCREEN) {
+            val authors = root.findByViewId(prefix + "title")
+            val captions = root.findByViewId(prefix + "desc")
+            // Some versions expose title but obfuscate the caption ID. Preserve the page reader
+            // for those versions instead of disabling counting just because one ID is known.
+            if (authors.isNotEmpty() && captions.isNotEmpty()) {
+                if (root.walk(MAX_PAGE_NODES).any { it.className?.contains("EditText") == true && it.bounds.intersect(screen).area > 0 }) return ReelScreen(null)
+                fun label(nodes: List<ReelNode>): String? = nodes.mostVisible(shown)?.firstLabel(30) {
+                    if (it.bounds.intersect(shown).area > 0) it.text?.trim()?.ifEmpty { null } ?: it.description?.trim()?.ifEmpty { null } else null
+                }
+                val author = label(authors)
+                val caption = label(captions)
+                // Do not emit an author-only identity while the caption is still loading.
+                return ReelScreen(if (author != null && caption != null) "$author|$caption" else null)
+            }
+        }
         val words = ArrayList<String>()
         for (node in page.walk(MAX_PAGE_NODES)) {
             if (node.bounds.intersect(area).area == 0L) continue
             if (node.className?.contains("EditText") == true) return ReelScreen(null)
-            val text = node.text?.trim()?.ifEmpty { null } ?: continue
+            // Lite versions may expose captions only as descriptions. Keep the action rail and
+            // large container summaries out: they include changing reaction counts and controls.
+            val box = node.bounds.intersect(area)
+            val description = node.description?.takeIf {
+                box.left < area.left + area.width * 3 / 4 && box.height * 2 < area.height &&
+                    node.className?.let { "SeekBar" !in it && "ProgressBar" !in it } != false
+            }
+            val text = (node.text?.ifBlank { null } ?: description)?.trim()?.ifEmpty { null } ?: continue
             if (text.all { it in COUNTER_CHARS }) continue
             val word = text.filterNot(Char::isDigit).trim()
             if (word.any(Char::isLetter) && word !in words) words += word

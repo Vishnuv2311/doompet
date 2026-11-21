@@ -13,6 +13,7 @@ class DumpNode(
     override val className: String? = null,
     override val clickable: Boolean = false,
     override val scrollable: Boolean = false,
+    override val longClickable: Boolean = false,
 ) : ReelNode {
     override var parent: DumpNode? = null
         private set
@@ -58,6 +59,7 @@ class DumpNode(
                 className = e.getAttribute("class").ifEmpty { null },
                 clickable = e.getAttribute("clickable") == "true",
                 scrollable = e.getAttribute("scrollable") == "true",
+                longClickable = e.getAttribute("long-clickable") == "true",
             )
         }
 

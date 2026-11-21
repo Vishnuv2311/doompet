@@ -41,9 +41,9 @@ class DetectorsTest {
         assertNotEquals(one, youtube("youtube_shorts_v21_2")?.fingerprint)
     }
 
-    @Test fun `a short that just landed, with no time bar yet, is read again rather than counted by its channel alone`() {
+    @Test fun `a short with no time bar keeps the same channel and caption identity`() {
         val landing = DumpNode.load("youtube_shorts_v21_1") { it.replace(Regex("""content-desc="\d+ minutes? [^"]* of [^"]*""""), "content-desc=\"\"") }
-        assertEquals(ReelScreen(null, swiping = true), YouTubeShortsDetector.read(landing, DumpNode.PHONE))
+        assertEquals(youtube("youtube_shorts_v21_1"), YouTubeShortsDetector.read(landing, DumpNode.PHONE))
     }
 
     @Test fun `youtube 21_45 ad is on the player but not counted`() {
@@ -164,6 +164,22 @@ class DetectorsTest {
         assertNull(facebook("facebook_comments"))
         // A friend-suggestion card in the reels tab: no reel on screen
         assertNull(facebook("facebook_suggestions"))
+    }
+
+    // Facebook 588 (Nov 2026, a Pixel 8 in English) labels its viewer just "Reel": found by its shape and author button
+    @Test fun `facebook 588 reels are identified without a viewer label`() {
+        val one = facebook("facebook_588_reel_1")?.fingerprint!!
+        assertTrue(one.startsWith("QL OERC|Oerc nzeqt"))
+        assertNotNull(facebook("facebook_588_reel_2")?.fingerprint)
+        assertNotEquals(facebook("facebook_588_reel_1"), facebook("facebook_588_reel_2"))
+        // In other languages the label is unknown too: only the shape and the author's button count
+        assertEquals(facebook("facebook_588_reel_1"), facebook("facebook_588_reel_1") { it.replace("content-desc=\"Reel\"", "content-desc=\"Рилс\"") })
+    }
+
+    @Test fun `facebook 588 home and comments are not the reel viewer`() {
+        // Home keeps the Reels page and its author button in the tree, off screen
+        assertNull(facebook("facebook_588_home"))
+        assertNull(facebook("facebook_588_comments"))
     }
 
     @Test fun `facebook in hindi is identified, the name before the label`() {

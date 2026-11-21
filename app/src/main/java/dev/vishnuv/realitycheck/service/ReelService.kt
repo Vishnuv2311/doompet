@@ -322,7 +322,9 @@ class ReelService : AccessibilityService() {
     private fun paceRead(kind: UiEvent) {
         if (kind == UiEvent.SWIPE) settleReadLeft = true
         // Pacer times are uptime-based, like Handler.postAtTime
+        val previous = pacer.due
         val due = pacer.onEvent(kind, SystemClock.uptimeMillis()) ?: return
+        if (due == previous) return
         main.removeCallbacks(readNow)
         main.postAtTime(readNow, due)
     }
@@ -493,10 +495,10 @@ class ReelService : AccessibilityService() {
         listening = on
         listeningContent = content
         serviceInfo = info.apply {
-            // Content changes only where nothing else shows a new reel (Snapchat): a playing video sends
-            // them nonstop and each delivery wakes this process. Elsewhere moving to another reel, by swipe
-            // or auto-advance, scrolls the feed. Taps (one event each) catch a tab switch into or out of
-            // the reel viewer, or a video going full screen.
+            // Content changes cover versions that replace a video's accessible content without a
+            // scroll event. Subscribe only for affected foreground apps; ReadPacer bounds tree reads.
+            // Taps catch entering/leaving the viewer. Keep notificationTimeout at zero so actual
+            // swipes aren't lost to a stream of content updates.
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 (if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_VIEW_CLICKED else 0) or
                 if (on && content) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
@@ -551,6 +553,7 @@ private class AndroidNode(private val info: AccessibilityNodeInfo) : ReelNode {
     override val description: String? get() = info.contentDescription?.toString()
     override val className: String? get() = info.className?.toString()
     override val clickable: Boolean get() = info.isClickable
+    override val longClickable: Boolean get() = info.isLongClickable
     override val scrollable: Boolean get() = info.isScrollable
     override val bounds: Box by lazy { Rect().also(info::getBoundsInScreen).let { Box(it.left, it.top, it.right, it.bottom) } }
     override val childCount: Int get() = info.childCount
