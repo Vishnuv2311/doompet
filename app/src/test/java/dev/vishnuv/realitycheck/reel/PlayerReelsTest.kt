@@ -14,12 +14,17 @@ class PlayerReelsTest {
     private val tt = "com.zhiliaoapp.musically:id/"
     private val tiktok = Detectors.forPackage(Detectors.TIKTOK)!!
 
-    private fun page(author: String, caption: String, likes: String, top: Int, pager: Box, prefix: String = tt, player: String = "player_view") =
+    // landscape: a landscape video, played letterboxed in the middle of its page, so its player is only as tall as it
+    private fun page(author: String, caption: String, likes: String, top: Int, pager: Box, prefix: String = tt, player: String = "player_view", landscape: Boolean = false) =
         Node(
             className = "android.widget.FrameLayout",
             bounds = Box(0, top, 1080, top + 2160).intersect(pager),
             children = listOf(
-                Node(viewId = prefix + player, className = "android.widget.FrameLayout", bounds = Box(0, top, 1080, top + 2160).intersect(pager)),
+                Node(
+                    viewId = prefix + player,
+                    className = "android.widget.FrameLayout",
+                    bounds = (if (landscape) Box(0, top + 780, 1080, top + 1388) else Box(0, top, 1080, top + 2160)).intersect(pager),
+                ),
                 Node(text = likes, className = "android.widget.Button", bounds = Box(900, top + 1436, 1080, top + 1460).intersect(pager)),
                 Node(text = "1,204", className = "android.widget.Button", bounds = Box(908, top + 1605, 1071, top + 1628).intersect(pager)),
                 // An exposed author ID with an obfuscated caption must still use the page reader.
@@ -39,10 +44,11 @@ class PlayerReelsTest {
         extra: List<Node> = emptyList(),
         prefix: String = tt,
         player: String = "player_view",
+        landscape: Boolean = false,
     ): Node {
         val pager = Box(0, 0, 1080, 2160)
-        val current = page(author, caption, likes, y, pager, prefix, player)
-        val next = page("@bob", "caption B", "88", y + 2160, pager, prefix, player)
+        val current = page(author, caption, likes, y, pager, prefix, player, landscape)
+        val next = page("@bob", "caption B", "88", y + 2160, pager, prefix, player, landscape)
         return Node(
             bounds = DumpNode.PHONE,
             children = listOf(
@@ -113,6 +119,39 @@ class PlayerReelsTest {
         val liteFeed = feed(prefix = "com.zhiliaoapp.musically.go:id/", player = "simplayer_api_player_view")
         assertEquals(tiktok.read(feed(), PHONE), lite.read(liteFeed, PHONE))
         assertNull(lite.read(feed(prefix = "com.zhiliaoapp.musically.go:id/"), PHONE))
+    }
+
+    // TikTok Lite on a tester's POCO (22 Nov 2026): the pet went away on every landscape video, and none counted. A landscape
+    // video plays letterboxed, its player only as tall as the video, on a page that still fills the pager.
+    @Test fun `a letterboxed landscape tiktok is still a reel`() {
+        val lite = Detectors.forPackage(Detectors.TIKTOK_LITE)!!
+        val liteFeed = { y: Int -> feed(y = y, prefix = "com.zhiliaoapp.musically.go:id/", player = "simplayer_api_player_view", landscape = true) }
+        assertEquals(tiktok.read(feed(), PHONE), lite.read(liteFeed(0), PHONE))
+        assertEquals(tiktok.read(feed(), PHONE), tiktok.read(feed(landscape = true), PHONE))
+        // Mid-swipe it's still the viewer, so the pet stays, but nothing is read until the page settles
+        assertEquals(ReelScreen(null, swiping = true), lite.read(liteFeed(-1000), PHONE))
+        assertEquals(ReelScreen(null, swiping = true), lite.read(liteFeed(-300), PHONE))
+    }
+
+    @Test fun `a full width video that isn't on a full page isn't a tiktok reel`() {
+        // A row in a list, such as a chat's video
+        val row = Node(
+            bounds = PHONE,
+            children = listOf(
+                Node(
+                    className = RECYCLER,
+                    bounds = Box(0, 200, 1080, 2160),
+                    scrollable = true,
+                    children = listOf(
+                        Node(bounds = Box(0, 800, 1080, 1500), children = listOf(Node(viewId = tt + "player_view", bounds = Box(0, 800, 1080, 1400)))),
+                    ),
+                ),
+            ),
+        )
+        assertNull(tiktok.read(row, PHONE))
+        // No list around it at all
+        val bare = Node(bounds = PHONE, children = listOf(Node(bounds = PHONE, children = listOf(Node(viewId = tt + "player_view", bounds = Box(0, 800, 1080, 1400))))))
+        assertNull(tiktok.read(bare, PHONE))
     }
 
     @Test fun `a page with no list above its player is read a few levels up`() {

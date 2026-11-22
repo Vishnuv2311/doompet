@@ -208,8 +208,8 @@ export const APP_REPO_PREFIX = "https://github.com/";
 // The reel apps and their boxes (docs/remote-config.md), by what each box holds: view ids, labels (matched as text, such as
 // Snapchat's page, a description prefix) or labels with one %s in them.
 export const DETECTOR_APPS: Record<string, { name: string; ids: string[]; labels: string[]; templates: string[] }> = {
-  instagram: { name: "Instagram", ids: ["pager", "video", "caption"], labels: ["reelBy"], templates: [] },
-  youtube: { name: "YouTube", ids: ["recycler", "overlay", "timeBar"], labels: ["channel", "of"], templates: [] },
+  instagram: { name: "Instagram", ids: ["pager", "video", "caption", "sheet"], labels: ["reelBy", "sponsored"], templates: [] },
+  youtube: { name: "YouTube", ids: ["recycler", "overlay", "timeBar", "panel"], labels: ["channel", "of"], templates: [] },
   snapchat: { name: "Snapchat", ids: ["container", "viewer", "survey"], labels: ["page"], templates: [] },
   facebook: { name: "Facebook", ids: [], labels: ["viewer"], templates: ["author"] },
   // Known by their player alone (PlayerReels); Instagram Lite's top is the view its reel list starts at the top of

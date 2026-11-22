@@ -37,6 +37,10 @@ data class InstagramIds(
     val video: ViewIds = ViewIds("clips_video_container"),
     val caption: ViewIds = ViewIds("clips_caption_component"),
     val reelBy: List<String> = listOf("Reel by "),
+    // The comments sheet (any bottom sheet); while it's up the reel is covered
+    val sheet: ViewIds = ViewIds("bottom_sheet_container"),
+    // How an ad's video describes itself ("Sponsored Reel by name. ..."): on the viewer, but not counted
+    val sponsored: List<String> = listOf("Sponsored "),
 )
 
 data class YouTubeIds(
@@ -47,6 +51,8 @@ data class YouTubeIds(
     val timeBar: ViewIds = ViewIds("reel_time_bar"),
     val channel: List<String> = listOf("Go to channel "),
     val of: List<String> = listOf(" of "),
+    // The comments and description panel; while it's up the short is covered
+    val panel: ViewIds = ViewIds("app_engagement_panel"),
 )
 
 data class SnapchatIds(
@@ -256,6 +262,8 @@ data class DetectorConfig(
                     video = ig.id("video") ?: i.video,
                     caption = ig.id("caption") ?: i.caption,
                     reelBy = ig.labels("reelBy") ?: i.reelBy,
+                    sheet = ig.id("sheet") ?: i.sheet,
+                    sponsored = ig.labels("sponsored") ?: i.sponsored,
                 ),
                 YouTubeIds(
                     recycler = yt.id("recycler") ?: y.recycler,
@@ -263,6 +271,7 @@ data class DetectorConfig(
                     timeBar = yt.id("timeBar") ?: y.timeBar,
                     channel = yt.labels("channel") ?: y.channel,
                     of = yt.labels("of") ?: y.of,
+                    panel = yt.id("panel") ?: y.panel,
                 ),
                 SnapchatIds(
                     container = sc.id("container") ?: s.container,

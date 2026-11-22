@@ -75,6 +75,20 @@ class DetectorCompatibilityTest {
         assertNotEquals(one, two)
     }
 
+    // A landscape video plays letterboxed: the author and caption sit under its player, not over it
+    @Test fun `tiktok reads the author and caption of a letterboxed landscape video`() {
+        val prefix = Detectors.TIKTOK_LITE + ":id/"
+        var player = CompatNode(viewId = prefix + "simplayer_api_player_view", bounds = Box(0, 780, 1080, 1388))
+        repeat(3) { player = CompatNode(bounds = Box(0, 780, 1080, 1388), children = listOf(player)) }
+        val page = CompatNode(bounds = videoBox, children = listOf(
+            player,
+            CompatNode(viewId = prefix + "title", description = "@tester", bounds = Box(40, 1800, 700, 1850)),
+            CompatNode(viewId = prefix + "desc", description = "Пейзаж", bounds = Box(40, 1900, 850, 2000)),
+        ))
+        val pager = CompatNode(className = "androidx.viewpager.widget.ViewPager", scrollable = true, bounds = videoBox, children = listOf(page))
+        assertEquals(ReelScreen("@tester|Пейзаж"), Detectors.forPackage(Detectors.TIKTOK_LITE)!!.read(CompatNode(children = listOf(pager)), screen))
+    }
+
     @Test fun `tiktok sibling comments editor prevents counting underlying video`() {
         assertEquals(ReelScreen(null), Detectors.forPackage(Detectors.TIKTOK)!!.read(tiktok(comments = true), screen))
     }

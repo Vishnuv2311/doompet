@@ -75,7 +75,10 @@ val SnapchatSpotlightDetector: ReelDetector = SnapchatSpotlight(SnapchatIds())
 val FacebookReelsDetector: ReelDetector = FacebookReels(FacebookLabels())
 
 // Reels viewer: a pager of clips_video_container pages, each described "Reel by <author>. ...".
-// The caption sits under clips_caption_component and stays put when the comments sheet opens.
+// The caption sits under clips_caption_component. Under the comments sheet the reel reads differently (a tester's POCO,
+// Nov 2026: counted again at each first open), so a reel under a sheet is covered and never read. Instagram 456 (Pixel
+// 8, 22 Nov 2026) shows comments two ways: the video shrunk to the top middle (59% of the width), or full width above
+// the sheet. The sheet is its window's root for accessibility then, but the reel's views are still found by id.
 // Instagram translates "Reel by ", so a description no listed label starts is still read: its first sentence
 // ("Reel de <author>", in any language) names the reel as well, it just isn't parsed.
 data class InstagramReels(val ids: InstagramIds) : ReelDetector {
@@ -85,9 +88,17 @@ data class InstagramReels(val ids: InstagramIds) : ReelDetector {
         val pager = ids.pager.find(root, prefix).mostVisible(screen) ?: return null
         val videos = ids.video.find(root, prefix)
         val video = videos.mostVisible(screen) ?: return ReelScreen(null)
+        // Width only: a landscape reel plays full width, letterboxed. A closed sheet leaves no node.
+        if (video.bounds.intersect(screen).width * 10 < pager.bounds.intersect(screen).width * 9 ||
+            ids.sheet.find(root, prefix).any { it.bounds.intersect(screen).height * 4 >= screen.height }
+        ) return ReelScreen(null, covered = true)
         // The caption is looked up on its own, so mid-swipe it could be the other page's
         if (!onePageShown(videos.map { it.bounds }, pager.bounds.intersect(screen))) return ReelScreen(null, swiping = true)
-        val author = video.description?.let { reelAuthor(it, ids.reelBy) } ?: return ReelScreen(null)
+        val description = video.description ?: return ReelScreen(null)
+        // An ad ("Sponsored Reel by <author>. ...", Instagram 456): the pet stays, as on any reel, but it isn't counted.
+        // In a language whose label isn't listed an ad still counts, as it did before.
+        if (ids.sponsored.any { description.startsWith(it) }) return ReelScreen(null)
+        val author = reelAuthor(description, ids.reelBy) ?: return ReelScreen(null)
         val caption = ids.caption.find(root, prefix).mostVisible(screen)
             ?.firstLabel { it.description ?: it.text }
         return ReelScreen(listOfNotNull(author, caption).joinToString("|"))
@@ -102,6 +113,8 @@ data class YouTubeShorts(val ids: YouTubeIds, val packages: List<String> = listO
 
     override fun read(root: ReelNode, screen: Box): ReelScreen? {
         val recycler = ids.recycler.find(root, prefix).mostVisible(screen) ?: return null
+        // The comments or description panel over the short. A closed one may stay in the tree, off screen or flat.
+        if (ids.panel.find(root, prefix).any { it.bounds.intersect(screen).height * 4 >= screen.height }) return ReelScreen(null, covered = true)
         val overlays = ids.overlay.find(root, prefix)
         val overlay = overlays.mostVisible(screen) ?: return ReelScreen(null)
         val area = overlay.bounds.intersect(screen)
@@ -260,9 +273,27 @@ data class PlayerReels(val ids: PlayerIds, val packageName: String, val viewer: 
         // Each parent is a binder call, so the chain is read once
         val up = player.ancestors().toList()
         val list = up.drop(1).firstOrNull { it.isList() }
+        // The list's item around the player: its page
+        val listed = up.zipWithNext().firstOrNull { (_, parent) -> parent.isList() }?.first
+        // Where the reel's own words are: over the player, or for a letterboxed video, anywhere on its page
+        var labelled = shown
         val box = when (viewer) {
             PlayerViewer.FILLS_SCREEN -> {
-                if (!tall(players, shown, screen, TALL_FILLS_SCREEN)) return null
+                if (!tall(players, shown, screen, TALL_FILLS_SCREEN)) {
+                    // A landscape video plays letterboxed, its player only as tall as the video (TikTok Lite, a tester's
+                    // POCO, Nov 2026), on a full-width page of a pager as tall as the reels.
+                    if (listed == null || list == null || shown.width * 10 < screen.width * 9) return null
+                    val pager = list.bounds.intersect(screen)
+                    val page = listed.bounds.intersect(pager)
+                    if (pager.width * 10 < screen.width * 9 || pager.height * 10 < screen.height * TALL_FILLS_SCREEN || page.width * 10 < pager.width * 9) return null
+                    // Settled as onePageShown says: under 2% of the pager shows anything else. Bounds are only what
+                    // shows, so mid-swipe the page is cut off at the pager's top or bottom; a row in the middle of a
+                    // list (a chat's video) is no reel's page.
+                    if ((pager.height - page.height) * 50 >= pager.height) {
+                        return if (page.top <= pager.top || page.bottom >= pager.bottom) ReelScreen(null, swiping = true) else null
+                    }
+                    labelled = page
+                }
                 screen
             }
             PlayerViewer.LIST_AT_TOP -> {
@@ -284,7 +315,6 @@ data class PlayerReels(val ids: PlayerIds, val packageName: String, val viewer: 
         if (!onePageShown(players.map { it.bounds }, box)) return ReelScreen(null, swiping = true)
         // The page is the list's item around the player; its words may sit outside the video (Instagram Lite's do).
         // Without a list, the words are only those over the player, which leaves out the neighbours and the bottom bar.
-        val listed = up.zipWithNext().firstOrNull { (_, parent) -> parent.isList() }?.first
         val page = listed ?: up.take(PAGE_FALLBACK + 1).last()
         val area = listed?.bounds?.intersect(screen) ?: shown
         // TikTok can place these siblings outside the player's wrapper. Look them up directly,
@@ -296,8 +326,8 @@ data class PlayerReels(val ids: PlayerIds, val packageName: String, val viewer: 
             // for those versions instead of disabling counting just because one ID is known.
             if (authors.isNotEmpty() && captions.isNotEmpty()) {
                 if (root.walk(MAX_PAGE_NODES).any { it.className?.contains("EditText") == true && it.bounds.intersect(screen).area > 0 }) return ReelScreen(null)
-                fun label(nodes: List<ReelNode>): String? = nodes.mostVisible(shown)?.firstLabel(30) {
-                    if (it.bounds.intersect(shown).area > 0) it.text?.trim()?.ifEmpty { null } ?: it.description?.trim()?.ifEmpty { null } else null
+                fun label(nodes: List<ReelNode>): String? = nodes.mostVisible(labelled)?.firstLabel(30) {
+                    if (it.bounds.intersect(labelled).area > 0) it.text?.trim()?.ifEmpty { null } ?: it.description?.trim()?.ifEmpty { null } else null
                 }
                 val author = label(authors)
                 val caption = label(captions)

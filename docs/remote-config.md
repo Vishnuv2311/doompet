@@ -36,14 +36,17 @@ Labels are lists of strings (up to 60 characters, up to 30 of them), and every l
     "pager": ["clips_viewer_view_pager"],
     "video": ["clips_video_container"],
     "caption": ["clips_caption_component"],
-    "reelBy": ["Reel by "]
+    "reelBy": ["Reel by "],
+    "sheet": ["bottom_sheet_container"],
+    "sponsored": ["Sponsored "]
   },
   "youtube": {
     "recycler": ["reel_recycler"],
     "overlay": ["reel_player_overlay_root", "reel_player_page_container"],
     "timeBar": ["reel_time_bar"],
     "channel": ["Go to channel "],
-    "of": [" of "]
+    "of": [" of "],
+    "panel": ["app_engagement_panel"]
   },
   "snapchat": {
     "container": ["spotlight_container"],
@@ -67,8 +70,11 @@ The values above are the built-in ones, except Facebook's, which are only the En
 From 3.0.2, YouTube identity uses the current channel and caption. `timeBar` and `of` remain accepted for compatibility with older clients but do not affect the new detector. Facebook also finds its viewer by shape (Facebook 588 labels it just "Reel"), but only with the author's label inside, so `facebook.author` labels matter for both ways.
 
 - `instagram.reelBy`: how a reel's video describes itself ("Reel by name. ...").
+- `instagram.sponsored` (from 3.0.3): how an ad's video describes itself ("Sponsored Reel by name. ..."), matched with `startsWith`. An ad keeps the pet on screen but isn't counted. In a language with no listed label, ads are counted as before.
 - `youtube.channel`: the channel button's description ("Go to channel @name").
 - `youtube.of`: the time bar's separator ("0:05 of 0:31").
+- `youtube.panel` (from 3.0.3): the comments and description panel. While it covers a quarter of the screen or more, the short is covered: the pet hides and nothing is counted.
+- `instagram.sheet` (from 3.0.3): the comments sheet (any bottom sheet). While it covers a quarter of the screen or more, or the reel's video is under 90% of the pager's width, the reel is covered.
 - `snapchat.page`: not a view id. It is a label list: the start of the page's content description (matched with `startsWith`), with the same limits as every label list: at most 30 entries (the app reads only the first 30), each at most 60 characters, not blank (a blank prefix would match every description) and with no control characters; an entry that breaks one is dropped, and a list left empty keeps the built-in one. Only `container`, `viewer` and `survey` are view ids.
 - `facebook.viewer`: the full-screen reel's description: "Reels tab details" on the Reels tab, "Reel details" for a reel opened from the feed or a profile. Facebook strips its view ids, so the viewer is found by layout (the full-screen nodes) and this label confirms it. Facebook's language is its own in-app setting, apart from the phone's.
 - `tiktok.player`, `tiktokLite.player`, `instagramLite.player`, `facebookLite.player`: the video player's view id, one per page (`PlayerReels`). These apps are known by their player alone. The ids come from other open-source reel blockers (Scrolless, 2026-11-11), not from dumps of our own, so these are the first boxes to check when `detect_check` shows `not_found` for one of them. `tiktok` also serves TikTok Asia (`com.ss.android.ugc.trill`) and Douyin (`com.ss.android.ugc.aweme`), each under its own package's prefix. A reel is the words on its page with the counters left out, so there are no labels to translate.

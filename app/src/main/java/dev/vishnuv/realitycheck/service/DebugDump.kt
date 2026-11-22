@@ -18,16 +18,34 @@ import java.io.File
 //   adb shell am broadcast -a dev.vishnuv.realitycheck.DEBUG_DUMP --es name facebook_reel_1 -p dev.vishnuv.realitycheck
 //   adb pull /sdcard/Android/data/dev.vishnuv.realitycheck/files/dumps/facebook_reel_1.xml
 //
+// --ez all true writes every window instead, as <name>_w0.xml, <name>_w1.xml and so on: a sheet can be a window of
+// its own (Instagram 456's comments), and the reel app's main window is then not the active one.
+// --ei reads N instead writes the trees the next N reads see, as <name>_r1.xml and on: what the detectors were given.
+//
 // Dumps hold captions and names from the reel app: they stay on the developer's phone until copied by hand.
 internal class DebugDump(
     private val context: Context,
     private val reader: Handler,
     private val root: () -> AccessibilityNodeInfo?,
+    private val allRoots: () -> List<AccessibilityNodeInfo> = { emptyList() },
 ) {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             val name = intent.getStringExtra("name")?.takeIf { NAME.matches(it) } ?: "dump"
-            reader.post { write(name) }
+            val all = intent.getBooleanExtra("all", false)
+            val reads = intent.getIntExtra("reads", 0).coerceIn(0, 20)
+            reader.post {
+                if (reads > 0) {
+                    readName = name
+                    readsLeft = reads
+                    readsDone = 0
+                    return@post
+                }
+                if (!all) return@post write(name, root())
+                val roots = allRoots()
+                if (roots.isEmpty()) Log.d(TAG, "dump $name: no windows")
+                roots.forEachIndexed { i, r -> write("${name}_w$i", r) }
+            }
         }
     }
 
@@ -43,6 +61,17 @@ internal class DebugDump(
         }
     }
 
+    private var readName = ""
+    private var readsLeft = 0 // reader thread
+    private var readsDone = 0
+
+    // Reader thread: a read's tree, written while armed
+    fun sawRead(root: AccessibilityNodeInfo) {
+        if (readsLeft <= 0) return
+        readsLeft--
+        write("${readName}_r${++readsDone}", root)
+    }
+
     fun stop() {
         try {
             context.unregisterReceiver(receiver)
@@ -50,8 +79,8 @@ internal class DebugDump(
         }
     }
 
-    private fun write(name: String) {
-        val node = root() ?: run {
+    private fun write(name: String, node: AccessibilityNodeInfo?) {
+        node ?: run {
             Log.d(TAG, "dump $name: no active window")
             return
         }

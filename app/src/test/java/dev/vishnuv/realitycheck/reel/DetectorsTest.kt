@@ -23,8 +23,42 @@ class DetectorsTest {
         assertNotEquals(instagram("instagram_reel_1"), instagram("instagram_reel_2"))
     }
 
-    @Test fun `opening comments keeps the instagram reel's fingerprint`() {
-        assertEquals(instagram("instagram_reel_2"), instagram("instagram_reel_comments"))
+    // Instagram 456 on a Pixel 8 (22 Nov 2026): a reel, a landscape reel (its video only as tall as the picture) and an ad
+    @Test fun `instagram 456 reels count, a landscape one too`() {
+        assertNotNull(instagram("instagram_456_reel")?.fingerprint)
+        assertNotNull(instagram("instagram_456_landscape")?.fingerprint)
+        assertNotEquals(instagram("instagram_456_reel"), instagram("instagram_456_landscape"))
+    }
+
+    // Its video says "Sponsored Reel by <author>": the pet stays, as on any reel, but an ad isn't counted
+    @Test fun `an instagram ad is on the viewer but not counted`() {
+        assertEquals(ReelScreen(null), instagram("instagram_456_ad"))
+    }
+
+    @Test fun `the instagram comments sheet covers the reel, so the pet hides and nothing is counted`() {
+        assertEquals(ReelScreen(null, covered = true), instagram("instagram_reel_comments"))
+    }
+
+    // Instagram on a tester's POCO (22 Nov 2026) counted a reel again each time its comments opened, and kept the pet over
+    // them: under the sheet the reel read differently (its caption gone, most likely). Whatever the sheet hides, the
+    // shrunken video says the reel is covered.
+    // Instagram 456 can show comments with the video still full width above the sheet
+    @Test fun `a full width reel under the comments sheet is covered`() {
+        fun withSheet(bounds: String): (String) -> String = {
+            it.replace(
+                "</hierarchy>",
+                """<node index="1" text="" resource-id="com.instagram.android:id/bottom_sheet_container" class="android.widget.FrameLayout" package="com.instagram.android" content-desc="" bounds="$bounds"></node></hierarchy>""",
+            )
+        }
+        assertEquals(ReelScreen(null, covered = true), InstagramDetector.read(DumpNode.load("instagram_reel_2", withSheet("[0,132][1080,2337]")), DumpNode.PHONE))
+        // A sheet that's only a sliver, or gone off screen, covers nothing
+        assertEquals(instagram("instagram_reel_2"), InstagramDetector.read(DumpNode.load("instagram_reel_2", withSheet("[0,2300][1080,2337]")), DumpNode.PHONE))
+        assertEquals(instagram("instagram_reel_2"), InstagramDetector.read(DumpNode.load("instagram_reel_2", withSheet("[0,2400][1080,2400]")), DumpNode.PHONE))
+    }
+
+    @Test fun `a reel whose caption goes under the comments sheet isn't counted again`() {
+        val noCaption = DumpNode.load("instagram_reel_comments") { it.replace("com.instagram.android:id/clips_caption_component", "") }
+        assertEquals(ReelScreen(null, covered = true), InstagramDetector.read(noCaption, DumpNode.PHONE))
     }
 
     @Test fun `youtube short is identified`() {
@@ -54,8 +88,23 @@ class DetectorsTest {
         assertNull(youtube("youtube_home"))
     }
 
-    @Test fun `youtube comments panel hides the short, so nothing is counted, but the player is still on screen`() {
-        assertEquals(ReelScreen(null), youtube("youtube_shorts_comments"))
+    @Test fun `the youtube comments panel covers the short, so the pet hides and nothing is counted`() {
+        assertEquals(ReelScreen(null, covered = true), youtube("youtube_shorts_comments"))
+    }
+
+    // A panel (comments, description) over a 21.45 short, whose channel and caption may still be in the tree under it
+    private fun withPanel(bounds: String): (String) -> String = {
+        it.replace(
+            "</hierarchy>",
+            """<node index="1" text="" resource-id="com.google.android.youtube:id/app_engagement_panel" class="android.widget.RelativeLayout" package="com.google.android.youtube" content-desc="" bounds="$bounds"></node></hierarchy>""",
+        )
+    }
+
+    @Test fun `a youtube panel over a short covers it even when the short still reads`() {
+        assertEquals(ReelScreen(null, covered = true), YouTubeShortsDetector.read(DumpNode.load("youtube_shorts_v21_1", withPanel("[0,701][1080,2337]")), DumpNode.PHONE))
+        // A closed panel left in the tree, off screen or flat, covers nothing
+        assertEquals(youtube("youtube_shorts_v21_1"), YouTubeShortsDetector.read(DumpNode.load("youtube_shorts_v21_1", withPanel("[0,2400][1080,2400]")), DumpNode.PHONE))
+        assertEquals(youtube("youtube_shorts_v21_1"), YouTubeShortsDetector.read(DumpNode.load("youtube_shorts_v21_1", withPanel("[0,2300][1080,2337]")), DumpNode.PHONE))
     }
 
     @Test fun `snapchat spotlight snap is identified by its page only`() {
@@ -243,7 +292,7 @@ class DetectorsTest {
         val two = InstagramDetector.read(DumpNode.load("instagram_reel_2", spanish), DumpNode.PHONE)
         assertNotNull(one?.fingerprint)
         assertNotEquals(one, two)
-        assertEquals(two, InstagramDetector.read(DumpNode.load("instagram_reel_comments", spanish), DumpNode.PHONE))
+        assertEquals(ReelScreen(null, covered = true), InstagramDetector.read(DumpNode.load("instagram_reel_comments", spanish), DumpNode.PHONE))
         assertNotNull(InstagramDetector.read(DumpNode.load("instagram_reel_1", hindi), DumpNode.PHONE)?.fingerprint)
     }
 
@@ -258,7 +307,7 @@ class DetectorsTest {
     }
 
     @Test fun `youtube comments in another language still count nothing`() {
-        assertEquals(ReelScreen(null), YouTubeShortsDetector.read(DumpNode.load("youtube_shorts_comments", spanish), DumpNode.PHONE))
+        assertEquals(ReelScreen(null, covered = true), YouTubeShortsDetector.read(DumpNode.load("youtube_shorts_comments", spanish), DumpNode.PHONE))
     }
 
     @Test fun `an unlisted language reads the same reel as english would, apart from the label`() {

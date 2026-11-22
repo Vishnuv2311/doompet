@@ -117,6 +117,8 @@ class ReelService : AccessibilityService() {
     // The reel app in front is showing its reel viewer (not its home feed, a long video or the camera):
     // the overlay shows only then. Main thread only; set by reads.
     private var reelScreen = false
+    // A panel (the comments) lies over the reel: the overlay hides until it goes. Main thread only; set by reads.
+    private var covered = false
     private var listening = false
     private var listeningContent = false
     private val readNow = Runnable { reader.post(::read) }
@@ -129,7 +131,7 @@ class ReelService : AccessibilityService() {
         // First, so the widget and Home built below already read it as running
         ServiceLink.onConnected()
         dev.vishnuv.realitycheck.ui.onboarding.guide.PermissionGuide.onAccessibilityConnected(this)
-        if (BuildConfig.DEBUG) debugDump = DebugDump(this, reader) { rootInActiveWindow }.also { it.start() }
+        if (BuildConfig.DEBUG) debugDump = DebugDump(this, reader, { rootInActiveWindow }, ::allWindowRoots).also { it.start() }
         listenForReels(false)
         markWatching()
         // Once per install: for install ads (a no-op until the Meta app id is set) and our own statistics
@@ -281,9 +283,16 @@ class ReelService : AccessibilityService() {
         }
     }
 
-    // A read found the reel viewer on screen, or not
-    private fun onReelScreen(pkg: String, on: Boolean) {
-        if (pkg != foreground || on == reelScreen) return
+    // A read found the reel viewer on screen and uncovered, or not
+    private fun onReelScreen(pkg: String, on: Boolean, panel: Boolean) {
+        if (pkg != foreground) return
+        if (panel != covered) {
+            covered = panel
+            // Closing a panel may send no scroll or tap (a back gesture), so while one is up content changes read too,
+            // paced like any other; once it's gone the app goes back to what it listens for
+            listenForReels(true, content = pkg in Detectors.contentDriven || panel)
+        }
+        if (on == reelScreen) return
         reelScreen = on
         if (on) showOverlay(pkg) else overlay?.hide()
     }
@@ -365,6 +374,20 @@ class ReelService : AccessibilityService() {
     // Reader thread only
     private fun activePackage(): String? = rootInActiveWindow?.packageName?.toString()
 
+    // Debug dumps only (reader thread): every window's root. Windows are asked for just for the dump, then the flag
+    // goes back, so the service never pays for window tracking.
+    private fun allWindowRoots(): List<AccessibilityNodeInfo> {
+        val info = serviceInfo ?: return emptyList()
+        val before = info.flags
+        serviceInfo = info.apply { flags = before or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        return try {
+            Thread.sleep(300)
+            windows.mapNotNull { it.root }
+        } finally {
+            serviceInfo?.let { serviceInfo = it.apply { flags = before } }
+        }
+    }
+
     private fun onAppInFront(pkg: String) {
         if (BuildConfig.DEBUG) Log.d(TAG, "in front: $pkg")
         markWatching()
@@ -377,6 +400,7 @@ class ReelService : AccessibilityService() {
         pacer.cancel()
         main.removeCallbacks(readNow)
         reelScreen = false
+        covered = false
         overlay?.hide()
         // The overlay comes back once a read finds the reel viewer
         if (reelApp) paceRead(UiEvent.SWIPE)
@@ -414,14 +438,15 @@ class ReelService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: return
         val detector = Detectors.forPackage(pkg) ?: return
+        if (BuildConfig.DEBUG) debugDump?.sawRead(root)
         val seen = detector.read(AndroidNode(root), screen())
-        main.post { onReelScreen(pkg, seen != null) }
+        main.post { onReelScreen(pkg, seen != null && !seen.covered, seen?.covered == true) }
         val fingerprint = seen?.fingerprint
         val day = LocalDate.now().toString()
         health.onRead(day, pkg, viewer = seen != null, toldApart = fingerprint != null)
         if (fingerprint == null) {
             if (seen?.swiping == true) main.post(::readAgainAfterSwipe)
-            if (BuildConfig.DEBUG) Log.d(TAG, if (seen == null) "read: $pkg isn't on its reel viewer" else if (seen.swiping) "read: mid-swipe in $pkg" else "read: no reel told apart in $pkg")
+            if (BuildConfig.DEBUG) Log.d(TAG, if (seen == null) "read: $pkg isn't on its reel viewer" else if (seen.swiping) "read: mid-swipe in $pkg" else if (seen.covered) "read: a panel covers the reel in $pkg" else "read: no reel told apart in $pkg")
             return
         }
         if (!counter.accept(LocalDate.now(), pkg, fingerprint)) {
