@@ -38,7 +38,7 @@ object Detectors {
         DOUYIN to PlayerReels(c.tiktok, DOUYIN),
         TIKTOK_LITE to PlayerReels(c.tiktokLite, TIKTOK_LITE),
         INSTAGRAM_LITE to PlayerReels(c.instagramLite, INSTAGRAM_LITE, PlayerViewer.LIST_AT_TOP),
-        FACEBOOK_LITE to PlayerReels(c.facebookLite, FACEBOOK_LITE, PlayerViewer.UNCLICKABLE_HOLDER),
+        FACEBOOK_LITE to PlayerReels(c.facebookLite, FACEBOOK_LITE, PlayerViewer.UNCLICKABLE_HOLDER, byPage = true),
         YOUTUBE_KIDS to YouTubeShorts(c.youtube, listOf(YOUTUBE_KIDS)),
         // ReVanced renames YouTube's package; its view ids may keep YouTube's name, so both are tried
         REVANCED to YouTubeShorts(c.youtube, listOf(REVANCED, YOUTUBE)),
@@ -263,7 +263,17 @@ enum class PlayerViewer {
 // while a reel plays, so a text of counter characters is left out and digits are dropped from the rest.
 // A text box over the player (TikTok's comments sheet, if it shares the reel's window) changes the words on screen, so
 // nothing is counted under it.
-data class PlayerReels(val ids: PlayerIds, val packageName: String, val viewer: PlayerViewer = PlayerViewer.FILLS_SCREEN) : ReelDetector {
+//
+// byPage: the app draws a reel's words itself, so none reach accessibility. Facebook Lite 539 (Pixel 8, 2026-11-25) shows
+// only the play button's label and the time, the same on every reel, so its reels are told apart by page instead: the
+// read gives the list's item around the player, and every settled swipe to another page counts (owner's pick,
+// 2026-11-25; a swipe back counts again).
+data class PlayerReels(
+    val ids: PlayerIds,
+    val packageName: String,
+    val viewer: PlayerViewer = PlayerViewer.FILLS_SCREEN,
+    val byPage: Boolean = false,
+) : ReelDetector {
     private val prefix = "$packageName:id/"
 
     override fun read(root: ReelNode, screen: Box): ReelScreen? {
@@ -313,6 +323,7 @@ data class PlayerReels(val ids: PlayerIds, val packageName: String, val viewer: 
             }
         }
         if (!onePageShown(players.map { it.bounds }, box)) return ReelScreen(null, swiping = true)
+        if (byPage) return ReelScreen(null, page = listed?.key)
         // The page is the list's item around the player; its words may sit outside the video (Instagram Lite's do).
         // Without a list, the words are only those over the player, which leaves out the neighbours and the bottom bar.
         val page = listed ?: up.take(PAGE_FALLBACK + 1).last()

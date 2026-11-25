@@ -103,12 +103,14 @@ class DetectorCompatibilityTest {
         return CompatNode(className = "androidx.recyclerview.widget.RecyclerView", scrollable = true, bounds = videoBox, children = listOf(page))
     }
 
-    @Test fun `facebook lite reads description-only captions without the reaction rail`() {
+    @Test fun `facebook lite tells reels apart by page, even where words show`() {
         val detector = Detectors.forPackage(Detectors.FACEBOOK_LITE)!!
-        val one = detector.read(facebookLite("Первое видео", "Нравится 9"), screen)
-        assertNotNull(one?.fingerprint)
-        assertNotEquals(one, detector.read(facebookLite("Второе видео", "Нравится 9"), screen))
-        assertEquals(one, detector.read(facebookLite("Первое видео", "Нравится 10 тыс."), screen))
+        val tree = facebookLite("Первое видео", "Нравится 9")
+        val one = detector.read(tree, screen)
+        assertNull(one?.fingerprint)
+        assertEquals(tree.child(0).key, one?.page)
+        // Another page is another reel, whatever its words
+        assertNotEquals(one?.page, detector.read(facebookLite("Первое видео", "Нравится 9"), screen)?.page)
     }
 
     // Facebook 588's Reels tab: a list, an item whose description is the caption, the viewer button, the author's button
@@ -143,6 +145,7 @@ private class CompatNode(
     private val children: List<CompatNode> = emptyList(),
 ) : ReelNode {
     override var parent: ReelNode? = null
+    override val key: Any get() = this
     init { children.forEach { it.parent = this } }
     override val childCount get() = children.size
     override fun child(index: Int): ReelNode = children[index]

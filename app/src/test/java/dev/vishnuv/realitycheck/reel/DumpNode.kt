@@ -17,6 +17,7 @@ class DumpNode(
 ) : ReelNode {
     override var parent: DumpNode? = null
         private set
+    override val key: Any get() = this
 
     init {
         children.forEach { it.parent = this }

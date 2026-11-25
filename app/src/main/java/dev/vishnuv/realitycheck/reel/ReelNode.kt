@@ -25,14 +25,17 @@ interface ReelNode {
     val childCount: Int
     fun child(index: Int): ReelNode?
     val parent: ReelNode?
+    // Equal for reads of the same view, while that view lives; null where nothing tells views apart
+    val key: Any? get() = null
     fun findByViewId(id: String): List<ReelNode>
 }
 
 // The app is showing its reel viewer. fingerprint identifies the reel on screen; null when it can't be
 // told apart right now (a panel covers it, or it is still loading). swiping: null because two pages show mid-swipe,
 // or a short has just landed without its caption, so a read moments later will tell the reel apart. covered: null
-// because a panel (the comments) lies over the reel, so the pet hides too until it goes.
-data class ReelScreen(val fingerprint: String?, val swiping: Boolean = false, val covered: Boolean = false)
+// because a panel (the comments) lies over the reel, so the pet hides too until it goes. page: for an app whose reels
+// show no words of their own, the key of the pager's page on screen; the service counts each new page (PageVisits).
+data class ReelScreen(val fingerprint: String?, val swiping: Boolean = false, val covered: Boolean = false, val page: Any? = null)
 
 // Reads the reel app's screen; null when it isn't showing its reel viewer
 fun interface ReelDetector {

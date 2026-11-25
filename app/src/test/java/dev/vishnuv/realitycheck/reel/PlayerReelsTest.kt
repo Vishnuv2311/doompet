@@ -243,13 +243,36 @@ class PlayerReelsTest {
         return Node(bounds = PHONE, children = listOf(Node(className = RECYCLER, bounds = box(list), scrollable = listScrolls, children = listOf(inner))))
     }
 
+    // The list's item around the player
+    private fun Node.listItem(): ReelNode = child(0)!!.child(0)!!
+
     @Test fun `facebook lite reels count from the reels tab, the feed and a foldable`() {
         // Reels tab, under the tab bar: list > page > player's holder > player
-        assertEquals(ReelScreen("Anna Lee"), facebookLite.read(fbLite(0.88, 0.88 to false, 0.8 to false, player = 0.8), PHONE))
+        val tab = fbLite(0.88, 0.88 to false, 0.8 to false, player = 0.8)
+        assertEquals(ReelScreen(null, page = tab.listItem().key), facebookLite.read(tab, PHONE))
         // A reel opened from the feed
-        assertEquals(ReelScreen("Anna Lee"), facebookLite.read(fbLite(0.93, 0.93 to false, 0.8 to false, player = 0.8), PHONE))
+        val feed = fbLite(0.93, 0.93 to false, 0.8 to false, player = 0.8)
+        assertEquals(ReelScreen(null, page = feed.listItem().key), facebookLite.read(feed, PHONE))
         // A foldable's inner screen: the page holds the player
-        assertEquals(ReelScreen("Anna Lee"), facebookLite.read(fbLite(0.85, 0.85 to false, player = 0.85), PHONE))
+        val fold = fbLite(0.85, 0.85 to false, player = 0.85)
+        assertEquals(ReelScreen(null, page = fold.listItem().key), facebookLite.read(fold, PHONE))
+    }
+
+    @Test fun `a facebook lite reel is its page, never its words`() {
+        // Facebook Lite 539 (Pixel 8, 2026-11-25) draws the author and caption itself: the only words on a reel's
+        // page are the play button's label and the time, the same on every reel. The player isn't in the tree's
+        // walk, but a lookup by its id finds it in the frame around the play button.
+        val reel = DumpNode.load("facebook_lite_539_reel") {
+            it.replace(
+                """resource-id="" class="android.widget.FrameLayout" package="com.facebook.lite" content-desc="" selected="false" clickable="false" long-clickable="false" scrollable="false" bounds="[0,348][1080,2268]"""",
+                """resource-id="com.facebook.lite:id/video_view" class="android.widget.FrameLayout" package="com.facebook.lite" content-desc="" selected="false" clickable="false" long-clickable="false" scrollable="false" bounds="[0,348][1080,2268]"""",
+            )
+        }
+        val seen = facebookLite.read(reel, PHONE)
+        assertNull(seen?.fingerprint)
+        // The page: the list's item that holds the player
+        val list = reel.findByViewId("com.facebook.lite:id/root_layout").single().child(6)!!
+        assertEquals(list.child(0)!!.key, seen?.page)
     }
 
     @Test fun `facebook lite feed videos aren't reels`() {
@@ -318,6 +341,7 @@ private class Node(
     override val scrollable: Boolean = false,
 ) : ReelNode {
     override val description: String? = null
+    override val key: Any get() = this
     override var parent: Node? = null
         private set
 

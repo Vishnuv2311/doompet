@@ -49,6 +49,7 @@ import dev.vishnuv.realitycheck.scene.VictimSpot
 import dev.vishnuv.realitycheck.pack.PackStore
 import dev.vishnuv.realitycheck.reel.Box
 import dev.vishnuv.realitycheck.reel.Detectors
+import dev.vishnuv.realitycheck.reel.PageVisits
 import dev.vishnuv.realitycheck.reel.ReadPacer
 import dev.vishnuv.realitycheck.reel.ReelCounter
 import dev.vishnuv.realitycheck.reel.ReelNode
@@ -106,6 +107,7 @@ class ReelService : AccessibilityService() {
     )
     private val pacer = ReadPacer()
     private val counter = ReelCounter() // reader thread only
+    private val pages = PageVisits() // reader thread only
     private val health by lazy { DetectHealth(applicationContext) } // reader thread
     @Volatile private var limitLoggedDay = ""
     private val watchGuard = WatchGuard() // shouldWrite on the main thread, forget on IO
@@ -441,7 +443,7 @@ class ReelService : AccessibilityService() {
         if (BuildConfig.DEBUG) debugDump?.sawRead(root)
         val seen = detector.read(AndroidNode(root), screen())
         main.post { onReelScreen(pkg, seen != null && !seen.covered, seen?.covered == true) }
-        val fingerprint = seen?.fingerprint
+        val fingerprint = seen?.page?.let { pages.fingerprint(pkg, it, System.currentTimeMillis()) } ?: seen?.fingerprint
         val day = LocalDate.now().toString()
         health.onRead(day, pkg, viewer = seen != null, toldApart = fingerprint != null)
         if (fingerprint == null) {
@@ -584,5 +586,7 @@ private class AndroidNode(private val info: AccessibilityNodeInfo) : ReelNode {
     override val childCount: Int get() = info.childCount
     override fun child(index: Int): ReelNode? = info.getChild(index)?.let(::AndroidNode)
     override val parent: ReelNode? get() = info.parent?.let(::AndroidNode)
+    // AccessibilityNodeInfo equals another read of the same view in the same window
+    override val key: Any get() = info
     override fun findByViewId(id: String): List<ReelNode> = info.findAccessibilityNodeInfosByViewId(id).map(::AndroidNode)
 }
