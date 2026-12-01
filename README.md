@@ -18,10 +18,10 @@ Free, with no ads. For Android.
 
 <table>
   <tr>
-    <td><img src="docs/screens/home.png" alt="Home: the pet and today's count" width="180"></td>
-    <td><img src="docs/screens/reel.png" alt="The pet on top of a reel, taking a hit" width="180"></td>
-    <td><img src="docs/screens/scenes.png" alt="The list of pets" width="180"></td>
-    <td><img src="docs/screens/market.png" alt="The market of scenes" width="180"></td>
+    <td><img src="docs/screens/home.jpg" alt="Home: the pet and today's count" width="180"></td>
+    <td><img src="docs/screens/reel.jpg" alt="The pet on top of a reel, taking a hit" width="180"></td>
+    <td><img src="docs/screens/scenes.jpg" alt="The list of pets" width="180"></td>
+    <td><img src="docs/screens/market.jpg" alt="The market of scenes" width="180"></td>
   </tr>
   <tr>
     <td align="center">Today</td>
@@ -30,9 +30,9 @@ Free, with no ads. For Android.
     <td align="center">The market</td>
   </tr>
   <tr>
-    <td><img src="docs/screens/make.png" alt="Making a scene from a few words" width="180"></td>
-    <td><img src="docs/screens/block.png" alt="A stop screen when an app's time is up" width="180"></td>
-    <td><img src="docs/screens/record.png" alt="28 days of the pet's face" width="180"></td>
+    <td><img src="docs/screens/make.jpg" alt="Making a scene from a few words" width="180"></td>
+    <td><img src="docs/screens/block.jpg" alt="A stop screen when an app's time is up" width="180"></td>
+    <td><img src="docs/screens/record.jpg" alt="28 days of the pet's face" width="180"></td>
     <td></td>
   </tr>
   <tr>
