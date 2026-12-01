@@ -50,3 +50,7 @@ tools/*/research/
 /.idea/deviceManager.xml
 /.idea/markdown.xml
 __pycache__/
+
+# Tester notes and listing tooling (never in the public repo)
+upwork/
+play-store-studio/

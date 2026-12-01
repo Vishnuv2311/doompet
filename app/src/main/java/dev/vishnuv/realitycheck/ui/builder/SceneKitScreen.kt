@@ -64,7 +64,7 @@ import dev.vishnuv.realitycheck.ui.components.RcTextAction
 import dev.vishnuv.realitycheck.ui.components.RcTopBar
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 
-// Making a scene on a computer with the Scene Kit (option C of .agent/scene-kit-guide, "The replay"): the trip
+// Making a scene on a computer with the Scene Kit (the owner's option C, "The replay"): the trip
 // plays once with a real scene, then the user sends themselves one line through Android's share sheet and
 // imports the file it makes. The phone can't see the computer, so nothing here tracks it. The words, style and
 // frame count are Your AI's, so the two stay the same.

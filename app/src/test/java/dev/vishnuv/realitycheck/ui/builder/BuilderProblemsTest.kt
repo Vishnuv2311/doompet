@@ -11,7 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// The builder's problems in the approved words (.agent/errors/site/data.js), never the server's
+// The builder's problems in the approved words, never the server's
 class BuilderProblemsTest {
     private val modRefusal = "This scene can't be made: the photo or words aren't allowed"
 

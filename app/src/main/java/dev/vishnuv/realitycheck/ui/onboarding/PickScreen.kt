@@ -130,7 +130,7 @@ private const val MORPH_MS = 420
 private const val SLIDE_ANIM_MS = 380
 
 // The show, in ms: the big pet takes a hit, then shrinks into a pretend reel's corner, three reels go by with a hit
-// each, and it grows back (owner's pick C, 2026-11-10, options site .agent/onboarding-reel/site)
+// each, and it grows back (owner's pick C, 2026-11-10)
 private const val BIG_HOLD_MS = 1_700L
 private const val TO_REEL_MS = 700L
 private const val REEL_STEP_MS = 1_900L

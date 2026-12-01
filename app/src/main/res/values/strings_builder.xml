@@ -184,7 +184,7 @@
     <string name="your_ai_not_images">Those aren\'t pictures DoomPet can open.</string>
     <string name="your_ai_needs_pictures">This scene needs %1$d pictures. You added %2$d.</string>
     <string name="your_ai_wont_play">This scene won\'t play. Ask your AI to make it again.</string>
-    <!-- Builder problems: .agent/errors/site/data.js rows ai-*, redo-*, preview -->
+    <!-- Builder problems: Our AI, redo and preview -->
     <string name="builder_problem_make">Make</string>
     <string name="builder_problem_make_again">Make it again</string>
     <string name="builder_problem_make_again_price">Make it again · %1$s</string>

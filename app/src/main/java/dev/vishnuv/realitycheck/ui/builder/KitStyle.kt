@@ -7,8 +7,8 @@ import dev.vishnuv.realitycheck.R
 // by name and has its own words for each (functions/src/prompts.ts), so a new one needs a server deploy, and older
 // builds drop a listing with a style they don't know. The first four names are the original ones; PHOTO keeps its
 // name for old jobs and listings. Names are plain words, never other companies' names. words: what Your AI's message
-// tells the user's AI, in English (it is read by an AI). sample: a cat drawn in that style (tools:
-// .agent/your-ai-flow/gen), or a frame of a sample scene for the first four.
+// tells the user's AI, in English (it is read by an AI). sample: a cat drawn in that style,
+// or a frame of a sample scene for the first four.
 enum class KitStyle(val label: String, val words: String, val group: LookGroup, @DrawableRes val sample: Int) {
     CARTOON("Cartoon", "Bold flat cartoon sticker", LookGroup.MOST, R.drawable.style_cartoon),
     CLAY("3D clay", "Cute 3D clay figure", LookGroup.MOST, R.drawable.style_clay),

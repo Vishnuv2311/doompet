@@ -1,7 +1,6 @@
 # After a purchase: the sheet says it (design)
 
-Owner's pick A, 2026-11-14, from the options page `.agent/purchase-feedback/site` (Appllama references in
-`.agent/purchase-feedback/research/img`).
+Owner's pick A, 2026-11-14, from a local options page (not in the repository).
 
 ## Why
 

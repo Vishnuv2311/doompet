@@ -85,8 +85,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // The trip a Scene Kit scene makes, played once with the kit's real snowman: the line goes into a terminal, the
-// frames get drawn and checked, the file lands on a phone, and the next reel hits it. Times are the options site's
-// (.agent/scene-kit-guide, option C). It plays once and holds; leaving the screen mid-way jumps to the end, and with
+// frames get drawn and checked, the file lands on a phone, and the next reel hits it. Times are the approved mockup's
+// (option C). It plays once and holds; leaving the screen mid-way jumps to the end, and with
 // animations off in system settings it only ever shows the end.
 
 // The three parts, for the numbered rows under the card

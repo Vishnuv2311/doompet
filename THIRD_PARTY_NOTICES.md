@@ -37,4 +37,5 @@ Fetched by npm (versions in each `package.json` and `package-lock.json`):
 ## Facts read from other projects
 
 - The view ids and viewer rules for TikTok, TikTok Lite, Instagram Lite and Facebook Lite (`reel/Detectors.kt`, `reel/DetectorConfig.kt`, `PlayerReelsTest.kt`) were read from Scrolless (github.com/DuarteBarbosaDev/Scrolless, GPL-3.0) and its pull requests 216 and 217, on 2026-11-11 to 13. They are facts about those apps, written in DoomPet's own code; no Scrolless code or files are included.
+- The detector changes of 3.0.2 (`docs/reel-compatibility-3.0.2.md`) were checked against the detectors of Curbox (github.com/curbox-app/curbox-android, GPL-3.0) and Zenith (github.com/1372Slash/Zenith, GPL-3.0), and Scrolless's Facebook viewer rule, on 2026-11-21. Only facts about the reel apps (package names, view ids, labels) were taken; no code or files from them are included.
 - The reel apps' view ids and labels belong to those apps and change with their updates.

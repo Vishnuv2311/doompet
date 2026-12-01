@@ -24,7 +24,7 @@ How the owner got there:
 - **Gestures (1, 5 to 9).** The owner first picked tap-for-count, double-tap-to-open and pinch / long-press resizing from the first release, then asked for the gestures to be chosen from research rather than from their list. Claude proposed 7 to 9 and the owner said "ok" on 2026-11-04. Picking tap-to-poke (5) and long-press-to-open (6) also replaced the bubble and the double-tap-to-open.
 - **The count (2 to 4).** The owner chose 2 and 3 over Claude's mockups (a dark pill with `12 / 30`, a pill with a progress bar, outlined text). They chose 4 from four motions (roll + bump, roll, a floating `+1`, a bump).
 
-Research (2026-11-03 and 11-04): Android's picture-in-picture docs and design guide, chat-head libraries and prototypes, AssistiveTouch, the reel-counter apps on Play, and rolling-number components (Apple's `numericText`, Mantine `RollingNumber`). Appllama wasn't connected in either session and Mobbin needs a paid plan, so neither was used; the saved Appllama research in `.agent/` has nothing on counters.
+Research (2026-11-03 and 11-04): Android's picture-in-picture docs and design guide, chat-head libraries and prototypes, AssistiveTouch, the reel-counter apps on Play, and rolling-number components (Apple's `numericText`, Mantine `RollingNumber`). Appllama wasn't connected in either session and Mobbin needs a paid plan, so neither was used; the saved Appllama research has nothing on counters.
 
 ## How it behaves
 

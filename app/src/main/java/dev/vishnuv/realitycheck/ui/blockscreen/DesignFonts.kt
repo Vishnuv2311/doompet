@@ -69,7 +69,7 @@ private fun DesignFont.weight(): FontWeight = when (this) {
  * The size of this face against the base size: Instrument Serif, Dancing Script and Anton run small for their
  * size and Courier Prime large, so each is nudged to look as big as the others. The values (here and in
  * [tracking]) are the approved mockup's: `--fz` and `letter-spacing` of the `.f-*` classes in
- * .agent/ui-polish/site/overlay.css, which overlay.js applies by font id (its FONTS list).
+ * its stylesheet, applied by font id.
  */
 fun DesignFont.sizeFactor(): Float = when (this) {
     DesignFont.ITALIC -> 1.16f

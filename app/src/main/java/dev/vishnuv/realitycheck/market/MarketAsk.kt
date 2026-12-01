@@ -2,8 +2,8 @@ package dev.vishnuv.realitycheck.market
 
 import dev.vishnuv.realitycheck.cloud.SubmissionState
 
-// How a scene's own page asks to put it in the market (owner's picks, 2026-11-11, options site
-// .agent/market-upload/site/ask.html): the pet asks in a bubble at most once a day, a Share button in the top bar
+// How a scene's own page asks to put it in the market (owner's picks, 2026-11-11):
+// the pet asks in a bubble at most once a day, a Share button in the top bar
 // offers the market first, and a chip under the name always says where the scene stands. Pure, so it is tested on
 // the JVM.
 

@@ -89,7 +89,7 @@
     <string name="market_scene_view_model_mb">%1$s.%2$s MB</string>
     <string name="market_loading_the_market">Loading the market</string>
     <string name="submit_a_moth_keeps_flying_at">A moth keeps flying at a lamp until the lamp gives up.</string>
-    <!-- Problems in the market (owner's pick 2026-11-06, .agent/errors/site: mk-*) -->
+    <!-- Problems in the market (owner's pick 2026-11-06) -->
     <string name="market_offline_head">You\'re offline</string>
     <string name="market_offline_line">Connect, then try again.</string>
     <string name="market_gone">This scene left the market.</string>

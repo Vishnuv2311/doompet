@@ -17,7 +17,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 // What the builder says when something goes wrong (owner's pick, 2026-11-06: right where it happened, with a sheet
-// only for a paid scene that failed). Approved words: .agent/errors/site/data.js, rows ai-*, redo-*, preview, ya-*.
+// only for a paid scene that failed). The words are the approved ones.
 // Nothing here ever carries the server's words or an exception's message.
 
 /** What a problem's button does. The screen that shows the problem decides how. */

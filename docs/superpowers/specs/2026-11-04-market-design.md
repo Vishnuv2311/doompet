@@ -1,10 +1,10 @@
 # Market: design
 
-Date: 2026-11-04. Status: waiting for the owner's approval. Mockup: `.agent/marketplace/site/` (untracked), option C, served by `python3 serve.py 8124`.
+Date: 2026-11-04. Status: waiting for the owner's approval. Mockup: option C of a local options site (not in the repository).
 
 ## Why
 
-The spec has promised a curated market since 26 Oct (`.agent/spec.md`, section 6): people find scenes others made, use one, or keep its idea with their own victim. The app has no screen for it. Making a scene costs money (Our AI) or effort (Your AI); a market gives every user a way to a good scene in two taps, shows what a scene can be before anyone pays, and turns other people's scenes into Our AI jobs ("Make it mine").
+The spec has promised a curated market since 26 Oct: people find scenes others made, use one, or keep its idea with their own victim. The app has no screen for it. Making a scene costs money (Our AI) or effort (Your AI); a market gives every user a way to a good scene in two taps, shows what a scene can be before anyone pays, and turns other people's scenes into Our AI jobs ("Make it mine").
 
 ## Owner decisions
 

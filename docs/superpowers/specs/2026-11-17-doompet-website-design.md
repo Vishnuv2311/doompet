@@ -2,7 +2,7 @@
 
 Date: 2026-11-17. Replaces the home page of the public site (`hosting/doompet/`, served at https://doompet.app and https://doompet.web.app).
 
-The look was settled in the visual companion. The mockup is `.agent/website/.superpowers/brainstorm/50362-1794893762/content/page-v3.html` (untracked, local only; it uses `story.js` and `scenes.js` from the same folder). Research notes are in `.agent/website/research/patterns.md`. This document repeats everything a builder needs, so the mockup is a reference, not a dependency.
+The look was settled in the visual companion. The mockup is local only (not in the repository). This document repeats everything a builder needs, so the mockup is a reference, not a dependency.
 
 ## Intent
 

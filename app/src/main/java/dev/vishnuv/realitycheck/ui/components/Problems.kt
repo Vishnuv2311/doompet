@@ -89,7 +89,7 @@ import kotlinx.coroutines.launch
 
 // How the app shows that something went wrong (owner's pick, 2026-11-06: option A, "right where it happened",
 // plus option C's bottom sheet for the two moments that stop you: a paid scene that failed and an import that
-// won't open). Options and copy rules: .agent/errors/site.
+// won't open).
 // - ProblemLine: under the field, inside the card, at the top of the list. One soft red mark, a short line, a button.
 // - problemShake: wrong input shakes what was wrong, once.
 // - ProblemPill: a quick failure (a save, a send) at the bottom with Try again. It replaces toasts.

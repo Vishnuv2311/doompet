@@ -50,7 +50,7 @@ import dev.vishnuv.realitycheck.ui.market.rememberAnimationsOn
 import dev.vishnuv.realitycheck.ui.theme.RcTheme
 import kotlinx.coroutines.delay
 
-// The way into the Scene Kit from the Your AI tab (option A of .agent/scene-kit-entry): one outlined card above the
+// The way into the Scene Kit from the Your AI tab (the owner's option A): one outlined card above the
 // steps, so it's seen without scrolling. Its tile plays the kit's snowman calm, then one hit, the first time it
 // shows, then holds.
 @Composable

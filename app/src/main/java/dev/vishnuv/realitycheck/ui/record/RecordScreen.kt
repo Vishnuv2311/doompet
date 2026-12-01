@@ -89,8 +89,8 @@ import java.time.format.TextStyle as DayStyle
 import kotlin.math.roundToInt
 
 // The record: 28 days of the pet's faces, each with its date and reel count, the longest run, the worst app and
-// this week against the limit. Option C's `stats` in the mockup; the date and count pill are option B with E2 of
-// .agent/record/site (owner's pick, 2026-11-10).
+// this week against the limit. Option C's `stats` in the mockup; the date and count pill are option B with E2
+// (owner's pick, 2026-11-10).
 
 private val CellGap = 6.dp
 private val CellShape = RoundedCornerShape(12.dp)

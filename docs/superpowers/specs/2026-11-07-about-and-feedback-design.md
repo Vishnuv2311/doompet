@@ -1,6 +1,6 @@
 # About screen and Talk to DoomPet
 
-Status: waiting for the owner's approval. Mock-ups: `.agent/about/site` (`python3 serve.py`, port 8133, section "Your mix"). The research is on the same site.
+Status: waiting for the owner's approval. Mock-ups: a local options site (not in the repository), section "Your mix".
 
 ## Why
 
@@ -154,7 +154,7 @@ The app checks for replies when Talk to DoomPet opens, and when the app opens (a
 
 ### GitHub link
 
-The card always shows. Add `repoUrl` to `config/app` (`docs/remote-config.md`, `remote/AppConfig`). The built-in value is `https://github.com/Vishnuv2311/RealityCheck`. Accept only `https://github.com/...`; anything else keeps the built-in value. The server value is needed because the open-source plan (`.agent/open-source/plan.md`, decision D8) moves the code to a new repo.
+The card always shows. Add `repoUrl` to `config/app` (`docs/remote-config.md`, `remote/AppConfig`). The built-in value is `https://github.com/Vishnuv2311/RealityCheck`. Accept only `https://github.com/...`; anything else keeps the built-in value. The server value is needed because the open-source plan moves the code to a new repo.
 
 Until the repo is public, the card opens a 404 while saying "DoomPet is free and open source". The owner accepts this (2026-11-07).
 
