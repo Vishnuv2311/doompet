@@ -32,3 +32,4 @@ Covered files:
   ios/DoomPet/Assets.xcassets/ (the app icon)
   fastlane/metadata/ (store listing pictures and text)
   hosting/doompet/img/
+  docs/screens/ (pictures of the app)

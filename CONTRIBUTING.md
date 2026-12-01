@@ -4,7 +4,7 @@ Thanks for helping. Contributions are accepted under the Apache License 2.0 (`LI
 
 Before you open a pull request:
 
-- Tests pass: `./gradlew testDebugUnitTest lint`, `(cd functions && npm test)` and `(cd admin && npm test)` for the parts you touched. iPhone changes: the `xcodebuild ... test` line in the README.
+- Tests pass: `./gradlew testDebugUnitTest lint`, `(cd functions && npm test)` and `(cd admin && npm test)` for the parts you touched. iPhone changes: the `xcodebuild ... test` line in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - Read [CLAUDE.md](CLAUDE.md) for the part you change. It's the architecture document and records why things are the way they are.
 
 Rules the code depends on:
