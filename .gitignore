@@ -51,5 +51,6 @@ tools/*/research/
 /.idea/markdown.xml
 __pycache__/
 
-# Tester notes (never in the public repo)
+# Tester notes and the listing tool (never in the public repo)
 upwork/
+play-store-studio/
