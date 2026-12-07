@@ -7,12 +7,29 @@
 # Build it with `./gradlew assembleProfile -PnoStats`: each run is a fresh install that turns tracking on, so a
 # build that reports would count as an install and a new user in Analytics and in Meta's ad numbers.
 # Uses $ANDROID_SERIAL or the only device. Run on an emulator, never the shared Pixel 8: it uninstalls the app.
-# A failed step leaves what the phone showed (focus, lock screen, screenshot, log) in $SMOKE_OUT (app/build/smoke).
+# The phone's whole log streams to $SMOKE_OUT (app/build/smoke) while it runs; a failed step adds what the phone
+# showed (focus, lock screen, screenshot) and, when the emulator stops answering, the host's side of it.
 set -euo pipefail
 APK="${1:-app/build/outputs/apk/profile/app-profile.apk}"
 PKG=dev.vishnuv.realitycheck
 SERVICE="$PKG/$PKG.service.ReelService"
-adb() { command adb ${ANDROID_SERIAL:+-s "$ANDROID_SERIAL"} "$@"; }
+OUT="${SMOKE_OUT:-app/build/smoke}"
+mkdir -p "$OUT"
+# Every adb call gives up after $ADB_LIMIT seconds: an emulator that drops off leaves adb "waiting for device"
+# forever (CI, 2026-12-07)
+ADB_LIMIT="${ADB_LIMIT:-120}"
+adb() {
+  command adb ${ANDROID_SERIAL:+-s "$ANDROID_SERIAL"} "$@" &
+  local pid=$! ticks=0
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( ticks >= ADB_LIMIT * 5 )); then
+      kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
+      echo "smoke: adb $1 got no answer within $ADB_LIMIT s" >&2; return 124
+    fi
+    sleep 0.2; ticks=$((ticks + 1))
+  done
+  wait "$pid"
+}
 
 # Refuses a build that reports, when the SDK's aapt2 is at hand to read the APK's manifest
 aapt2="$(ls "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"/build-tools/*/aapt2 2>/dev/null | tail -1 || true)"
@@ -34,15 +51,26 @@ adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install -r "$APK" >/dev/null
 adb logcat -c -b crash || true
 adb logcat -c || true
-OUT="${SMOKE_OUT:-app/build/smoke}"
-mkdir -p "$OUT"
+# The whole log, kept on this computer as it comes, so the last lines survive an emulator that drops off
+command adb ${ANDROID_SERIAL:+-s "$ANDROID_SERIAL"} logcat -b all -v threadtime > "$OUT/logcat-live.txt" 2>&1 &
+LIVE=$!
+trap 'kill "$LIVE" 2>/dev/null || true' EXIT
 
 step() { echo "smoke: $*"; }
 alive() { adb shell pidof "$PKG" >/dev/null 2>&1; }
 crashed() { adb logcat -d -b crash | grep -q "Process: $PKG"; }
 # What the phone showed when a step failed: the focused window and the lock screen in the job's log; those, the
-# activity stack, a screenshot and the whole log in $OUT
+# activity stack, a screenshot and the whole log in $OUT. An emulator that stopped answering gets the host's view
+# instead: adb's device list, the emulator's process, and the last lines the phone logged.
 diagnose() {
+  echo "smoke: adb sees:"; command adb devices -l 2>&1 | sed 's/^/  /' || true
+  if ! ADB_LIMIT=10 adb get-state >/dev/null 2>&1; then
+    echo "smoke: the emulator doesn't answer. Its process on this computer:"
+    ps -eo pid,etime,rss,args 2>/dev/null | grep -E "[q]emu-system|[e]mulator" | cut -c1-160 | sed 's/^/  /' || echo "  (none)"
+    echo "smoke: the phone's last log lines (all of them in $OUT/logcat-live.txt):"
+    tail -40 "$OUT/logcat-live.txt" | cut -c1-220 | sed 's/^/  /' || true
+    return 0
+  fi
   echo "smoke: what the phone showed (all of it in $OUT)"
   adb shell dumpsys window > "$OUT/window.txt" 2>&1 || true
   grep -E "mCurrentFocus|mFocusedApp|KeyguardShowing|mShowingLockscreen" "$OUT/window.txt" | sed 's/^ */  /' | head -8 || true
@@ -56,18 +84,10 @@ fail() { echo "FAILED: $*"; diagnose; exit 1; }
 check() {
   if crashed; then echo "FAILED after: $1"; adb logcat -d -b crash | sed -n "/Process: $PKG/,+30p"; diagnose; exit 1; fi
 }
-# am start -W returns once the app's first frame shows; give up after $1 seconds instead of waiting for CI's job limit
-launch() {
-  adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null 2>&1 &
-  local pid=$! waited=0
-  while kill -0 "$pid" 2>/dev/null; do
-    if (( waited >= $1 )); then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; return 1; fi
-    sleep 1; waited=$((waited + 1))
-  done
-  wait "$pid"
-}
+# am start -W returns once the app's first frame shows; give up after $1 seconds
+launch() { local ADB_LIMIT="$1"; adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null 2>&1; }
 
-# A fresh emulator can sit on its lock screen, where the app's first frame never shows
+# Wake the screen and lift a lock screen, if there is one
 adb shell input keyevent KEYCODE_WAKEUP || true
 adb shell wm dismiss-keyguard || true
 

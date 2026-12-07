@@ -109,8 +109,16 @@ jobs:
           # build; then the minified app, which the smoke script installs over it (-PnoStats: a smoke run must not
           # count as an install)
           script: ./gradlew connectedDebugAndroidTest && ./gradlew assembleProfile -PnoStats && tools/smoke/release_smoke.sh
+      # The runner's side when the emulator drops off: its memory and the kernel's messages (an out-of-memory kill
+      # shows there)
+      - if: failure() || cancelled()
+        run: |
+          mkdir -p app/build/smoke
+          { free -m; echo; sudo dmesg -T | tail -200; } > app/build/smoke/host.txt 2>&1 || true
+          free -m
+          grep -iE "out of memory|killed process|oom-kill" app/build/smoke/host.txt || echo "No out-of-memory kill in the kernel log"
       # Gradle's log doesn't name a failing instrumented test; the report and the raw results do. A failed release
-      # smoke leaves the phone's screen, focus and log in app/build/smoke/
+      # smoke leaves the phone's log, screen and focus, and the runner's side, in app/build/smoke/
       - if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
