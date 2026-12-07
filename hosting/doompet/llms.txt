@@ -15,6 +15,7 @@ Last updated: 2026-11-17
 - Your own scene: Our AI makes one from a few words or a photo (uses credits). Your AI sends DoomPet's prompt to the AI app you already use (free). The market has scenes other people made, each checked by a person (free to use).
 - Also in the app: a record of your pet's face for the last 28 days with each day's count, a home screen widget, a morning report, and a heads-up before your last reel.
 - Privacy: DoomPet uses Android's Accessibility service, which you turn on yourself. To count a reel it reads a few labels on screen, like who posted it, and turns them into a code in memory. The labels are never saved or sent. Reel counts, limits and scenes stay on your phone. It never reads what you type.
+- Code: open source under Apache-2.0, on GitHub. The pets' pictures have their own non-commercial licence.
 
 ## How it works
 
@@ -50,3 +51,4 @@ Not yet. It's coming.
 - [Home page](https://doompet.app/): how it works, with the pets
 - [Privacy policy](https://doompet.app/privacy): what the app reads, what stays on your phone and what leaves it
 - [Delete your account](https://doompet.app/delete): in the app or without it
+- [Source code](https://github.com/Vishnuv2311/doompet): the Android and iPhone apps, the server and the website
