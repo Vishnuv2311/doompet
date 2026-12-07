@@ -71,7 +71,7 @@ jobs:
       # and R8 warnings at build time
       - run: ./gradlew assembleProfile
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-reports
           path: |
@@ -120,7 +120,7 @@ jobs:
       # Gradle's log doesn't name a failing instrumented test; the report and the raw results do. A failed release
       # smoke leaves the phone's log, screen and focus, and the runner's side, in app/build/smoke/
       - if: failure() || cancelled()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: smoke-reports
           path: |
