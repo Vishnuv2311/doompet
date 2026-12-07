@@ -7,6 +7,7 @@
 # Build it with `./gradlew assembleProfile -PnoStats`: each run is a fresh install that turns tracking on, so a
 # build that reports would count as an install and a new user in Analytics and in Meta's ad numbers.
 # Uses $ANDROID_SERIAL or the only device. Run on an emulator, never the shared Pixel 8: it uninstalls the app.
+# A failed step leaves what the phone showed (focus, lock screen, screenshot, log) in $SMOKE_OUT (app/build/smoke).
 set -euo pipefail
 APK="${1:-app/build/outputs/apk/profile/app-profile.apk}"
 PKG=dev.vishnuv.realitycheck
@@ -32,18 +33,48 @@ fi
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install -r "$APK" >/dev/null
 adb logcat -c -b crash || true
+adb logcat -c || true
+OUT="${SMOKE_OUT:-app/build/smoke}"
+mkdir -p "$OUT"
 
 step() { echo "smoke: $*"; }
 alive() { adb shell pidof "$PKG" >/dev/null 2>&1; }
 crashed() { adb logcat -d -b crash | grep -q "Process: $PKG"; }
+# What the phone showed when a step failed: the focused window and the lock screen in the job's log; those, the
+# activity stack, a screenshot and the whole log in $OUT
+diagnose() {
+  echo "smoke: what the phone showed (all of it in $OUT)"
+  adb shell dumpsys window > "$OUT/window.txt" 2>&1 || true
+  grep -E "mCurrentFocus|mFocusedApp|KeyguardShowing|mShowingLockscreen" "$OUT/window.txt" | sed 's/^ */  /' | head -8 || true
+  adb shell dumpsys activity activities > "$OUT/activities.txt" 2>&1 || true
+  adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null || true
+  adb logcat -d > "$OUT/logcat.txt" 2>&1 || true
+  adb logcat -d -b crash > "$OUT/crash.txt" 2>&1 || true
+  grep -E "ANR in|FATAL EXCEPTION|Displayed $PKG|Start proc [0-9]+:$PKG" "$OUT/logcat.txt" | tail -10 | sed 's/^/  /' || true
+}
+fail() { echo "FAILED: $*"; diagnose; exit 1; }
 check() {
-  if crashed; then echo "FAILED after: $1"; adb logcat -d -b crash | sed -n "/Process: $PKG/,+30p"; exit 1; fi
+  if crashed; then echo "FAILED after: $1"; adb logcat -d -b crash | sed -n "/Process: $PKG/,+30p"; diagnose; exit 1; fi
+}
+# am start -W returns once the app's first frame shows; give up after $1 seconds instead of waiting for CI's job limit
+launch() {
+  adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null 2>&1 &
+  local pid=$! waited=0
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( waited >= $1 )); then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; return 1; fi
+    sleep 1; waited=$((waited + 1))
+  done
+  wait "$pid"
 }
 
+# A fresh emulator can sit on its lock screen, where the app's first frame never shows
+adb shell input keyevent KEYCODE_WAKEUP || true
+adb shell wm dismiss-keyguard || true
+
 step "cold start"
-adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
+launch 120 || fail "the app's first screen didn't show within 120 s"
 sleep 8; check "cold start"
-alive || { echo "FAILED: not running after start"; exit 1; }
+alive || fail "not running after start"
 
 step "rotate"
 adb shell settings put system accelerometer_rotation 0
@@ -57,10 +88,10 @@ adb shell settings put secure accessibility_enabled 1
 sleep 6; check "the reel service starting"
 # Android 8 lists the service by its label in dumpsys accessibility, not its package; the binding shows on every version
 bound() { adb shell dumpsys accessibility | grep -q "$PKG" || adb shell dumpsys activity services "$SERVICE" | grep -q ConnectionRecord; }
-bound || { echo "FAILED: the reel service didn't bind"; exit 1; }
+bound || fail "the reel service didn't bind"
 
 step "back to the app, then home"
-adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null; sleep 4
+launch 60 || fail "the app didn't come back within 60 s"; sleep 4
 adb shell input keyevent KEYCODE_HOME; sleep 3
 check "switching apps with the service on"
 
