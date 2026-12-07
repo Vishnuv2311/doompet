@@ -104,8 +104,9 @@ jobs:
           arch: x86_64
           # A phone-sized screen; without a profile the emulator is 320x640
           profile: pixel_6
-          # Drawn inside the emulated phone: the default, swiftshader_indirect, draws on the runner, and its RenderThread
-          # segfaulted on the release app's first screen and took the emulator down (2026-12-07)
+          # Not the default renderer, swiftshader_indirect: its RenderThread segfaulted on the release app's first screen
+          # and took the emulator down (2026-12-07). This image can't render in the guest, so the emulator falls back
+          # to lavapipe (its log says so), which draws the app fine
           emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           # The instrumented tests (Room migrations, the block editor, the keep-running steps) first, on the debug
