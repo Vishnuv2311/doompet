@@ -90,7 +90,7 @@ private const val CLOCK_MS = BLINK_AT + BLINK_MS
 // A small overshoot, so the icon lands a touch big and settles
 private val Spring: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 
-// repoUrl: where "Read the code" goes, from config/app; null hides the row (the code isn't public yet)
+// repoUrl: where "Read the code" goes, from config/app; null hides the row
 @Composable
 fun AboutScreen(repoUrl: String?, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
