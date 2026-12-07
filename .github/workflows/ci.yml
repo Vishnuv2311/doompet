@@ -107,6 +107,15 @@ jobs:
           # build; then the minified app, which the smoke script installs over it (-PnoStats: a smoke run must not
           # count as an install)
           script: ./gradlew connectedDebugAndroidTest && ./gradlew assembleProfile -PnoStats && tools/smoke/release_smoke.sh
+      # Gradle's log doesn't name a failing instrumented test; the report and the raw results do
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-reports
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          retention-days: 7
 
   # The iPhone app (ios/): Xcode 26, iOS 26 simulator. No parallel clones: they cost disk.
   ios:
