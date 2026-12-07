@@ -102,6 +102,8 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          # A phone-sized screen; without a profile the emulator is 320x640
+          profile: pixel_6
           disable-animations: true
           # The instrumented tests (Room migrations, the block editor, the keep-running steps) first, on the debug
           # build; then the minified app, which the smoke script installs over it (-PnoStats: a smoke run must not

@@ -29,7 +29,8 @@ class BlockEditorRecompositionTest {
     @get:Rule val rule = createComposeRule()
 
     @Test fun movesBetweenStartAndEndRecomposeNothing() {
-        // Away from the centre lines, the ghost band and the bin, so no guide or highlight flips mid-drag
+        // The drag goes up and left, away from the centre lines, the ghost band and the bin (all right of or below
+        // the text), so no guide or highlight flips mid-drag on any screen size
         val layer = TextLayer("a", "Put it down.", -1, DesignFont.BOLD, Pill.NONE, Align.CENTER, 0.3f, 0.3f, 1f, 0f)
         var state by mutableStateOf(
             EditorState(design = BlockDesign(aspect = 0.45f, background = Background.Colour(PALETTE[3]), layers = listOf(layer)), app = "Instagram"),
@@ -47,19 +48,21 @@ class BlockEditorRecompositionTest {
         val text = rule.onNodeWithContentDescription("Text: Put it down.")
         text.performTouchInput {
             down(center)
-            moveBy(Offset(viewConfiguration.touchSlop + 8f, 0f))
+            moveBy(Offset(-(viewConfiguration.touchSlop + 8f), 0f))
         }
         rule.waitForIdle()
         val started = compositions
 
-        text.performTouchInput { repeat(40) { moveBy(Offset(3f, 2f)) } }
+        // Steps in the text's own width, which scales with the canvas: 40 fixed 3 px steps reach the centre line
+        // on a 320 px wide screen (CI's emulator before it had a profile)
+        text.performTouchInput { repeat(40) { moveBy(Offset(-width / 200f, -width / 300f)) } }
         rule.waitForIdle()
         assertEquals("recompositions during the moves", started, compositions)
 
         text.performTouchInput { up() }
         rule.waitForIdle()
         assertTrue("the move lands once, at the end", compositions > started)
-        assertTrue(state.design!!.layers.single().cx > 0.3f)
-        assertTrue(state.design!!.layers.single().cy > 0.3f)
+        assertTrue(state.design!!.layers.single().cx < 0.3f)
+        assertTrue(state.design!!.layers.single().cy < 0.3f)
     }
 }
