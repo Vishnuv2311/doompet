@@ -143,13 +143,13 @@ test("a thread's view never carries the secret or the token", () => {
   assert.equal(threadView("t2", { pushToken: null }).canPush, false);
 });
 
-const start = { creditsPerSheetFrame: 0.1, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeFixFrames: 3, frameStops: [10, 20, 30], defaultFrames: 20,
+const start = { creditsPerSheetFrame: 0.1, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeFixFrames: 3, freeSceneFrames: 10, frameStops: [10, 20, 30], defaultFrames: 20,
   packs: { credits_5: { credits: 5, offered: true }, credits_15: { credits: 15, offered: true }, credits_40: { credits: 40, offered: true } },
   waitMinutes: { "10": [2, 6], "20": [5, 15], "30": [20, 45] } };
 test("the starting prices pass, and the server reads every one of them", () => {
   assert.deepEqual(pricingProblems(start, start), []);
   const p = parsePricing(start);
-  assert.deepEqual([p.sheetRate, p.ultraRate, p.redoRate, p.freeFixFrames, p.frameStops, p.defaultFrames], [0.1, 0.2, 0.2, 3, [10, 20, 30], 20]);
+  assert.deepEqual([p.sheetRate, p.ultraRate, p.redoRate, p.freeFixFrames, p.freeSceneFrames, p.frameStops, p.defaultFrames], [0.1, 0.2, 0.2, 3, 10, [10, 20, 30], 20]);
   assert.deepEqual(Object.keys(p.packs), Object.keys(start.packs));
   assert.deepEqual(p.waitMinutes, { 10: [2, 6], 20: [5, 15], 30: [20, 45] });
 });
@@ -162,6 +162,10 @@ test("prices the site refuses", () => {
   assert.ok(bad({ frameStops: [20, 20] }));
   assert.ok(bad({ defaultFrames: 25 }));
   assert.ok(bad({ freeFixFrames: -1 }));
+  assert.ok(bad({ freeSceneFrames: -1 }));
+  assert.ok(bad({ freeSceneFrames: 1.5 }));
+  assert.ok(bad({ freeSceneFrames: undefined }));
+  assert.ok(!bad({ freeSceneFrames: 0 }));
   assert.ok(bad({ packs: { credits_5: { credits: 5, offered: true } } })); // two packs deleted
   assert.ok(bad({ packs: { ...start.packs, credits_5: { credits: 0, offered: true } } }));
   assert.ok(bad({ packs: { ...start.packs, "Bad Id": { credits: 1, offered: true } } }));

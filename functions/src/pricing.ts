@@ -16,6 +16,8 @@ export interface Pricing {
   ultraRate: number | null;
   redoRate: number | null;
   freeFixFrames: number;
+  // A new account's first scene doesn't charge for this many frames; 0 is none
+  freeSceneFrames: number;
   frameStops: number[];
   defaultFrames: number | null;
   packs: Record<string, Pack>;
@@ -64,11 +66,13 @@ export function parsePricing(raw: unknown): Pricing {
   const r = isObject(raw) ? raw : {};
   const frameStops = parseStops(r.frameStops);
   const free = r.freeFixFrames;
+  const freeScene = r.freeSceneFrames;
   return {
     sheetRate: parseRate(r.creditsPerSheetFrame),
     ultraRate: parseRate(r.creditsPerFrame),
     redoRate: parseRate(r.creditsPerRedoFrame),
     freeFixFrames: Number.isInteger(free) && (free as number) > 0 ? (free as number) : 0,
+    freeSceneFrames: Number.isInteger(freeScene) && (freeScene as number) > 0 ? (freeScene as number) : 0,
     frameStops,
     defaultFrames: frameStops.includes(r.defaultFrames as number) ? (r.defaultFrames as number) : null,
     packs: parsePacks(r.packs),
@@ -87,7 +91,14 @@ export function freeFixLeft(job: { ultra?: boolean; freeFixUsed?: boolean }, pri
   return job.ultra === false && !job.freeFixUsed ? pricing.freeFixFrames : 0;
 }
 
-export function redoCredits(count: number, rate: number, freeLeft: number): number {
+// An account gets one free first scene. Its job id is kept on the account once used, and taken off again if that
+// job is refunded, so a scene that failed doesn't spend it.
+export function freeSceneLeft(account: Record<string, unknown> | undefined, pricing: Pricing): number {
+  return account?.freeSceneJob ? 0 : pricing.freeSceneFrames;
+}
+
+// The credits for a scene or a fix once its free frames are taken off: nothing left to pay for is free
+export function paidCredits(count: number, rate: number, freeLeft: number): number {
   const paid = Math.max(0, count - freeLeft);
   return paid === 0 ? 0 : creditsFor(paid, rate);
 }

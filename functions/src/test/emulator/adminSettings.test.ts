@@ -73,7 +73,7 @@ test("settings the rules refuse are not saved", async () => {
   assert.equal((await db.doc("config/market").get()).exists, false);
 });
 
-const start = { creditsPerSheetFrame: 0.1, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeFixFrames: 3, frameStops: [10, 20, 30], defaultFrames: 20,
+const start = { creditsPerSheetFrame: 0.1, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeFixFrames: 3, freeSceneFrames: 10, frameStops: [10, 20, 30], defaultFrames: 20,
   packs: { credits_5: { credits: 5, offered: true }, credits_15: { credits: 15, offered: true }, credits_40: { credits: 40, offered: true } },
   waitMinutes: { "10": [2, 6], "20": [5, 15], "30": [20, 45] } };
 

@@ -112,6 +112,8 @@ export type PricingDoc = {
   creditsPerFrame: number;
   creditsPerRedoFrame: number;
   freeFixFrames: number;
+  // Frames a new account's first scene doesn't charge for; 0 is off
+  freeSceneFrames: number;
   frameStops: number[];
   defaultFrames: number;
   packs: Record<string, { credits: number; offered: boolean }>;

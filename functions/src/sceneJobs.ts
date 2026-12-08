@@ -12,7 +12,7 @@ import { refuseDeleted } from "./account";
 import { align, bordersClear, toFrameWebp } from "./frameImage";
 import { cutCells, fitted, readSheet, startingSheet, unfitted } from "./frameSheet";
 import { eachPage, PAGE_BUDGET_MS } from "./pages";
-import { creditsFor, freeFixLeft, MIN_FRAMES, parsePricing, Pricing, redoCredits } from "./pricing";
+import { freeFixLeft, freeSceneLeft, MIN_FRAMES, parsePricing, Pricing, paidCredits } from "./pricing";
 import { Style, STYLE_WORDS } from "./prompts";
 import { enoughWords } from "./sceneWords";
 import { MAX_FRAMES } from "./sceneCheck";
@@ -135,18 +135,22 @@ async function redoQuote(deps: Deps, uid: string, jobId: unknown, frames: number
   const snap = await jobRef(deps, jobId).get();
   if (!snap.exists) throw new HttpsError("not-found", "No such scene");
   if (snap.get("uid") !== uid) throw new HttpsError("permission-denied", "Not your scene");
-  return redoCredits(frames, rateOr(pricing.redoRate), freeFixLeft(snap.data() as SceneJob, pricing));
+  return paidCredits(frames, rateOr(pricing.redoRate), freeFixLeft(snap.data() as SceneJob, pricing));
 }
 
-// The credit price for this many frames at the current settings. A redo may be a single frame.
-export async function quote(deps: Deps, uid: string, req: QuoteRequest): Promise<{ frames: number; credits: number }> {
+// The credit price for this many frames at the current settings. A redo may be a single frame. A new account's
+// first scene says how many of its frames are free (freeFrames, only when some are).
+export async function quote(deps: Deps, uid: string, req: QuoteRequest): Promise<{ frames: number; credits: number; freeFrames?: number }> {
   const { redo = false, ultra = false } = req;
   if (!Number.isInteger(req.frames) || (req.frames as number) < (redo ? 1 : MIN_FRAMES) || (req.frames as number) > MAX_FRAMES) {
     throw new HttpsError("invalid-argument", "Bad frame count");
   }
   const frames = req.frames as number;
   const pricing = parsePricing((await pricingRef(deps).get()).data());
-  return { frames, credits: redo ? await redoQuote(deps, uid, req.jobId, frames, pricing) : creditsFor(frames, sceneRate(pricing, ultra)) };
+  if (redo) return { frames, credits: await redoQuote(deps, uid, req.jobId, frames, pricing) };
+  const rate = sceneRate(pricing, ultra);
+  const free = Math.min(frames, freeSceneLeft((await userRef(deps, uid).get()).data(), pricing));
+  return { frames, credits: paidCredits(frames, rate, free), ...(free > 0 ? { freeFrames: free } : {}) };
 }
 
 // What the app offers. Never throws on bad settings, because the shop needs its packs whatever else is wrong, and
@@ -156,11 +160,12 @@ export async function options(deps: Deps): Promise<{
   defaultFrames: number | null;
   packs: { productId: string; credits: number }[];
   freeFixFrames: number;
+  freeSceneFrames: number;
   waitMinutes: Record<number, [number, number]>;
 }> {
-  const { frameStops, defaultFrames, packs, freeFixFrames, waitMinutes } = parsePricing((await pricingRef(deps).get()).data());
+  const { frameStops, defaultFrames, packs, freeFixFrames, freeSceneFrames, waitMinutes } = parsePricing((await pricingRef(deps).get()).data());
   const offered = Object.entries(packs).filter(([, pack]) => pack.offered).map(([productId, pack]) => ({ productId, credits: pack.credits }));
-  return { frameStops, defaultFrames, packs: offered.sort((a, b) => a.credits - b.credits), freeFixFrames, waitMinutes };
+  return { frameStops, defaultFrames, packs: offered.sort((a, b) => a.credits - b.credits), freeFixFrames, freeSceneFrames, waitMinutes };
 }
 
 interface StartScene {
@@ -242,10 +247,12 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
       description = idea.trim();
       style = listed as Style;
     }
-    const price = creditsFor(req.frames, sceneRate(pricing, req.ultra));
+    const freeFrames = Math.min(req.frames, freeSceneLeft(account.data(), pricing));
+    const price = paidCredits(req.frames, sceneRate(pricing, req.ultra), freeFrames);
     if (price !== req.credits) throw new PriceChanged(price);
     if ((account.get("credits") ?? 0) < price) throw new HttpsError("resource-exhausted", "No credits left");
-    tx.set(user, { credits: FieldValue.increment(-price) }, { merge: true });
+    // The free first scene is spent by this job; a refund gives it back (failJob)
+    tx.set(user, { credits: FieldValue.increment(-price), ...(freeFrames > 0 ? { freeSceneJob: jobId } : {}) }, { merge: true });
     tx.set(job, {
       uid,
       description,
@@ -254,6 +261,7 @@ export async function startScene(deps: Deps, uid: string, raw: unknown): Promise
       hasPhoto: req.hasPhoto,
       ...(req.listingId ? { fromListing: req.listingId } : {}),
       price,
+      ...(freeFrames > 0 ? { freeFrames } : {}),
       status: "queued",
       run: 1,
       framesTotal: req.frames,
@@ -564,6 +572,8 @@ async function failJob(deps: Deps, jobId: string, reason: string, refund: (bille
     tx.update(ref, { status: "failed", error: reason, refunded: back, finishedAt: stamp(deps) });
     const changes: Record<string, FieldValue> = {};
     if (back) changes.credits = FieldValue.increment(snap.get("price"));
+    // A refunded free scene is free again: only one job can hold it, so it is this one
+    if (back && (snap.get("freeFrames") ?? 0) > 0) changes.freeSceneJob = FieldValue.delete();
     if (refused) changes.refusals = FieldValue.increment(1);
     if (Object.keys(changes).length) tx.set(userRef(deps, uid), changes, { merge: true });
     return uid;
@@ -700,7 +710,7 @@ export async function startRedo(deps: Deps, uid: string, raw: unknown): Promise<
     if ((account.get("refusals") ?? 0) >= MAX_REFUSALS) throw new HttpsError("permission-denied", "Our AI is paused for this account");
     const pricing = parsePricing((await tx.get(pricingRef(deps))).data());
     const freeLeft = freeFixLeft(snap.data() as SceneJob, pricing);
-    const price = redoCredits(req.frames.length, rateOr(pricing.redoRate), freeLeft);
+    const price = paidCredits(req.frames.length, rateOr(pricing.redoRate), freeLeft);
     if (price !== req.credits) throw new PriceChanged(price);
     if (price > 0) {
       if ((account.get("credits") ?? 0) < price) throw new HttpsError("resource-exhausted", "No credits left");

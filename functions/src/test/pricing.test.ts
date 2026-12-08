@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { creditsFor, freeFixLeft, packCredits, parsePricing, parseRate, redoCredits } from "../pricing";
+import { creditsFor, freeFixLeft, freeSceneLeft, packCredits, paidCredits, parsePricing, parseRate } from "../pricing";
 
 test("credits round up, with no float error", () => {
   assert.equal(creditsFor(30, 0.1), 3);
@@ -81,12 +81,12 @@ test("a pack gives its credits whether offered or not; one not listed gives none
 });
 
 test("the free frames come off the count; nothing left is free", () => {
-  assert.equal(redoCredits(2, 0.2, 3), 0);
-  assert.equal(redoCredits(3, 0.2, 3), 0);
-  assert.equal(redoCredits(5, 0.2, 3), 1);
-  assert.equal(redoCredits(9, 0.2, 3), 2);
-  assert.equal(redoCredits(5, 0.2, 0), 1);
-  assert.equal(redoCredits(6, 0.2, 0), 2);
+  assert.equal(paidCredits(2, 0.2, 3), 0);
+  assert.equal(paidCredits(3, 0.2, 3), 0);
+  assert.equal(paidCredits(5, 0.2, 3), 1);
+  assert.equal(paidCredits(9, 0.2, 3), 2);
+  assert.equal(paidCredits(5, 0.2, 0), 1);
+  assert.equal(paidCredits(6, 0.2, 0), 2);
 });
 
 test("only a sheet job with its fix unused has free frames", () => {
@@ -97,4 +97,24 @@ test("only a sheet job with its fix unused has free frames", () => {
   assert.equal(freeFixLeft({ ultra: true }, p), 0);
   assert.equal(freeFixLeft({}, p), 0); // a job made before sheets existed
   assert.equal(freeFixLeft({ ultra: false }, parsePricing({})), 0);
+});
+
+test("a free first scene is a whole number of frames, or there is none", () => {
+  assert.equal(parsePricing({ ...GOOD, freeSceneFrames: 10 }).freeSceneFrames, 10);
+  assert.equal(parsePricing(GOOD).freeSceneFrames, 0);
+  for (const bad of [-1, 0, 2.5, "10", null]) assert.equal(parsePricing({ ...GOOD, freeSceneFrames: bad }).freeSceneFrames, 0, String(bad));
+});
+
+test("only an account that hasn't had its free scene gets one", () => {
+  const p = parsePricing({ freeSceneFrames: 10 });
+  assert.equal(freeSceneLeft(undefined, p), 10); // no account document yet
+  assert.equal(freeSceneLeft({ credits: 0 }, p), 10);
+  assert.equal(freeSceneLeft({ freeSceneJob: "a-job" }, p), 0);
+  assert.equal(freeSceneLeft({}, parsePricing({})), 0);
+});
+
+test("a scene with free frames pays only for the frames past them", () => {
+  assert.equal(paidCredits(10, 0.1, 10), 0);
+  assert.equal(paidCredits(20, 0.1, 10), 1);
+  assert.equal(paidCredits(30, 0.2, 10), 4);
 });

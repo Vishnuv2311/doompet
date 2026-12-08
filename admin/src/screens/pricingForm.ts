@@ -5,6 +5,7 @@ export type Form = {
   ultra: string;
   redo: string;
   freeFix: string;
+  freeScene: string;
   stops: string;
   defaultFrames: string;
   packs: { id: string; credits: string; offered: boolean; isNew: boolean }[];
@@ -17,13 +18,15 @@ const record = (v: unknown): Record<string, unknown> => (typeof v === "object" &
 const isNum = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
 export function toForm(doc: StoredPricing | PricingDoc | null): Form {
-  if (!doc) return { sheet: "", ultra: "", redo: "", freeFix: "", stops: "", defaultFrames: "", packs: [], waits: [] };
+  if (!doc) return { sheet: "", ultra: "", redo: "", freeFix: "", freeScene: "0", stops: "", defaultFrames: "", packs: [], waits: [] };
   const stops = doc.frameStops;
   return {
     sheet: num(doc.creditsPerSheetFrame),
     ultra: num(doc.creditsPerFrame),
     redo: num(doc.creditsPerRedoFrame),
     freeFix: num(doc.freeFixFrames),
+    // Saved before the free first scene existed: none, as the server reads it
+    freeScene: num(doc.freeSceneFrames) || "0",
     stops: Array.isArray(stops) && stops.every(isNum) ? stops.join(", ") : "",
     defaultFrames: num(doc.defaultFrames),
     packs: Object.entries(record(doc.packs)).map(([id, raw]) => {
@@ -68,6 +71,8 @@ export function fromForm(form: Form): PricingDoc | { problem: string } {
   if (bad(redo)) return redo;
   const freeFix = whole(form.freeFix, "Free fix frames");
   if (bad(freeFix)) return freeFix;
+  const freeScene = whole(form.freeScene, "Free first scene frames");
+  if (bad(freeScene)) return freeScene;
 
   const frameStops: number[] = [];
   for (const part of form.stops.split(",")) {
@@ -101,7 +106,7 @@ export function fromForm(form: Form): PricingDoc | { problem: string } {
     waitMinutes[String(frames)] = [fewest, most];
   }
 
-  return { creditsPerSheetFrame: sheet, creditsPerFrame: ultra, creditsPerRedoFrame: redo, freeFixFrames: freeFix, frameStops, defaultFrames, packs, waitMinutes };
+  return { creditsPerSheetFrame: sheet, creditsPerFrame: ultra, creditsPerRedoFrame: redo, freeFixFrames: freeFix, freeSceneFrames: freeScene, frameStops, defaultFrames, packs, waitMinutes };
 }
 
 const credits = (n: number) => `${n} ${n === 1 ? "credit" : "credits"}`;
@@ -125,6 +130,9 @@ export function differences(before: PricingDoc | null, after: PricingDoc, before
   }
   if (!before || before.freeFixFrames !== after.freeFixFrames) {
     out.push(before ? `Free fix: ${before.freeFixFrames} → ${after.freeFixFrames} frames` : `Free fix: ${after.freeFixFrames} frames`);
+  }
+  if (!before || before.freeSceneFrames !== after.freeSceneFrames) {
+    out.push(before ? `Free first scene: ${before.freeSceneFrames} → ${after.freeSceneFrames} frames` : `Free first scene: ${after.freeSceneFrames} frames`);
   }
   const packs = before?.packs ?? {};
   for (const [id, p] of Object.entries(after.packs)) {

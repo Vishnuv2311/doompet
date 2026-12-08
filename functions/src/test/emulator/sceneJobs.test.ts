@@ -96,6 +96,7 @@ test("options offer frame counts and offered packs, and no rates", async () => {
     defaultFrames: 20,
     packs: { credits_40: { credits: 40, offered: true }, credits_5: { credits: 5, offered: true }, old: { credits: 9, offered: false } },
     freeFixFrames: 3,
+    freeSceneFrames: 10,
     waitMinutes: { "10": [2, 6] },
   });
   const answer = await options(fakeDeps().deps);
@@ -104,16 +105,90 @@ test("options offer frame counts and offered packs, and no rates", async () => {
     defaultFrames: 20,
     packs: [{ productId: "credits_5", credits: 5 }, { productId: "credits_40", credits: 40 }],
     freeFixFrames: 3,
+    freeSceneFrames: 10,
     waitMinutes: { "10": [2, 6] },
   });
 });
 
 test("options survive a bad or missing document", async () => {
-  const none = { frameStops: [], defaultFrames: null, packs: [], freeFixFrames: 0, waitMinutes: {} };
+  const none = { frameStops: [], defaultFrames: null, packs: [], freeFixFrames: 0, freeSceneFrames: 0, waitMinutes: {} };
   await db.collection("config").doc("pricing").delete();
   assert.deepEqual(await options(fakeDeps().deps), none);
   await setPricing({ frameStops: "many", defaultFrames: "some", packs: 3 });
   assert.deepEqual(await options(fakeDeps().deps), none);
+});
+
+// The free first scene
+
+const FREE = { creditsPerSheetFrame: 0.1, creditsPerFrame: 0.2, creditsPerRedoFrame: 0.2, freeSceneFrames: 10 };
+
+test("a new account's first scene is free up to its frames, once", async () => {
+  await setPricing(FREE);
+  const fake = fakeDeps();
+  const uid = await newUser(0);
+  assert.deepEqual(await quote(fake.deps, uid, { frames: 10 }), { frames: 10, credits: 0, freeFrames: 10 });
+  assert.deepEqual(await quote(fake.deps, uid, { frames: 20 }), { frames: 20, credits: 1, freeFrames: 10 });
+  const req = start(uid, { frames: 10, credits: 0, ultra: false });
+  await startScene(fake.deps, uid, req);
+  const job = await jobOf(req.jobId);
+  assert.deepEqual([job.price, job.freeFrames, job.status], [0, 10, "queued"]);
+  assert.deepEqual(await userOf(uid), { credits: 0, freeSceneJob: req.jobId });
+  assert.deepEqual(fake.scenes, [{ jobId: req.jobId, run: 1 }]);
+  // Spent: the next scene costs the normal price
+  assert.deepEqual(await quote(fake.deps, uid, { frames: 10 }), { frames: 10, credits: 1 });
+  await assert.rejects(startScene(fake.deps, uid, start(uid, { frames: 10, credits: 0, ultra: false })),
+    (e: { code: string; details: { credits: number } }) => e.code === "failed-precondition" && e.details.credits === 1);
+  // The same start sent again is the same job, not a second free one
+  await startScene(fake.deps, uid, req);
+  assert.equal((await userOf(uid)).freeSceneJob, req.jobId);
+});
+
+test("a bigger first scene pays only for the frames past the free ones", async () => {
+  await setPricing(FREE);
+  const fake = fakeDeps();
+  const uid = await newUser(5);
+  const req = start(uid, { frames: 30, credits: 4, ultra: true });
+  await startScene(fake.deps, uid, req);
+  assert.deepEqual(await userOf(uid), { credits: 1, freeSceneJob: req.jobId });
+  assert.deepEqual([(await jobOf(req.jobId)).price, (await jobOf(req.jobId)).freeFrames], [4, 10]);
+});
+
+test("no free frames in the settings: a first scene costs the normal price and records nothing", async () => {
+  await setPricing({ ...FREE, freeSceneFrames: 0 });
+  const fake = fakeDeps();
+  const uid = await newUser(5);
+  assert.deepEqual(await quote(fake.deps, uid, { frames: 10 }), { frames: 10, credits: 1 });
+  const req = start(uid, { frames: 10, credits: 1, ultra: false });
+  await startScene(fake.deps, uid, req);
+  assert.deepEqual(await userOf(uid), { credits: 4 });
+  assert.equal((await jobOf(req.jobId)).freeFrames, undefined);
+});
+
+test("a free scene that fails with a refund gives the free scene back", async () => {
+  await setPricing(FREE);
+  const fake = fakeDeps();
+  const uid = await newUser(0);
+  const req = start(uid, { frames: 10, credits: 0, ultra: false });
+  await startScene(fake.deps, uid, req);
+  await db.collection("sceneJobs").doc(req.jobId).update({ status: "running", heartbeatAt: stale(STALE_RUNNING_MS, fake.state.now) });
+  await sweep(fake.deps);
+  assert.equal((await jobOf(req.jobId)).refunded, true);
+  assert.deepEqual(await userOf(uid), { credits: 0 });
+  assert.equal((await quote(fake.deps, uid, { frames: 10 })).credits, 0);
+});
+
+test("a free scene refused after billing stays spent", async () => {
+  await setPricing(FREE);
+  const fake = fakeDeps();
+  const uid = await newUser(0);
+  // 8 frames made one at a time, all of them free
+  const req = start(uid, { frames: 8, credits: 0 });
+  await startScene(fake.deps, uid, req);
+  fake.deps.flagged = async (input) => input.image !== undefined;
+  await drain(fake);
+  const job = await jobOf(req.jobId);
+  assert.deepEqual([job.status, job.refunded], ["failed", false]);
+  assert.equal((await userOf(uid)).freeSceneJob, req.jobId);
 });
 
 test("start charges the quoted price and queues once", async () => {

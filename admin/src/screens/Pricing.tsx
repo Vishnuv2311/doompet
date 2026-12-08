@@ -98,7 +98,7 @@ export function Pricing() {
   if (!loaded) return <div><h1 className="text-xl font-bold mb-3">Pricing</h1>{problem ? <><ProblemLine problem={problem} /><Button onClick={load}>Try again</Button></> : <p>Loading…</p>}</div>;
 
   const edit = (f: Form) => { setForm(f); setReview(false); setDone(false); };
-  const set = (k: "sheet" | "ultra" | "redo" | "freeFix" | "stops" | "defaultFrames") => (e: { target: { value: string } }) => edit({ ...form, [k]: e.target.value });
+  const set = (k: "sheet" | "ultra" | "redo" | "freeFix" | "freeScene" | "stops" | "defaultFrames") => (e: { target: { value: string } }) => edit({ ...form, [k]: e.target.value });
   const setPack = (i: number, p: Partial<Form["packs"][number]>) => edit({ ...form, packs: form.packs.map((x, j) => (j === i ? { ...x, ...p } : x)) });
   const setWait = (i: number, p: Partial<Form["waits"][number]>) => edit({ ...form, waits: form.waits.map((x, j) => (j === i ? { ...x, ...p } : x)) });
 
@@ -153,6 +153,9 @@ export function Pricing() {
       </Field>
       <Field label="Free fix frames" hint="Frames the first fix of a scene doesn't charge for.">
         <input aria-label="Free fix frames" className={INPUT} inputMode="numeric" value={form.freeFix} onChange={set("freeFix")} />
+      </Field>
+      <Field label="Free first scene frames" hint="Frames a new account's first scene doesn't charge for. 0 turns it off.">
+        <input aria-label="Free first scene frames" className={INPUT} inputMode="numeric" value={form.freeScene} onChange={set("freeScene")} />
       </Field>
       <Field label="Frame counts" hint="The counts people can choose, with commas between them, from 4 to 300.">
         <input aria-label="Frame counts" className={INPUT} value={form.stops} onChange={set("stops")} />

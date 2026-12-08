@@ -73,13 +73,14 @@ const setPricing: Op = {
   },
 };
 
-// The eight documented fields, stops in order (the server reads them sorted, so the document says the same)
+// The nine documented fields, stops in order (the server reads them sorted, so the document says the same)
 export function pricingFields(p: PricingDoc): Record<string, unknown> {
   return {
     creditsPerSheetFrame: p.creditsPerSheetFrame,
     creditsPerFrame: p.creditsPerFrame,
     creditsPerRedoFrame: p.creditsPerRedoFrame,
     freeFixFrames: p.freeFixFrames,
+    freeSceneFrames: p.freeSceneFrames,
     frameStops: [...p.frameStops].sort((a, b) => a - b),
     defaultFrames: p.defaultFrames,
     packs: Object.fromEntries(Object.entries(p.packs).map(([id, k]) => [id, { credits: k.credits, offered: k.offered }])),

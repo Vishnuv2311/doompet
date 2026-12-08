@@ -250,6 +250,7 @@ export function pricingProblems(next: unknown, current: unknown): string[] {
   if (!rate(n.creditsPerFrame)) out.push("Credits per frame (Ultra Thinking on) must be a number above 0.");
   if (!rate(n.creditsPerRedoFrame)) out.push("Credits per fixed frame must be a number above 0.");
   if (!Number.isInteger(n.freeFixFrames) || (n.freeFixFrames as number) < 0) out.push("Free fix frames must be a whole number, 0 or more.");
+  if (!Number.isInteger(n.freeSceneFrames) || (n.freeSceneFrames as number) < 0) out.push("Free first scene frames must be a whole number, 0 or more.");
   const stops = n.frameStops;
   if (!Array.isArray(stops) || stops.length < 1 || stops.length > 12 || !stops.every(stop) || new Set(stops).size !== stops.length) {
     out.push(`Frame counts must be 1 to 12 different whole numbers from ${MIN_FRAMES} to ${MAX_FRAMES}.`);
