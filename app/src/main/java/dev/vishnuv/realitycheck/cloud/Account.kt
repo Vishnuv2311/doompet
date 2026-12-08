@@ -86,6 +86,23 @@ class Account @Inject constructor(@ApplicationContext private val context: Conte
         }
     }
 
+    // Whether this account's free first scene is spent (the server keeps the job that spent it); null while signed
+    // out or not yet known. Firestore shares one listener between this and credits, as they watch the same document.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val freeSceneUsed: Flow<Boolean?> = user.flatMapLatest { user ->
+        if (user == null) flowOf(null)
+        else {
+            var failures = 0
+            userDoc(user.uid).snapshots()
+                .map<_, Boolean?> { it.getString("freeSceneJob") != null }
+                .onEach { failures = 0 }
+                .retryWhen { _, _ ->
+                    delay(creditsRetryDelayMs(failures++))
+                    true
+                }
+        }
+    }
+
     // The OAuth web client id the google-services plugin writes once Google sign-in is turned on for the
     // Firebase project; looked up by name so the app builds before that
     private val webClientId: String? =

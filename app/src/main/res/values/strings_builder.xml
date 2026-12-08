@@ -88,6 +88,8 @@
     <string name="make_copy_getting_the_price">Getting the price…</string>
     <string name="make_copy_make_scene">Make scene · %1$s</string>
     <string name="make_copy_you_have">You have %1$s</string>
+    <string name="make_copy_free">Free</string>
+    <string name="make_copy_first_scene_free">First scene free · up to %1$d frames</string>
     <string name="make_copy_you_can_leave_it_keeps">You can leave: it keeps going without you.</string>
     <string name="make_copy_usually_to_minutes">Usually %1$s to %2$s minutes. %3$s</string>
     <string name="make_view_model_that_scene_was_deleted">That scene was deleted.</string>

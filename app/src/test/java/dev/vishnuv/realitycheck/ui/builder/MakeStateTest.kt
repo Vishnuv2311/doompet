@@ -239,4 +239,41 @@ class MakeStateTest {
         assertEquals(listOf(FreeRoute.FewerFrames(10, 1), FreeRoute.YourAi), freeRoutes(shop))
         assertEquals(listOf(FreeRoute.YourAi), freeRoutes(shop.copy(stopPrices = emptyMap())))
     }
+
+    @Test fun `a free first scene says Free on its buttons`() {
+        val free = ready.copy(price = 0, credits = 0, freeSceneFrames = 10)
+        assertEquals(MakeAction.MAKE, free.action)
+        assertEquals("Make scene \u00b7 Free", makeButtonText(free))
+        assertEquals("Realistic \u00b7 10 frames \u00b7 Free", briefLine(KitStyle.PHOTO, 10, 0))
+        val failed = free.copy(job = job("failed", error = "Something went wrong making the scene", refunded = true))
+        assertEquals("Make it again \u00b7 Free", againLabel(failed))
+    }
+
+    @Test fun `the footer offers the free first scene until it is spent`() {
+        val line = "First scene free \u00b7 up to 10 frames"
+        assertEquals(line, footerLine(MakeState(freeSceneFrames = 10)))
+        assertEquals(line, footerLine(ready.copy(credits = 0, freeSceneFrames = 10)))
+        assertEquals(line, footerLine(ready.copy(credits = 0, freeSceneFrames = 10, freeSceneUsed = false)))
+        assertEquals("You have 0 credits", footerLine(ready.copy(credits = 0, freeSceneFrames = 10, freeSceneUsed = true)))
+        // Credits already bought: the balance, while the button says Free
+        assertEquals("You have 5 credits", footerLine(ready.copy(credits = 5, freeSceneFrames = 10)))
+        assertEquals("You have 0 credits", footerLine(ready.copy(credits = 0)))
+        assertNull(footerLine(MakeState()))
+    }
+
+    @Test fun `the first frame count is the free one while the free scene is there`() {
+        assertEquals(10, firstFrames(listOf(10, 20, 30), default = 20, freeFrames = 10))
+        assertEquals(10, firstFrames(listOf(10, 20, 30), default = 20, freeFrames = 15))
+        assertEquals(20, firstFrames(listOf(10, 20, 30), default = 20, freeFrames = 0))
+        // Nothing offered fits in the free frames: the default, which pays only past them
+        assertEquals(20, firstFrames(listOf(20, 30), default = 20, freeFrames = 10))
+        // A listing's own count, unless the free scene is there
+        assertEquals(30, firstFrames(listOf(10, 20, 30), default = 20, freeFrames = 0, listingFrames = 64))
+        assertEquals(10, firstFrames(listOf(10, 20, 30), default = 20, freeFrames = 10, listingFrames = 64))
+        assertEquals(10, firstFrames(listOf(10, 20, 30), default = null, freeFrames = 0))
+        // Spent, or no free scene on offer: none left
+        assertEquals(0, ready.copy(freeSceneFrames = 10, freeSceneUsed = true).freeSceneLeft)
+        assertEquals(10, ready.copy(freeSceneFrames = 10).freeSceneLeft)
+        assertEquals(0, ready.freeSceneLeft)
+    }
 }

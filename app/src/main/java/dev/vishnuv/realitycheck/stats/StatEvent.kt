@@ -20,8 +20,9 @@ sealed class StatEvent(val name: String, val params: Map<String, Any> = emptyMap
     class ScenePicked(ref: SceneRef, from: SceneSource, listingId: String? = null) :
         StatEvent("select_scene", sceneParams(ref, listingId) + ("source" to from.value))
 
-    // Our AI took a job (charged); remake: a whole scene made again; fromListing: Make it mine
-    class SceneJobStarted(frames: Int, ultra: Boolean, photo: Boolean, fromListing: Boolean, remake: Boolean) : StatEvent(
+    // Our AI took a job (charged); remake: a whole scene made again; fromListing: Make it mine; free: the account's
+    // free first scene, at no credits
+    class SceneJobStarted(frames: Int, ultra: Boolean, photo: Boolean, fromListing: Boolean, remake: Boolean, free: Boolean) : StatEvent(
         "scene_job_start",
         mapOf(
             "frames" to frames.toLong(),
@@ -29,8 +30,15 @@ sealed class StatEvent(val name: String, val params: Map<String, Any> = emptyMap
             "photo" to yesNo(photo),
             "from_listing" to yesNo(fromListing),
             "remake" to yesNo(remake),
+            "free" to yesNo(free),
         ),
     )
+
+    // The credit shop opened, and from where
+    class ShopOpened(from: ShopSource) : StatEvent("shop_open", mapOf("source" to from.value))
+
+    // A pack was tapped and Play's payment sheet asked for; a finished purchase is Play's own in_app_purchase
+    class BuyStarted(productId: String) : StatEvent("buy_start", mapOf("pack" to productId.take(100)))
 
     // Our AI paid to remake some frames of a scene
     class RedoStarted(frames: Int) : StatEvent("scene_redo_start", mapOf("frames" to frames.toLong()))
@@ -114,6 +122,13 @@ enum class SceneSource(val value: String) {
     MADE("made"),
     MARKET("market"),
     IMPORT("import"),
+}
+
+// Where the credit shop was opened: Make, Fix frames, or Settings' account row
+enum class ShopSource(val value: String) {
+    MAKE("make"),
+    FIX("fix"),
+    SETTINGS("settings"),
 }
 
 enum class Shareable(val value: String) {

@@ -62,6 +62,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.stats.ShopSource
 import dev.vishnuv.realitycheck.cloud.RedoState
 import dev.vishnuv.realitycheck.cloud.SceneJob
 import dev.vishnuv.realitycheck.ui.components.FrameTile
@@ -138,6 +139,7 @@ fun RedoScreen(
         ShopSheet(
             need = price,
             have = state.credits,
+            source = ShopSource.FIX,
             routes = emptyList(),
             onRoute = {},
             onDismiss = { showShop = false },

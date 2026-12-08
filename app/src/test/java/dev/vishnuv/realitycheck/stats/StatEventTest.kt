@@ -17,7 +17,8 @@ class StatEventTest {
         StatEvent.ScenePicked(SceneRef.Installed("secret-local-id-1234"), SceneSource.MARKET),
         StatEvent.ScenePicked(SceneRef.Lab("snow"), SceneSource.LIST),
         StatEvent.ScenePicked(SceneRef.Installed("secret-local-id-1234"), SceneSource.MARKET, "0b6f3c1e-8a2d-4f5b-9c7e-1d2a3b4c5d6e"),
-        StatEvent.SceneJobStarted(frames = 20, ultra = false, photo = true, fromListing = true, remake = false),
+        StatEvent.SceneJobStarted(frames = 20, ultra = false, photo = true, fromListing = true, remake = false, free = true),
+        StatEvent.BuyStarted("credits_5"),
         StatEvent.RedoStarted(3),
         StatEvent.SceneReady,
         StatEvent.FeedbackSent,
@@ -34,7 +35,7 @@ class StatEventTest {
         StatEvent.WidgetAdded,
         StatEvent.HomeCardAnswered("widget", yes = true),
         StatEvent.NotesAllowed(false),
-    ) + SceneSource.entries.map { StatEvent.ScenePicked(SceneRef.DEFAULT, it) }
+    ) + SceneSource.entries.map { StatEvent.ScenePicked(SceneRef.DEFAULT, it) } + ShopSource.entries.map { StatEvent.ShopOpened(it) }
 
     // GA's rules: https://support.google.com/analytics/answer/9267744
     private val gaName = Regex("[a-zA-Z][a-zA-Z0-9_]{0,39}")
@@ -53,6 +54,17 @@ class StatEventTest {
                 if (v is String) assertTrue("${e.name}.$k too long", v.length <= 100)
             }
         }
+    }
+
+    @Test
+    fun theShopSaysWhereItOpenedAndWhichPackWasTapped() {
+        assertEquals("shop_open", StatEvent.ShopOpened(ShopSource.FIX).name)
+        assertEquals(mapOf("source" to "fix"), StatEvent.ShopOpened(ShopSource.FIX).params)
+        assertEquals(listOf("make", "fix", "settings"), ShopSource.entries.map { it.value })
+        assertEquals("buy_start", StatEvent.BuyStarted("credits_15").name)
+        assertEquals(mapOf("pack" to "credits_15"), StatEvent.BuyStarted("credits_15").params)
+        assertEquals("yes", StatEvent.SceneJobStarted(10, ultra = false, photo = false, fromListing = false, remake = false, free = true).params["free"])
+        assertEquals("no", StatEvent.SceneJobStarted(10, ultra = false, photo = false, fromListing = false, remake = false, free = false).params["free"])
     }
 
     @Test

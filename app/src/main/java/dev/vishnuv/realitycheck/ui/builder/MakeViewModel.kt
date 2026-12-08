@@ -79,6 +79,10 @@ data class MakeState(
     val priceFailed: Boolean = false,
     val signedIn: Boolean = false,
     val credits: Int? = null,
+    // Frames a new account's first scene doesn't charge for (the server's offer), and whether this account spent it
+    // (null: signed out or not known yet, which shows the offer)
+    val freeSceneFrames: Int = 0,
+    val freeSceneUsed: Boolean? = null,
     val job: SceneJob? = null,
     // The photo is uploading and the job starting
     val starting: Boolean = false,
@@ -116,7 +120,17 @@ data class MakeState(
     // A remade scene keeps its frame count, even one that isn't offered for a new scene
     val stops: List<Int> get() = (serverStops + listOfNotNull(frames)).distinct().sorted()
     val busy: Boolean get() = starting || job?.running == true
+    // The free frames this account may still have; the server's quote is what decides the price
+    val freeSceneLeft: Int get() = if (freeSceneUsed == true) 0 else freeSceneFrames
 }
+
+// The frame count a new scene starts at: the most offered frames the free first scene covers, else the stop nearest
+// a listing's count, else the server's default, else its smallest
+fun firstFrames(stops: List<Int>, default: Int?, freeFrames: Int, listingFrames: Int? = null): Int? =
+    stops.filter { freeFrames > 0 && it <= freeFrames }.maxOrNull()
+        ?: listingFrames?.let { nearestStop(stops, it) }
+        ?: default?.takeIf { it in stops }
+        ?: stops.minOrNull()
 
 // Words or a photo. From a listing its idea is the words and the photo is the victim, so the photo is needed.
 private val MakeState.hasBrief: Boolean get() = when {
@@ -200,6 +214,7 @@ class MakeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { account.credits.collect { credits -> _state.update { it.copy(credits = credits) } } }
+        viewModelScope.launch { account.freeSceneUsed.collect { used -> _state.update { it.copy(freeSceneUsed = used) } } }
         viewModelScope.launch {
             account.user.map { it != null }.distinctUntilChanged().collect { signedIn ->
                 _state.update { it.copy(signedIn = signedIn) }
@@ -392,8 +407,12 @@ class MakeViewModel @Inject constructor(
             it.copy(
                 serverStops = options.frameStops,
                 waitMinutes = options.waitMinutes,
-                frames = it.frames ?: it.fromListing?.let { l -> nearestStop(options.frameStops, l.frames) }
-                    ?: options.defaultFrames ?: options.frameStops.first(),
+                freeSceneFrames = options.freeSceneFrames,
+                frames = it.frames ?: firstFrames(
+                    options.frameStops, options.defaultFrames,
+                    freeFrames = if (it.freeSceneUsed == true) 0 else options.freeSceneFrames,
+                    listingFrames = it.fromListing?.frames,
+                ),
             )
         }
     }
@@ -576,7 +595,7 @@ class MakeViewModel @Inject constructor(
     // A new scene's state: what the account and the server say stays
     private fun MakeState.fresh(remaking: String?) = MakeState(
         signedIn = signedIn, credits = credits, remaking = remaking, serverStops = serverStops,
-        available = available, waitMinutes = waitMinutes,
+        available = available, waitMinutes = waitMinutes, freeSceneFrames = freeSceneFrames, freeSceneUsed = freeSceneUsed,
     )
 
     private companion object {

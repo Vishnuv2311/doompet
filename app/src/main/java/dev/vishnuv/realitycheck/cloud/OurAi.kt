@@ -128,7 +128,7 @@ class OurAi @Inject constructor(
             throw e
         }
         prefs.edit().putString(LAST_SCENE, jobId).remove(UPLOADED + jobId).apply()
-        Stats.log(StatEvent.SceneJobStarted(frames, ultra, photo != null, fromListing = listingId != null, remake = replacing != null))
+        Stats.log(StatEvent.SceneJobStarted(frames, ultra, photo != null, fromListing = listingId != null, remake = replacing != null, free = credits == 0))
     }
 
     suspend fun startRedo(jobId: String, redoId: String, frames: List<Int>, note: String?, credits: Int) {

@@ -54,6 +54,9 @@ class SceneJobTest {
     @Test fun missingNewFieldsAreEmpty() {
         val old = parseOurAiOptions(mapOf("frameStops" to listOf(10)))
         assertEquals(0, old.freeFixFrames)
+        assertEquals(0, old.freeSceneFrames)
+        assertEquals(10, parseOurAiOptions(mapOf("frameStops" to listOf(10), "freeSceneFrames" to 10L)).freeSceneFrames)
+        assertEquals(0, parseOurAiOptions(mapOf("frameStops" to listOf(10), "freeSceneFrames" to -3L)).freeSceneFrames)
         assertEquals(emptyMap<Int, IntRange>(), old.waitMinutes)
         val new = parseOurAiOptions(mapOf("frameStops" to listOf(10), "freeFixFrames" to 3, "waitMinutes" to mapOf("20" to listOf(5, 15))))
         assertEquals(3, new.freeFixFrames)

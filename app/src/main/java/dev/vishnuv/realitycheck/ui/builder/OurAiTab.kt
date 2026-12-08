@@ -5,6 +5,7 @@ import dev.vishnuv.realitycheck.ui.components.rcClickable
 import dev.vishnuv.realitycheck.ui.components.rcPressScale
 import dev.vishnuv.realitycheck.ui.components.rememberRcPress
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.stats.ShopSource
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -225,7 +226,7 @@ fun OurAiTab(
             Spacer(Modifier.height(16.dp))
         }
         NightFooter {
-            balanceText(state.credits)?.let {
+            footerLine(state)?.let {
                 Text(
                     boldNumber(it),
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
@@ -261,6 +262,7 @@ fun OurAiTab(
         ShopSheet(
             need = price,
             have = state.credits,
+            source = ShopSource.MAKE,
             routes = routes,
             onRoute = { route ->
                 shopOpen = false

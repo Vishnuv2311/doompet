@@ -1,6 +1,7 @@
 package dev.vishnuv.realitycheck.ui.settings
 
 import dev.vishnuv.realitycheck.R
+import dev.vishnuv.realitycheck.stats.ShopSource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -86,7 +87,7 @@ fun AccountSection(
     )
 
     if (buyOpen) {
-        ShopSheet(need = null, have = credits, routes = emptyList(), onRoute = {}, onDismiss = { buyOpen = false })
+        ShopSheet(need = null, have = credits, source = ShopSource.SETTINGS, routes = emptyList(), onRoute = {}, onDismiss = { buyOpen = false })
     }
     if (signOutOpen) {
         RcConfirmDialog(

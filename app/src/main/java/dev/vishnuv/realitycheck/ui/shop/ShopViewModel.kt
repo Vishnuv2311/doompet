@@ -9,6 +9,9 @@ import dev.vishnuv.realitycheck.cloud.Account
 import dev.vishnuv.realitycheck.cloud.Pack
 import dev.vishnuv.realitycheck.cloud.Shop
 import dev.vishnuv.realitycheck.cloud.ShopNote
+import dev.vishnuv.realitycheck.stats.ShopSource
+import dev.vishnuv.realitycheck.stats.StatEvent
+import dev.vishnuv.realitycheck.stats.Stats
 import dev.vishnuv.realitycheck.ui.SignInOutcome
 import dev.vishnuv.realitycheck.ui.trySignIn
 import javax.inject.Inject
@@ -58,11 +61,14 @@ class ShopViewModel @Inject constructor(private val shop: Shop, private val acco
         }
     }
 
+    fun opened(source: ShopSource) = Stats.log(StatEvent.ShopOpened(source))
+
     fun buy(activity: Activity, pack: Pack) {
         if (buying) return
         buying = true
         lastPack = pack
         shop.dismissMessage()
+        Stats.log(StatEvent.BuyStarted(pack.productId))
         shop.buy(activity, pack)
         // Play's sheet takes a moment to cover the screen; a second tap in that time would start a second flow
         viewModelScope.launch {

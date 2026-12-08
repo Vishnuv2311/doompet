@@ -44,6 +44,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.vishnuv.realitycheck.stats.ShopSource
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -94,6 +96,7 @@ data class ShopGo(val label: String, val onGo: () -> Unit)
 fun ShopSheet(
     need: Int?,
     have: Int?,
+    source: ShopSource,
     routes: List<FreeRoute>,
     onRoute: (FreeRoute) -> Unit,
     onDismiss: () -> Unit,
@@ -127,6 +130,14 @@ fun ShopSheet(
         }
     }
     LaunchedEffect(Unit) { model.open() }
+    // Counted once per showing: kept through a rotation, which runs the effect again
+    var counted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!counted) {
+            counted = true
+            model.opened(source)
+        }
+    }
     // A message about a purchase belongs to this sheet while it's open; it doesn't wait behind the scrim for Settings
     DisposableEffect(Unit) {
         model.sheetShown()

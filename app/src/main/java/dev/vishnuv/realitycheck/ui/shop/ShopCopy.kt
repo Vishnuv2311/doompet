@@ -32,7 +32,8 @@ fun shopLine(need: Int?, have: Int?): Txt {
 
 // Title and second line of a route row
 fun routeText(route: FreeRoute): Pair<Txt, Txt> = when (route) {
-    is FreeRoute.FewerFrames -> plural(R.plurals.shop_make_it_with_frames, route.frames) to txt(R.string.shop_which_you_have, credits(route.price))
+    is FreeRoute.FewerFrames -> plural(R.plurals.shop_make_it_with_frames, route.frames) to
+        if (route.price == 0) txt(R.string.make_copy_free) else txt(R.string.shop_which_you_have, credits(route.price))
     FreeRoute.YourAi -> txt(R.string.shop_make_it_free) to txt(R.string.shop_any_ai)
 }
 

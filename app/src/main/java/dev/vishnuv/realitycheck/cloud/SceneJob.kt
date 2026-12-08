@@ -49,13 +49,15 @@ data class SceneJob(
 data class OfferedPack(val productId: String, val credits: Int)
 
 // What the server offers right now. The admin portal sets it, so it can change with no app update. A server from
-// before freeFixFrames and waitMinutes, or a portal that hasn't set them, gives 0 and no wait times.
+// before freeFixFrames, freeSceneFrames and waitMinutes, or a portal that hasn't set them, gives 0 and no wait times.
 data class OurAiOptions(
     val frameStops: List<Int>,
     val defaultFrames: Int?,
     val packs: List<OfferedPack>,
     // Frames a sheet scene's first fix doesn't charge for
     val freeFixFrames: Int = 0,
+    // Frames a new account's first scene doesn't charge for; the account says whether it's spent (Account.freeSceneUsed)
+    val freeSceneFrames: Int = 0,
     // Frame count to the fewest and most minutes a job usually takes
     val waitMinutes: Map<Int, IntRange> = emptyMap(),
 )
@@ -70,6 +72,7 @@ fun parseOurAiOptions(data: Map<*, *>) = OurAiOptions(
         OfferedPack(productId, credits)
     },
     freeFixFrames = (data["freeFixFrames"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+    freeSceneFrames = (data["freeSceneFrames"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
     waitMinutes = parseWaitMinutes(data["waitMinutes"]),
 )
 

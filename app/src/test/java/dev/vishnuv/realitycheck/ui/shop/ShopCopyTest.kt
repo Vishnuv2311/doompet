@@ -30,6 +30,7 @@ class ShopCopyTest {
     @Test fun routes() {
         assertEquals("Make it with 10 frames" to "1 credit, which you have", routeText(FreeRoute.FewerFrames(10, 1)).let { english(it.first) to english(it.second) })
         assertEquals("Make it with 20 frames" to "2 credits, which you have", routeText(FreeRoute.FewerFrames(20, 2)).let { english(it.first) to english(it.second) })
+        assertEquals("Make it with 10 frames" to "Free", routeText(FreeRoute.FewerFrames(10, 0)).let { english(it.first) to english(it.second) })
         assertEquals("Make it free with your own AI" to "ChatGPT, Gemini or any AI that draws", routeText(FreeRoute.YourAi).let { english(it.first) to english(it.second) })
     }
 
